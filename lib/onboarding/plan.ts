@@ -6,6 +6,13 @@ export type OnboardingPlanCheck = {
   ready: boolean
 }
 
+/** Enterprise is a sales-led plan, not a self-serve choice in onboarding. */
+export function selectablePlans<T extends { custom?: boolean; purchaseState?: string }>(
+  plans: readonly T[],
+): T[] {
+  return plans.filter((plan) => !plan.custom && plan.purchaseState !== "contact")
+}
+
 /**
  * A selected paid plan is only a choice until checkout completes. The
  * onboarding footer must not continue with it while the account is still on a

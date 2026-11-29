@@ -7,7 +7,7 @@ import { CheckoutButton } from "@/components/billing/checkout-button"
 import { PlanChangeDialog } from "@/components/billing/plan-change-dialog"
 import { formatUSD, type SubscriptionPlan } from "@/lib/billing/config"
 import { jsonFetcher } from "@/lib/client/api"
-import { requiresPaidCheckout, type OnboardingPlanCheck } from "@/lib/onboarding/plan"
+import { requiresPaidCheckout, selectablePlans, type OnboardingPlanCheck } from "@/lib/onboarding/plan"
 import { cn } from "@/lib/utils"
 
 type Overview = {
@@ -27,7 +27,7 @@ export function OnboardingPlanStep({
   onPlanCheckChange?: (check: OnboardingPlanCheck) => void
 }) {
   const { data, error } = useSWR<Overview>("/api/billing/overview", jsonFetcher)
-  const plans = data?.plans ?? []
+  const plans = selectablePlans(data?.plans ?? [])
   const activePlanId = data?.subscription?.planId ?? "explorer"
   const [changeTo, setChangeTo] = useState<string | null>(null)
   const [checkoutPending, setCheckoutPending] = useState(false)
@@ -75,7 +75,7 @@ export function OnboardingPlanStep({
       <div className="shrink-0">
         <h1 className="text-xl font-black tracking-tight sm:text-2xl">Choose how you want to start.</h1>
         <p className="mt-1 text-sm leading-5 text-muted-foreground">
-          Stay on Explorer or pick a plan. You can change this later in billing.
+          Stay on Explorer to plan for free, or pick a paid plan to build and launch. You can change this later in billing.
         </p>
       </div>
       {plans.length === 0 ? (

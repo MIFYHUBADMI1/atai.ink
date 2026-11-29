@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { requiresPaidCheckout } from "./plan"
+import { requiresPaidCheckout, selectablePlans } from "./plan"
 
 const plans = [
   { id: "explorer", priceUSD: 0 },
@@ -26,5 +26,10 @@ describe("requiresPaidCheckout", () => {
 
   it("does not treat an unresolved paid selection as free", () => {
     expect(requiresPaidCheckout({ selectedPlanId: "unknown", activePlanId: "explorer", plans })).toBe(true)
+  })
+
+  it("keeps sales-led plans out of the self-serve onboarding choice", () => {
+    const custom = { id: "enterprise", priceUSD: 0, custom: true, purchaseState: "contact" }
+    expect(selectablePlans([...plans, custom])).toEqual(plans)
   })
 })

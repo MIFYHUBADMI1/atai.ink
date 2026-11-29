@@ -30,10 +30,12 @@ import {
   ONBOARDING_ROLES,
   ONBOARDING_SOURCES,
   ONBOARDING_USER_TARGETS,
+  labelFor,
   type OnboardingPathId,
 } from "@/lib/onboarding/profile"
 import {
   FIRST_MISSION_DRAFT_KEY,
+  composeFounderContext,
   composeVision,
   destinationForPath,
   followUpPrompt,
@@ -98,7 +100,7 @@ const BEAT_TITLE: Record<MissionBeat, { heading: string; description: string }> 
   },
   plan: {
     heading: "Choose how you want to start.",
-    description: "Stay on Free, or pick a plan. You can change this in billing anytime.",
+    description: "Stay on Explorer to plan, or pick a paid plan to build and launch. You can change this in billing anytime.",
   },
   verify: {
     heading: ONBOARDING_COPY.verifyHeading,
@@ -393,7 +395,20 @@ function FirstMissionInner() {
   }
 
   function persistStartIntent() {
-    const composed = composeVision(promptForStart(effectiveMode, vision), followUp)
+    const pace =
+      ONBOARDING_PACE.find((item) => item.hoursPerDay === hoursPerDay) ??
+      ONBOARDING_PACE.find((item) => item.effortScale === effortScale)
+    const founderContext = composeFounderContext({
+      role: role ? labelFor(ONBOARDING_ROLES, role) : undefined,
+      revenueTarget: revenueTarget ? labelFor(ONBOARDING_REVENUE_TARGETS, revenueTarget) : undefined,
+      targetUsers: targetUsers ? labelFor(ONBOARDING_USER_TARGETS, targetUsers) : undefined,
+      pace: pace ? `${pace.label} (${pace.hint})` : hoursPerDay || undefined,
+      intent: intent ? labelFor(ONBOARDING_INTENTS, intent) : undefined,
+    })
+    const composed = composeVision(
+      promptForStart(effectiveMode, vision),
+      [followUp, founderContext].filter(Boolean).join("\n\n"),
+    )
     if (!composed.trim()) return
     const pendingFiles = attachments
       .filter((file): file is ComposerAttachment & { content: string } => Boolean(file.content))

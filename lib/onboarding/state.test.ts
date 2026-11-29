@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  composeFounderContext,
   composeVision,
   destinationForPath,
   missionBeatList,
@@ -132,5 +133,23 @@ describe("onboarding state", () => {
       beat: "win",
     })
     expect(parseFirstMissionDraft("plain vision text")).toMatchObject({ vision: "plain vision text" })
+  })
+
+  it("turns onboarding answers into first-plan context", () => {
+    expect(
+      composeFounderContext({
+        role: "Developer",
+        revenueTarget: "$50k–$250k / year",
+        targetUsers: "100–1,000",
+        pace: "A few hours most days",
+        intent: "Product and business",
+      }),
+    ).toBe(
+      "Founder context:\nFounder role: Developer\nRevenue goal: $50k–$250k / year\nCustomer scale: 100–1,000\nTime available: A few hours most days\nWhat they want from Atai: Product and business",
+    )
+  })
+
+  it("omits founder context when no answers were given", () => {
+    expect(composeFounderContext({})).toBe("")
   })
 })

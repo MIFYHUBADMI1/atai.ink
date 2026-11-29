@@ -130,6 +130,31 @@ export function composeVision(vision: string, followUp?: string) {
   return `${main}\n\nAdditional context: ${extra}`
 }
 
+export type FounderContextInput = {
+  role?: string
+  revenueTarget?: string
+  targetUsers?: string
+  pace?: string
+  intent?: string
+}
+
+/**
+ * The mission asks who the founder is, what winning looks like, who the
+ * product is for, how much time they have, and whether they want product alone
+ * or product plus business. Those answers must reach the first plan; storing
+ * them only on the user made the questions feel like a survey.
+ */
+export function composeFounderContext(input: FounderContextInput): string {
+  const lines = [
+    input.role ? `Founder role: ${input.role}` : "",
+    input.revenueTarget ? `Revenue goal: ${input.revenueTarget}` : "",
+    input.targetUsers ? `Customer scale: ${input.targetUsers}` : "",
+    input.pace ? `Time available: ${input.pace}` : "",
+    input.intent ? `What they want from Atai: ${input.intent}` : "",
+  ].filter(Boolean)
+  return lines.length ? `Founder context:\n${lines.join("\n")}` : ""
+}
+
 export function needsFollowUp(mode: StartMode, vision: string): boolean {
   const text = vision.trim()
   if (!text) return false

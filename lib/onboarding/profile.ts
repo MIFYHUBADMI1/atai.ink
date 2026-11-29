@@ -67,7 +67,7 @@ export const ONBOARDING_PATHS = [
   {
     id: "build",
     label: "Build something new",
-    hint: "Start from an idea or a blank slate. Atai plans it, then builds it.",
+    hint: "Start from an idea or a reference website. Atai plans it, then builds it.",
   },
   {
     id: "import",

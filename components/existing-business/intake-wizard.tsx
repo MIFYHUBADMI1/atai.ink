@@ -27,6 +27,7 @@ import { formatNumber } from "@/lib/client/format"
 import { INTAKE_SOURCE_ERROR, parseIntakeWebsite } from "@/lib/existing-business/source-rule"
 import { BUSINESS_ALREADY_CONNECTED_MESSAGE, BUSINESS_CLAIM_SUPPORT_HREF } from "@/lib/domain/claim-copy"
 import { beginConnectFlow, trackConnectClaimBlocked, trackConnectSubmitted } from "@/lib/analytics/connect-funnel"
+import { recordOnboardingActivation } from "@/lib/onboarding/activate"
 import { cn } from "@/lib/utils"
 import { CreditsShortfallDialog, TOP_UP_HREF, type JourneyCost } from "./credits-shortfall-dialog"
 
@@ -223,6 +224,10 @@ export function ExistingBusinessWizard({ objectives }: { objectives: WizardObjec
         },
       })
       trackConnectSubmitted({ surface: "wizard" })
+      void recordOnboardingActivation({
+        businessDescription: description.trim() || displayName.trim() || reviewName,
+        destination: `/project/${project.id}/business`,
+      }).catch(() => undefined)
       router.push(`/project/${project.id}/business`)
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not connect your business. Please try again.")
