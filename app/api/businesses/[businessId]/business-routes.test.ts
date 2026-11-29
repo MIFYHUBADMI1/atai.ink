@@ -21,6 +21,8 @@ const {
   toDomainView,
   setDomainMethod,
   verifyDomainOwnership,
+  getOwnedDomain,
+  fileContentForToken,
   getProject,
   createApiKey,
   revokeApiKey,
@@ -41,6 +43,8 @@ const {
   toDomainView: vi.fn((doc: unknown) => doc),
   setDomainMethod: vi.fn(),
   verifyDomainOwnership: vi.fn(),
+  getOwnedDomain: vi.fn(),
+  fileContentForToken: vi.fn((token: string) => `atai-verification=${token}\n`),
   getProject: vi.fn(),
   createApiKey: vi.fn(),
   revokeApiKey: vi.fn(async () => true),
@@ -67,6 +71,8 @@ vi.mock("@/lib/domain/service", () => ({
   regenerateChallenge: vi.fn(),
   releaseDomain: vi.fn(),
   verifyDomainOwnership,
+  getOwnedDomain,
+  fileContentForToken,
   DomainServiceError: class DomainServiceError extends Error {
     code = "DOMAIN_ERROR"
     status = 400
@@ -95,6 +101,7 @@ const guide = await import("./integration-guide/route")
 const domains = await import("./domains/route")
 const domainActions = await import("./domains/[domainId]/route")
 const verify = await import("./domains/[domainId]/verify/route")
+const file = await import("./domains/[domainId]/file/route")
 
 const params = <T extends Record<string, string>>(value: T) => ({ params: Promise.resolve(value) })
 const post = (body: unknown = {}) =>
@@ -116,6 +123,12 @@ beforeEach(() => {
   requireUser.mockResolvedValue({ id: "member", featurePreferences: {} })
   requireWorkspace.mockResolvedValue({ enabled: true })
   resolveBusinessAnchorProject.mockResolvedValue({ project, ownerId: "owner" })
+  getOwnedDomain.mockResolvedValue({
+    id: "d1",
+    status: "pending",
+    token: "tok",
+    fileName: "atai-verify-Ab3dEf9hIj2k.txt",
+  })
   getProject.mockResolvedValue(project)
 })
 
@@ -184,6 +197,17 @@ describe("who pays and who owns the records", () => {
     await guide.POST(post(), params({ businessId: "biz_1" }))
 
     expect(createApiKey).toHaveBeenCalledWith("owner", expect.objectContaining({ projectId: "p1" }))
+  })
+
+  it("serves the verification file from the owning account", async () => {
+    const response = await file.GET(
+      new Request("http://localhost"),
+      params({ businessId: "biz_1", domainId: "d1" }),
+    )
+
+    expect(response.status).toBe(200)
+    expect(getOwnedDomain).toHaveBeenCalledWith({ userId: "owner", projectId: "p1", domainId: "d1" })
+    expect(await response.text()).toBe("atai-verification=tok\n")
   })
 
   it("registers a domain on the owning account, not the member", async () => {

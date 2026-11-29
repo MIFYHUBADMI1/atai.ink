@@ -117,6 +117,26 @@ describe("DomainVerification — choosing how to check", () => {
     expect(html).not.toContain("How do you want to verify?")
   })
 
+  it("downloads through the business API on the operate surface", () => {
+    const html = renderToStaticMarkup(
+      createElement(DomainVerification, {
+        projectId: "proj-1",
+        apiBase: "/api/businesses/biz-1",
+        initialDomains: [
+          domain({
+            status: "pending",
+            method: "html_file",
+            verifiedAt: null,
+            verifiedMethod: null,
+            fileName: "atai-verify-Ab3dEf9hIj2k.txt",
+          }),
+        ],
+      }),
+    )
+
+    expect(html).toContain('href="/api/businesses/biz-1/domains/dom-1/file"')
+  })
+
   it("names the exact file address the check will open, short and clickable", () => {
     const html = render([
       domain({
