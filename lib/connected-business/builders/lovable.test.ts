@@ -21,6 +21,7 @@ vi.mock("@/lib/db/collections", () => ({
 }))
 
 import { builderOAuthStatesCol } from "@/lib/db/collections"
+import { getAppUrl } from "@/lib/env"
 import type { BuilderConnectionDoc } from "@/lib/types/builder"
 import { lovableCallbackUrl, lovableDispatch, lovableStatus, startLovableOAuth } from "./lovable"
 
@@ -45,7 +46,9 @@ beforeEach(() => {
 
 describe("Lovable OAuth registration", () => {
   it("uses one stable callback for every business", () => {
-    expect(lovableCallbackUrl()).toBe("http://localhost:3000/api/builders/lovable/callback")
+    const callback = new URL(lovableCallbackUrl())
+    expect(callback.origin).toBe(new URL(getAppUrl()).origin)
+    expect(callback.pathname).toBe("/api/builders/lovable/callback")
   })
 
   it("uses the member's own client credentials without dynamic registration", async () => {
@@ -69,7 +72,7 @@ describe("Lovable OAuth registration", () => {
         businessId: "biz_1",
         clientId: "client-1",
         clientSecret: "enc:secret-1",
-        redirectUri: "http://localhost:3000/api/builders/lovable/callback",
+        redirectUri: lovableCallbackUrl(),
       }),
     )
     expect(result.url).toContain("client_id=client-1")
