@@ -40,7 +40,10 @@ vi.mock("@/lib/billing/entitlements/require", () => ({
   ENTITLEMENT_ENFORCEMENT_ENABLED: false,
   authorizeProjectCreation: vi.fn(async () => ({ allowed: true })),
 }))
-vi.mock("@/lib/projects/pipeline-recovery", () => ({ startProjectPipeline: mocks.startProjectPipeline, startPlanRegeneration: mocks.startPlanRegeneration }))
+vi.mock("@/lib/projects/pipeline-recovery", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/projects/pipeline-recovery")>()
+  return { ...actual, startProjectPipeline: mocks.startProjectPipeline, startPlanRegeneration: mocks.startPlanRegeneration }
+})
 vi.mock("@/lib/db/collections", () => ({
   usersCol: async () => ({ findOne: mocks.findUser }),
   projectGitHubCol: async () => ({ insertOne: mocks.insertGitHub }),
@@ -251,6 +254,30 @@ describe("createUserProject — one business, one account", () => {
     expect(mocks.createProject).not.toHaveBeenCalled()
     expect(mocks.startProjectPipeline).toHaveBeenCalledWith("p-old")
     expect(result).toMatchObject({ reused: true })
+  })
+
+  it("takes over a reused project whose understanding step is stalled", async () => {
+    const staleAt = Date.now() - 9 * 60 * 1000
+    const existing = {
+      id: "p-stalled",
+      userId: USER,
+      name: "owner/repo",
+      state: "analyzing",
+      createdAt: staleAt,
+      updatedAt: staleAt,
+    }
+    mocks.listProjects.mockResolvedValue([existing])
+    mocks.getProject.mockResolvedValue(existing)
+
+    await createUserProject(USER, {
+      mode: "github",
+      name: "Repo",
+      githubRepoOwner: "owner",
+      githubRepoName: "repo",
+      githubSubMode: "clone",
+    })
+
+    expect(mocks.startProjectPipeline).toHaveBeenCalledWith("p-stalled", "stalled", staleAt)
   })
 
   it("restarts planning for a reused project that already understood the source", async () => {

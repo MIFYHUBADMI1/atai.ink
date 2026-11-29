@@ -2,7 +2,7 @@ import { store, cryptoId } from "@/lib/store/store"
 import { logger } from "@/lib/logging/logger"
 import { fail } from "@/lib/api/respond"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
-import { startPlanRegeneration, startProjectPipeline } from "@/lib/projects/pipeline-recovery"
+import { isStepStalled, startPlanRegeneration, startProjectPipeline } from "@/lib/projects/pipeline-recovery"
 import { keepAlive } from "@/lib/server/keep-alive"
 import { saveProjectAttachments } from "@/lib/projects/attachments"
 import { authorizeProjectCreation, ENTITLEMENT_ENFORCEMENT_ENABLED } from "@/lib/billing/entitlements/require"
@@ -161,6 +161,19 @@ async function validateGitHubRepository(
  * produced a plan, restart the pipeline before handing the page back. */
 async function resumeUnplannedProject(project: MirrorProject): Promise<MirrorProject> {
   if (project.specification) return project
+  if (project.state === "analyzing") {
+    if (!isStepStalled(project)) return project
+    try {
+      await startProjectPipeline(project.id, "stalled", project.updatedAt)
+    } catch (error) {
+      logger.error("projects.create", "reused project could not restart its stalled step", {
+        projectId: project.id,
+        error: (error as Error).message,
+      })
+      return project
+    }
+    return (await store.getProject(project.id)) ?? project
+  }
   if (project.state === "analysis_complete") {
     try {
       await startPlanRegeneration(project.id, ["analysis_complete"], project.updatedAt)
