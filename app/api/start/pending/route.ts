@@ -1,3 +1,4 @@
+import { headers } from "next/headers"
 import { getCurrentUser, requireUser } from "@/lib/auth/session"
 import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import {
@@ -27,7 +28,9 @@ export async function POST(req: Request) {
     if (!body?.prompt?.trim() || !body.href?.startsWith("/") || body.href.startsWith("//")) {
       return fail("VALIDATION", "A valid pending start is required.", 422)
     }
-    await savePendingStartServer(body, user.id)
+    const forwardedProto = (await headers()).get("x-forwarded-proto")?.split(",")[0]?.trim()
+    const secure = forwardedProto ? forwardedProto === "https" : new URL(req.url).protocol === "https:"
+    await savePendingStartServer(body, user.id, { secure })
     return ok({ saved: true })
   } catch (e) {
     return handleRouteError("api.start.pending.save", e)

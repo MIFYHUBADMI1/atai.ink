@@ -12,7 +12,7 @@ import {
   trackWorkspaceCreated,
   trackWorkspaceCreateFailed,
 } from "@/lib/analytics/start-funnel"
-import { recordOnboardingActivation } from "@/lib/onboarding/activate"
+import { activationForStart, recordOnboardingActivation } from "@/lib/onboarding/activate"
 import { createProjectFromPending } from "@/lib/projects/continue-start"
 import { applyCheckoutReturn } from "@/lib/billing/checkout-return-client"
 import { START_HREF } from "@/lib/start/detect-input"
@@ -46,9 +46,7 @@ function StartContinueInner() {
 
     async function run() {
       const params = new URLSearchParams(window.location.search)
-      if (params.get("subscription_id")) {
-        await applyCheckoutReturn(params)
-      }
+      const checkout = params.get("subscription_id") ? await applyCheckoutReturn(params) : null
       const pending = await restorePendingStart()
       if (!pending?.prompt) {
         router.replace("/new")
@@ -68,13 +66,13 @@ function StartContinueInner() {
         setStatus(STEPS[1])
         await Promise.all([refreshProjects(), refreshSession()]).catch(() => undefined)
         try {
-          await recordOnboardingActivation({
-            businessDescription: pending.prompt,
-            source: pending.source,
-            signalType: pending.signalType ?? (pending.mode === "idea" ? "idea" : "url"),
-            path: pending.mode === "github" ? "import" : "build",
-            destination: `/project/${project.id}/collaborate`,
-          })
+          await recordOnboardingActivation(
+            activationForStart({
+              pending,
+              projectId: project.id,
+              planId: checkout?.planId,
+            }),
+          )
         } catch {
           /* activation is derived from project state */
         }

@@ -346,6 +346,8 @@ export function useProjects() {
     projects,
     error: projectsError ? new Error(projectsError) : null,
     isLoading: projectsLoading && projects.length === 0,
+    // An empty list is not the same thing as "we have not asked yet".
+    hasLoaded: projectsFetchedAt !== null || Boolean(projectsError),
     // refresh() re-fetches the list — call after create/delete/rename
     refresh: invalidateProjects,
   }

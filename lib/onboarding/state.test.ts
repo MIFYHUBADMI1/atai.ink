@@ -7,6 +7,7 @@ import {
   missionProgress,
   needsFollowUp,
   parseFirstMissionDraft,
+  projectIdFromActivationDestination,
   pathWithoutMissionParam,
   resolveFirstMissionSurface,
   signalForMode,
@@ -118,6 +119,18 @@ describe("onboarding state", () => {
   it("drops mission=1 from the dashboard url so skip can stick", () => {
     expect(pathWithoutMissionParam("/dashboard", "mission=1")).toBe("/dashboard")
     expect(pathWithoutMissionParam("/dashboard", "?mission=1&tab=activity")).toBe("/dashboard?tab=activity")
+  })
+
+  it("accepts only internal project activation destinations", () => {
+    expect(projectIdFromActivationDestination("/project/proj_1/collaborate")).toBe("proj_1")
+    expect(projectIdFromActivationDestination("/project/proj_1/business")).toBe("proj_1")
+    expect(projectIdFromActivationDestination("/project/proj_1")).toBe("proj_1")
+    expect(projectIdFromActivationDestination("/admin")).toBeNull()
+    expect(projectIdFromActivationDestination("//evil.example/project/proj_1")).toBeNull()
+    expect(projectIdFromActivationDestination("https://evil.example/project/proj_1")).toBeNull()
+    expect(projectIdFromActivationDestination("/project/proj_1/../../admin")).toBeNull()
+    expect(projectIdFromActivationDestination("/project/proj_1/..")).toBeNull()
+    expect(projectIdFromActivationDestination("")).toBeNull()
   })
 
   it("keeps the chosen starting point across a reload", () => {

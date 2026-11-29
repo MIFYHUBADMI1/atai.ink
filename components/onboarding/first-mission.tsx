@@ -121,7 +121,7 @@ function FirstMissionInner() {
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const { session, refresh } = useSession()
-  const { projects, isLoading: projectsLoading } = useProjects()
+  const { projects, hasLoaded: projectsLoaded } = useProjects()
   const videoEmbed = useOnboardingVideoEmbedUrl()
   const [vision, setVision] = useState("")
   const [mode, setMode] = useState<StartMode>("idea")
@@ -160,7 +160,7 @@ function FirstMissionInner() {
 
   const pending = typeof window === "undefined" ? null : peekPendingStart()
   const surface = resolveFirstMissionSurface({
-    isReady: Boolean(session) && !projectsLoading,
+    isReady: Boolean(session) && projectsLoaded,
     projectCount: projects.length,
     completedAt: session?.user.onboarding?.completedAt,
     dismissedAt: session?.user.onboarding?.dismissedAt,

@@ -59,7 +59,11 @@ function sanitizePendingFiles(value: unknown): PendingStart["files"] {
   return kept.length ? kept : undefined
 }
 
-export async function savePendingStartServer(payload: PendingStart, userId?: string | null) {
+export async function savePendingStartServer(
+  payload: PendingStart,
+  userId?: string | null,
+  options?: { secure?: boolean },
+) {
   if (!isPending(payload)) return
   const jar = await cookies()
   const existingToken = jar.get(PENDING_TOKEN_COOKIE)?.value
@@ -87,7 +91,7 @@ export async function savePendingStartServer(payload: PendingStart, userId?: str
   jar.set(PENDING_TOKEN_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: true,
+    secure: options?.secure === true,
     path: "/",
     maxAge: MAX_AGE_SEC,
   })

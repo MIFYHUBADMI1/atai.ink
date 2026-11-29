@@ -91,6 +91,23 @@ export function pathWithoutMissionParam(pathname: string, search: string): strin
   return query ? `${path}?${query}` : path
 }
 
+const ACTIVATION_DESTINATION = /^\/project\/([A-Za-z0-9_-]+)(?:\/[A-Za-z0-9._~-]+)?$/
+
+/**
+ * An activation destination is a project the founder can actually open. The
+ * server must not store an arbitrary client-supplied path in onboarding — this
+ * is the one shape the product writes, and it is also where the project id for
+ * the ownership check comes from.
+ */
+export function projectIdFromActivationDestination(value?: string | null): string | null {
+  if (typeof value !== "string") return null
+  const trimmed = value.trim()
+  if (!trimmed || trimmed.length > 300 || trimmed.includes("..")) return null
+  const match = ACTIVATION_DESTINATION.exec(trimmed)
+  if (!match) return null
+  return match[1]
+}
+
 export function parseFirstMissionDraft(raw: string | null): FirstMissionDraft | null {
   if (!raw) return null
   const trimmed = raw.trim()

@@ -23,8 +23,8 @@ function BillingCheckoutReturnInner() {
     if (!searchParams.get("subscription_id")) return
     started.current = true
     setBusy(true)
-    void applyCheckoutReturn(searchParams).then((next) => {
-      if (next === "start") router.replace("/start")
+    void applyCheckoutReturn(searchParams).then((result) => {
+      if (result.next === "start") router.replace("/start")
       else router.replace("/settings/billing")
     })
   }, [router, searchParams])
