@@ -25,6 +25,10 @@ export function lovableCallbackUrl(): string {
   return `${getAppUrl()}/api/builders/lovable/callback`
 }
 
+export function lovableOAuthScopes(): string[] {
+  return SCOPES.split(" ")
+}
+
 function base64url(value: Buffer): string {
   return value.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "")
 }
@@ -34,15 +38,6 @@ function challenge(verifier: string): string {
 }
 
 async function registerClient(redirectUri: string): Promise<{ clientId: string; clientSecret?: string }> {
-  const configured = process.env.LOVABLE_MCP_CLIENT_ID?.trim()
-  if (configured) {
-    return {
-      clientId: configured,
-      ...(process.env.LOVABLE_MCP_CLIENT_SECRET?.trim()
-        ? { clientSecret: process.env.LOVABLE_MCP_CLIENT_SECRET.trim() }
-        : {}),
-    }
-  }
   const config = builderProviderConfig()
   const response = await fetch(`${config.lovableOAuthBaseUrl.replace(/\/$/, "")}/register`, {
     method: "POST",
@@ -67,13 +62,13 @@ async function registerClient(redirectUri: string): Promise<{ clientId: string; 
     const detail = data?.error_description || data?.error
     const hint =
       data?.error === "invalid_redirect_uri"
-        ? " Register a Web server OAuth client in Lovable workspace settings with the callback URL above, then set LOVABLE_MCP_CLIENT_ID and LOVABLE_MCP_CLIENT_SECRET."
+        ? " Register a Web server OAuth client in your own Lovable workspace with the callback URL above, then enter its Client ID and Client secret in the builder form."
         : ""
     throw new AppError(
       "AI_UNAVAILABLE",
       detail
         ? `Lovable rejected the OAuth client registration: ${detail}.${hint}`
-        : "Lovable did not register Atai as an OAuth client. Register a Web server OAuth client in Lovable workspace settings and set LOVABLE_MCP_CLIENT_ID and LOVABLE_MCP_CLIENT_SECRET.",
+        : "Lovable did not register Atai as an OAuth client. Register a Web server OAuth client in your own Lovable workspace and enter its Client ID and Client secret in the builder form.",
       502,
     )
   }
@@ -87,6 +82,8 @@ async function registerClient(redirectUri: string): Promise<{ clientId: string; 
 export async function startLovableOAuth(input: {
   businessId: string
   actor: Actor
+  clientId?: string
+  clientSecret?: string
 }): Promise<{ url: string }> {
   await requireBusinessAccess({
     businessId: input.businessId,
@@ -96,7 +93,20 @@ export async function startLovableOAuth(input: {
   if (input.actor.kind !== "user") throw new AppError("BUSINESS_FORBIDDEN")
 
   const redirectUri = lovableCallbackUrl()
-  const client = await registerClient(redirectUri)
+  const enteredClientId = input.clientId?.trim()
+  if (!enteredClientId && process.env.NODE_ENV === "production") {
+    throw new AppError(
+      "VALIDATION",
+      "Enter the OAuth Client ID and Client Secret from your own Lovable workspace. Lovable only allows dynamic registration for localhost callbacks.",
+      400,
+    )
+  }
+  const client = enteredClientId
+    ? {
+        clientId: enteredClientId,
+        ...(input.clientSecret?.trim() ? { clientSecret: input.clientSecret.trim() } : {}),
+      }
+    : await registerClient(redirectUri)
   const state = base64url(randomBytes(24))
   const verifier = base64url(randomBytes(32))
   const config = builderProviderConfig()
@@ -213,6 +223,7 @@ export async function finishLovableOAuth(input: {
           lovableProjectId: "",
           lovableProjectName: "",
           lovableWorkspaceId: "",
+          ...(doc.clientSecret ? {} : { lovableClientSecret: "" }),
         },
       },
     )

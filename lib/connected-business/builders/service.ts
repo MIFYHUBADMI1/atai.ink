@@ -37,7 +37,7 @@ import {
 import { buildImplementationPrompt, implementationPromptInput, type ImplementationPrompt } from "./prompt"
 import { decryptBuilderSecret, encryptBuilderSecret } from "./secrets"
 import { readRepositoryContext, repositoryContextText } from "./repository-context"
-import { lovableDispatch, lovableFollowUp, lovableStatus } from "./lovable"
+import { lovableCallbackUrl, lovableDispatch, lovableFollowUp, lovableOAuthScopes, lovableStatus } from "./lovable"
 
 /**
  * Builder connections and implementation tasks.
@@ -107,6 +107,10 @@ export interface BuilderDashboard {
   githubConnected: boolean
   githubUsername?: string
   costs: { promptCost: number; taskCost: number }
+  lovableOAuth: {
+    callbackUrl: string
+    scopes: string[]
+  }
   providers: Array<{
     id: BuilderProvider
     capabilities: BuilderConnectionDoc["capabilities"]
@@ -245,6 +249,10 @@ export async function builderDashboard(input: {
     githubConnected: Boolean(user?.githubAccessToken),
     ...(user?.githubUsername ? { githubUsername: user.githubUsername } : {}),
     costs,
+    lovableOAuth: {
+      callbackUrl: lovableCallbackUrl(),
+      scopes: lovableOAuthScopes(),
+    },
     providers: BUILDER_PROVIDERS.map((id) => ({ id, capabilities: capabilitiesFor(id) })),
   }
 }

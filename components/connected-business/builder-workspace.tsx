@@ -85,7 +85,7 @@ function CapabilityChips({ provider, capabilities }: { provider: BuilderProvider
   )
 }
 
-function CopyButton({ text }: { text: string }) {
+function CopyButton({ text, label = "Copy prompt" }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false)
   return (
     <Button
@@ -100,8 +100,130 @@ function CopyButton({ text }: { text: string }) {
       }}
     >
       {copied ? <Check className="size-3.5" /> : <Clipboard className="size-3.5" />}
-      {copied ? "Copied" : "Copy prompt"}
+      {copied ? "Copied" : label}
     </Button>
+  )
+}
+
+export function LovableSetup({
+  callbackUrl,
+  scopes,
+  clientId,
+  clientSecret,
+  onClientIdChange,
+  onClientSecretChange,
+  onStart,
+  onCancel,
+  saving,
+  error,
+}: {
+  callbackUrl: string
+  scopes: string[]
+  clientId: string
+  clientSecret: string
+  onClientIdChange: (value: string) => void
+  onClientSecretChange: (value: string) => void
+  onStart: () => void
+  onCancel: () => void
+  saving: boolean
+  error: string | null
+}) {
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-primary/20 bg-primary/5 p-3">
+      <div>
+        <p className="text-sm font-semibold">Use your own Lovable workspace</p>
+        <p className="mt-1 text-xs leading-5 text-muted-foreground">
+          Atai does not ship a shared Lovable OAuth client. Create one in your workspace and paste its credentials here.
+          They are stored encrypted for this connection only.
+        </p>
+      </div>
+
+      <ol className="list-decimal space-y-1 pl-4 text-xs leading-5 text-muted-foreground">
+        <li>
+          Open Lovable → <span className="font-medium text-foreground">Workspace settings → API keys &amp; OAuth → OAuth clients</span>.
+        </li>
+        <li>
+          Click <span className="font-medium text-foreground">New OAuth client</span> and choose{" "}
+          <span className="font-medium text-foreground">Web server</span>.
+        </li>
+        <li>Add the exact redirect URI below.</li>
+        <li>Select the scopes below.</li>
+        <li>Register the client, then copy its Client ID and Client secret into this form.</li>
+      </ol>
+
+      <div className="rounded-lg border border-border bg-background p-2">
+        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Redirect URI</p>
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          <code className="min-w-0 break-all rounded bg-muted px-2 py-1 text-[11px]">{callbackUrl}</code>
+          <CopyButton text={callbackUrl} label="Copy URL" />
+        </div>
+      </div>
+
+      <div>
+        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Scopes</p>
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          {scopes.map((scope) => (
+            <code key={scope} className="rounded border border-border bg-background px-1.5 py-0.5 text-[11px]">
+              {scope}
+            </code>
+          ))}
+        </div>
+      </div>
+
+      <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-2 text-xs leading-5 text-amber-700 dark:text-amber-400">
+        Only a Lovable workspace owner or admin can create the client. Project and workspace scopes require a Business
+        or Enterprise Lovable workspace. If you do not see OAuth clients, ask a workspace owner or admin.
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="lovable-client-id">Client ID</Label>
+          <Input
+            id="lovable-client-id"
+            value={clientId}
+            onChange={(event) => onClientIdChange(event.target.value)}
+            placeholder="Paste the Client ID"
+            autoComplete="off"
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="lovable-client-secret">
+            Client secret <span className="font-normal text-muted-foreground">(Web server)</span>
+          </Label>
+          <Input
+            id="lovable-client-secret"
+            type="password"
+            value={clientSecret}
+            onChange={(event) => onClientSecretChange(event.target.value)}
+            placeholder="Paste the Client secret"
+            autoComplete="off"
+          />
+        </div>
+      </div>
+
+      <p className="text-xs leading-5 text-muted-foreground">
+        The secret is encrypted and never returned to the browser. Leave it blank only if you registered a
+        Single-page app client. You can revoke the client in Lovable at any time.{" "}
+        <a
+          href="https://docs.lovable.dev/features/oauth-clients"
+          target="_blank"
+          rel="noreferrer"
+          className="font-medium underline underline-offset-4"
+        >
+          Lovable OAuth client guide
+        </a>
+      </p>
+
+      {error ? <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-2 text-xs text-destructive">{error}</p> : null}
+
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" onClick={onStart} disabled={saving || !clientId.trim()}>
+          {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+          Continue to Lovable
+        </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
+      </div>
+    </div>
   )
 }
 
@@ -113,6 +235,8 @@ function ConnectionCard({
   githubConnected,
   busy,
   costs,
+  lovableOAuth,
+  lovableError,
   onChanged,
   onCreateTask,
 }: {
@@ -123,6 +247,8 @@ function ConnectionCard({
   githubConnected: boolean
   busy: boolean
   costs: { promptCost: number; taskCost: number }
+  lovableOAuth: BuilderDashboard["lovableOAuth"]
+  lovableError?: string | null
   onChanged: () => Promise<void>
   onCreateTask: (connectionId: string) => Promise<void>
 }) {
@@ -132,12 +258,21 @@ function ConnectionCard({
   const [repoName, setRepoName] = useState(connection?.repoName ?? "")
   const [branch, setBranch] = useState(connection?.branch ?? "")
   const [apiKey, setApiKey] = useState("")
+  const [lovableClientId, setLovableClientId] = useState("")
+  const [lovableClientSecret, setLovableClientSecret] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [repositories, setRepositories] = useState<Array<{ fullName: string; owner: string; name: string; defaultBranch: string }>>([])
   const [loadingRepos, setLoadingRepos] = useState(false)
   const [lovableProjects, setLovableProjects] = useState<Array<{ id: string; name: string; url?: string }>>([])
   const [loadingLovable, setLoadingLovable] = useState(false)
+
+  useEffect(() => {
+    if (provider === "lovable" && lovableError) {
+      setError(lovableError)
+      setOpen(true)
+    }
+  }, [provider, lovableError])
 
   async function connect() {
     setSaving(true)
@@ -161,10 +296,17 @@ function ConnectionCard({
   }
 
   async function startLovable() {
+    if (!lovableClientId.trim()) {
+      setError("Enter the Client ID from your own Lovable OAuth client.")
+      return
+    }
     setSaving(true)
     setError(null)
     try {
-      const result = await jsonFetcher<{ url: string }>(`/api/businesses/${businessId}/builders/lovable/start`)
+      const result = await postJson<{ url: string }>(`/api/businesses/${businessId}/builders/lovable/start`, {
+        clientId: lovableClientId.trim(),
+        ...(lovableClientSecret.trim() ? { clientSecret: lovableClientSecret.trim() } : {}),
+      })
       window.location.href = result.url
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not start Lovable MCP authorization.")
@@ -249,6 +391,24 @@ function ConnectionCard({
       setSaving(false)
     }
   }
+
+  const lovableSetup = (
+    <LovableSetup
+      callbackUrl={lovableOAuth.callbackUrl}
+      scopes={lovableOAuth.scopes}
+      clientId={lovableClientId}
+      clientSecret={lovableClientSecret}
+      onClientIdChange={setLovableClientId}
+      onClientSecretChange={setLovableClientSecret}
+      onStart={() => void startLovable()}
+      onCancel={() => {
+        setOpen(false)
+        setError(null)
+      }}
+      saving={saving}
+      error={error}
+    />
+  )
 
   const needsGithub = meta.mode === "handoff" && !githubConnected
   const needsLovableProject = provider === "lovable" && Boolean(connection) && !connection?.lovableProjectId
@@ -339,7 +499,7 @@ function ConnectionCard({
               {!needsLovableProject ? <span className="ml-1 font-mono text-[10px] opacity-70">{costs.promptCost} cr</span> : null}
             </Button>
             {provider === "lovable" ? (
-              <Button type="button" variant="outline" size="sm" onClick={() => void startLovable()} disabled={saving}>
+              <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)} disabled={saving}>
                 {saving ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
                 Reconnect Lovable
               </Button>
@@ -349,6 +509,7 @@ function ConnectionCard({
               Disconnect
             </Button>
           </div>
+          {provider === "lovable" && open ? lovableSetup : null}
         </div>
       ) : (
         <div className="flex flex-col gap-3 border-t border-border/60 pt-3">
@@ -362,37 +523,36 @@ function ConnectionCard({
             </div>
           ) : null}
           {open ? (
-            <div className="flex flex-col gap-3">
-              {provider !== "lovable" ? (
-                <>
-                  {repositories.length > 0 ? (
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor={`${provider}-repo-picker`}>Choose a repository</Label>
-                      <select
-                        id={`${provider}-repo-picker`}
-                        className="rounded-lg border border-border bg-background px-2.5 py-2 text-sm"
-                        defaultValue=""
-                        onChange={(e) => {
-                          const repo = repositories.find((item) => item.fullName === e.target.value)
-                          if (!repo) return
-                          setRepoOwner(repo.owner)
-                          setRepoName(repo.name)
-                          setBranch(repo.defaultBranch)
-                        }}
-                      >
-                        <option value="">Select a repository…</option>
-                        {repositories.map((repo) => (
-                          <option key={repo.fullName} value={repo.fullName}>{repo.fullName}</option>
-                        ))}
-                      </select>
-                    </div>
-                  ) : (
-                    <Button type="button" variant="outline" size="sm" onClick={() => void loadRepositories()} disabled={loadingRepos}>
-                      {loadingRepos ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
-                      Load my repositories
-                    </Button>
-                  )}
-                  <div className="grid gap-3 sm:grid-cols-2">
+            provider === "lovable" ? lovableSetup : (
+              <div className="flex flex-col gap-3">
+                {repositories.length > 0 ? (
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor={`${provider}-repo-picker`}>Choose a repository</Label>
+                    <select
+                      id={`${provider}-repo-picker`}
+                      className="rounded-lg border border-border bg-background px-2.5 py-2 text-sm"
+                      defaultValue=""
+                      onChange={(e) => {
+                        const repo = repositories.find((item) => item.fullName === e.target.value)
+                        if (!repo) return
+                        setRepoOwner(repo.owner)
+                        setRepoName(repo.name)
+                        setBranch(repo.defaultBranch)
+                      }}
+                    >
+                      <option value="">Select a repository…</option>
+                      {repositories.map((repo) => (
+                        <option key={repo.fullName} value={repo.fullName}>{repo.fullName}</option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <Button type="button" variant="outline" size="sm" onClick={() => void loadRepositories()} disabled={loadingRepos}>
+                    {loadingRepos ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+                    Load my repositories
+                  </Button>
+                )}
+                <div className="grid gap-3 sm:grid-cols-2">
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor={`${provider}-owner`}>Repository owner</Label>
                     <Input id={`${provider}-owner`} value={repoOwner} onChange={(e) => setRepoOwner(e.target.value)} placeholder="acme" />
@@ -405,35 +565,24 @@ function ConnectionCard({
                     <Label htmlFor={`${provider}-branch`}>Branch <span className="font-normal text-muted-foreground">(optional)</span></Label>
                     <Input id={`${provider}-branch`} value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" />
                   </div>
+                </div>
+                {provider === "cursor" ? (
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="cursor-key">Cursor Cloud Agents API key</Label>
+                    <Input id="cursor-key" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="Paste the key" autoComplete="off" />
+                    <p className="text-xs leading-5 text-muted-foreground">Stored encrypted. Atai never sends it to the browser again.</p>
                   </div>
-                </>
-              ) : (
-                <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs leading-5 text-primary">
-                  Lovable connects through its hosted MCP server with OAuth. Atai will ask you to log in to Lovable and
-                  approve access; then choose the project Atai may send implementation tasks to.
+                ) : null}
+                {error ? <p className="text-xs text-destructive">{error}</p> : null}
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" onClick={() => void connect()} disabled={saving || needsGithub}>
+                    {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+                    Connect {meta.label}
+                  </Button>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>Cancel</Button>
                 </div>
-              )}
-              {provider === "cursor" ? (
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="cursor-key">Cursor Cloud Agents API key</Label>
-                  <Input id="cursor-key" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="Paste the key" autoComplete="off" />
-                  <p className="text-xs leading-5 text-muted-foreground">Stored encrypted. Atai never sends it to the browser again.</p>
-                </div>
-              ) : null}
-              {error ? <p className="text-xs text-destructive">{error}</p> : null}
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => void (provider === "lovable" ? startLovable() : connect())}
-                  disabled={saving || needsGithub}
-                >
-                  {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-                  {provider === "lovable" ? "Connect Lovable MCP" : `Connect ${meta.label}`}
-                </Button>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>Cancel</Button>
               </div>
-            </div>
+            )
           ) : (
             <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)} disabled={needsGithub}>
               Connect {meta.label}
@@ -452,6 +601,7 @@ export function BuilderWorkspace({ businessId, initial }: { businessId: string; 
   )
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [lovableError, setLovableError] = useState<string | null>(null)
   const api = `/api/businesses/${businessId}/builders`
 
   async function refresh() {
@@ -466,7 +616,9 @@ export function BuilderWorkspace({ businessId, initial }: { businessId: string; 
     const params = new URLSearchParams(window.location.search)
     if (params.get("lovable") === "connected") toast.success("Lovable connected through MCP.")
     if (params.get("lovable") === "error") {
-      setError(params.get("message") ?? "Lovable authorization failed. Try connecting again.")
+      const message = params.get("message") ?? "Lovable authorization failed. Try connecting again."
+      setError(message)
+      setLovableError(message)
     }
   }, [])
 
@@ -599,6 +751,8 @@ export function BuilderWorkspace({ businessId, initial }: { businessId: string; 
                 githubConnected={data.githubConnected}
                 busy={Boolean(connection && busy === `create:${connection.id}`)}
                 costs={data.costs}
+                lovableOAuth={data.lovableOAuth}
+                lovableError={provider.id === "lovable" ? lovableError : null}
                 onChanged={refresh}
                 onCreateTask={createTask}
               />

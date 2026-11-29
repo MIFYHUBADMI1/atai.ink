@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
 import type { BuilderDashboard } from "@/lib/connected-business/builders/service"
-import { BuilderWorkspace } from "./builder-workspace"
+import { BuilderWorkspace, LovableSetup } from "./builder-workspace"
 
 const dashboard: BuilderDashboard = {
   connections: [
@@ -54,6 +54,10 @@ const dashboard: BuilderDashboard = {
   githubConnected: true,
   githubUsername: "mira",
   costs: { promptCost: 10, taskCost: 25 },
+  lovableOAuth: {
+    callbackUrl: "https://atai.ink/api/builders/lovable/callback",
+    scopes: ["offline", "projects:read", "projects:write", "workspaces:read", "workspaces:write"],
+  },
   providers: [
     { id: "cursor", capabilities: ["direct_dispatch", "execution_status", "pull_request", "repository"] },
     { id: "github", capabilities: ["task_handoff", "issue_handoff", "repository"] },
@@ -62,6 +66,30 @@ const dashboard: BuilderDashboard = {
 }
 
 describe("BuilderWorkspace", () => {
+  it("explains how a member registers their own Lovable OAuth client", () => {
+    const html = renderToStaticMarkup(
+      createElement(LovableSetup, {
+        callbackUrl: "https://atai.ink/api/builders/lovable/callback",
+        scopes: ["offline", "projects:read", "projects:write", "workspaces:read", "workspaces:write"],
+        clientId: "",
+        clientSecret: "",
+        onClientIdChange: () => {},
+        onClientSecretChange: () => {},
+        onStart: () => {},
+        onCancel: () => {},
+        saving: false,
+        error: null,
+      }),
+    )
+
+    expect(html).toContain("Use your own Lovable workspace")
+    expect(html).toContain("https://atai.ink/api/builders/lovable/callback")
+    expect(html).toContain("projects:write")
+    expect(html).toContain("Business or Enterprise")
+    expect(html).toContain("Client ID")
+    expect(html).toContain("Client secret")
+  })
+
   it("shows direct dispatch only where it is real, and labels GitHub as a handoff", () => {
     const html = renderToStaticMarkup(createElement(BuilderWorkspace, { businessId: "biz_1", initial: dashboard }))
 

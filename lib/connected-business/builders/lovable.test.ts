@@ -20,6 +20,7 @@ vi.mock("@/lib/db/collections", () => ({
   builderOAuthStatesCol: vi.fn(async () => ({})),
 }))
 
+import { builderOAuthStatesCol } from "@/lib/db/collections"
 import type { BuilderConnectionDoc } from "@/lib/types/builder"
 import { lovableCallbackUrl, lovableDispatch, lovableStatus, startLovableOAuth } from "./lovable"
 
@@ -47,8 +48,35 @@ describe("Lovable OAuth registration", () => {
     expect(lovableCallbackUrl()).toBe("http://localhost:3000/api/builders/lovable/callback")
   })
 
+  it("uses the member's own client credentials without dynamic registration", async () => {
+    const insertOne = vi.fn(async () => ({ acknowledged: true }))
+    vi.mocked(builderOAuthStatesCol).mockResolvedValueOnce({
+      deleteMany: vi.fn(async () => ({ acknowledged: true })),
+      insertOne,
+    } as never)
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+
+    const result = await startLovableOAuth({
+      businessId: "biz_1",
+      actor: { kind: "user", id: "user_1" },
+      clientId: "client-1",
+      clientSecret: "secret-1",
+    })
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(insertOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        businessId: "biz_1",
+        clientId: "client-1",
+        clientSecret: "enc:secret-1",
+        redirectUri: "http://localhost:3000/api/builders/lovable/callback",
+      }),
+    )
+    expect(result.url).toContain("client_id=client-1")
+    fetchMock.mockRestore()
+  })
+
   it("surfaces Lovable's registration error instead of a generic message", async () => {
-    delete process.env.LOVABLE_MCP_CLIENT_ID
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(
         JSON.stringify({
