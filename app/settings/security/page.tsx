@@ -4,7 +4,9 @@ import { useState, useCallback } from "react"
 import Link from "next/link"
 import useSWR from "swr"
 import { SettingsShell } from "@/components/settings/settings-shell"
+import { ChangeEmailDialog } from "@/components/settings/change-email-dialog"
 import { postJson, deleteJson, jsonFetcher, useSession } from "@/lib/client/api"
+import { changeEmailFormError } from "@/lib/settings/change-email"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -59,9 +61,18 @@ function parseUserAgent(ua?: string): { device: string; browser: string } {
 export default function SecuritySettingsPage() {
   const { session } = useSession()
   const isPasswordUser = session?.user?.authProvider === "password"
+  const providerLabel =
+    session?.user?.authProvider === "github"
+      ? "GitHub"
+      : session?.user?.authProvider === "google"
+        ? "Google"
+        : "a connected account"
 
   const [newEmail, setNewEmail] = useState("")
   const [emailSent, setEmailSent] = useState(false)
+  const [sentTo, setSentTo] = useState("")
+  const [emailDialogOpen, setEmailDialogOpen] = useState(false)
+  const [emailError, setEmailError] = useState<string | null>(null)
   const [changingEmail, setChangingEmail] = useState(false)
 
   const [currentPassword, setCurrentPassword] = useState("")
@@ -119,30 +130,35 @@ export default function SecuritySettingsPage() {
   }, [currentPassword, newPassword, confirmPassword])
 
   const handleChangeEmail = useCallback(async () => {
-    if (!newEmail) {
-      toast.error("Please enter a new email address")
-      return
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
-      toast.error("Please enter a valid email address")
-      return
-    }
-    if (session?.user?.email && newEmail.toLowerCase() === session.user.email.toLowerCase()) {
-      toast.error("This is already your current email address")
+    const error = changeEmailFormError({
+      newEmail,
+      currentEmail: session?.user?.email ?? "",
+      needsPassword: isPasswordUser,
+      currentPassword,
+    })
+    if (error) {
+      setEmailError(error)
       return
     }
 
     setChangingEmail(true)
+    setEmailError(null)
     try {
-      await postJson("/api/auth/change-email", { newEmail })
+      await postJson("/api/auth/change-email", { newEmail, currentPassword })
       setEmailSent(true)
+      setSentTo(newEmail)
+      setEmailDialogOpen(false)
+      setNewEmail("")
+      setCurrentPassword("")
       toast.success("Confirmation link sent! Check your new email inbox.")
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to send confirmation")
+      const message = err instanceof Error ? err.message : "Failed to send confirmation"
+      setEmailError(message)
+      toast.error(message)
     } finally {
       setChangingEmail(false)
     }
-  }, [newEmail, session])
+  }, [currentPassword, isPasswordUser, newEmail, session])
 
   const confirmRevoke = useCallback(async () => {
     if (!confirmAction) return
@@ -234,26 +250,37 @@ export default function SecuritySettingsPage() {
                 <p className="text-sm font-medium text-green-500">Confirmation sent</p>
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
-                We sent a confirmation link to <span className="font-medium">{newEmail}</span>. Click the link in the email to complete the change. The link expires in 1 hour.
+                We sent a confirmation link to <span className="font-medium">{sentTo}</span>. Click the link in the email to complete the change. The link expires in 1 hour.
               </p>
               <div className="mt-3">
-                <Button variant="outline" size="sm" onClick={() => { setEmailSent(false); setNewEmail("") }}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setEmailSent(false)
+                    setEmailError(null)
+                    setEmailDialogOpen(true)
+                  }}
+                >
                   Change to a different email
                 </Button>
               </div>
             </div>
           ) : (
             <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <Input
-                type="email"
-                value={newEmail}
-                onChange={(e) => setNewEmail(e.target.value)}
-                placeholder="new@email.com"
-                className="sm:max-w-sm"
-                aria-label="New email address"
-              />
-              <Button onClick={handleChangeEmail} disabled={changingEmail || !newEmail} variant="outline">
-                {changingEmail ? <Loader2 className="size-4 animate-spin" /> : "Send confirmation"}
+              <p className="text-sm text-muted-foreground">
+                We&apos;ll send a confirmation link before anything changes.
+              </p>
+              <Button
+                onClick={() => {
+                  setEmailError(null)
+                  setEmailDialogOpen(true)
+                }}
+                variant="outline"
+                className="sm:ml-auto"
+              >
+                <Mail className="size-4" aria-hidden />
+                Change email
               </Button>
             </div>
           )}
@@ -604,6 +631,30 @@ export default function SecuritySettingsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <ChangeEmailDialog
+        open={emailDialogOpen}
+        onOpenChange={(open) => {
+          setEmailDialogOpen(open)
+          if (!open) setEmailError(null)
+        }}
+        currentEmail={session?.user?.email ?? ""}
+        providerLabel={providerLabel}
+        needsPassword={isPasswordUser}
+        newEmail={newEmail}
+        currentPassword={currentPassword}
+        busy={changingEmail}
+        error={emailError}
+        onNewEmail={(value) => {
+          setNewEmail(value)
+          setEmailError(null)
+        }}
+        onCurrentPassword={(value) => {
+          setCurrentPassword(value)
+          setEmailError(null)
+        }}
+        onSubmit={() => void handleChangeEmail()}
+      />
     </SettingsShell>
   )
 }
