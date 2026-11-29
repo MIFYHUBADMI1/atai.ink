@@ -7,7 +7,7 @@ import {
   Loader2, AlertTriangle, Shield, Settings, Coins, DollarSign, Package,
   RefreshCw, CreditCard, Webhook, Key, ArrowRight, CheckCircle2, XCircle,
   TrendingUp, Star, Zap, MessageSquare, Brain, Hammer, Globe, Rocket, GitFork, Database, Gift, Sparkles,
-  Building2, SearchCheck,
+  Building2, SearchCheck, Code2,
 } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -101,6 +101,11 @@ interface BillingConfig {
   seoAuditCosts: {
     auditCost: number
     defaults: { auditCost: number }
+  }
+  builderCosts: {
+    promptCost: number
+    taskCost: number
+    defaults: { promptCost: number; taskCost: number }
   }
   deploymentCosts: {
     deployCost: number
@@ -561,6 +566,99 @@ function SeoAuditCostsCard({
             {saving ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
             Save
           </Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+// ── Coding-agent prompts & tasks — editable card ────────────────────────────
+
+function BuilderPromptCostsCard({
+  costs,
+  onSaved,
+}: {
+  costs: BillingConfig["builderCosts"]
+  onSaved: () => void
+}) {
+  const [promptCost, setPromptCost] = useState(String(costs.promptCost))
+  const [taskCost, setTaskCost] = useState(String(costs.taskCost))
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    setPromptCost(String(costs.promptCost))
+    setTaskCost(String(costs.taskCost))
+  }, [costs.promptCost, costs.taskCost])
+
+  const promptNum = Number(promptCost)
+  const taskNum = Number(taskCost)
+  const valid =
+    Number.isInteger(promptNum) && promptNum >= 0 && promptNum <= 100_000 &&
+    Number.isInteger(taskNum) && taskNum >= 0 && taskNum <= 100_000
+  const dirty = promptNum !== costs.promptCost || taskNum !== costs.taskCost
+
+  async function save() {
+    if (!valid || !dirty || saving) return
+    setSaving(true)
+    try {
+      await patchJson("/api/admin/billing/configuration", {
+        builder: { promptCost: promptNum, taskCost: taskNum },
+      })
+      toast.success("Coding-agent pricing updated.")
+      onSaved()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not update builder pricing.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Card>
+      <CardContent className="py-5">
+        <div className="mb-1 flex items-center gap-2">
+          <Code2 className="size-4 text-primary" />
+          <p className="font-medium">Coding-agent prompts &amp; tasks</p>
+          <Badge variant="secondary" className="ml-auto text-[10px]">Runtime-editable</Badge>
+        </div>
+        <p className="mb-4 text-xs text-muted-foreground">
+          Charged to the acting member. Prompt cost applies once when Atai generates and stores an implementation brief.
+          Task cost applies when an approved task is queued for dispatch. Set either to 0 to make that step free.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="builder-prompt-cost" className="text-xs text-muted-foreground">Prompt generation</label>
+          <input
+            id="builder-prompt-cost"
+            type="number"
+            min={0}
+            max={100000}
+            step={1}
+            value={promptCost}
+            onChange={(e) => setPromptCost(e.target.value)}
+            className="w-28 rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+          <label htmlFor="builder-task-cost" className="ml-3 text-xs text-muted-foreground">Task dispatch</label>
+          <input
+            id="builder-task-cost"
+            type="number"
+            min={0}
+            max={100000}
+            step={1}
+            value={taskCost}
+            onChange={(e) => setTaskCost(e.target.value)}
+            className="w-28 rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+          <span className="text-xs text-muted-foreground">credits</span>
+        </div>
+        {!valid ? <p className="mt-2 text-xs text-destructive">Use whole numbers between 0 and 100,000.</p> : null}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={save} disabled={!valid || !dirty || saving}>
+            {saving ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+            Save pricing
+          </Button>
+          <Link href="/admin/builders/prompts" className="text-xs font-medium text-primary underline-offset-4 hover:underline">
+            Open prompt audit
+          </Link>
         </div>
       </CardContent>
     </Card>
@@ -1230,6 +1328,7 @@ export default function AdminConfigurationPage() {
             ["#infrastructure", "Infrastructure"],
             ["#business", "Connecting a business"],
             ["#seo-audit", "SEO & site analysis"],
+            ["#builders", "Coding-agent prompts"],
             ["#deployment", "Deployment"],
             ["#visual-pricing", "Visual generation"],
             ["#collaborate", "AI collaboration"],
@@ -1395,6 +1494,13 @@ export default function AdminConfigurationPage() {
           <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-4">SEO &amp; Site Analysis</p>
           {config?.seoAuditCosts && (
             <SeoAuditCostsCard costs={config.seoAuditCosts} onSaved={() => mutate()} />
+          )}
+        </section>
+
+        <section id="builders" className="mt-8 scroll-mt-24">
+          <p className="mb-4 font-mono text-xs uppercase tracking-widest text-muted-foreground">Coding-Agent Prompts</p>
+          {config?.builderCosts && (
+            <BuilderPromptCostsCard costs={config.builderCosts} onSaved={() => mutate()} />
           )}
         </section>
 

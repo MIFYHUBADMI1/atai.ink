@@ -1,0 +1,78 @@
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+
+import type { BuilderDashboard } from "@/lib/connected-business/builders/service"
+import { BuilderWorkspace } from "./builder-workspace"
+
+const dashboard: BuilderDashboard = {
+  connections: [
+    {
+      id: "bld_1",
+      provider: "github",
+      status: "connected",
+      connectionType: "github_oauth",
+      capabilities: ["task_handoff", "issue_handoff", "repository"],
+      accountLabel: "@mira",
+      repoOwner: "mira",
+      repoName: "cakes",
+      branch: "main",
+      autopilot: false,
+      isDefault: false,
+      hasCredential: false,
+      connectedBy: "user_1",
+      connectedAt: 1,
+    },
+  ],
+  priorities: [
+    { index: 0, title: "Replace the PDF order form", priority: "immediate", explanation: "Mobile ordering is broken." },
+  ],
+  prompt: {
+    title: "[Atai] Replace the PDF order form",
+    body: "Implement a mobile order form.",
+    priorityTitle: "Replace the PDF order form",
+    priorityHorizon: "immediate",
+  },
+  tasks: [
+    {
+      id: "itask_1",
+      connectionId: "bld_1",
+      provider: "github",
+      title: "[Atai] Replace the PDF order form",
+      businessObjective: "Recover abandoned orders.",
+      expectedImpact: "More completed orders.",
+      priority: "immediate",
+      status: "dispatched",
+      approvalStatus: "approved",
+      dispatchKind: "handoff",
+      implementationPrompt: "Implement a mobile order form.",
+      externalTaskUrl: "https://github.com/mira/cakes/issues/42",
+      createdAt: 1,
+      updatedAt: 1,
+    },
+  ],
+  githubConnected: true,
+  githubUsername: "mira",
+  costs: { promptCost: 10, taskCost: 25 },
+  providers: [
+    { id: "cursor", capabilities: ["direct_dispatch", "execution_status", "pull_request", "repository"] },
+    { id: "github", capabilities: ["task_handoff", "issue_handoff", "repository"] },
+    { id: "lovable", capabilities: ["direct_dispatch", "follow_up", "execution_status", "task_handoff", "prompt_link"] },
+  ],
+}
+
+describe("BuilderWorkspace", () => {
+  it("shows direct dispatch only where it is real, and labels GitHub as a handoff", () => {
+    const html = renderToStaticMarkup(createElement(BuilderWorkspace, { businessId: "biz_1", initial: dashboard }))
+
+    expect(html).toContain("Cursor")
+    expect(html).toContain("Direct dispatch")
+    expect(html).toContain("Lovable")
+    expect(html).toContain("Direct dispatch")
+    expect(html).toContain("mira/cakes")
+    expect(html).toContain("Handed off to GitHub")
+    expect(html).toContain("Atai has not executed this task")
+    expect(html).not.toContain("gh-token")
+    expect(html).not.toContain("cursor-key")
+  })
+})

@@ -6,6 +6,7 @@ import {
   AppWindow,
   ArrowLeft,
   Building2,
+  Code2,
   LayoutDashboard,
   MessagesSquare,
   Settings,
@@ -29,6 +30,7 @@ export const BUSINESS_NAV = [
   { href: "", label: "Overview", icon: LayoutDashboard, tour: "nav-business-overview" },
   { href: "/applications", label: "Applications", icon: AppWindow, tour: "nav-business-applications" },
   { href: "/growth", label: "Growth", icon: TrendingUp, tour: "nav-business-growth" },
+  { href: "/builder", label: "Builder", icon: Code2, tour: "nav-business-builder" },
   { href: "/plan", label: "Plan", icon: MessagesSquare, tour: "nav-business-plan" },
   { href: "/money", label: "Money", icon: Wallet, tour: "nav-business-money" },
   { href: "/settings", label: "Settings", icon: Settings, tour: "nav-business-settings" },
@@ -57,11 +59,13 @@ export function BusinessShell({
   businessId,
   businessName,
   status,
+  showBuilder = true,
   children,
 }: {
   businessId: string
   businessName: string
   status: BusinessStatus
+  showBuilder?: boolean
   children: React.ReactNode
 }) {
   const pathname = usePathname()
@@ -110,7 +114,7 @@ export function BusinessShell({
             aria-label="Business workspace"
             className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
-            {BUSINESS_NAV.map((item) => {
+            {BUSINESS_NAV.filter((item) => item.href !== "/builder" || showBuilder).map((item) => {
               const href = `${root}${item.href}`
               const active = item.href === "" ? pathname === root : pathname.startsWith(href)
               const Icon = item.icon

@@ -48,8 +48,21 @@ export default async function BusinessLayout({
     throw error
   }
 
+  const canManageIntegrations = await requireBusinessAccess({
+    businessId,
+    actor: userActor(user.id),
+    permission: "integrations.manage",
+  })
+    .then(() => true)
+    .catch(() => false)
+
   return (
-    <BusinessShell businessId={business.id} businessName={business.name} status={business.status}>
+    <BusinessShell
+      businessId={business.id}
+      businessName={business.name}
+      status={business.status}
+      showBuilder={canManageIntegrations}
+    >
       {children}
     </BusinessShell>
   )

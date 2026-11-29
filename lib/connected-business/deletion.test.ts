@@ -19,6 +19,11 @@ vi.mock("@/lib/db/collections", async () => {
   const domains = fakeCollection()
   const conversations = fakeCollection()
   const pendingActions = fakeCollection()
+  const builderConnections = fakeCollection()
+  const builderTasks = fakeCollection()
+  const builderEvents = fakeCollection()
+  const builderJobs = fakeCollection()
+  const builderStates = fakeCollection()
   return {
     businessesCol: async () => businesses,
     connectedApplicationsCol: async () => applications,
@@ -26,7 +31,24 @@ vi.mock("@/lib/db/collections", async () => {
     businessDomainsCol: async () => domains,
     cofounderConversationsCol: async () => conversations,
     cofounderPendingActionsCol: async () => pendingActions,
-    __fakes: { businesses, applications, projects, domains, conversations, pendingActions },
+    builderConnectionsCol: async () => builderConnections,
+    implementationTasksCol: async () => builderTasks,
+    implementationTaskEventsCol: async () => builderEvents,
+    builderDispatchJobsCol: async () => builderJobs,
+    builderOAuthStatesCol: async () => builderStates,
+    __fakes: {
+      businesses,
+      applications,
+      projects,
+      domains,
+      conversations,
+      pendingActions,
+      builderConnections,
+      builderTasks,
+      builderEvents,
+      builderJobs,
+      builderStates,
+    },
   }
 })
 
@@ -40,6 +62,11 @@ interface Fakes {
   domains: { docs: Record<string, unknown>[] }
   conversations: { docs: Record<string, unknown>[] }
   pendingActions: { docs: Record<string, unknown>[] }
+  builderConnections: { docs: Record<string, unknown>[] }
+  builderTasks: { docs: Record<string, unknown>[] }
+  builderEvents: { docs: Record<string, unknown>[] }
+  builderJobs: { docs: Record<string, unknown>[] }
+  builderStates: { docs: Record<string, unknown>[] }
 }
 
 const fakes = (db as unknown as { __fakes: Fakes }).__fakes
@@ -54,6 +81,11 @@ beforeEach(() => {
   fakes.domains.docs.length = 0
   fakes.conversations.docs.length = 0
   fakes.pendingActions.docs.length = 0
+  fakes.builderConnections.docs.length = 0
+  fakes.builderTasks.docs.length = 0
+  fakes.builderEvents.docs.length = 0
+  fakes.builderJobs.docs.length = 0
+  fakes.builderStates.docs.length = 0
   requireBusinessAccess.mockResolvedValue({ business: { id: "biz_1" }, role: "owner" })
   deleteBusiness.mockResolvedValue({ business: { id: "biz_1" }, releasedClaims: 1 })
   getProject.mockResolvedValue({ id: "proj_1", userId: "u1" })
@@ -70,6 +102,22 @@ describe("deleteConnectedBusiness", () => {
     expect(deleteProject).toHaveBeenCalledWith("proj_1", "u1")
     expect(deleteProject.mock.invocationCallOrder[0]).toBeLessThan(deleteBusiness.mock.invocationCallOrder[0])
     expect(deleteBusiness).toHaveBeenCalledWith({ businessId: "biz_1", actor: owner })
+  })
+
+  it("removes builder credentials, tasks, jobs and OAuth states for the business", async () => {
+    fakes.builderConnections.docs.push({ id: "bc_1", businessId: "biz_1" })
+    fakes.builderTasks.docs.push({ id: "itask_1", businessId: "biz_1" })
+    fakes.builderEvents.docs.push({ id: "ite_1", businessId: "biz_1" })
+    fakes.builderJobs.docs.push({ id: "bdj_1", businessId: "biz_1" })
+    fakes.builderStates.docs.push({ id: "bos_1", businessId: "biz_1" })
+
+    await deleteConnectedBusiness({ businessId: "biz_1", actor: owner })
+
+    expect(fakes.builderConnections.docs).toHaveLength(0)
+    expect(fakes.builderTasks.docs).toHaveLength(0)
+    expect(fakes.builderEvents.docs).toHaveLength(0)
+    expect(fakes.builderJobs.docs).toHaveLength(0)
+    expect(fakes.builderStates.docs).toHaveLength(0)
   })
 
   it("follows the legacy project and application pointers", async () => {

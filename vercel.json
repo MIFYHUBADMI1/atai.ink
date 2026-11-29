@@ -28,6 +28,14 @@
     {
       "path": "/api/admin/infrastructure/billing-sweep",
       "schedule": "30 6 * * *"
+    },
+    {
+      "path": "/api/admin/builders/dispatch-sweep",
+      "schedule": "*/2 * * * *"
+    },
+    {
+      "path": "/api/admin/builders/status-sweep",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

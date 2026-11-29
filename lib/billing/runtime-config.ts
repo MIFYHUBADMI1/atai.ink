@@ -103,6 +103,19 @@ export const DEFAULT_EXISTING_BUSINESS_COSTS: ExistingBusinessCosts = {
   assessmentCost: 60,
 }
 
+const BuilderCostsSchema = z.object({
+  /** Credits charged when Atai generates and stores an implementation prompt. */
+  promptCost: z.number().int().min(0).max(100_000),
+  /** Credits charged when an approved task is handed to a coding agent. */
+  taskCost: z.number().int().min(0).max(100_000),
+})
+export type BuilderCosts = z.infer<typeof BuilderCostsSchema>
+
+export const DEFAULT_BUILDER_COSTS: BuilderCosts = {
+  promptCost: 10,
+  taskCost: 25,
+}
+
 const SeoAuditCostsSchema = z.object({
   /** Credits charged for one bounded SEO audit (a crawl of the site plus the
    *  on-page analysis). Admin-editable; never a code constant at the call site. */
@@ -298,6 +311,7 @@ const BillingSettingsSchema = z.object({
   mirrorPipeline: MirrorPipelineCostsSchema,
   existingBusiness: ExistingBusinessCostsSchema,
   seoAudit: SeoAuditCostsSchema,
+  builder: BuilderCostsSchema,
   deployment: DeploymentCostsSchema,
   visualPricing: VisualPricingSchema,
   forkPricing: ForkPricingSchema,
@@ -318,6 +332,7 @@ interface SettingsDoc {
   mirrorPipeline?: Partial<MirrorPipelineCosts>
   existingBusiness?: Partial<ExistingBusinessCosts>
   seoAudit?: Partial<SeoAuditCosts>
+  builder?: Partial<BuilderCosts>
   deployment?: Partial<DeploymentCosts>
   visualPricing?: Partial<VisualPricing>
   forkPricing?: Partial<ForkPricing>
@@ -349,6 +364,7 @@ async function loadSettings(): Promise<BillingSettings> {
     mirrorPipeline: { ...DEFAULT_MIRROR_PIPELINE_COSTS },
     existingBusiness: { ...DEFAULT_EXISTING_BUSINESS_COSTS },
     seoAudit: { ...DEFAULT_SEO_AUDIT_COSTS },
+    builder: { ...DEFAULT_BUILDER_COSTS },
     deployment: { ...DEFAULT_DEPLOYMENT_COSTS },
     visualPricing: { ...DEFAULT_VISUAL_PRICING_CONFIG },
     forkPricing: { ...DEFAULT_FORK_PRICING },
@@ -368,6 +384,7 @@ async function loadSettings(): Promise<BillingSettings> {
         mirrorPipeline: { ...DEFAULT_MIRROR_PIPELINE_COSTS, ...(doc.mirrorPipeline ?? {}) },
         existingBusiness: { ...DEFAULT_EXISTING_BUSINESS_COSTS, ...(doc.existingBusiness ?? {}) },
         seoAudit: { ...DEFAULT_SEO_AUDIT_COSTS, ...(doc.seoAudit ?? {}) },
+        builder: { ...DEFAULT_BUILDER_COSTS, ...(doc.builder ?? {}) },
         deployment: { ...DEFAULT_DEPLOYMENT_COSTS, ...(doc.deployment ?? {}) },
         visualPricing: { ...DEFAULT_VISUAL_PRICING_CONFIG, ...(doc.visualPricing ?? {}) },
         forkPricing: { ...DEFAULT_FORK_PRICING, ...(doc.forkPricing ?? {}) },
@@ -429,6 +446,12 @@ export async function getExistingBusinessCosts(): Promise<ExistingBusinessCosts>
 export async function getSeoAuditCosts(): Promise<SeoAuditCosts> {
   const settings = await loadSettings()
   return settings.seoAudit
+}
+
+/** Current coding-agent prompt/task costs (DB override over code defaults). */
+export async function getBuilderCosts(): Promise<BuilderCosts> {
+  const settings = await loadSettings()
+  return settings.builder
 }
 
 export async function getDeploymentCosts(): Promise<DeploymentCosts> {
@@ -537,6 +560,7 @@ export async function updateBillingSettings(
     mirrorPipeline?: Partial<MirrorPipelineCosts>
     existingBusiness?: Partial<ExistingBusinessCosts>
     seoAudit?: Partial<SeoAuditCosts>
+    builder?: Partial<BuilderCosts>
     deployment?: Partial<DeploymentCosts>
     visualPricing?: Partial<VisualPricing>
     forkPricing?: Partial<ForkPricing>
@@ -553,6 +577,7 @@ export async function updateBillingSettings(
     mirrorPipeline: { ...current.mirrorPipeline, ...(patch.mirrorPipeline ?? {}) },
     existingBusiness: { ...current.existingBusiness, ...(patch.existingBusiness ?? {}) },
     seoAudit: { ...current.seoAudit, ...(patch.seoAudit ?? {}) },
+    builder: { ...current.builder, ...(patch.builder ?? {}) },
     deployment: { ...current.deployment, ...(patch.deployment ?? {}) },
     visualPricing: { ...current.visualPricing, ...(patch.visualPricing ?? {}) },
     forkPricing: { ...current.forkPricing, ...(patch.forkPricing ?? {}) },

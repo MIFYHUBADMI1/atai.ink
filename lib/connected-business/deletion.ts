@@ -2,9 +2,14 @@ import "server-only"
 
 import { AppError } from "@/lib/errors"
 import {
+  builderConnectionsCol,
+  builderDispatchJobsCol,
+  builderOAuthStatesCol,
   businessDomainsCol,
   businessesCol,
   cofounderConversationsCol,
+  implementationTaskEventsCol,
+  implementationTasksCol,
   cofounderPendingActionsCol,
   connectedApplicationsCol,
   projectsCol,
@@ -52,6 +57,15 @@ export async function deleteConnectedBusiness(input: {
   for (const projectId of await linkedProjectIds(input.businessId)) {
     if (await deleteAnchorProject(projectId)) deletedProjectIds.push(projectId)
   }
+
+  // Builder credentials, prompts and queued work belong to this business only.
+  await Promise.all([
+    (await builderConnectionsCol()).deleteMany({ businessId: input.businessId }),
+    (await implementationTasksCol()).deleteMany({ businessId: input.businessId }),
+    (await implementationTaskEventsCol()).deleteMany({ businessId: input.businessId }),
+    (await builderDispatchJobsCol()).deleteMany({ businessId: input.businessId }),
+    (await builderOAuthStatesCol()).deleteMany({ businessId: input.businessId }),
+  ])
 
   // Detach the operate co-founder's references: the transcript itself is kept,
   // but it can no longer point at a business that does not exist.

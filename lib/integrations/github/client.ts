@@ -241,3 +241,31 @@ export async function pushFilesToRepo(
 
   return { commitSha: newCommit.sha }
 }
+
+// ─── Issues ──────────────────────────────────────────────────────────────────
+
+export interface GitHubIssue {
+  number: number
+  html_url: string
+  title: string
+}
+
+/**
+ * Universal fallback for builders without a public prompt API (Replit, Bolt,
+ * v0). A structured issue is something those agents and GitHub Copilot can
+ * pick up, and the founder can review it before any code changes.
+ */
+export async function createIssue(
+  accessToken: string,
+  owner: string,
+  repo: string,
+  title: string,
+  body: string,
+): Promise<GitHubIssue> {
+  return ghFetch<GitHubIssue>(
+    "POST",
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues`,
+    accessToken,
+    { title, body },
+  )
+}

@@ -2,6 +2,13 @@ import { getDb } from "@/lib/db/mongodb"
 import type { UserDoc, SessionDoc, VerificationTokenDoc, RateLimitDoc, ProjectAssetDoc, ProjectAttachmentDoc, ProviderUsageDoc, TopUpDoc, PublishEventDoc, ReferralDoc, DocFeedbackDoc, WebhookEventDoc, PlanningRunDoc, ProjectLikeDoc, UserFollowDoc, ProjectForkDoc, ProjectGitHubDoc, SeoAuditDoc, ContentItemDoc, BrandProfileDoc, GrowthTaskDoc, GrowthTaskHistoryDoc, CampaignDoc, CampaignHistoryDoc, AnalyticsEventDoc, BillingResourceLockDoc, BillingResourceHoldDoc } from "@/lib/types/db"
 import type { BusinessDoc, BusinessMemberDoc, BusinessRolloutDoc, ConnectedApplicationDoc } from "@/lib/types/business"
 import type {
+  BuilderConnectionDoc,
+  BuilderDispatchJobDoc,
+  BuilderOAuthStateDoc,
+  ImplementationTaskDoc,
+  ImplementationTaskEventDoc,
+} from "@/lib/types/builder"
+import type {
   FeatureRequestDoc,
   FeatureRequestInternalNoteDoc,
   FeatureRequestStatusHistoryDoc,
@@ -314,6 +321,31 @@ export async function businessMembersCol() {
 /** Admin-controlled rollout switch for the connected-business workspace. */
 export async function businessRolloutCol() {
   return (await getDbCached()).collection<BusinessRolloutDoc>("business_rollout")
+}
+
+/** One builder connection per business and provider. Secrets are ciphertext. */
+export async function builderConnectionsCol() {
+  return (await getDbCached()).collection<BuilderConnectionDoc>("builder_connections")
+}
+
+/** Durable implementation tasks. The prompt and every external id live here. */
+export async function implementationTasksCol() {
+  return (await getDbCached()).collection<ImplementationTaskDoc>("implementation_tasks")
+}
+
+/** Append-only task lifecycle trail. */
+export async function implementationTaskEventsCol() {
+  return (await getDbCached()).collection<ImplementationTaskEventDoc>("implementation_task_events")
+}
+
+/** Durable dispatch outbox. Provider work is claimed here, not in the browser request. */
+export async function builderDispatchJobsCol() {
+  return (await getDbCached()).collection<BuilderDispatchJobDoc>("builder_dispatch_jobs")
+}
+
+/** Short-lived Lovable MCP OAuth state; deleted on callback. */
+export async function builderOAuthStatesCol() {
+  return (await getDbCached()).collection<BuilderOAuthStateDoc>("builder_oauth_states")
 }
 
 export async function featureRequestsCol() {
@@ -1062,8 +1094,17 @@ async function runEnsureIndexes(): Promise<void> {
   // business_domains; these indexes enforce the model's own invariants. A
   // failure here is logged and retried on a later call, but it does prevent
   // __mirrorIndexesReady from being set for that attempt.
-  const [businesses, applications, members, domains, rollout] = await Promise.all([
-    businessesCol(), connectedApplicationsCol(), businessMembersCol(), businessDomainsCol(), businessRolloutCol(),
+  const [businesses, applications, members, domains, rollout, builderConnections, implementationTasks, implementationTaskEvents, builderDispatchJobs, builderOAuthStates] = await Promise.all([
+    businessesCol(),
+    connectedApplicationsCol(),
+    businessMembersCol(),
+    businessDomainsCol(),
+    businessRolloutCol(),
+    builderConnectionsCol(),
+    implementationTasksCol(),
+    implementationTaskEventsCol(),
+    builderDispatchJobsCol(),
+    builderOAuthStatesCol(),
   ])
   await batchedIndexCreation([
     businesses.createIndex(
@@ -1108,5 +1149,21 @@ async function runEnsureIndexes(): Promise<void> {
     // One settings document. Without this, two admins saving at the same moment
     // can both upsert and leave two documents disagreeing about who is allowed in.
     rollout.createIndex({ id: 1 }, { unique: true, name: "business_rollout_singleton" }),
+    builderConnections.createIndex({ id: 1 }, { unique: true, name: "builder_connections_id_unique" }),
+    builderConnections.createIndex(
+      { businessId: 1, provider: 1 },
+      { unique: true, name: "builder_connections_business_provider_unique" },
+    ),
+    implementationTasks.createIndex({ id: 1 }, { unique: true, name: "implementation_tasks_id_unique" }),
+    implementationTasks.createIndex({ businessId: 1, createdAt: -1 }, { name: "implementation_tasks_business_time" }),
+    implementationTasks.createIndex({ connectionId: 1, status: 1 }, { name: "implementation_tasks_connection_status" }),
+    implementationTaskEvents.createIndex({ id: 1 }, { unique: true, name: "implementation_task_events_id_unique" }),
+    implementationTaskEvents.createIndex({ taskId: 1, createdAt: 1 }, { name: "implementation_task_events_task_time" }),
+    builderDispatchJobs.createIndex({ id: 1 }, { unique: true, name: "builder_dispatch_jobs_id_unique" }),
+    builderDispatchJobs.createIndex({ status: 1, nextAttemptAt: 1 }, { name: "builder_dispatch_jobs_ready" }),
+    builderDispatchJobs.createIndex({ taskId: 1, status: 1 }, { name: "builder_dispatch_jobs_task_status" }),
+    builderOAuthStates.createIndex({ id: 1 }, { unique: true, name: "builder_oauth_states_id_unique" }),
+    builderOAuthStates.createIndex({ state: 1 }, { unique: true, name: "builder_oauth_states_state_unique" }),
+    builderOAuthStates.createIndex({ expiresAt: 1 }, { name: "builder_oauth_states_expiry" }),
   ])
 }

@@ -25,6 +25,7 @@ vi.mock("@/lib/billing/runtime-config", () => ({
   getMirrorPipelineCosts: mocks.getMirrorPipelineCosts,
   getExistingBusinessCosts: mocks.getExistingBusinessCosts,
   getSeoAuditCosts: vi.fn(async () => ({ auditCost: 100 })),
+  getBuilderCosts: vi.fn(async () => ({ promptCost: 10, taskCost: 25 })),
   getDeploymentCosts: mocks.getDeploymentCosts,
   getVisualPricing: mocks.getVisualPricing,
   getForkPricing: mocks.getForkPricing,
@@ -40,6 +41,7 @@ vi.mock("@/lib/billing/runtime-config", () => ({
   },
   DEFAULT_EXISTING_BUSINESS_COSTS: { readCost: 1, assessmentCost: 2 },
   DEFAULT_SEO_AUDIT_COSTS: { auditCost: 100 },
+  DEFAULT_BUILDER_COSTS: { promptCost: 10, taskCost: 25 },
   DEFAULT_DEPLOYMENT_COSTS: { deployCost: 1 },
   DEFAULT_VISUAL_PRICING_CONFIG: {
     markup: 1.45, creditsPerUsd: 4000, fallbackCredits: 1600, estimatedCredits: 1000,
