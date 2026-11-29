@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   insertToken: vi.fn(),
   deleteTokens: vi.fn(),
   findUser: vi.fn(),
+  grantBudget: vi.fn(),
+  device: vi.fn(() => "device-1"),
 }))
 
 vi.mock("@/lib/auth/session", () => ({ requireUser: mocks.requireUser }))
@@ -18,6 +20,10 @@ vi.mock("@/lib/auth/crypto", async (importOriginal) => {
 })
 vi.mock("@/lib/auth/users", () => ({ normalizeEmail: (value: string) => value.trim().toLowerCase() }))
 vi.mock("@/lib/auth/rate-limit", () => ({ checkRateLimit: mocks.rateLimit }))
+vi.mock("@/lib/auth/verification-resend-store", () => ({
+  deviceBucketForRequest: mocks.device,
+  grantEmailChangeResendBudget: mocks.grantBudget,
+}))
 vi.mock("@/lib/auth/request-limit", () => ({ checkAuthRequest: mocks.ingress }))
 vi.mock("@/lib/email/mailer", () => ({ sendMail: mocks.sendMail }))
 vi.mock("@/lib/db/collections", () => ({
@@ -31,6 +37,7 @@ vi.mock("@/lib/env", () => ({
 }))
 
 import { POST } from "./route"
+import { AppError } from "@/lib/errors"
 
 const user = {
   id: "u1",
@@ -54,6 +61,7 @@ beforeEach(() => {
   mocks.findUser.mockResolvedValue(null)
   mocks.deleteTokens.mockResolvedValue({ deletedCount: 0 })
   mocks.insertToken.mockResolvedValue({ insertedId: "t1" })
+  mocks.grantBudget.mockResolvedValue(undefined)
 })
 
 describe("POST /api/auth/change-email", () => {
@@ -86,6 +94,11 @@ describe("POST /api/auth/change-email", () => {
     const token = mocks.insertToken.mock.calls[0][0]
     expect(token.purpose).toBe("email_change")
     expect(token.metadata).toEqual({ newEmail: "new@example.com", oldEmail: "ada@example.com" })
+    expect(mocks.grantBudget).toHaveBeenCalledWith({
+      userId: "u1",
+      email: "new@example.com",
+      device: "device-1",
+    })
     expect(mocks.sendMail).toHaveBeenCalledWith(
       expect.objectContaining({ to: "new@example.com" }),
     )
@@ -114,6 +127,42 @@ describe("POST /api/auth/change-email", () => {
     const response = await POST(request({ newEmail: "ada@example.com", currentPassword: "right" }))
 
     expect(response.status).toBe(422)
+    expect(mocks.insertToken).not.toHaveBeenCalled()
+  })
+
+  it("does not carry a resend budget for an already verified account", async () => {
+    mocks.requireUser.mockResolvedValue({ ...user, emailVerified: true })
+
+    const response = await POST(request({ newEmail: "new@example.com", currentPassword: "right" }))
+
+    expect(response.status).toBe(200)
+    expect(mocks.grantBudget).not.toHaveBeenCalled()
+  })
+
+  it("refuses during the 3-minute cooldown", async () => {
+    mocks.rateLimit.mockImplementation(({ action }: { action: string }) => {
+      if (action === "change_email_cooldown") {
+        throw new AppError("RATE_LIMITED", "Please wait a few minutes before requesting another email change.")
+      }
+    })
+
+    const response = await POST(request({ newEmail: "new@example.com", currentPassword: "right" }))
+
+    expect(response.status).toBe(429)
+    expect(mocks.insertToken).not.toHaveBeenCalled()
+    expect(mocks.sendMail).not.toHaveBeenCalled()
+  })
+
+  it("refuses beyond three email changes in 24 hours", async () => {
+    mocks.rateLimit.mockImplementation(({ action }: { action: string }) => {
+      if (action === "change_email") {
+        throw new AppError("RATE_LIMITED", "You've requested too many email changes today. Try again in 24 hours.")
+      }
+    })
+
+    const response = await POST(request({ newEmail: "new@example.com", currentPassword: "right" }))
+
+    expect(response.status).toBe(429)
     expect(mocks.insertToken).not.toHaveBeenCalled()
   })
 })

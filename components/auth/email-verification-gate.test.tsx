@@ -6,6 +6,7 @@ import {
   EmailVerificationGateView,
   type EmailVerificationGateViewProps,
 } from "./email-verification-gate-view"
+import { computeVerificationResendState } from "@/lib/auth/verification-resend"
 
 const noop = () => {}
 
@@ -15,6 +16,8 @@ function props(overrides: Partial<EmailVerificationGateViewProps> = {}): EmailVe
     provider: "password",
     sending: false,
     checking: false,
+    resend: null,
+    now: 0,
     feedback: null,
     changeOpen: false,
     changeBusy: false,
@@ -71,5 +74,40 @@ describe("EmailVerificationGateView", () => {
     expect(html).toContain('id="gate-new-email"')
     expect(html).not.toContain('id="gate-current-password"')
     expect(html).toContain("You signed in with GitHub")
+  })
+
+  it("shows the remaining resends and disables the button during cooldown", () => {
+    const now = 1_700_000_000_000
+    const resend = computeVerificationResendState(
+      {
+        account: { count: 1, windowStart: now - 1_000 },
+        email: { count: 1, windowStart: now - 1_000 },
+        device: { count: 1, windowStart: now - 1_000 },
+        lastSentAt: now - 90_000,
+      },
+      now,
+    )
+
+    const html = render({ resend, now })
+
+    expect(html).toContain("Resend in 1:30")
+    expect(html).toContain("You can resend in")
+  })
+
+  it("shows the 24-hour lockout", () => {
+    const now = 1_700_000_000_000
+    const resend = computeVerificationResendState(
+      {
+        account: { count: 3, windowStart: now - 1_000 },
+        email: { count: 3, windowStart: now - 1_000 },
+        device: { count: 3, windowStart: now - 1_000 },
+      },
+      now,
+    )
+
+    const html = render({ resend, now })
+
+    expect(html).toContain("Resends locked")
+    expect(html).toContain("used all 3 resends")
   })
 })

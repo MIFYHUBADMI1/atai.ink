@@ -4,7 +4,8 @@ const mocks = vi.hoisted(() => ({
   ingress: vi.fn(), accountLimit: vi.fn(), findUser: vi.fn(), verify: vi.fn(), dummy: vi.fn(),
   createUser: vi.fn(), session: vi.fn(), setCookie: vi.fn(), hash: vi.fn(), verification: vi.fn(),
   claim: vi.fn(), markVerified: vi.fn(), updateUser: vi.fn(), requireUser: vi.fn(), setPassword: vi.fn(), revoke: vi.fn(),
-  sessionLimit: vi.fn(), password: vi.fn(),
+  sessionLimit: vi.fn(), password: vi.fn(), recordInitial: vi.fn(), grantResendBudget: vi.fn(),
+  consumeResend: vi.fn(), resendState: vi.fn(), device: vi.fn(() => "test-device"),
 }))
 vi.mock("@/lib/auth/request-limit", () => ({ checkAuthRequest: mocks.ingress }))
 vi.mock("@/lib/auth/rate-limit", () => ({ checkRateLimit: mocks.accountLimit }))
@@ -25,6 +26,13 @@ vi.mock("@/lib/auth/session", () => ({
 // policy so they never depend on Have I Been Pwned being reachable.
 vi.mock("@/lib/auth/password-policy", () => ({ assertPasswordAcceptable: mocks.password }))
 vi.mock("@/lib/auth/verification", () => ({ issueAndSendVerificationEmail: mocks.verification }))
+vi.mock("@/lib/auth/verification-resend-store", () => ({
+  recordInitialVerificationSend: mocks.recordInitial,
+  grantEmailChangeResendBudget: mocks.grantResendBudget,
+  consumeVerificationResend: mocks.consumeResend,
+  getVerificationResendState: mocks.resendState,
+  deviceBucketForRequest: mocks.device,
+}))
 vi.mock("@/lib/referrals/referrals", () => ({ captureReferral: vi.fn(), processVerificationReward: vi.fn(async () => false) }))
 vi.mock("@/lib/logging/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }))
 vi.mock("@/lib/db/collections", () => ({
@@ -62,6 +70,8 @@ beforeEach(() => {
   mocks.setPassword.mockResolvedValue(true)
   mocks.sessionLimit.mockResolvedValue(false)
   mocks.password.mockResolvedValue(undefined)
+  mocks.recordInitial.mockResolvedValue(undefined)
+  mocks.grantResendBudget.mockResolvedValue(undefined)
 })
 
 describe("auth ingress ordering", () => {
@@ -120,7 +130,15 @@ describe("registration contract", () => {
     mocks.findUser.mockResolvedValue(null)
     expect((await register(request(credentials))).status).toBe(201)
     expect(mocks.verification).toHaveBeenCalledWith(user.id, user.email, undefined)
+    expect(mocks.recordInitial).toHaveBeenCalledWith(user.id)
     expect(mocks.setCookie).toHaveBeenCalledWith("session")
+  })
+  it("does not start the resend cooldown when the first email was not sent", async () => {
+    mocks.findUser.mockResolvedValue(null)
+    mocks.verification.mockResolvedValue({ sent: false, reason: "unconfigured" })
+
+    expect((await register(request(credentials))).status).toBe(201)
+    expect(mocks.recordInitial).not.toHaveBeenCalled()
   })
 })
 

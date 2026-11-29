@@ -1,15 +1,18 @@
 "use client"
 
-import { useState, type FormEvent } from "react"
+import { useCallback, useEffect, useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
+import { toast } from "sonner"
 
 import { EmailVerificationGateView, type EmailGateFeedback } from "@/components/auth/email-verification-gate-view"
 import { jsonFetcher, postJson, useSession, type SessionInfo } from "@/lib/client/api"
+import type { VerificationResendState } from "@/lib/auth/verification-resend"
 
-type ResendResult =
+type ResendResult = (
   | { sent: true }
   | { sent: false; reason: "unconfigured" | "delivery_failed" }
   | { alreadyVerified: true }
+) & { resend?: VerificationResendState }
 
 type ChangeResult = { sent: true } | { sent: false; reason: "unconfigured" | "delivery_failed" }
 
@@ -36,29 +39,81 @@ export function EmailVerificationGate({
   const [changeBusy, setChangeBusy] = useState(false)
   const [newEmail, setNewEmail] = useState("")
   const [currentPassword, setCurrentPassword] = useState("")
+  const [resend, setResend] = useState<VerificationResendState | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+
+  const refreshResendState = useCallback(async () => {
+    try {
+      const data = await jsonFetcher<{ resend: VerificationResendState }>("/api/auth/resend-verification")
+      setResend(data.resend)
+    } catch {
+      // The server enforces the same policy; a read failure must not hide the
+      // gate or pretend the button is available.
+    }
+  }, [])
+
+  useEffect(() => {
+    void refreshResendState()
+  }, [refreshResendState])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   async function handleResend() {
     setSending(true)
     setFeedback(null)
     try {
       const result = await postJson<ResendResult>("/api/auth/resend-verification")
+      if (result.resend) setResend(result.resend)
       if ("alreadyVerified" in result && result.alreadyVerified) {
         await refresh()
         router.replace(next)
         return
       }
       if ("sent" in result && result.sent) {
-        setFeedback({ kind: "success", message: `Verification email sent to ${email}. Open it to finish.` })
+        if (!result.resend) {
+          toast.success("Verification email sent. Check your inbox.")
+          setFeedback({ kind: "success", message: `Verification email sent to ${email}.` })
+        } else {
+          const remaining = result.resend.remaining
+          const locked = result.resend.reason === "locked" || Boolean(result.resend.lockedUntil)
+          if (locked || remaining === 0) {
+            toast.warning("No resends left — resends are locked for 24 hours.")
+            setFeedback({
+              kind: "success",
+              message: "Verification email sent. That was your last resend for 24 hours, so resends are now locked.",
+            })
+          } else if (remaining === 1) {
+            toast.success("Verification email sent. 1 resend left today.")
+            toast.warning("This is your last resend for 24 hours. If you hit the limit, resends will be locked for 24 hours.")
+            setFeedback({
+              kind: "success",
+              message: "Verification email sent. You have 1 resend left today — using it will lock resends for 24 hours.",
+            })
+          } else {
+            toast.success(`Verification email sent. You have ${remaining} resends left today.`)
+            setFeedback({
+              kind: "success",
+              message: `Verification email sent to ${email}. You have ${remaining} resends left today.`,
+            })
+          }
+        }
       } else if ("reason" in result && result.reason === "unconfigured") {
-        setFeedback({
-          kind: "error",
-          message: "Email delivery isn't configured on this deployment yet. Contact hi@atai.ink for help.",
-        })
+        const message = "Email delivery isn't configured on this deployment yet. Contact hi@atai.ink for help."
+        toast.error(message)
+        setFeedback({ kind: "error", message })
       } else {
-        setFeedback({ kind: "error", message: "We couldn't send the email. Please try again in a moment." })
+        const message = "We couldn't send the email. Please try again in a moment."
+        toast.error(message)
+        setFeedback({ kind: "error", message })
       }
     } catch (error) {
-      setFeedback({ kind: "error", message: error instanceof Error ? error.message : "We couldn't send the email." })
+      const message = error instanceof Error ? error.message : "We couldn't send the email."
+      toast.error(message)
+      setFeedback({ kind: "error", message })
+      await refreshResendState()
     } finally {
       setSending(false)
     }
@@ -96,6 +151,7 @@ export function EmailVerificationGate({
         setChangeOpen(false)
         setNewEmail("")
         setCurrentPassword("")
+        await refreshResendState()
       } else if ("reason" in result && result.reason === "unconfigured") {
         setFeedback({
           kind: "error",
@@ -125,6 +181,8 @@ export function EmailVerificationGate({
       provider={provider}
       sending={sending}
       checking={checking}
+      resend={resend}
+      now={now}
       feedback={feedback}
       changeOpen={changeOpen}
       changeBusy={changeBusy}

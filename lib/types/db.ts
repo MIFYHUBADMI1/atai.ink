@@ -238,6 +238,8 @@ export interface RateLimitDoc {
   count: number
   windowStart: number
   expiresAt: Date
+  /** Verification resends only: extra attempts earned by correcting an address. */
+  extraGranted?: number
 }
 
 export interface ProjectAssetDoc {

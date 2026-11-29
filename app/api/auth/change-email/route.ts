@@ -6,6 +6,7 @@ import { generateToken, hashToken, verifyPassword } from "@/lib/auth/crypto"
 import { sendMail } from "@/lib/email/mailer"
 import { emailChangeEmail } from "@/lib/email/templates"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
+import { deviceBucketForRequest, grantEmailChangeResendBudget } from "@/lib/auth/verification-resend-store"
 import { getPublicBaseUrl, isSmtpConfigured } from "@/lib/env"
 import { normalizeEmail } from "@/lib/auth/users"
 import { AppError } from "@/lib/errors"
@@ -59,13 +60,22 @@ export async function POST(req: Request) {
       return fail("VALIDATION", "This email address is already associated with another account.", 422)
     }
 
-    // Rate limit: max 3 email change requests per hour
+    // Rate limit: a 3-minute cooldown and at most 3 requests per 24 hours.
+    await checkRateLimit({
+      action: "change_email_cooldown",
+      identifier: user.id,
+      limit: 1,
+      windowMs: 3 * 60 * 1000,
+      errorCode: "RATE_LIMITED",
+      message: "Please wait a few minutes before requesting another email change.",
+    })
     await checkRateLimit({
       action: "change_email",
       identifier: user.id,
       limit: 3,
-      windowMs: 60 * 60 * 1000,
+      windowMs: 24 * 60 * 60 * 1000,
       errorCode: "RATE_LIMITED",
+      message: "You've requested too many email changes today. Try again in 24 hours.",
     })
 
     // Issue a confirmation token
@@ -86,6 +96,23 @@ export async function POST(req: Request) {
       createdAt: now,
       expiresAt: new Date(now + 60 * 60 * 1000), // 1 hour
     })
+
+    // Correcting an unverified address keeps the resend usage and earns at
+    // most two extra attempts; it must never reset the counter to 3.
+    if (!user.emailVerified) {
+      try {
+        await grantEmailChangeResendBudget({
+          userId: user.id,
+          email: newEmail,
+          device: deviceBucketForRequest(req),
+        })
+      } catch (e) {
+        logger.error("email.change_email", "could not carry resend budget", {
+          userId: user.id,
+          error: e instanceof Error ? e.message : String(e),
+        })
+      }
+    }
 
     if (!isSmtpConfigured()) {
       logger.warn("email.change_email_skipped", "SMTP not configured", { userId: user.id })

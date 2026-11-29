@@ -2,6 +2,8 @@ import type { FormEvent } from "react"
 import {
   AlertCircle,
   CheckCircle2,
+  Clock3,
+  LockKeyhole,
   LogOut,
   MailCheck,
   PencilLine,
@@ -14,6 +16,7 @@ import { BrandLogo } from "@/components/brand-logo"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { resendUiState, type VerificationResendState } from "@/lib/auth/verification-resend"
 
 export type EmailGateFeedback = { kind: "success" | "error" | "info"; message: string }
 
@@ -22,6 +25,10 @@ export interface EmailVerificationGateViewProps {
   provider: string
   sending: boolean
   checking: boolean
+  /** null until the gate has loaded the read-only resend state. */
+  resend: VerificationResendState | null
+  /** Passed from the container's clock so the countdown re-renders. */
+  now: number
   feedback: EmailGateFeedback | null
   changeOpen: boolean
   changeBusy: boolean
@@ -46,6 +53,8 @@ export function EmailVerificationGateView({
   provider,
   sending,
   checking,
+  resend,
+  now,
   feedback,
   changeOpen,
   changeBusy,
@@ -60,6 +69,7 @@ export function EmailVerificationGateView({
   onChangeEmail,
   onSignOut,
 }: EmailVerificationGateViewProps) {
+  const resendUi = resendUiState(resend, now)
   const feedbackTone =
     feedback?.kind === "success"
       ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
@@ -123,10 +133,38 @@ export function EmailVerificationGateView({
           ) : null}
 
           <div className="mt-6 flex flex-col gap-2">
-            <Button type="button" size="lg" className="h-11 w-full" onClick={onResend} disabled={sending}>
-              <Send className="size-4" aria-hidden />
-              {sending ? "Sending…" : "Resend verification email"}
+            <Button
+              type="button"
+              size="lg"
+              className="h-11 w-full"
+              onClick={onResend}
+              disabled={sending || resendUi.disabled}
+            >
+              {resendUi.disabled && resendUi.tone !== "warning" ? (
+                <Clock3 className="size-4" aria-hidden />
+              ) : (
+                <Send className="size-4" aria-hidden />
+              )}
+              {sending ? "Sending…" : resendUi.label}
             </Button>
+            {resendUi.detail ? (
+              <div
+                className={
+                  resendUi.tone === "locked"
+                    ? "flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
+                    : resendUi.tone === "warning"
+                      ? "flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-sm text-amber-700 dark:text-amber-300"
+                      : "flex items-start gap-2 px-1 text-xs leading-5 text-muted-foreground"
+                }
+              >
+                {resendUi.tone === "locked" ? (
+                  <LockKeyhole className="mt-0.5 size-4 shrink-0" aria-hidden />
+                ) : resendUi.tone === "warning" ? (
+                  <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                ) : null}
+                <p className="leading-5">{resendUi.detail}</p>
+              </div>
+            ) : null}
             <Button
               type="button"
               variant="outline"

@@ -14,11 +14,12 @@ export async function checkRateLimit(params: {
   limit: number
   windowMs: number
   errorCode?: "RATE_LIMITED" | "VERIFICATION_RATE_LIMITED"
+  message?: string
 }): Promise<void> {
   const key = `${params.action}:${params.identifier}`
   const now = Date.now()
   function reject(expiresAt: number): never {
-    const error = new AppError(params.errorCode ?? "RATE_LIMITED")
+    const error = new AppError(params.errorCode ?? "RATE_LIMITED", params.message)
     error.retryAfterSeconds = Math.max(1, Math.ceil((expiresAt - now) / 1000))
     throw error
   }
@@ -50,7 +51,7 @@ export async function checkRateLimit(params: {
   try {
     await col.updateOne(
       { key, windowStart: { $lte: now - params.windowMs } },
-      { $set: { key, count: 1, windowStart: now, expiresAt: new Date(now + params.windowMs) } },
+      { $set: { key, count: 1, windowStart: now, expiresAt: new Date(now + params.windowMs) }, $unset: { extraGranted: 1 } },
       { upsert: true },
     )
   } catch (error) {

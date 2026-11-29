@@ -18,7 +18,8 @@ export async function POST(request: Request) {
     const body = await readAuthBody(request)
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : ""
     if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return ok({ sent: true })
-    await checkRateLimit({ action: "password_reset", identifier: hashToken(email), limit: 3, windowMs: 60 * 60 * 1000, errorCode: "VERIFICATION_RATE_LIMITED" })
+    await checkRateLimit({ action: "password_reset_cooldown", identifier: hashToken(email), limit: 1, windowMs: 3 * 60 * 1000, errorCode: "VERIFICATION_RATE_LIMITED", message: "Please wait a few minutes before requesting another reset email." })
+    await checkRateLimit({ action: "password_reset", identifier: hashToken(email), limit: 3, windowMs: 24 * 60 * 60 * 1000, errorCode: "VERIFICATION_RATE_LIMITED", message: "You've requested too many password reset emails today. Try again in 24 hours." })
     // Keep every account-dependent operation outside the response path, not just SMTP.
     after(async () => {
       try {

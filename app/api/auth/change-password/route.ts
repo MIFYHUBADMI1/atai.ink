@@ -20,12 +20,19 @@ export async function POST(req: Request) {
       return fail("VALIDATION", "Please provide your current and new password.", 422)
     }
 
-    // Rate limit: max 5 password changes per hour
+    // Rate limit: max 5 password changes per hour and per day.
     await checkRateLimit({
       action: "password_change",
       identifier: user.id,
       limit: 5,
       windowMs: 60 * 60 * 1000,
+    })
+    await checkRateLimit({
+      action: "password_change_daily",
+      identifier: user.id,
+      limit: 5,
+      windowMs: 24 * 60 * 60 * 1000,
+      message: "You've changed your password too many times today. Try again in 24 hours.",
     })
 
     // Password-auth users must verify current password

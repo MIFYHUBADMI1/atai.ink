@@ -5,6 +5,7 @@ import { assertPasswordAcceptable } from "@/lib/auth/password-policy"
 import { createSession, setSessionCookie } from "@/lib/auth/session"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { issueAndSendVerificationEmail } from "@/lib/auth/verification"
+import { recordInitialVerificationSend } from "@/lib/auth/verification-resend-store"
 import { captureReferral } from "@/lib/referrals/referrals"
 import { logger } from "@/lib/logging/logger"
 import { checkAuthRequest } from "@/lib/auth/request-limit"
@@ -65,6 +66,18 @@ export async function POST(req: Request) {
 
     logger.info("api.auth.register", "user created, issuing verification email", { userId: user.id })
     const verification = await issueAndSendVerificationEmail(user.id, user.email, user.name)
+    // The first send starts the 3-minute resend cooldown. A failure here must
+    // never turn a successful signup into an error.
+    if (verification?.sent) {
+      try {
+        await recordInitialVerificationSend(user.id)
+      } catch (e) {
+        logger.error("api.auth.register", "could not record verification cooldown", {
+          userId: user.id,
+          error: e instanceof Error ? e.message : String(e),
+        })
+      }
+    }
     logger.info("api.auth.register", "verification email result", { userId: user.id, sent: verification?.sent ?? false })
 
     // Capture referral relationship if a referral code was provided
