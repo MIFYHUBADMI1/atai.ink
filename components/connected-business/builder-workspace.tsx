@@ -4,14 +4,18 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { toast } from "sonner"
 import {
+  ArrowRight,
   ArrowUpRight,
   Check,
+  CheckCircle2,
+  CircleDot,
   Clipboard,
-  Code2,
+  Clock,
+  LayoutGrid,
+  ListChecks,
   Loader2,
   RefreshCw,
   Send,
-  ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react"
@@ -29,7 +33,10 @@ import type {
 } from "@/lib/connected-business/builders/service"
 import { CAPABILITY_LABEL, PROVIDER_META } from "@/lib/connected-business/builders/provider-meta"
 import type { BuilderProvider, ImplementationTaskStatus, ProviderCapability } from "@/lib/types/builder"
+import { BuilderHero } from "./builder-hero"
+import { BuilderInfoBanner, BuilderProCard, HowItWorks } from "./builder-sections"
 import { Chip, SectionCard } from "./page-ui"
+import { ProviderLogo } from "./provider-logo"
 
 const STATUS_LABEL: Record<ImplementationTaskStatus, string> = {
   draft: "Draft",
@@ -60,11 +67,7 @@ const STATUS_TONE: Record<ImplementationTaskStatus, "muted" | "primary" | "succe
 }
 
 function ProviderMark({ provider }: { provider: BuilderProvider }) {
-  return (
-    <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border bg-background font-mono text-[11px] font-semibold tracking-tight text-foreground">
-      {PROVIDER_META[provider].mark}
-    </span>
-  )
+  return <ProviderLogo provider={provider} size="md" />
 }
 
 function CapabilityChips({ provider, capabilities }: { provider: BuilderProvider; capabilities: ProviderCapability[] }) {
@@ -423,7 +426,13 @@ function ConnectionCard({
             <p className="mt-1 text-sm leading-6 text-muted-foreground">{meta.blurb}</p>
           </div>
         </div>
-        {connection ? <Chip tone="success">Connected</Chip> : <Chip tone="muted">Not connected</Chip>}
+        {connection ? (
+          <Chip tone={connection.status === "connected" ? "success" : connection.status === "needs_attention" ? "warning" : "muted"}>
+            {connection.status === "connected" ? "Connected" : connection.status === "needs_attention" ? "Needs attention" : "Disconnected"}
+          </Chip>
+        ) : (
+          <Chip tone="muted">Not connected</Chip>
+        )}
       </div>
 
       {connection ? (
@@ -441,11 +450,17 @@ function ConnectionCard({
                 {connection.lovableProjectName ?? connection.lovableProjectId}
               </span>
             ) : null}
+            {connection.accountLabel ? <span className="rounded-lg border border-border px-2 py-1">{connection.accountLabel}</span> : null}
             {connection.isDefault ? <Chip tone="primary">Default target</Chip> : null}
             {connection.autopilot ? <Chip tone="primary">Autopilot</Chip> : null}
             <span className="rounded-lg border border-border px-2 py-1">
               Connected {new Date(connection.connectedAt).toLocaleDateString()}
             </span>
+            {connection.lastSyncedAt ? (
+              <span className="rounded-lg border border-border px-2 py-1">
+                Last sync {new Date(connection.lastSyncedAt).toLocaleDateString()}
+              </span>
+            ) : null}
           </div>
           <CapabilityChips provider={provider} capabilities={capabilities} />
           {provider === "lovable" ? (
@@ -594,8 +609,19 @@ function ConnectionCard({
   )
 }
 
-export function BuilderWorkspace({ businessId, initial }: { businessId: string; initial: BuilderDashboard }) {
+export function BuilderWorkspace({
+  businessId,
+  initial,
+  businessActive,
+  domainVerified,
+}: {
+  businessId: string
+  initial: BuilderDashboard
+  businessActive: boolean
+  domainVerified: boolean
+}) {
   const [data, setData] = useState(initial)
+  const [selectedProvider, setSelectedProvider] = useState<BuilderProvider | null>(null)
   const [priorityIndex, setPriorityIndex] = useState(
     () => initial.priorities.find((priority) => priority.priority === "immediate")?.index ?? 0,
   )
@@ -694,13 +720,197 @@ export function BuilderWorkspace({ businessId, initial }: { businessId: string; 
     }
   }
 
+  function scrollToId(id: string) {
+    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }))
+  }
+
+  function openProvider(provider: BuilderProvider) {
+    setSelectedProvider(provider)
+    scrollToId("provider-connection")
+  }
+
+  const firstUnconnected =
+    data.providers.find(
+      (provider) => !data.connections.some((connection) => connection.provider === provider.id && connection.status === "connected"),
+    )?.id ?? data.providers[0]?.id
+
+  const selectedConfig = selectedProvider
+    ? data.providers.find((provider) => provider.id === selectedProvider)
+    : undefined
+  const selectedConnection = selectedProvider
+    ? data.connections.find((connection) => connection.provider === selectedProvider)
+    : undefined
+
+  const activeTasks = data.tasks.filter((task) =>
+    ["approved", "dispatching", "dispatched", "agent_working", "awaiting_input", "awaiting_change_review"].includes(task.status),
+  ).length
+  const pendingTasks = data.tasks.filter((task) => task.status === "awaiting_review").length
+  const completedTasks = data.tasks.filter((task) => task.status === "completed").length
+
+  useEffect(() => {
+    if (lovableError) setSelectedProvider("lovable")
+  }, [lovableError])
+
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5 sm:gap-6">
+      <BuilderHero
+        businessActive={businessActive}
+        domainVerified={domainVerified}
+        onConnect={() => {
+          if (firstUnconnected) openProvider(firstUnconnected)
+          else scrollToId("coding-platforms")
+        }}
+        onLearn={() => scrollToId("how-it-works")}
+      />
+
+      {error ? (
+        <p className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>
+      ) : null}
+
+      <section
+        id="coding-platforms"
+        className="scroll-mt-24 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_18px_50px_-38px_rgba(15,23,42,0.25)] sm:p-5 dark:border-slate-800 dark:bg-slate-900"
+      >
+        <div className="grid gap-5 xl:grid-cols-[320px_minmax(0,1fr)] xl:items-start">
+          <div className="flex items-start gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600 ring-1 ring-blue-100 dark:bg-blue-950/50 dark:text-blue-300 dark:ring-blue-900/60">
+              <LayoutGrid className="size-5" aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold tracking-tight text-slate-950 dark:text-white">Supported Coding Platforms</h2>
+              <p className="mt-1 text-sm leading-6 text-slate-500 dark:text-slate-400">
+                Connect with your preferred coding agent from the most popular platforms.
+              </p>
+              <p className="mt-2 text-xs font-medium text-slate-400 dark:text-slate-500">
+                {data.connections.filter((connection) => connection.status === "connected").length} connected
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-4 2xl:grid-cols-8">
+            {data.providers.map((provider) => {
+              const meta = PROVIDER_META[provider.id]
+              const connection = data.connections.find((item) => item.provider === provider.id)
+              const connected = connection?.status === "connected"
+              const needsAttention = connection?.status === "needs_attention"
+              const disconnected = connection?.status === "disconnected"
+              const selected = selectedProvider === provider.id
+              return (
+                <button
+                  key={provider.id}
+                  type="button"
+                  onClick={() => openProvider(provider.id)}
+                  aria-pressed={selected}
+                  className={cn(
+                    "group flex min-h-[132px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl border bg-white p-3 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-slate-950",
+                    connected
+                      ? "border-emerald-200 bg-emerald-50/40 dark:border-emerald-900/60 dark:bg-emerald-950/20"
+                      : needsAttention
+                        ? "border-amber-200 bg-amber-50/40 dark:border-amber-900/60 dark:bg-amber-950/20"
+                        : "border-slate-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_14px_30px_-24px_rgba(37,99,235,0.5)] dark:border-slate-800 dark:hover:border-blue-800",
+                    selected && "border-blue-300 ring-2 ring-blue-500/25 dark:border-blue-700",
+                  )}
+                >
+                  <ProviderLogo provider={provider.id} size="md" />
+                  <span className="mt-1 max-w-full truncate text-xs font-semibold text-slate-900 dark:text-slate-100">{meta.label}</span>
+                  <span className="max-w-full truncate text-[10px] leading-4 text-slate-500 dark:text-slate-400">{meta.short}</span>
+                  <span className={cn("mt-auto inline-flex items-center gap-1 text-[10px] font-medium", connected ? "text-emerald-600 dark:text-emerald-400" : needsAttention ? "text-amber-600 dark:text-amber-400" : "text-slate-400")}>
+                    {connected ? <CheckCircle2 className="size-3" aria-hidden /> : <CircleDot className="size-3" aria-hidden />}
+                    {connected ? "Connected" : needsAttention ? "Needs attention" : disconnected ? "Reconnect" : "Connect"}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-slate-400">Capabilities</span>
+          {Array.from(new Set(data.providers.flatMap((provider) => provider.capabilities))).map((capability) => (
+            <Chip key={capability} tone="muted">{CAPABILITY_LABEL[capability]}</Chip>
+          ))}
+        </div>
+
+        {data.connections.filter((connection) => connection.status === "connected").length > 0 ? (
+          <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-slate-400">Connected builders</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {data.connections
+                .filter((connection) => connection.status === "connected")
+                .map((connection) => {
+                  const meta = PROVIDER_META[connection.provider]
+                  const target = connection.repoOwner && connection.repoName
+                    ? `${connection.repoOwner}/${connection.repoName}`
+                    : connection.lovableProjectName ?? connection.projectUrl ?? connection.accountLabel ?? "Connected"
+                  return (
+                    <button
+                      key={connection.id}
+                      type="button"
+                      onClick={() => openProvider(connection.provider)}
+                      className="flex min-w-0 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-2.5 text-left transition-colors hover:border-blue-200 hover:bg-white dark:border-slate-800 dark:bg-slate-950/40 dark:hover:border-blue-800"
+                    >
+                      <ProviderLogo provider={connection.provider} size="sm" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-semibold text-slate-900 dark:text-slate-100">{meta.label}</span>
+                        <span className="block truncate text-[11px] text-slate-500 dark:text-slate-400">{target}</span>
+                      </span>
+                      <span className="shrink-0 text-[11px] font-semibold text-blue-600 dark:text-blue-300">Manage</span>
+                    </button>
+                  )
+                })}
+            </div>
+          </div>
+        ) : null}
+
+        {selectedConfig ? (
+          <div id="provider-connection" className="mt-5 scroll-mt-24 border-t border-slate-200 pt-5 dark:border-slate-800">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-slate-400">Connection details</p>
+                <p className="mt-0.5 truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  {PROVIDER_META[selectedConfig.id].label}
+                </p>
+              </div>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedProvider(null)}>
+                <X className="size-3.5" aria-hidden />
+                Close
+              </Button>
+            </div>
+            <ConnectionCard
+              key={selectedConfig.id}
+              businessId={businessId}
+              provider={selectedConfig.id}
+              capabilities={selectedConfig.capabilities}
+              connection={selectedConnection}
+              githubConnected={data.githubConnected}
+              busy={Boolean(selectedConnection && busy === `create:${selectedConnection.id}`)}
+              costs={data.costs}
+              lovableOAuth={data.lovableOAuth}
+              lovableError={selectedConfig.id === "lovable" ? lovableError : null}
+              onChanged={refresh}
+              onCreateTask={createTask}
+            />
+          </div>
+        ) : (
+          <p className="mt-5 rounded-xl border border-dashed border-slate-200 px-4 py-3 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+            Choose a platform above to connect it or manage an existing connection.
+          </p>
+        )}
+      </section>
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-stretch">
+        <HowItWorks />
+        <BuilderProCard />
+      </div>
+
+      <BuilderInfoBanner />
+
       <SectionCard
         icon={Sparkles}
-        title="The next move"
+        title="Next implementation brief"
         description="Atai turns its assessment into a precise implementation brief. Review it before anything leaves Atai."
         actions={data.prompt ? <CopyButton text={data.prompt.body} /> : null}
+        className="border-slate-200/80 bg-white shadow-[0_18px_50px_-40px_rgba(15,23,42,0.25)] dark:border-slate-800 dark:bg-slate-900"
       >
         {data.priorities.length > 0 ? (
           <div className="mb-4 flex flex-wrap gap-2">
@@ -712,8 +922,8 @@ export function BuilderWorkspace({ businessId, initial }: { businessId: string; 
                 className={cn(
                   "rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
                   priorityIndex === priority.index
-                    ? "border-primary/40 bg-primary/10 text-primary"
-                    : "border-border text-muted-foreground hover:bg-muted/50",
+                    ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
+                    : "border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/60",
                 )}
               >
                 {priority.priority.replace("_", " ")} · {priority.title}
@@ -722,52 +932,52 @@ export function BuilderWorkspace({ businessId, initial }: { businessId: string; 
           </div>
         ) : null}
         {data.prompt ? (
-          <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-border bg-muted/30 p-4 font-mono text-[11px] leading-5 text-foreground">
+          <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-slate-200 bg-slate-50 p-4 font-mono text-[11px] leading-5 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
             {data.prompt.body}
           </pre>
         ) : (
-          <div className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
+          <div className="rounded-xl border border-dashed border-slate-200 p-4 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
             {data.promptUnavailableReason ?? "Finish your co-founder's first read first."}
           </div>
         )}
       </SectionCard>
 
       <SectionCard
-        icon={Code2}
-        title="Connect your coding agent"
-        description="Atai plans the work. Your builder implements it. GitHub Issues are a handoff, not remote execution."
+        icon={ListChecks}
+        title="Implementation activity"
+        description="Approved tasks, handoffs and execution status. A GitHub handoff is not reported as agent execution."
+        className="border-slate-200/80 bg-white shadow-[0_18px_50px_-40px_rgba(15,23,42,0.25)] dark:border-slate-800 dark:bg-slate-900"
       >
-        {error ? <p className="mb-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p> : null}
-        <div className="grid gap-3 lg:grid-cols-2">
-          {data.providers.map((provider) => {
-            const connection = data.connections.find((item) => item.provider === provider.id)
-            return (
-              <ConnectionCard
-                key={provider.id}
-                businessId={businessId}
-                provider={provider.id}
-                capabilities={provider.capabilities}
-                connection={connection}
-                githubConnected={data.githubConnected}
-                busy={Boolean(connection && busy === `create:${connection.id}`)}
-                costs={data.costs}
-                lovableOAuth={data.lovableOAuth}
-                lovableError={provider.id === "lovable" ? lovableError : null}
-                onChanged={refresh}
-                onCreateTask={createTask}
-              />
-            )
-          })}
+        <div className="mb-4 grid grid-cols-3 gap-2">
+          <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3 dark:border-blue-900/50 dark:bg-blue-950/20">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-blue-600 dark:text-blue-300">Active</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900 dark:text-white">{activeTasks}</p>
+          </div>
+          <div className="rounded-xl border border-amber-100 bg-amber-50/60 p-3 dark:border-amber-900/50 dark:bg-amber-950/20">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-amber-600 dark:text-amber-300">Awaiting review</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900 dark:text-white">{pendingTasks}</p>
+          </div>
+          <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-3 dark:border-emerald-900/50 dark:bg-emerald-950/20">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-emerald-600 dark:text-emerald-300">Completed</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900 dark:text-white">{completedTasks}</p>
+          </div>
         </div>
-      </SectionCard>
-
-      <SectionCard
-        icon={ShieldCheck}
-        title="Implementation tasks"
-        description="Nothing is sent until you approve it. A handoff to GitHub is labelled as a handoff; it is not reported as agent execution."
-      >
         {data.tasks.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No tasks yet. Create one from a connected builder above.</p>
+          <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-slate-200 p-4 dark:border-slate-800">
+            <span className="grid size-9 place-items-center rounded-xl bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+              <Clock className="size-4" aria-hidden />
+            </span>
+            <div>
+              <p className="text-sm font-medium text-slate-900 dark:text-slate-100">No implementation tasks yet</p>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Connect a builder, create an implementation task, then approve it before anything leaves Atai.
+              </p>
+            </div>
+            <Button type="button" variant="outline" size="sm" onClick={() => scrollToId("coding-platforms")}>
+              Choose a builder
+              <ArrowRight className="size-3.5" aria-hidden />
+            </Button>
+          </div>
         ) : (
           <ul className="flex flex-col gap-3">
             {data.tasks.map((task) => (

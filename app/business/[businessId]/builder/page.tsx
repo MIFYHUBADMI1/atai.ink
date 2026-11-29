@@ -1,8 +1,9 @@
 import Link from "next/link"
-import { Code2, ShieldCheck } from "lucide-react"
+import { ShieldCheck } from "lucide-react"
 
+import { BuilderBreadcrumb } from "@/components/connected-business/builder-sections"
 import { BuilderWorkspace } from "@/components/connected-business/builder-workspace"
-import { Chip, EmptyPanel, PageHero } from "@/components/connected-business/page-ui"
+import { EmptyPanel } from "@/components/connected-business/page-ui"
 import { buttonVariants } from "@/components/ui/button"
 import { builderDashboard } from "@/lib/connected-business/builders/service"
 import { businessPageContext } from "@/lib/connected-business/page-context"
@@ -21,7 +22,8 @@ export default async function BusinessBuilderPage({ params }: { params: Promise<
   const { businessId } = await params
   const { user, business, project } = await businessPageContext(businessId, "integrations.manage")
   const domains = project ? await listProjectDomains(project.id) : []
-  if (!domains.some((domain) => domain.status === "verified")) {
+  const domainVerified = domains.some((domain) => domain.status === "verified")
+  if (!domainVerified) {
     return (
       <EmptyPanel
         icon={ShieldCheck}
@@ -42,25 +44,14 @@ export default async function BusinessBuilderPage({ params }: { params: Promise<
   })
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHero
-        eyebrow="Builder"
-        title="Connect your coding agent"
-        description="Atai owns the business read, the plan and the orchestration. Your coding agent owns the implementation. Nothing is sent until you approve a task."
-        meta={
-          <>
-            <Chip tone="primary">
-              <Code2 className="size-3" aria-hidden />
-              {dashboard.connections.length} connected
-            </Chip>
-            <Chip tone="muted">
-              <ShieldCheck className="size-3" aria-hidden />
-              Approval-first
-            </Chip>
-          </>
-        }
+    <div className="flex flex-col gap-5 sm:gap-6">
+      <BuilderBreadcrumb businessId={business.id} businessName={business.name} />
+      <BuilderWorkspace
+        businessId={business.id}
+        initial={dashboard}
+        businessActive={business.status === "active"}
+        domainVerified={domainVerified}
       />
-      <BuilderWorkspace businessId={business.id} initial={dashboard} />
     </div>
   )
 }

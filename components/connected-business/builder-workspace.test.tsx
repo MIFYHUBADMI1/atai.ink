@@ -90,9 +90,47 @@ describe("BuilderWorkspace", () => {
     expect(html).toContain("Client secret")
   })
 
-  it("shows direct dispatch only where it is real, and labels GitHub as a handoff", () => {
-    const html = renderToStaticMarkup(createElement(BuilderWorkspace, { businessId: "biz_1", initial: dashboard }))
 
+  it("renders an honest unconnected state with no fake activity", () => {
+    const html = renderToStaticMarkup(
+      createElement(BuilderWorkspace, {
+        businessId: "biz_1",
+        initial: {
+          ...dashboard,
+          connections: [],
+          tasks: [],
+          prompt: null,
+          priorities: [],
+        },
+        businessActive: false,
+        domainVerified: true,
+      }),
+    )
+
+    expect(html).toContain("Domain Verified")
+    expect(html).not.toContain("Business Connected")
+    expect(html).toContain("Choose a platform above")
+    expect(html).toContain("No implementation tasks yet")
+    expect(html).toContain("Connect Your Builder")
+  })
+
+  it("shows direct dispatch only where it is real, and labels GitHub as a handoff", () => {
+    const html = renderToStaticMarkup(
+      createElement(BuilderWorkspace, {
+        businessId: "biz_1",
+        initial: dashboard,
+        businessActive: true,
+        domainVerified: true,
+      }),
+    )
+
+    expect(html).toContain("Connect Your")
+    expect(html).toContain("Business Connected")
+    expect(html).toContain("Domain Verified")
+    expect(html).toContain("Supported Coding Platforms")
+    expect(html).toContain("Connected builders")
+    expect(html).toContain("How It Works")
+    expect(html).toContain("Supercharge Your Development")
     expect(html).toContain("Cursor")
     expect(html).toContain("Direct dispatch")
     expect(html).toContain("Lovable")
