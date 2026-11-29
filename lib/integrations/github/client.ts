@@ -51,6 +51,8 @@ export interface GitHubRepo {
   description?: string
   /** GitHub's primary-language guess (e.g. "TypeScript", "Python"). */
   language?: string | null
+  /** Repository size in kilobytes; 0 means an empty repository. */
+  size?: number
   permissions?: { push: boolean; pull: boolean; admin: boolean }
 }
 

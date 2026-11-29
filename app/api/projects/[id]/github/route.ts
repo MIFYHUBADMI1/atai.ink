@@ -4,12 +4,15 @@ import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import { projectGitHubCol, usersCol } from "@/lib/db/collections"
 import { getRepo, GitHubApiError } from "@/lib/integrations/github/client"
 import { pushProjectToGitHub } from "@/lib/integrations/github/push"
+import { keepAlive } from "@/lib/server/keep-alive"
 import { ObjectId } from "mongodb"
 
 /**
  * GET /api/projects/:id/github
  * Returns the current GitHub integration for a project.
  */
+export const maxDuration = 300
+
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await requireUser()
@@ -109,7 +112,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     // If push mode and project is built, do initial push fire-and-forget
     if (body.mode === "push" && project.totalumProjectId) {
-      void pushProjectToGitHub({
+      keepAlive(pushProjectToGitHub({
         projectId:       id,
         totalumProjectId: project.totalumProjectId,
         accessToken:     userDoc.githubAccessToken,
@@ -117,7 +120,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         repoName:        body.repoName.trim(),
         branch,
         commitMessage:   `chore: initial sync from Atai — ${project.name}`,
-      }).catch(err => console.error("[github] initial push failed", err))
+      }).catch(err => console.error("[github] initial push failed", err)))
     }
 
     return ok({ connected: true, mode: body.mode, repoOwner: body.repoOwner, repoName: body.repoName, branch })

@@ -1,4 +1,5 @@
 import "server-only"
+import { keepAlive } from "@/lib/server/keep-alive"
 import { z } from "zod"
 import {
   getRuntimePricingRules,
@@ -89,7 +90,7 @@ function auditPricingChange(params: {
   rule: RuntimePricingRule
   changes?: Record<string, unknown>
 }): void {
-  void logAuditAction({
+  keepAlive(logAuditAction({
     adminUserId: params.adminId,
     action: params.action,
     userId: params.rule.createdBy,
@@ -102,7 +103,7 @@ function auditPricingChange(params: {
       mode: params.rule.mode,
       ...params.changes,
     },
-  }) // logAuditAction already swallows + logs internally
+  })) // logAuditAction already swallows + logs internally
 }
 
 /** Deterministic rule id (`rpr_<random>`). */

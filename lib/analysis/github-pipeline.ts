@@ -62,38 +62,40 @@ export async function runGitHubAnalysis(projectId: string): Promise<void> {
 
     // A private repository's zipball URL is not readable by the builder, so
     // do not publish it as the source. The snapshot below is the real input.
-    let repoPrivate = false
-    let repoLanguage: string | undefined
-    try {
-      const repo = await getRepo(token, repoOwner, repoName)
-      repoPrivate = repo.private
-      repoLanguage = repo.language ?? undefined
-    } catch (e) {
-      if (e instanceof GitHubApiError && (e.status === 401 || e.status === 403)) {
-        await markPipelineFailure(
-          projectId,
-          "understand",
-          token
-            ? "❌ Access denied. Check that your GitHub account can open this repository, or try again if GitHub is rate-limiting requests."
-            : "❌ This repository is private, or GitHub is rate-limiting anonymous requests. Connect your GitHub account in Settings → Profile, or try again shortly.",
-          token
-            ? "Access denied or rate-limited by GitHub."
-            : "This appears to be a private repository, or GitHub is rate-limiting anonymous access.",
-        )
-        return
+    let repoPrivate = ghDoc.repoPrivate ?? false
+    let repoLanguage = ghDoc.repoLanguage
+    if (ghDoc.repoPrivate === undefined) {
+      try {
+        const repo = await getRepo(token, repoOwner, repoName)
+        repoPrivate = repo.private
+        repoLanguage = repo.language ?? undefined
+      } catch (e) {
+        if (e instanceof GitHubApiError && (e.status === 401 || e.status === 403)) {
+          await markPipelineFailure(
+            projectId,
+            "understand",
+            token
+              ? "❌ Access denied. Check that your GitHub account can open this repository, or try again if GitHub is rate-limiting requests."
+              : "❌ This repository is private, or GitHub is rate-limiting anonymous requests. Connect your GitHub account in Settings → Profile, or try again shortly.",
+            token
+              ? "Access denied or rate-limited by GitHub."
+              : "This appears to be a private repository, or GitHub is rate-limiting anonymous access.",
+          )
+          return
+        }
+        if (e instanceof GitHubApiError && e.status === 404) {
+          await markPipelineFailure(
+            projectId,
+            "understand",
+            token
+              ? "❌ Repository not found, or your GitHub account does not have access to it."
+              : "❌ This repository is private or does not exist. Please connect your GitHub account in Settings → Profile to access private repositories.",
+            token ? "Repository not found or access denied." : "This appears to be a private or missing repository. Connect GitHub to access it.",
+          )
+          return
+        }
+        // README/tree reads below surface other access errors.
       }
-      if (e instanceof GitHubApiError && e.status === 404) {
-        await markPipelineFailure(
-          projectId,
-          "understand",
-          token
-            ? "❌ Repository not found, or your GitHub account does not have access to it."
-            : "❌ This repository is private or does not exist. Please connect your GitHub account in Settings → Profile to access private repositories.",
-          token ? "Repository not found or access denied." : "This appears to be a private or missing repository. Connect GitHub to access it.",
-        )
-        return
-      }
-      // README/tree reads below surface other access errors.
     }
 
     if (token) {

@@ -28,6 +28,8 @@ const ActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("pay"), idempotencyKey: z.string().min(8).max(120) }).strict(),
 ])
 
+export const maxDuration = 60
+
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string; requestId: string }> }) {
   try {
     const user = await requireUser()

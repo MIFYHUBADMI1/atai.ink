@@ -5,6 +5,7 @@ import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import { checkProjectOwnership } from "@/lib/runtime/ownership"
 import { createAdRequest, listAdRequests } from "@/lib/marketing/ads/requests"
 import { notifyAdRequestSubmitted } from "@/lib/marketing/ads/request-notifications"
+import { keepAlive } from "@/lib/server/keep-alive"
 import { AD_REQUEST_BOUNDS } from "@/lib/marketing/ads/request-shared"
 import { AD_REQUEST_CREATION_MODES } from "@/lib/types/ads"
 
@@ -112,6 +113,8 @@ const PostSchema = z
   })
   .strict()
 
+export const maxDuration = 60
+
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await requireUser()
@@ -138,11 +141,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       idempotencyKey: parsed.data.idempotencyKey,
       submission: parsed.data.submission,
     })
-    void notifyAdRequestSubmitted({
+    keepAlive(notifyAdRequestSubmitted({
       request,
       founderEmail: user.email,
       founderName: user.name,
-    })
+    }))
     return ok({ request: { id: request.id, status: request.status, submittedAt: request.submittedAt } })
   } catch (e) {
     return handleRouteError("api.projects.ads.requests.post", e)

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({ after: vi.fn() }))
@@ -24,5 +25,15 @@ describe("keepPipelineAlive", () => {
     })
 
     expect(() => keepPipelineAlive(Promise.resolve())).not.toThrow()
+  })
+
+  it("never detaches project creation or recovery pipelines", () => {
+    const createSource = readFileSync("lib/projects/create-project.ts", "utf8")
+    const recoverySource = readFileSync("lib/projects/pipeline-recovery.ts", "utf8")
+
+    expect(createSource).not.toMatch(/void\s+startProjectPipeline/)
+    expect(createSource).toContain("await startAnalysis(project)")
+    expect(recoverySource).not.toMatch(/void\s+runWithAutoRetry/)
+    expect(recoverySource).toContain("keepPipelineAlive(runWithAutoRetry")
   })
 })

@@ -75,7 +75,7 @@ beforeEach(() => {
   mocks.startProjectPipeline.mockReset().mockResolvedValue(undefined)
   mocks.startPlanRegeneration.mockReset().mockResolvedValue({ ok: true, status: 202, message: "Planning restarted." })
   mocks.findUser.mockReset().mockResolvedValue({ id: USER, githubAccessToken: null })
-  mocks.getRepo.mockReset().mockResolvedValue({ private: false })
+  mocks.getRepo.mockReset().mockResolvedValue({ private: false, default_branch: "main" })
   mocks.insertGitHub.mockReset().mockResolvedValue(undefined)
 })
 
@@ -182,10 +182,29 @@ describe("createUserProject — one business, one account", () => {
     expect(body.error.message).toMatch(/private or does not exist/i)
   })
 
+  it("rejects an empty repository before creating anything", async () => {
+    mocks.getRepo.mockResolvedValue({ private: false, default_branch: "main", size: 0 })
+
+    const result = await createUserProject(USER, {
+      mode: "github",
+      name: "Empty",
+      githubRepoOwner: "owner",
+      githubRepoName: "empty",
+      githubSubMode: "clone",
+    })
+
+    expect(mocks.createProject).not.toHaveBeenCalled()
+    const error = (result as { error: Response }).error
+    expect(error.status).toBe(422)
+    const body = await error.json()
+    expect(body.error.code).toBe("GITHUB_REPO_NOT_FOUND")
+    expect(body.error.message).toMatch(/empty/i)
+  })
+
   it("creates a GitHub project and awaits the pipeline start", async () => {
     mocks.createProject.mockResolvedValue(undefined)
     mocks.findUser.mockResolvedValue({ id: USER, githubAccessToken: "tok" })
-    mocks.getRepo.mockResolvedValue({ private: false, language: "TypeScript", default_branch: "master" })
+    mocks.getRepo.mockResolvedValue({ private: false, language: "TypeScript", default_branch: "master", size: 10 })
 
     const result = await createUserProject(USER, {
       mode: "github",
@@ -203,6 +222,8 @@ describe("createUserProject — one business, one account", () => {
       repoOwner: "owner",
       repoName: "billing",
       branch: "master",
+      repoPrivate: false,
+      repoLanguage: "TypeScript",
     }))
     expect(mocks.startProjectPipeline).toHaveBeenCalledWith(projectId)
   })

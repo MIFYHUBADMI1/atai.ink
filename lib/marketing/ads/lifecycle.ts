@@ -1,4 +1,5 @@
 import "server-only"
+import { keepAlive } from "@/lib/server/keep-alive"
 
 /**
  * Admin and founder lifecycle operations for advertising requests.
@@ -123,7 +124,7 @@ export async function transitionAdRequest(input: {
     to: input.to,
   })
   if (input.notify !== false) {
-    void notifyAdRequestStatus(updated)
+    keepAlive(notifyAdRequestStatus(updated))
   }
   return updated
 }
@@ -209,7 +210,7 @@ export async function addAdRequestNote(input: {
     { returnDocument: "after" },
   )) as AdCampaignRequestDoc | null
   if (!updated) throw new AppError("VALIDATION")
-  if (input.visibility === "founder") void notifyAdRequestStatus(updated)
+  if (input.visibility === "founder") keepAlive(notifyAdRequestStatus(updated))
   return updated
 }
 
@@ -241,7 +242,7 @@ export async function requestMoreInfo(input: {
     detail,
     visibility: "founder",
   })
-  void notifyAdRequestStatus(moved)
+  keepAlive(notifyAdRequestStatus(moved))
   return moved
 }
 
@@ -288,7 +289,7 @@ export async function issueProposal(input: {
     toStatus: nextStatus,
     visibility: "founder",
   })
-  void notifyAdRequestStatus(updated)
+  keepAlive(notifyAdRequestStatus(updated))
   return updated
 }
 

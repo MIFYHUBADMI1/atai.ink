@@ -3,6 +3,7 @@ import { logger } from "@/lib/logging/logger"
 import { fail } from "@/lib/api/respond"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { startPlanRegeneration, startProjectPipeline } from "@/lib/projects/pipeline-recovery"
+import { keepAlive } from "@/lib/server/keep-alive"
 import { saveProjectAttachments } from "@/lib/projects/attachments"
 import { authorizeProjectCreation, ENTITLEMENT_ENFORCEMENT_ENABLED } from "@/lib/billing/entitlements/require"
 import { normalizeUrl } from "@/lib/integrations/firecrawl/service"
@@ -99,17 +100,41 @@ async function validateGitHubRepository(
   userId: string,
   owner: string,
   name: string,
-): Promise<{ ok: true; defaultBranch?: string } | { ok: false; message: string }> {
+  requestedBranch?: string,
+): Promise<
+  | { ok: true; defaultBranch: string; private?: boolean; language?: string }
+  | {
+      ok: false
+      code: "GITHUB_REPO_NOT_FOUND" | "GITHUB_ACCESS_DENIED"
+      message: string
+    }
+> {
   const user = await (await usersCol()).findOne({ id: userId })
   const token = user?.githubAccessToken || null
+
   try {
     const repo = await getRepo(token, owner, name)
-    return { ok: true, defaultBranch: repo.default_branch }
+    if (repo.size === 0) {
+      return {
+        ok: false,
+        code: "GITHUB_REPO_NOT_FOUND",
+        message: "This repository is empty. Atai needs at least one commit and a README to rebuild from it.",
+      }
+    }
+    // An empty branch field means "use the repository's default", not a
+    // hard-coded `main`: an older repository may still use `master`.
+    return {
+      ok: true,
+      defaultBranch: requestedBranch?.trim() || repo.default_branch || "main",
+      private: repo.private,
+      language: repo.language ?? undefined,
+    }
   } catch (error) {
     if (error instanceof GitHubApiError) {
       if (error.status === 404) {
         return {
           ok: false,
+          code: "GITHUB_REPO_NOT_FOUND",
           message: token
             ? "Repository not found, or your GitHub account does not have access to it."
             : "This repository is private or does not exist. Connect GitHub in Settings → Profile to access private repositories.",
@@ -118,11 +143,17 @@ async function validateGitHubRepository(
       if (error.status === 401) {
         return {
           ok: false,
+          code: "GITHUB_ACCESS_DENIED",
           message: "GitHub access expired. Reconnect GitHub in Settings → Profile and try again.",
         }
       }
     }
-    return { ok: true }
+    // A rate limit or network failure should not block creation; the run can
+    // report it with the same retry controls as any other pipeline failure.
+    return {
+      ok: true,
+      defaultBranch: requestedBranch?.trim() || "main",
+    }
   }
 }
 
@@ -264,13 +295,16 @@ export async function createUserProject(userId: string, body: CreateProjectInput
       return { error: fail("VALIDATION", "Extend mode requires a description of what you want to add or change.", 422) }
     }
     const repoLabel = `${body.githubRepoOwner}/${body.githubRepoName}`
-    const repoCheck = await validateGitHubRepository(userId, body.githubRepoOwner, body.githubRepoName)
+    const repoCheck = await validateGitHubRepository(
+      userId,
+      body.githubRepoOwner,
+      body.githubRepoName,
+      body.githubBranch,
+    )
     if (!repoCheck.ok) {
-      return { error: fail("GITHUB_REPO_NOT_FOUND", repoCheck.message, 422) }
+      return { error: fail(repoCheck.code, repoCheck.message, 422) }
     }
-    // An empty branch field means "use the repository's default", not a
-    // hard-coded `main`: an older repository may still use `master`.
-    const githubBranch = body.githubBranch?.trim() || repoCheck.defaultBranch || "main"
+    const githubBranch = repoCheck.defaultBranch
     const existing = await findRecentDuplicate(userId, { github: repoLabel, idea: originalIntent })
     if (existing) return { project: await resumeUnplannedProject(existing), reused: true }
 
@@ -312,6 +346,8 @@ export async function createUserProject(userId: string, body: CreateProjectInput
       repoOwner: body.githubRepoOwner,
       repoName: body.githubRepoName,
       branch: githubBranch,
+      ...(repoCheck.private !== undefined ? { repoPrivate: repoCheck.private } : {}),
+      ...(repoCheck.language ? { repoLanguage: repoCheck.language } : {}),
       createdAt: Date.now(),
       updatedAt: Date.now(),
     })
@@ -444,12 +480,12 @@ export async function createUserProject(userId: string, body: CreateProjectInput
     // their business workspace. It is idempotent and must never block the
     // connect flow: the onboarding stepper owns the address and the intake.
     const { ensureBusinessForProject } = await import("@/lib/connected-business/anchor")
-    void ensureBusinessForProject({ projectId: project.id, userId }).catch((error) => {
+    keepAlive(ensureBusinessForProject({ projectId: project.id, userId }).catch((error) => {
       logger.warn("business.ensure", "could not create the business for a connected project", {
         projectId: project.id,
         message: error instanceof Error ? error.message : String(error),
       })
-    })
+    }))
     void startBusinessIntake(project.id)
     return { project, reused: false }
   }

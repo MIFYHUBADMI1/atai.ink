@@ -1,4 +1,5 @@
 import "server-only"
+import { keepAlive } from "@/lib/server/keep-alive"
 
 /**
  * Charge and refund advertising quotations through the existing Atai Credits
@@ -120,7 +121,7 @@ export async function chargeAdRequest(input: {
     subscriptionConsumed: result.subscriptionConsumed,
     permanentConsumed: result.permanentConsumed,
   })
-  void notifyAdRequestStatus(updated)
+  keepAlive(notifyAdRequestStatus(updated))
   return updated
 }
 
@@ -204,7 +205,7 @@ export async function refundAdRequest(input: {
     toStatus: "refunded",
     visibility: "founder",
   })
-  void notifyAdRequestStatus(updated)
+  keepAlive(notifyAdRequestStatus(updated))
   return updated
 }
 

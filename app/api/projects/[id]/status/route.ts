@@ -11,6 +11,7 @@ import { singleFlight } from "@/lib/cache/single-flight"
 import { captureAppPreview } from "@/lib/screenshots/capture-app-preview"
 import { projectGitHubCol, usersCol } from "@/lib/db/collections"
 import { pushProjectToGitHub } from "@/lib/integrations/github/push"
+import { keepAlive } from "@/lib/server/keep-alive"
 import { ensureRuntimeProvisioned, environmentForLifecycle, RuntimeProvisioningError } from "@/lib/runtime/provisioning"
 import { STALE_BUILD_MS } from "@/lib/projects/build-recovery"
 import type { ConversationMessage, ProjectEvent, BuildSummary } from "@/lib/types/project"
@@ -39,6 +40,8 @@ function event(stage: string, message: string, level: ProjectEvent["level"] = "i
  * Uses single-flight deduplication to prevent thundering herd when multiple tabs
  * or users poll the same project simultaneously.
  */
+export const maxDuration = 300
+
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await requireUser()
@@ -223,7 +226,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
             // Prefer production URL over dev URL since it's the real live app.
             const screenshotTarget = productionUrl || project.developmentUrl
             if (screenshotTarget) {
-              void captureAppPreview(id, screenshotTarget)
+              keepAlive(captureAppPreview(id, screenshotTarget))
             } const updated = await store.getProject(id)
             return ok({
               state: "ready",
@@ -456,11 +459,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
             // Fire-and-forget: capture a screenshot of the built app as the project banner.
             // Never awaited — never blocks the build-complete response.
             if (devUrl) {
-              void captureAppPreview(id, devUrl)
+              keepAlive(captureAppPreview(id, devUrl))
             }
 
             // Fire-and-forget: auto-push to GitHub if user has a push integration
-            void (async () => {
+            keepAlive((async () => {
               try {
                 const ghCol = await projectGitHubCol()
                 const ghDoc = await ghCol.findOne({ projectId: id, mode: "push" })
@@ -481,7 +484,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
               } catch (e) {
                 logger.error("api.projects.status", "auto github push failed (non-fatal)", { id, error: (e as Error).message })
               }
-            })()
+            })())
 
             // Reconcile credits against actual provider usage when available.
             // Query only running runs for this project to avoid loading all build history.

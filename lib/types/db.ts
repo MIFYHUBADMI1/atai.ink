@@ -574,6 +574,9 @@ export interface ProjectGitHubDoc {
   repoOwner: string
   repoName: string
   branch: string
+  /** Preflight metadata from creation, so the pipeline need not re-read it. */
+  repoPrivate?: boolean
+  repoLanguage?: string
   /** Last successful push timestamp */
   lastPushedAt?: number
   /** Last pushed commit SHA */
