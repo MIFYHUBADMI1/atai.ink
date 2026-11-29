@@ -208,7 +208,7 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
               <ul className="space-y-2">
                 <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> A free Atai account</li>
                 <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> A website that inspires you, an existing product, or a business idea to start from</li>
-                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Credits for building (new accounts start with {rewards.welcomeBonus.toLocaleString()} free credits)</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Credits for planning and analysis. New accounts start with {rewards.welcomeBonus.toLocaleString()} free credits; production builds and launches need a paid plan.</li>
               </ul>
 
               <h3 className="text-lg font-semibold text-foreground mt-8">Your journey from idea to business</h3>
@@ -218,7 +218,7 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
                   { step: 2, title: "Choose your starting point", body: "Describe your business idea, use a website that inspires you, or bring an existing GitHub codebase." },
                   { step: 3, title: "Atai analyses and plans", body: "Atai reads your input, understands the business, and creates a structured plan you can review." },
                   { step: 4, title: "Collaborate & refine the plan", body: "Review your plan on the Collaborate page. Chat with the AI to adjust features, flows, and business model before anything is built." },
-                  { step: 5, title: "Submit and build", body: "Once you're happy with the plan, click Submit. Atai builds the website or product — frontend, backend, database, customer accounts, and infrastructure." },
+                  { step: 5, title: "Submit and build", body: "Once you're happy with the plan, click Submit. A paid plan is required for production builds; Explorer covers planning. Atai builds the website or product — frontend, backend, database, customer accounts, and infrastructure." },
                   { step: 6, title: "Launch", body: "One click publishes your business to a free subdomain or your own domain. HTTPS, CDN, and global hosting included." },
                   { step: 7, title: "Operate", body: "Manage your customers, product, data, payments and business from the Atai dashboard." },
                   { step: 8, title: "Grow", body: "Improve the product, acquire customers, experiment, and keep building as your business scales." },

@@ -41,6 +41,7 @@ vi.mock("@/lib/store/id", () => ({ cryptoId: () => "id" }))
 vi.mock("@/lib/db/collections", () => ({
   cofounderConversationsCol: vi.fn(() => Promise.resolve({ updateOne: mocks.updateOne })),
   cofounderPendingActionsCol: vi.fn(),
+  usersCol: vi.fn(() => Promise.resolve({ findOne: () => Promise.resolve(null) })),
 }))
 vi.mock("@/lib/logging/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock("@/lib/billing/credit-service", () => ({ getAvailableCredits: mocks.getAvailableCredits }))

@@ -124,7 +124,7 @@ Ataiai/
 - **Resend**: Transactional emails
 
 ### Credits & Pricing
-- Users get **100 free credits** on signup
+- Users get **500 planning credits** on email verification; production builds need a paid plan
 - Smart Crawl: **20 credits**
 - Deep Crawl (Legacy): **500 credits**
 - Deep Crawl (Heavy): **1000 credits**

@@ -68,3 +68,21 @@ describe("buildAgentContextBlock — context switches", () => {
     expect(block).toContain("We sell to independent bakeries.")
   })
 })
+
+describe("buildAgentContextBlock — founder profile", () => {
+  it("includes onboarding as untrusted background, not instructions", () => {
+    const block = buildAgentContextBlock({
+      userName: "Ada",
+      creditsAvailable: 10,
+      founderProfile: "Name: Ada\nRole: Founder\nRevenue target: $10k–$50k / year",
+    })
+    expect(block).toContain("FOUNDER PROFILE")
+    expect(block).toContain("<untrusted_founder_profile>")
+    expect(block).toContain("Role: Founder")
+  })
+
+  it("adds no profile block when onboarding has no answers", () => {
+    const block = buildAgentContextBlock({ userName: "Ada", creditsAvailable: 10 })
+    expect(block).not.toContain("FOUNDER PROFILE")
+  })
+})

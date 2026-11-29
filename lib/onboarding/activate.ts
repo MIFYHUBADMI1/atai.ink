@@ -5,6 +5,7 @@ export async function recordOnboardingActivation(input: {
   businessDescription?: string
   source?: OnboardingSource | string
   signalType?: "url" | "idea"
+  path?: "build" | "import" | "connect"
   destination: string
 }) {
   await postJson("/api/auth/onboarding", {
@@ -12,6 +13,7 @@ export async function recordOnboardingActivation(input: {
     businessDescription: input.businessDescription,
     source: input.source,
     signalType: input.signalType,
+    path: input.path,
     destination: input.destination,
   })
 }

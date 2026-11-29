@@ -105,6 +105,7 @@ export function FounderIdeaForm() {
           businessDescription: idea,
           source: pendingMeta.source ?? "direct_project_creation",
           signalType: pendingMeta.signalType ?? "idea",
+          path: "build",
           destination: `/project/${project.id}/collaborate`,
         })
       } catch {

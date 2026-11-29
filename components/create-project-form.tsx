@@ -106,6 +106,7 @@ export function CreateProjectForm() {
           businessDescription: normalized ?? undefined,
           source: "direct_project_creation",
           signalType: "url",
+          path: "build",
           destination: `/project/${project.id}/collaborate`,
         })
       } catch {

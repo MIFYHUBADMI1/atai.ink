@@ -19,7 +19,7 @@ export default async function NewExistingBusinessPage() {
       <CreateWorkspaceShell
         kicker="Already running something real"
         title="Connect the business you already run."
-        description="Your application stays where it is — nothing is rebuilt or redeployed. Atai reads your public pages and your own words, then writes an honest first read of the business."
+        description="Built with Cursor, Lovable, Bolt, Replit or v0? This is the path. Your application stays where it is — nothing is rebuilt or redeployed. Atai reads your public pages and your own words, then writes an honest first read of the business."
         backLabel="All starting points"
         heroTourTarget="existing-business-intro"
       >

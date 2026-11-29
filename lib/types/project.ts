@@ -320,6 +320,11 @@ export interface MirrorProject {
   githubFileTree?: string
   /** GitHub mode (extend): zip download URL for the source code */
   githubZipUrl?: string
+  /** GitHub mode (extend): bounded text snapshot of the existing codebase,
+   * read with the user's token so private repositories are included too. */
+  githubSnapshot?: string
+  /** Primary language reported by GitHub, so the builder knows when the code is reference rather than a same-stack continuation. */
+  githubLanguage?: string
   /** Project visibility: private (default) or public. Can only be public if deployed. */
   visibility?: "private" | "public"
   /** Phase 8: per-environment runtime credential provisioning metadata.

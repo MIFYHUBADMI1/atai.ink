@@ -307,10 +307,10 @@ Describe the problem in plain language in the edit / instruction area — for ex
 
 Building and publishing are two separate steps. Building creates the app; **publishing makes it live for customers.**
 
-### Publish to a free Atai address
+### Publish to your Atai address (paid plans)
 
 - Use the **Publish** button in your workspace.
-- You'll get a **free web address** — no setup, no cost, and it works instantly.
+- Every paid plan includes a **free Atai web address** — no setup, no extra cost, and it works instantly.
 - Your site is served securely over **HTTPS** automatically.
 
 This is the fastest way to get live. You can connect your own domain later.
@@ -540,7 +540,7 @@ Most issues are quick to fix. Find your problem below.
 
 ### "Not enough credits"
 - *Cause:* your balance is lower than what the action needs.
-- *Fix:* check **Settings → Billing** to see your balance and options, or earn free credits through referrals. See [pricing](/pricing). Use the standard build option for your first project, and refine your plan before building.
+- *Fix:* check **Settings → Billing** to see your balance and options, or earn free credits through referrals. See [pricing](/pricing). Explorer covers planning; choose a paid plan to build, and use the standard build option for your first build. Refine your plan before building.
 
 ### Credits were taken but the action failed
 - *Fix:* check your credit history in **Settings → Billing**. If a charge doesn't have a matching refund, contact support with your project name and the time it happened.
@@ -606,7 +606,7 @@ Most issues are quick to fix. Find your problem below.
 - [ ] Review the plan carefully and refine it in the AI chat.
 - [ ] Approve the plan and start the build.
 - [ ] Preview and test your app.
-- [ ] Publish it to a free Atai address.
+- [ ] Publish it to your Atai address (paid plan).
 - [ ] Open the Database Manager and look at your tables.
 
 ### Your first week
@@ -667,7 +667,7 @@ Once you're comfortable, these deeper guides help you get more from Atai:
 Yes. You can refine your plan, make small changes with the instruction box, or rebuild from an updated plan. Nothing is permanent.
 
 ### Can I use my own domain?
-Yes. You can publish to a free Atai address or connect your own custom domain. See [Publish and connect a domain](#10-publish-and-connect-a-domain).
+On a paid plan, yes. You can publish to a free Atai address or connect your own custom domain. See [Publish and connect a domain](#10-publish-and-connect-a-domain).
 
 ### Is my data mine?
 Yes. Your data lives in your project's database, which you can view, edit, and export. See the [Database Manager guide](/docs/database-manager).
@@ -732,7 +732,7 @@ A simple, realistic plan for your first month. Adapt it to your business.
 ### Week 1 — Ship
 - Finish your plan and build.
 - Test on your phone.
-- Publish to a free Atai address.
+- Publish to your Atai address (paid plan).
 - Share it with five people you trust.
 
 ### Week 2 — Listen

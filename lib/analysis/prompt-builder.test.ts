@@ -269,3 +269,22 @@ describe("buildInitialBuildPrompt — contradictions resolved to one authority",
     expect(prompt).not.toContain("CONTRADICTIONS RESOLVED")
   })
 })
+
+describe("buildInitialBuildPrompt — imported codebase", () => {
+  it("carries the repository snapshot into the builder brief", () => {
+    const prompt = buildInitialBuildPrompt(
+      makeSpec(),
+      undefined,
+      undefined,
+      "Add dark mode to the settings page.",
+      "--- src/app/page.tsx ---\nexport default function Page() { return null }",
+    )
+    expect(prompt).toContain("EXISTING CODEBASE")
+    expect(prompt).toContain("--- src/app/page.tsx ---")
+    expect(prompt).toContain("Add dark mode to the settings page.")
+  })
+
+  it("omits the block for a project with no imported code", () => {
+    expect(buildInitialBuildPrompt(makeSpec())).not.toContain("EXISTING CODEBASE")
+  })
+})

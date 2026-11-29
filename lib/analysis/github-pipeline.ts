@@ -2,10 +2,12 @@ import "server-only"
 import { store, cryptoId } from "@/lib/store/store"
 import { logger } from "@/lib/logging/logger"
 import { usersCol, projectGitHubCol } from "@/lib/db/collections"
-import { getReadme, getRepoTree, GitHubApiError } from "@/lib/integrations/github/client"
+import { getReadme, getRepoTree, getRepo, GitHubApiError } from "@/lib/integrations/github/client"
+import { fetchGitHubSnapshot, selectGitHubSnapshotPaths } from "@/lib/analysis/github-snapshot"
 import { buildFileTree } from "@/lib/integrations/github/tree-builder"
-import { autoLaunchBuild, markPipelineFailure } from "@/lib/analysis/pipeline"
+import { autoLaunchBuild, chargePlanBeforeGeneration, markPipelineFailure } from "@/lib/analysis/pipeline"
 import { generateSpecificationFromIdea } from "@/lib/analysis/specification"
+import { refundPlanCredits, type PlanCreditCharge } from "@/lib/credits/credits"
 import { getProjectAttachmentContext } from "@/lib/projects/attachments"
 import type { ProjectEvent, MirrorProject } from "@/lib/types/project"
 import type { ProjectUnderstanding } from "@/lib/types/understanding"
@@ -57,6 +59,42 @@ export async function runGitHubAnalysis(projectId: string): Promise<void> {
     const branch = ghDoc.branch!
     const repoLabel = `${repoOwner}/${repoName}`
     const subMode = ghDoc.githubSubMode || "clone"
+
+    // A private repository's zipball URL is not readable by the builder, so
+    // do not publish it as the source. The snapshot below is the real input.
+    let repoPrivate = false
+    let repoLanguage: string | undefined
+    try {
+      const repo = await getRepo(token, repoOwner, repoName)
+      repoPrivate = repo.private
+      repoLanguage = repo.language ?? undefined
+    } catch (e) {
+      if (e instanceof GitHubApiError && (e.status === 401 || e.status === 403)) {
+        await markPipelineFailure(
+          projectId,
+          "understand",
+          token
+            ? "❌ Access denied. Check that your GitHub account can open this repository, or try again if GitHub is rate-limiting requests."
+            : "❌ This repository is private, or GitHub is rate-limiting anonymous requests. Connect your GitHub account in Settings → Profile, or try again shortly.",
+          token
+            ? "Access denied or rate-limited by GitHub."
+            : "This appears to be a private repository, or GitHub is rate-limiting anonymous access.",
+        )
+        return
+      }
+      if (e instanceof GitHubApiError && e.status === 404) {
+        await markPipelineFailure(
+          projectId,
+          "understand",
+          token
+            ? "❌ Repository not found, or your GitHub account does not have access to it."
+            : "❌ This repository is private or does not exist. Please connect your GitHub account in Settings → Profile to access private repositories.",
+          token ? "Repository not found or access denied." : "This appears to be a private or missing repository. Connect GitHub to access it.",
+        )
+        return
+      }
+      // README/tree reads below surface other access errors.
+    }
 
     if (token) {
       await store.appendEvent(projectId, event("analyze", `📂 Fetching repository from ${repoLabel} (authenticated)...`))
@@ -155,12 +193,36 @@ export async function runGitHubAnalysis(projectId: string): Promise<void> {
       githubFileTree: fileTreeString,
     })
 
+    // Extend mode needs the actual code, not only a zipball URL. Read a
+    // bounded, secret-free snapshot with the user's token so the planner and
+    // the builder both see the same files — private repositories included.
+    let snapshot: string | undefined
+    if (subMode === "extend") {
+      const paths = selectGitHubSnapshotPaths(tree)
+      snapshot = await fetchGitHubSnapshot(token, repoOwner, repoName, paths, { branch, private: repoPrivate })
+      if (snapshot) {
+        await store.updateProject(projectId, { githubSnapshot: snapshot })
+        await store.appendEvent(
+          projectId,
+          event("analyze", `📚 Read ${paths.length} key file${paths.length === 1 ? "" : "s"} from the existing codebase.`),
+        )
+      }
+    }
+
     // Branch based on sub-mode
     phase = "plan"
-    if (subMode === "extend") {
-      await handleExtendMode(projectId, project, ghDoc, token, repoOwner, repoName, branch, repoLabel, readme, fileTreeString)
-    } else {
-      await handleCloneMode(projectId, project, ghDoc, repoLabel, readme!, fileTreeString)
+    const planCheck = await chargePlanBeforeGeneration(projectId, project.userId, project.pipelineMode)
+    if (!planCheck.ok) return
+    const planCharge: PlanCreditCharge | null = planCheck.charge
+    try {
+      if (subMode === "extend") {
+        await handleExtendMode(projectId, project, ghDoc, token, repoOwner, repoName, branch, repoLabel, readme, fileTreeString, snapshot, repoPrivate, repoLanguage)
+      } else {
+        await handleCloneMode(projectId, project, ghDoc, repoLabel, readme!, fileTreeString)
+      }
+    } catch (e) {
+      await refundPlanCredits(project.userId, projectId, planCharge)
+      throw e
     }
 
   } catch (e) {
@@ -266,19 +328,26 @@ async function handleExtendMode(
   branch: string,
   repoLabel: string,
   readme: string | null,
-  fileTree: string
+  fileTree: string,
+  snapshot?: string,
+  repoPrivate = false,
+  repoLanguage?: string,
 ) {
   await store.appendEvent(projectId, event("analyze", "🔄 Extend mode: Preparing to continue existing codebase..."))
 
   // GitHub zipball URL (no auth needed for public repos in the download itself)
   const zipUrl = `https://api.github.com/repos/${repoOwner}/${repoName}/zipball/${branch}`
 
-  // Store zip URL on project
-  await store.updateProject(projectId, {
-    githubZipUrl: zipUrl,
-  })
-
-  await store.appendEvent(projectId, event("analyze", "📦 Codebase package ready for download..."))
+  // Only a public repository has a zipball the builder can fetch.
+  const projectUpdate: { githubZipUrl?: string; githubLanguage?: string } = {}
+  if (!repoPrivate) projectUpdate.githubZipUrl = zipUrl
+  if (repoLanguage) projectUpdate.githubLanguage = repoLanguage
+  if (Object.keys(projectUpdate).length) await store.updateProject(projectId, projectUpdate)
+  if (!repoPrivate) {
+    await store.appendEvent(projectId, event("analyze", "📦 Codebase package ready for download..."))
+  } else {
+    await store.appendEvent(projectId, event("analyze", "🔒 Private repository — using the key files read with your GitHub access."))
+  }
 
   // Build understanding object
   const understanding: ProjectUnderstanding = {
@@ -303,7 +372,7 @@ async function handleExtendMode(
     backendRequirements: [],
     authenticationRequirements: [],
     screenshots: [],
-    rawEvidenceReferences: [repoLabel, zipUrl],
+    rawEvidenceReferences: repoPrivate ? [repoLabel] : [repoLabel, zipUrl],
   }
 
   await store.updateProject(projectId, {
@@ -316,9 +385,31 @@ async function handleExtendMode(
   // Build prompt for extend mode
   const userRequest = ghDoc.userRequest || "Continue and improve the existing application."
   const readmeSection = readme ? `\n\nREADME:\n${readme}` : ""
+  const snapshotSection = snapshot ? `\n\nKey files from the existing codebase:\n${snapshot}` : ""
 
-  const ideaText = `You are continuing an existing application. The codebase is available at this URL (extract it first):
-${zipUrl}
+  const repoLocation = repoPrivate
+    ? "The repository is private, so the key files read with the founder's GitHub access are included below."
+    : `The user's own repository is at:\n${zipUrl}`
+
+  const otherStack = Boolean(repoLanguage && !/^(javascript|typescript)$/i.test(repoLanguage))
+  const languageNote = otherStack
+    ? `The repository is primarily ${repoLanguage}. Atai's builder runs on Next.js/React, so use the existing code as behavioural reference and reproduce the needed features in the supported stack.`
+    : ""
+  const continuationRules = otherStack
+    ? [
+        "1. Use the existing application as behavioural reference",
+        "2. Reproduce its business logic and flows in the supported Next.js/React stack",
+        "3. Implement the user's requested changes on top of that behaviour",
+      ]
+    : [
+        "1. Continue the existing codebase; do not replace it with an unrelated app",
+        "2. Preserve its structure, conventions and working behaviour",
+        "3. Implement the user's requested changes on top of it",
+      ]
+
+  const ideaText = `You are continuing an existing application.
+${repoLocation}
+${languageNote ? `\n${languageNote}\n` : ""}
 
 The user wants you to: ${userRequest}
 
@@ -326,13 +417,11 @@ ${readmeSection}
 
 Existing application structure:
 ${fileTree}
+${snapshotSection}
 
 Instructions:
-1. Download and extract the codebase from the URL above
-2. Analyze the existing code structure
-3. Implement the user's requested changes
-4. Maintain compatibility with the existing codebase
-5. Use the built-in database and authentication where appropriate
+${continuationRules.join("\n")}
+4. Use the built-in database and authentication where appropriate
 `
   const attachmentContext = await getProjectAttachmentContext(projectId).catch(() => "")
   const ideaWithAttachments = attachmentContext

@@ -133,6 +133,7 @@ export function CreateGitHubRepoForm({ hasGitHub }: { hasGitHub: boolean }) {
           businessDescription: repoInput.trim() || undefined,
           source: "direct_project_creation",
           signalType: "url",
+          path: "import",
           destination: `/project/${project.id}/collaborate`,
         })
       } catch {
@@ -354,7 +355,7 @@ export function CreateGitHubRepoForm({ hasGitHub }: { hasGitHub: boolean }) {
         <p className="text-sm text-muted-foreground">
           {subMode === "clone"
             ? "We'll read your README and repository structure, then plan a new product from scratch that serves the same customers and use cases."
-            : "We'll download your existing codebase and continue from where it left off, adding the features and changes you specify."}
+            : "We'll read the key files and continue the app on Atai's supported stack (Next.js/React), adding the features you specify. If the repo uses another stack, Atai uses it as behavioural reference. The result is built and hosted by Atai; you can push it back to GitHub from the Source page."}
         </p>
       </div>
 
@@ -374,7 +375,7 @@ export function CreateGitHubRepoForm({ hasGitHub }: { hasGitHub: boolean }) {
         ) : (
           <>
             <GitHubIcon className="size-4 mr-2" />
-            {subMode === "clone" ? "Start rebuild" : "Extend product"}
+            {subMode === "clone" ? "Plan the rebuild" : "Plan the extension"}
           </>
         )}
       </Button>

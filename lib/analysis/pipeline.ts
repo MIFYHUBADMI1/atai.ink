@@ -9,6 +9,7 @@ import { initializeProjectInfrastructure } from "@/lib/infrastructure/service"
 import { getInfrastructurePlan } from "@/lib/infrastructure/plans"
 import { chargeScrapeCredits, chargePlanCredits, refundPlanCredits, chargeDeepCrawlCredits, reserveCredits, refundReservation, getTierCost, classifyComplexity, hasSufficientCredits, getScrapeCost, getDeepCrawlCost, getPlanCost, type PlanCreditCharge } from "@/lib/credits/credits"
 import { buildInitialBuildPrompt } from "./prompt-builder"
+import { githubBuildContext } from "./github-context"
 import { analyzeWebsite } from "./understanding"
 import { generateSpecificationFromUnderstanding, generateSpecificationFromIdea } from "./specification"
 import type { ProjectEvent, BuildRun } from "@/lib/types/project"
@@ -81,7 +82,7 @@ export async function markPipelineFailure(
  * block the workspace can act on. The returned charge is refunded by the
  * caller if generation then fails.
  */
-async function chargePlanBeforeGeneration(
+export async function chargePlanBeforeGeneration(
   projectId: string,
   userId: string,
   pipelineMode?: "legacy" | "heavy",
@@ -200,7 +201,7 @@ export async function autoLaunchBuild(projectId: string) {
       return
     }
     await store.appendEvent(projectId, event("build", "🎪 Setting up the build circus... Juggling code, APIs, and databases!"))
-    const prompt = buildInitialBuildPrompt(project.specification, project.understanding, project.preferences, project.idea)
+    const prompt = buildInitialBuildPrompt(project.specification, project.understanding, project.preferences, project.idea, githubBuildContext(project))
     const run: BuildRun = {
       id: cryptoId(),
       userId: project.userId,

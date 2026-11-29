@@ -11,6 +11,7 @@ import { initializeProjectInfrastructure } from "@/lib/infrastructure/service"
 import { getInfrastructurePlan } from "@/lib/infrastructure/plans"
 import { infrastructureDenial } from "@/lib/infrastructure/access"
 import { buildFollowupAgentPrompt, buildInitialBuildPrompt } from "@/lib/analysis/prompt-builder"
+import { githubBuildContext } from "@/lib/analysis/github-context"
 import { getBuildCost } from "@/lib/billing/build-auth"
 import { getDeploymentCosts } from "@/lib/billing/runtime-config"
 import {
@@ -157,7 +158,7 @@ export async function startProjectBuild(userId: string, projectId: string): Prom
     userId,
     mirrorProjectId: projectId,
     kind: "initial",
-    prompt: buildInitialBuildPrompt(project.specification, project.understanding, project.preferences, project.idea),
+    prompt: buildInitialBuildPrompt(project.specification, project.understanding, project.preferences, project.idea, githubBuildContext(project)),
     status: "reserved",
     startedAt: Date.now(),
     creditsReserved: creditsNeeded,

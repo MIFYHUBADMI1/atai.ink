@@ -72,6 +72,7 @@ function StartContinueInner() {
             businessDescription: pending.prompt,
             source: pending.source,
             signalType: pending.signalType ?? (pending.mode === "idea" ? "idea" : "url"),
+            path: pending.mode === "github" ? "import" : "build",
             destination: `/project/${project.id}/collaborate`,
           })
         } catch {

@@ -11,6 +11,7 @@ import { authorizeProductionWork } from "@/lib/billing/entitlements/require"
 import { initializeProjectInfrastructure } from "@/lib/infrastructure/service"
 import { getInfrastructurePlan } from "@/lib/infrastructure/plans"
 import { buildInitialBuildPrompt } from "@/lib/analysis/prompt-builder"
+import { githubBuildContext } from "@/lib/analysis/github-context"
 import { ApplicationSpecificationSchema } from "@/lib/types/specification"
 import { logger } from "@/lib/logging/logger"
 import type { BuildRun, ProjectEvent } from "@/lib/types/project"
@@ -96,7 +97,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       userId,
       mirrorProjectId: id,
       kind: "initial",
-      prompt: buildInitialBuildPrompt(project.specification, project.understanding, project.preferences, project.idea),
+      prompt: buildInitialBuildPrompt(project.specification, project.understanding, project.preferences, project.idea, githubBuildContext(project)),
       status: "reserved",
       startedAt: Date.now(),
       creditsReserved: creditsNeeded,

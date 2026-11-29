@@ -78,7 +78,7 @@ User signs up with email
     ↓
 Account created in MongoDB
     ↓
-100 free credits granted
+500 planning credits granted on verification
     ↓
 Confirmation email sent (Resend)
     ↓

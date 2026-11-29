@@ -77,7 +77,7 @@ export const ONBOARDING_PATHS = [
   {
     id: "connect",
     label: "Connect a business you already run",
-    hint: "Your app stays live. Atai reads it and works with what you already have.",
+    hint: "Built with Cursor, Lovable, Bolt, Replit or v0? Keep it live and connect it as it is.",
   },
 ] as const
 

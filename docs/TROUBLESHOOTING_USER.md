@@ -95,7 +95,7 @@ If your message isn't here, search this page for a few of its words — the sect
 
 ### "Not enough credits"
 - *Cause:* your balance is lower than what the action needs.
-- *Fix:* check Settings → Billing to see your balance and options, or earn free credits through referrals. Tip: use the standard build option for your first project, and refine your plan before building to avoid re-builds.
+- *Fix:* check Settings → Billing to see your balance and options, or earn free credits through referrals. Explorer covers planning; choose a paid plan to build. Use the standard build option for your first build and refine your plan before building to avoid re-builds.
 
 ### Credits were taken but the action failed
 - *Fix:* check your credit history in Settings → Billing. If a charge doesn't have a matching refund, contact support with your project name and the time.

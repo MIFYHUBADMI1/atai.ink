@@ -12,6 +12,7 @@ import { ExpectedVisuals } from "@/components/collaborate/expected-visuals"
 import { PlanIncubator } from "@/components/collaborate/plan-incubator"
 import { BuilderReviewPanel, computeBriefCoverage } from "@/components/collaborate/builder-review"
 import { buildInitialBuildPrompt } from "@/lib/analysis/prompt-builder"
+import { githubBuildContext } from "@/lib/analysis/github-context"
 import { AIOutputsPanel } from "@/components/collaborate/ai-outputs"
 import { ProjectIdDialog } from "@/components/project-id-dialog"
 import { postJson, patchJson, deleteJson, jsonFetcher, postNdjson } from "@/lib/client/api"
@@ -3844,17 +3845,19 @@ export function CollaborateClient({
     setShowReview(false)
   }, [])
 
+  const githubContext = useMemo(
+    () => githubBuildContext(initialProject),
+    [initialProject.githubSnapshot, initialProject.githubFileTree],
+  )
+
   // Recomputed from the saved plan with the same prompt builder the launch
   // route uses, so the nav badge and the review panel can never drift from
   // what the builder is actually sent. It must run BEFORE the !spec early
   // return below — a hook after that return changes the hook count between
   // renders and React aborts the page.
   const coverage = useMemo(
-    () =>
-      spec
-        ? computeBriefCoverage(spec, initialProject.understanding, initialProject.preferences, initialProject.idea)
-        : null,
-    [spec, initialProject.understanding, initialProject.preferences, initialProject.idea],
+    () => (spec ? computeBriefCoverage(spec, initialProject.understanding, initialProject.preferences, initialProject.idea, githubContext) : null),
+    [spec, initialProject.understanding, initialProject.preferences, initialProject.idea, githubContext],
   )
 
   // Research-stage gap findings persisted as an artifact — once a plan exists,
@@ -3881,7 +3884,7 @@ export function CollaborateClient({
   // builder as the launch route, so the file can never drift from the build.
   const downloadPlanBrief = useCallback(() => {
     if (!spec) return
-    const brief = buildInitialBuildPrompt(spec, initialProject.understanding, initialProject.preferences, initialProject.idea)
+    const brief = buildInitialBuildPrompt(spec, initialProject.understanding, initialProject.preferences, initialProject.idea, githubContext)
     const slug = (initialProject.name || "plan").trim().replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "plan"
     const blob = new Blob([brief], { type: "text/markdown;charset=utf-8" })
     const url = URL.createObjectURL(blob)
@@ -3893,7 +3896,7 @@ export function CollaborateClient({
     anchor.remove()
     URL.revokeObjectURL(url)
     toast("Downloaded the full plan exactly as the builder receives it.")
-  }, [spec, initialProject.understanding, initialProject.preferences, initialProject.idea, initialProject.name])
+  }, [spec, initialProject.understanding, initialProject.preferences, initialProject.idea, githubContext, initialProject.name])
 
   if (!spec) {
     const pipelineFailed = projectState === "analysis_failed" || projectState === "plan_failed"
@@ -4104,6 +4107,7 @@ export function CollaborateClient({
                 understanding={initialProject.understanding}
                 preferences={initialProject.preferences}
                 founderIdea={initialProject.idea}
+                repoContext={githubContext}
                 artifacts={artifacts}
                 onClose={() => setShowReview(false)}
               />
@@ -4150,6 +4154,7 @@ export function CollaborateClient({
                 understanding={initialProject.understanding}
                 preferences={initialProject.preferences}
                 founderIdea={initialProject.idea}
+                repoContext={githubContext}
                 artifacts={artifacts}
               />
             </div>
@@ -4260,6 +4265,7 @@ export function CollaborateClient({
                       understanding={initialProject.understanding}
                       preferences={initialProject.preferences}
                       founderIdea={initialProject.idea}
+                      repoContext={githubContext}
                       artifacts={artifacts}
                       onClose={() => setShowReview(false)}
                     />
@@ -4331,6 +4337,7 @@ export function CollaborateClient({
                           understanding={initialProject.understanding}
                           preferences={initialProject.preferences}
                           founderIdea={initialProject.idea}
+                          repoContext={githubContext}
                           artifacts={artifacts}
                         />
                       </div>

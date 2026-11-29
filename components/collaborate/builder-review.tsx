@@ -95,8 +95,9 @@ export function computeBriefCoverage(
   understanding?: ProjectUnderstanding,
   preferences?: ProjectPreferences,
   founderIdea?: string,
+  repoContext?: string,
 ): BriefCoverage {
-  const prompt = buildInitialBuildPrompt(spec, understanding, preferences, founderIdea)
+  const prompt = buildInitialBuildPrompt(spec, understanding, preferences, founderIdea, repoContext)
   const inBrief = PLAN_SECTIONS.filter((def) => briefMatchFor(def, spec, prompt).inBrief).map((def) => def.id)
   return { prompt, inBrief, total: PLAN_SECTIONS.length }
 }
@@ -106,6 +107,7 @@ export function BuilderReviewPanel({
   understanding,
   preferences,
   founderIdea,
+  repoContext,
   artifacts,
   onClose,
 }: {
@@ -113,12 +115,13 @@ export function BuilderReviewPanel({
   understanding?: ProjectUnderstanding
   preferences?: ProjectPreferences
   founderIdea?: string
+  repoContext?: string
   artifacts: AIArtifact[]
   onClose?: () => void
 }) {
   const coverage = useMemo(
-    () => computeBriefCoverage(spec, understanding, preferences, founderIdea),
-    [spec, understanding, preferences, founderIdea],
+    () => computeBriefCoverage(spec, understanding, preferences, founderIdea, repoContext),
+    [spec, understanding, preferences, founderIdea, repoContext],
   )
   const prompt = coverage.prompt
 

@@ -2,6 +2,7 @@ import "server-only"
 import { generateText, tool, stepCountIs, type ToolSet } from "ai"
 import { z } from "zod"
 import { store } from "@/lib/store/store"
+import { usersCol } from "@/lib/db/collections"
 import { resolveCofounderModel, type ResolvedCofounderModel } from "./model"
 import { chargeCofounderMessage, refundCofounderMessage } from "./credits"
 import { buildAgentContextBlock, buildCofounderSystemPrompt } from "./prompts"
@@ -12,6 +13,7 @@ import { toToolOutcome } from "./errors"
 import { isAbortTimeoutError } from "@/lib/api/upstream-error"
 import { cofounderMessage, appendCofounderMessages, buildHistoryBlock } from "./conversation"
 import { readCofounderSettings, type ResolvedCofounderSettings } from "./profile"
+import { buildFounderProfile } from "./founder-profile"
 import { wrapUntrustedContent } from "@/lib/planning/utils/security"
 import type { CofounderConversationMessage, ToolContext, ToolDefinition } from "./types"
 import { aiSignal } from "@/lib/api/ai-context"
@@ -176,7 +178,8 @@ export async function prepareAgentTurn(input: AgentTurnInput): Promise<PreparedA
     ctx.credits = { available: creditsAvailable, balance: creditsAvailable, reserved: 0 }
   }
 
-  const [activeBrief, recentProjects] = await Promise.all([
+  const userCol = await usersCol()
+  const [activeBrief, recentProjects, userDoc] = await Promise.all([
     // On the operate surface the brief describes the business — its site,
     // assessment and priorities — never the anchor project's build state,
     // which would invite the model to talk about a pipeline that does not exist.
@@ -201,10 +204,12 @@ export async function prepareAgentTurn(input: AgentTurnInput): Promise<PreparedA
           )
           .catch(() => [])
       : Promise.resolve([]),
+    userCol.findOne({ id: input.user.id }).catch(() => null),
   ])
 
   const contextBlock = buildAgentContextBlock({
     userName: input.user.name,
+    founderProfile: buildFounderProfile(input.user.name, userDoc?.onboarding),
     creditsAvailable: ctx.credits.available,
     ...(input.currentRoute ? { currentRoute: input.currentRoute } : {}),
     ...(input.currentSurface ? { currentSurface: input.currentSurface } : {}),

@@ -21,7 +21,7 @@ const STEPS = [
   {
     icon: Hammer,
     label: "Build",
-    body: "Atai turns that into a working product your business can use — reviewed, shipped, and improved over time.",
+    body: "Atai turns that into a working product on its supported stack — reviewed, shipped, and kept in your workspace. You can push the built source to GitHub from the Source page.",
   },
 ]
 

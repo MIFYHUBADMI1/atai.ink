@@ -48,6 +48,8 @@ export interface GitHubRepo {
   default_branch: string
   private: boolean
   description?: string
+  /** GitHub's primary-language guess (e.g. "TypeScript", "Python"). */
+  language?: string | null
   permissions?: { push: boolean; pull: boolean; admin: boolean }
 }
 
@@ -108,9 +110,10 @@ export async function getFileContent(
   repo: string,
   path: string,
 ): Promise<string> {
+  const encodedPath = path.split("/").map(encodeURIComponent).join("/")
   const data = await ghFetch<{ content: string; encoding: string }>(
     "GET",
-    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeURIComponent(path)}`,
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}`,
     accessToken,
   )
   if (data.encoding === "base64") {

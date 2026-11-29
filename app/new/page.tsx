@@ -119,7 +119,7 @@ export default function NewProjectPage() {
                   Already running an application?
                 </span>
                 <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
-                  Connect what you already run. Atai works with your application as it is — nothing is rebuilt.
+                  Built it with Cursor, Lovable, Bolt, Replit or v0? Connect the live app — Atai works with it as it is, nothing is rebuilt.
                 </span>
               </span>
               <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-primary">

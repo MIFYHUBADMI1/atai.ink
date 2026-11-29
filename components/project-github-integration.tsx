@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import { toast } from "sonner"
 import { useSession } from "@/lib/client/api"
-import { GitBranch, RefreshCw, Trash2, Plus, ExternalLink, Loader2, Check, Upload, BookOpen } from "lucide-react"
+import { GitBranch, RefreshCw, Trash2, Plus, ExternalLink, Loader2, Upload } from "lucide-react"
 import Link from "next/link"
 import { GitHubIcon } from "@/components/github-icon"
 
@@ -31,10 +31,9 @@ interface GitHubIntegration {
 
 interface Props {
   projectId: string
-  isBuilt: boolean
 }
 
-export function ProjectGitHubIntegration({ projectId, isBuilt }: Props) {
+export function ProjectGitHubIntegration({ projectId }: Props) {
   const { session } = useSession()
   const hasGitHub = Boolean(session?.user?.githubConnected)
   const [integration, setIntegration] = useState<GitHubIntegration | null>(null)
@@ -43,8 +42,7 @@ export function ProjectGitHubIntegration({ projectId, isBuilt }: Props) {
   const [reposLoading, setReposLoading] = useState(false)
   const [showConnect, setShowConnect] = useState(false)
 
-  // Form state
-  const [mode, setMode] = useState<"push" | "build-from">("push")
+  // Form state — this component is the export path; importing code belongs to /new/github.
   const [selectedRepo, setSelectedRepo] = useState("")
   const [branch, setBranch] = useState("main")
   const [newRepoName, setNewRepoName] = useState("")
@@ -88,15 +86,13 @@ export function ProjectGitHubIntegration({ projectId, isBuilt }: Props) {
       const r = await fetch(`/api/projects/${projectId}/github`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, repoOwner, repoName, branch }),
+        body: JSON.stringify({ mode: "push", repoOwner, repoName, branch }),
       })
       const d = await r.json()
       if (!r.ok) { toast.error(d.message || "Failed to connect"); return }
-      setIntegration({ connected: true, mode, repoOwner, repoName, branch })
+      setIntegration({ connected: true, mode: "push", repoOwner, repoName, branch })
       setShowConnect(false)
-      toast.success(mode === "push"
-        ? `Connected! Code will auto-push to ${repoOwner}/${repoName} after each build.`
-        : `Connected! Analysis will read from ${repoOwner}/${repoName}.`)
+      toast.success(`Connected! Code will auto-push to ${repoOwner}/${repoName} after each build.`)
     } finally { setConnecting(false) }
   }
 
@@ -119,6 +115,32 @@ export function ProjectGitHubIntegration({ projectId, isBuilt }: Props) {
       setNewRepoName("")
       toast.success(`Repository ${repo.fullName} created!`)
     } finally { setCreatingRepo(false) }
+  }
+
+  async function switchToPush() {
+    if (!integration?.repoOwner || !integration.repoName) return
+    setConnecting(true)
+    try {
+      const r = await fetch(`/api/projects/${projectId}/github`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "push",
+          repoOwner: integration.repoOwner,
+          repoName: integration.repoName,
+          branch: integration.branch || "main",
+        }),
+      })
+      const d = await r.json().catch(() => null)
+      if (!r.ok) {
+        toast.error(d?.message || "Could not enable auto-push")
+        return
+      }
+      setIntegration({ ...integration, mode: "push" })
+      toast.success(`Auto-push enabled for ${integration.repoOwner}/${integration.repoName}.`)
+    } finally {
+      setConnecting(false)
+    }
   }
 
   async function handleDisconnect() {
@@ -149,14 +171,13 @@ export function ProjectGitHubIntegration({ projectId, isBuilt }: Props) {
             </div>
             <div>
               <p className="font-medium text-sm text-foreground">Connect GitHub</p>
-              <p className="text-xs text-muted-foreground">Sign in with GitHub to push code or build from a repo</p>
+              <p className="text-xs text-muted-foreground">Sign in with GitHub to push the built source to a repository</p>
             </div>
           </div>
           <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-3 text-xs text-blue-600 dark:text-blue-400">
             <p className="font-medium mb-1">💡 Why connect GitHub?</p>
             <ul className="space-y-1 text-muted-foreground">
-              <li>• <strong>Auto-push:</strong> Deploy your built code to a GitHub repo after each build</li>
-              <li>• <strong>Build from repo:</strong> Use an existing GitHub repo as the source for AI analysis</li>
+              <li>• <strong>Auto-push:</strong> Send the built source to a GitHub repo after each build</li>
             </ul>
             <p className="mt-2 text-xs text-muted-foreground">
               Don't have GitHub on your account? Connect it in{" "}
@@ -200,34 +221,9 @@ export function ProjectGitHubIntegration({ projectId, isBuilt }: Props) {
 
         {showConnect && (
           <div className="flex flex-col gap-4 rounded-xl border border-border bg-background p-4">
-            {/* Mode picker */}
-            <div>
-              <p className="mb-2 text-xs font-medium text-muted-foreground">What do you want to do?</p>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <button
-                  onClick={() => setMode("push")}
-                  className={`flex flex-col gap-1.5 rounded-lg border p-3 text-left transition-colors ${mode === "push" ? "border-primary/30 bg-primary/5" : "border-border hover:bg-accent"}`}
-                >
-                  <div className="flex items-center gap-2">
-                    <Upload className={`size-4 ${mode === "push" ? "text-primary" : "text-muted-foreground"}`} />
-                    <span className="text-sm font-semibold">Push to GitHub</span>
-                    {mode === "push" && <Check className="size-3.5 text-primary ml-auto" />}
-                  </div>
-                  <p className="text-xs text-muted-foreground">Auto-push built code to a GitHub repo after each build</p>
-                </button>
-                <button
-                  onClick={() => setMode("build-from")}
-                  className={`flex flex-col gap-1.5 rounded-lg border p-3 text-left transition-colors ${mode === "build-from" ? "border-primary/30 bg-primary/5" : "border-border hover:bg-accent"}`}
-                >
-                  <div className="flex items-center gap-2">
-                    <BookOpen className={`size-4 ${mode === "build-from" ? "text-primary" : "text-muted-foreground"}`} />
-                    <span className="text-sm font-semibold">Build from repo</span>
-                    {mode === "build-from" && <Check className="size-3.5 text-primary ml-auto" />}
-                  </div>
-                  <p className="text-xs text-muted-foreground">Use a GitHub repo as the source for AI analysis and building</p>
-                </button>
-              </div>
-            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Choose the repository Atai should push the built source to after each build. Atai overwrites matching paths on the branch and leaves other files in place, so use a branch you can overwrite. The built app stays hosted by Atai.
+            </p>
 
             {/* Repo list */}
             <form onSubmit={handleConnect} className="flex flex-col gap-3">
@@ -250,7 +246,7 @@ export function ProjectGitHubIntegration({ projectId, isBuilt }: Props) {
                   >
                     <option value="">— Select a repository —</option>
                     {repos
-                      .filter(r => mode === "build-from" || r.canPush)
+                      .filter(r => r.canPush)
                       .map(r => (
                         <option key={r.id} value={r.fullName}>{r.fullName}</option>
                       ))}
@@ -371,6 +367,23 @@ export function ProjectGitHubIntegration({ projectId, isBuilt }: Props) {
           {disconnecting ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
         </button>
       </div>
+
+      {integration.mode === "build-from" && (
+        <div className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3">
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            This repository is the import source. Auto-push writes the built source over matching paths on this branch; other files stay. Use a branch you can overwrite.
+          </p>
+          <button
+            type="button"
+            onClick={switchToPush}
+            disabled={connecting}
+            className="inline-flex w-fit items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+          >
+            {connecting ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}
+            Enable auto-push
+          </button>
+        </div>
+      )}
 
       {integration.mode === "push" && integration.lastPushedSha && (
         <a

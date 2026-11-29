@@ -362,7 +362,7 @@
 ## 💡 Business Model Ideas
 
 ### Current Model
-- **Freemium**: 100 free credits
+- **Freemium**: 500 free planning credits; paid plans for production builds
 - **Credit Packs**: Pay-as-you-go
 - **Subscriptions**: Monthly plans
 

@@ -226,6 +226,7 @@ export function ExistingBusinessWizard({ objectives }: { objectives: WizardObjec
       trackConnectSubmitted({ surface: "wizard" })
       void recordOnboardingActivation({
         businessDescription: description.trim() || displayName.trim() || reviewName,
+        path: "connect",
         destination: `/project/${project.id}/business`,
       }).catch(() => undefined)
       router.push(`/project/${project.id}/business`)
@@ -260,7 +261,7 @@ export function ExistingBusinessWizard({ objectives }: { objectives: WizardObjec
               </h2>
               <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
                 {step === 0 &&
-                  "Atai connects to an application you already run — it does not build or replace one. This address is how it finds your business."}
+                  "Atai connects to an application you already run — it does not build or replace one. Use the live public address your customers open, not a private builder preview."}
                 {step === 1 &&
                   "Your own words steer everything Atai advises. Anything not written here or read from your site is labelled as an assumption, never as a fact."}
                 {step === 2 &&

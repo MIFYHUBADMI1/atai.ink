@@ -360,7 +360,7 @@ export default async function TermsPage() {
             </ul>
             <p>
               You may sign in via email and password or via Google. Account verification unlocks your{" "}
-              {welcomeBonus ? `${welcomeBonus.toLocaleString()} free credits` : "free credits"} to start building straight away.
+              {welcomeBonus ? `${welcomeBonus.toLocaleString()} free credits` : "free credits"} to start planning straight away. Production builds and launches are part of a paid plan.
             </p>
             <p>You must not share account credentials, create fraudulent accounts, impersonate others, or attempt unauthorized access to any account or system.</p>
           </Section>

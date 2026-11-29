@@ -234,7 +234,7 @@ describe("autoLaunchBuild — credit resume and atomic slot ownership", () => {
     )
     expect(mocks.buildInitialBuildPrompt).toHaveBeenCalledExactlyOnceWith(
       project.specification, undefined, project.preferences,
-      "A dog-walking marketplace in Berlin with verified walkers.",
+      "A dog-walking marketplace in Berlin with verified walkers.", undefined,
     )
     expect(mocks.launchProject).toHaveBeenCalledExactlyOnceWith({
       projectId: "build-app", prompt: "the complete build prompt", maxInfrastructureCreditsPerMonth: 5,
