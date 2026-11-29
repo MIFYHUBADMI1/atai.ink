@@ -88,6 +88,7 @@ export function CreateProjectForm() {
     const createStartedAt = Date.now()
     try {
       const { project, reused } = await postJson<{ project: Project; reused?: boolean }>("/api/projects", {
+        mode: "website",
         name: title.trim(),
         url: normalized,
         idea: capturedIntent ?? undefined,

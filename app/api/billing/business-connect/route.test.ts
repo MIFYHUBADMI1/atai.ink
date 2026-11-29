@@ -15,6 +15,8 @@ const {
   assessmentEngineSurcharge,
   getExistingBusinessCosts,
   getAvailableCredits,
+  resolveBusinessAnchorProject,
+  requireWorkspace,
 } = vi.hoisted(() => ({
   requireUser: vi.fn(),
   getProject: vi.fn(),
@@ -23,6 +25,8 @@ const {
   assessmentEngineSurcharge: vi.fn(),
   getExistingBusinessCosts: vi.fn(),
   getAvailableCredits: vi.fn(),
+  resolveBusinessAnchorProject: vi.fn(),
+  requireWorkspace: vi.fn(),
 }))
 
 vi.mock("@/lib/auth/session", () => ({ requireUser }))
@@ -34,12 +38,19 @@ vi.mock("@/lib/existing-business/intake", () => ({
 }))
 vi.mock("@/lib/billing/runtime-config", () => ({ getExistingBusinessCosts }))
 vi.mock("@/lib/billing/credit-service", () => ({ getAvailableCredits }))
+vi.mock("@/lib/connected-business/anchor", () => ({ resolveBusinessAnchorProject }))
+vi.mock("@/lib/business/http", () => ({
+  actorOf: (user: { id: string }) => ({ kind: "user", id: user.id }),
+  requireWorkspace,
+}))
 vi.mock("@/lib/logging/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
 import { GET } from "./route"
 
 const req = (projectId?: string) =>
   new Request(`https://atai.ink/api/billing/business-connect${projectId ? `?projectId=${projectId}` : ""}`)
+const businessReq = (businessId: string) =>
+  new Request(`https://atai.ink/api/billing/business-connect?businessId=${businessId}`)
 
 describe("GET /api/billing/business-connect", () => {
   beforeEach(() => {
@@ -47,6 +58,11 @@ describe("GET /api/billing/business-connect", () => {
     getExistingBusinessCosts.mockResolvedValue({ readCost: 40, assessmentCost: 60 })
     assessmentEngineSurcharge.mockResolvedValue({ cost: 5, name: "Ember" })
     getProject.mockResolvedValue({ id: "p1", userId: "user-1", intake: { website: { status: "completed" } } })
+    requireWorkspace.mockResolvedValue({ enabled: true })
+    resolveBusinessAnchorProject.mockResolvedValue({
+      project: { id: "p1", userId: "owner", intake: { website: { status: "completed" } } },
+      ownerId: "owner",
+    })
     businessJourneyCost.mockResolvedValue({
       readCost: 40,
       assessmentCost: 60,
@@ -82,6 +98,16 @@ describe("GET /api/billing/business-connect", () => {
     const body = await (await GET(req("p1"))).json()
     expect(businessJourneyCost).toHaveBeenCalledWith(expect.objectContaining({ id: "p1" }), expect.anything())
     expect(body.data).toMatchObject({ required: 65, shortfall: 45, engineCost: 5 })
+  })
+
+  it("quotes a business by id and charges the acting member", async () => {
+    await GET(businessReq("biz_1"))
+    expect(resolveBusinessAnchorProject).toHaveBeenCalledWith({
+      businessId: "biz_1",
+      actor: { kind: "user", id: "user-1" },
+      permission: "business.read",
+    })
+    expect(businessJourneyCost).toHaveBeenCalledWith(expect.objectContaining({ id: "p1" }), expect.anything(), "user-1")
   })
 
   it("refuses another founder's project without leaking its price", async () => {

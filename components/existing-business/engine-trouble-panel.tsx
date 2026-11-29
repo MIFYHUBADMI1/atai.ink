@@ -34,6 +34,7 @@ interface EngineSettingsPayload {
  */
 export function EngineTroublePanel({
   projectId,
+  settingsNext,
   failedEngine,
   reason,
   onRetry,
@@ -41,6 +42,9 @@ export function EngineTroublePanel({
   blocked,
 }: {
   projectId: string
+  /** Where settings returns the founder. The business surface passes its own
+   *  path so the anchor project id does not appear in the URL. */
+  settingsNext?: string
   /** The engine that failed this attempt, from the stored stage. */
   failedEngine?: IntakeEngineRef
   reason?: AssessmentFailureReason
@@ -54,7 +58,7 @@ export function EngineTroublePanel({
   const [switching, setSwitching] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [switched, setSwitched] = useState<IntakeEngineRef | null>(null)
-  const settingsHref = `/settings/ai?next=${encodeURIComponent(`/project/${projectId}/business`)}`
+  const settingsHref = `/settings/ai?next=${encodeURIComponent(settingsNext ?? `/project/${projectId}/business`)}`
 
   useEffect(() => {
     let cancelled = false

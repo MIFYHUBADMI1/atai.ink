@@ -170,7 +170,12 @@ describe("who pays and who owns the records", () => {
 
     await intake.POST(post(), params({ businessId: "biz_1" }))
 
-    expect(startIntakeRun).toHaveBeenCalledWith("p1", { userId: "member", allowReassessment: false })
+    expect(startIntakeRun).toHaveBeenCalledWith("p1", {
+      userId: "member",
+      payerId: "member",
+      allowMember: true,
+      allowReassessment: false,
+    })
   })
 
   it("issues the connection key on the owning account, not the member", async () => {

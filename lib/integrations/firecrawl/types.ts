@@ -38,6 +38,9 @@ export interface FirecrawlOptions {
   maxPages?: number
   includeScreenshots?: boolean
   timeoutMs?: number
+  /** Overall wall-clock budget for the whole crawl, not one request. Keeps a
+   * crawl inside the route's maxDuration instead of being frozen mid-page. */
+  budgetMs?: number
   /** Drop navigation, footers and sidebars from the markdown. Off by default
    * because the SEO auditor wants the whole document; the business read turns
    * it on so the founder (and the model) get the page's actual content. */

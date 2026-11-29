@@ -6,7 +6,8 @@ import { isStepStalled, startPlanRegeneration, startProjectPipeline } from "@/li
 import { keepAlive } from "@/lib/server/keep-alive"
 import { saveProjectAttachments } from "@/lib/projects/attachments"
 import { authorizeProjectCreation, ENTITLEMENT_ENFORCEMENT_ENABLED } from "@/lib/billing/entitlements/require"
-import { normalizeUrl } from "@/lib/integrations/firecrawl/service"
+import { isFirecrawlConfigured, normalizeUrl } from "@/lib/integrations/firecrawl/service"
+import { assertPublicHttpUrl } from "@/lib/runtime/router/adapters/shared/ssrf"
 import { usersCol } from "@/lib/db/collections"
 import { getRepo, GitHubApiError } from "@/lib/integrations/github/client"
 import { buildIntakeRecord, sanitizeIntakeInput, startBusinessIntake, type IntakeInput } from "@/lib/existing-business/intake"
@@ -212,11 +213,46 @@ async function startAnalysis(project: MirrorProject): Promise<void> {
   }
 }
 
-async function findRecentDuplicate(userId: string, match: { idea?: string; sourceUrl?: string; github?: string }) {
+/** Records the create idempotency key after the project row exists. If a
+ * concurrent request won the key first, return its project and delete this
+ * request's orphan row — a double submit must not leave two projects behind. */
+async function settleCreateIdempotency(
+  userId: string,
+  idempotencyKey: string | undefined,
+  project: MirrorProject,
+): Promise<{ project: MirrorProject; reused: true } | null> {
+  if (!idempotencyKey) return null
+  const { findCreateIdempotency, saveCreateIdempotency } = await import("@/lib/start/pending-store")
+  const saved = await saveCreateIdempotency(userId, idempotencyKey, project.id)
+  if (saved) return null
+  const raced = await findCreateIdempotency(userId, idempotencyKey)
+  if (!raced?.projectId || raced.projectId === project.id) return null
+  const winner = await store.getProject(raced.projectId)
+  if (!winner || winner.userId !== userId) return null
+  try {
+    await store.deleteProject(project.id, userId)
+  } catch (error) {
+    logger.warn("projects.create", "could not remove a duplicate project after an idempotency race", {
+      projectId: project.id,
+      winnerId: winner.id,
+      error: (error as Error).message,
+    })
+  }
+  return { project: winner, reused: true }
+}
+
+async function findRecentDuplicate(
+  userId: string,
+  match: { mode: "scratch" | "website" | "github"; idea?: string; sourceUrl?: string; github?: string },
+) {
   const projects = await store.listProjects(userId, 20)
   const cutoff = Date.now() - IDEMPOTENCY_WINDOW_MS
   return projects.find((p) => {
     if (p.createdAt < cutoff) return false
+    // A duplicate is the same journey, not merely similar prose. Reusing a
+    // scratch project for a website study (or the reverse) silently changes
+    // what the founder asked for.
+    if (p.mode !== match.mode) return false
     if (match.sourceUrl && p.sourceUrl === match.sourceUrl) return true
     if (match.idea && p.idea && p.idea.trim() === match.idea.trim()) return true
     if (match.github && p.name === match.github) return true
@@ -318,7 +354,7 @@ export async function createUserProject(userId: string, body: CreateProjectInput
       return { error: fail(repoCheck.code, repoCheck.message, 422) }
     }
     const githubBranch = repoCheck.defaultBranch
-    const existing = await findRecentDuplicate(userId, { github: repoLabel, idea: originalIntent })
+    const existing = await findRecentDuplicate(userId, { mode: "github", github: repoLabel, idea: originalIntent })
     if (existing) return { project: await resumeUnplannedProject(existing), reused: true }
 
     const preferences = body.preferences
@@ -332,18 +368,8 @@ export async function createUserProject(userId: string, body: CreateProjectInput
       workspaceId: body.workspaceId,
     })
     await store.createProject(project)
-    if (idempotencyKey) {
-      const { saveCreateIdempotency } = await import("@/lib/start/pending-store")
-      const saved = await saveCreateIdempotency(userId, idempotencyKey, project.id)
-      if (!saved) {
-        const { findCreateIdempotency } = await import("@/lib/start/pending-store")
-        const raced = await findCreateIdempotency(userId, idempotencyKey)
-        if (raced?.projectId && raced.projectId !== project.id) {
-          const winner = await store.getProject(raced.projectId)
-          if (winner) return { project: winner, reused: true }
-        }
-      }
-    }
+    const settled = await settleCreateIdempotency(userId, idempotencyKey, project)
+    if (settled) return settled
     const { projectGitHubCol } = await import("@/lib/db/collections")
     const { cryptoId: cid } = await import("@/lib/store/store")
     const { ObjectId } = await import("mongodb")
@@ -379,8 +405,22 @@ export async function createUserProject(userId: string, body: CreateProjectInput
     } catch {
       return { error: fail("VALIDATION", "Please enter a valid website URL.", 422) }
     }
-    const existing = await findRecentDuplicate(userId, { sourceUrl, idea: originalIntent })
+    try {
+      assertPublicHttpUrl(sourceUrl)
+    } catch {
+      return { error: fail("VALIDATION", "Atai can only study a public website address.", 422) }
+    }
+    const existing = await findRecentDuplicate(userId, { mode: "website", sourceUrl })
     if (existing) return { project: await resumeUnplannedProject(existing), reused: true }
+    if (!isFirecrawlConfigured()) {
+      return {
+        error: fail(
+          "PROVIDER_NOT_CONFIGURED",
+          "Website reading isn't connected yet, so Atai cannot study this site. Please contact support and try again.",
+          503,
+        ),
+      }
+    }
 
     const preferences = body.preferences
     const host = new URL(sourceUrl).host
@@ -396,10 +436,8 @@ export async function createUserProject(userId: string, body: CreateProjectInput
       workspaceId: body.workspaceId,
     })
     await store.createProject(project)
-    if (idempotencyKey) {
-      const { saveCreateIdempotency } = await import("@/lib/start/pending-store")
-      await saveCreateIdempotency(userId, idempotencyKey, project.id)
-    }
+    const settled = await settleCreateIdempotency(userId, idempotencyKey, project)
+    if (settled) return settled
     await stageAttachments(project.id, userId, body.attachments)
     if (!body.skipAnalysis) await startAnalysis(project)
     return { project, reused: false }
@@ -449,7 +487,7 @@ export async function createUserProject(userId: string, body: CreateProjectInput
   // The claim is the duplicate check for an existing business; the prose
   // comparison only makes sense for the build-from-idea journey.
   if (!isExistingBusiness) {
-    const existing = await findRecentDuplicate(userId, { idea })
+    const existing = await findRecentDuplicate(userId, { mode: "scratch", idea })
     if (existing) return { project: await resumeUnplannedProject(existing), reused: true }
   }
 
@@ -481,10 +519,8 @@ export async function createUserProject(userId: string, body: CreateProjectInput
     if (reservedProjectId) await releaseProjectClaims(reservedProjectId, "project creation failed")
     throw error
   }
-  if (idempotencyKey) {
-    const { saveCreateIdempotency } = await import("@/lib/start/pending-store")
-    await saveCreateIdempotency(userId, idempotencyKey, project.id)
-  }
+  const settled = await settleCreateIdempotency(userId, idempotencyKey, project)
+  if (settled) return settled
   await stageAttachments(project.id, userId, body.attachments)
   if (isExistingBusiness) {
     // Reading the business is not building an application: the pipeline that

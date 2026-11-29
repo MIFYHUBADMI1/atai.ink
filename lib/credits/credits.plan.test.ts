@@ -38,7 +38,7 @@ vi.mock("@/lib/billing/credit-service", () => ({
   grantCredits: mocks.grantCredits,
 }))
 
-import { chargeDeepCrawlCredits, chargePlanCredits, chargeScrapeCredits, refundPlanCredits } from "./credits"
+import { chargeDeepCrawlCredits, chargePlanCredits, chargeScrapeCredits, refundDeepCrawlCredits, refundPlanCredits } from "./credits"
 
 describe("research credit charges", () => {
   beforeEach(() => {
@@ -61,6 +61,34 @@ describe("research credit charges", () => {
 
     expect(mocks.addTransaction).toHaveBeenCalledWith(
       expect.objectContaining({ amount: -500, ledgerTransactionType: "deep_crawl" }),
+    )
+  })
+
+  it("charges the deep crawl before it starts and returns a refundable handle", async () => {
+    const charge = await chargeDeepCrawlCredits("u1", "p1")
+
+    expect(charge).toEqual({ amount: 500, idempotencyKey: "deep_crawl_p1_abc" })
+    expect(mocks.addTransaction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "deep_crawl_p1_abc",
+        amount: -500,
+        ledgerTransactionType: "deep_crawl",
+      }),
+    )
+  })
+
+  it("refunds a deep crawl that failed before producing evidence", async () => {
+    await refundDeepCrawlCredits("u1", "p1", { amount: 500, idempotencyKey: "deep_crawl_p1_abc" })
+
+    expect(mocks.grantCredits).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "u1",
+        creditType: "permanent",
+        amount: 500,
+        transactionType: "other_reversal",
+        idempotencyKey: "deep_crawl_p1_abc_refund",
+        projectId: "p1",
+      }),
     )
   })
 

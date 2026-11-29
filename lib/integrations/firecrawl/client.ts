@@ -231,6 +231,7 @@ interface FirecrawlCrawlResponse {
 export async function crawlSiteUrl(url: string, limit: number, timeoutMs: number): Promise<{ pages: Record<string, unknown>[] }> {
   // Start the crawl job - this should be quick, just initiating the crawl
   logger.info("firecrawl.crawlSiteUrl", "starting crawl job", { url, limit })
+  const startedAt = Date.now()
 
   const startRes = await firecrawlFetch<{ id?: string }>("/v2/crawl", {
     url,
@@ -246,9 +247,10 @@ export async function crawlSiteUrl(url: string, limit: number, timeoutMs: number
 
   logger.info("firecrawl.crawlSiteUrl", "crawl job started", { url, crawlId })
 
-  // Poll for completion using the remaining time
+  // Poll for completion using the remaining time, including the time spent
+  // starting the job. The caller's budget is for the whole operation.
   const pollInterval = 3000
-  const maxPolls = Math.floor(timeoutMs / pollInterval)
+  const maxPolls = Math.floor(Math.max(0, timeoutMs - (Date.now() - startedAt)) / pollInterval)
   logger.info("firecrawl.crawlSiteUrl", "starting poll loop", { crawlId, maxPolls, timeoutMs })
 
   for (let i = 0; i < maxPolls; i++) {

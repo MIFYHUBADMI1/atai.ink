@@ -78,6 +78,8 @@ export default async function BusinessOverviewPage({
         initialView={view}
         base={businessBaseRef(business.id)}
         apiBase={`/api/businesses/${business.id}`}
+        costUrl={`/api/billing/business-connect?businessId=${business.id}`}
+        engineSettingsNext={`/business/${business.id}`}
         headingLevel="h2"
       />
     </div>

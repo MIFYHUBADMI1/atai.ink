@@ -12,6 +12,7 @@ const DEFAULTS = {
   maxPages: 7,
   includeScreenshots: true,
   timeoutMs: 45_000,
+  budgetMs: 150_000,
   maxScreenshots: 3,
   maxContentChars: 20_000,
 }
@@ -311,6 +312,9 @@ function selectRelevantPages(root: string, discovered: string[], max: number): s
 export async function crawlWebsite(inputUrl: string, options: FirecrawlOptions = {}): Promise<WebsiteEvidence> {
   const opts = { ...DEFAULTS, ...options }
   const root = normalizeUrl(inputUrl)
+  const budgetMs = opts.budgetMs ?? DEFAULTS.budgetMs
+  const deadline = Date.now() + budgetMs
+  const remaining = () => Math.max(5_000, deadline - Date.now())
 
   // Check database cache
   const cached = await getCachedEvidence(root, "smart")
@@ -323,7 +327,7 @@ export async function crawlWebsite(inputUrl: string, options: FirecrawlOptions =
   logger.info("firecrawl.crawl", "starting", { root, maxPages: opts.maxPages })
 
   // 1. Scrape the root page (with screenshot).
-  const rootRes = await scrapeUrl(root, opts.includeScreenshots, opts.timeoutMs, {
+  const rootRes = await scrapeUrl(root, opts.includeScreenshots, Math.min(opts.timeoutMs, remaining()), {
     onlyMainContent: opts.mainContentOnly,
   })
   // A preview URL often redirects to the real site. Discovery and link
@@ -341,7 +345,7 @@ export async function crawlWebsite(inputUrl: string, options: FirecrawlOptions =
   console.log("[v0] firecrawl.crawl: step 2/3 discovering subpages via mapUrl", { finalRoot })
   let discovered: string[] = []
   try {
-    const mapRes = await mapUrl(finalRoot, 40, Math.min(opts.timeoutMs, 20_000))
+    const mapRes = await mapUrl(finalRoot, 40, Math.min(opts.timeoutMs, 20_000, remaining()))
     discovered = (mapRes.links ?? []).map((l) => (typeof l === "string" ? l : l.url)).filter(Boolean)
     console.log("[v0] firecrawl.crawl: step 2/3 mapUrl discovered links", { root, count: discovered.length })
   } catch (e) {
@@ -358,9 +362,17 @@ export async function crawlWebsite(inputUrl: string, options: FirecrawlOptions =
   const pages: FirecrawlPageEvidence[] = [rootPage]
   let screenshotBudget = opts.includeScreenshots ? DEFAULTS.maxScreenshots - (rootPage.screenshot ? 1 : 0) : 0
   for (const t of targets) {
+    if (Date.now() >= deadline) {
+      logger.warn("firecrawl.crawl", "budget reached, keeping the pages already read", {
+        root,
+        pages: pages.length,
+        budgetMs,
+      })
+      break
+    }
     try {
       const wantShot = screenshotBudget > 0
-      const res = await scrapeUrl(t, wantShot, opts.timeoutMs)
+      const res = await scrapeUrl(t, wantShot, Math.min(opts.timeoutMs, remaining()))
       const page = toPageEvidence(t, res.data)
       if (page.screenshot) screenshotBudget--
       pages.push(page)
@@ -406,7 +418,12 @@ export async function crawlWebsite(inputUrl: string, options: FirecrawlOptions =
  */
 export async function crawlWebsiteDeep(inputUrl: string, maxPages = 50): Promise<WebsiteEvidence> {
   const root = normalizeUrl(inputUrl)
-  const timeoutMs = 900_000 // 15 minutes for deep crawl
+  // Keep the deep crawl inside the route's background budget. Firecrawl
+  // returns whatever it has collected when this elapses, which is better than
+  // being frozen with no plan at all.
+  const timeoutMs = 150_000
+  const deadline = Date.now() + timeoutMs
+  const remaining = () => Math.max(0, deadline - Date.now())
 
   // Check database cache
   const cached = await getCachedEvidence(root, "deep")
@@ -456,15 +473,17 @@ export async function crawlWebsiteDeep(inputUrl: string, maxPages = 50): Promise
   const hasRootPage = pages.some((p) => normalizeUrl(p.url) === root)
   if (!hasRootPage) {
     try {
-      const rootRes = await scrapeUrl(root, true, 45_000)
+      const rootRes = await scrapeUrl(root, true, Math.min(45_000, Math.max(5_000, remaining())))
       pages.unshift(toPageEvidence(root, rootRes.data))
     } catch (e) {
       console.log("[v0] firecrawl.deepCrawl: root screenshot failed", { message: (e as Error).message })
     }
   }
 
-  // Supplement with web search if we have very few pages
-  if (needsWebSearchSupplement) {
+  // Supplement with web search if we have very few pages and enough of the
+  // stage budget left. A supplement that overruns the route is worse than a
+  // smaller crawl that still reaches the planner.
+  if (needsWebSearchSupplement && remaining() > 60_000) {
     const appName = extractAppName(root)
     try {
       const webSearchPages = await supplementWithWebSearch(root, appName)

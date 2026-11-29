@@ -349,6 +349,18 @@ describe("runBusinessIntake — gates", () => {
     expect(await runBusinessIntake("proj-1", { userId: "user-2" })).toMatchObject({ ok: false, code: "FORBIDDEN" })
   })
 
+  it("lets an authorised member run and charges that member", async () => {
+    const result = await runBusinessIntake("proj-1", {
+      userId: "member",
+      payerId: "member",
+      allowMember: true,
+    })
+
+    expect(result).toMatchObject({ ok: true })
+    expect(chargeMock).toHaveBeenCalledWith("member", "proj-1")
+    expect(assessmentMock.mock.calls[0][0]).toMatchObject({ userId: "member" })
+  })
+
   it("reports NOT_ELIGIBLE for a business not initialized as existing", async () => {
     delete projectDoc!.startingPoint
     expect(await runBusinessIntake("proj-1")).toMatchObject({ ok: false, code: "NOT_ELIGIBLE" })
@@ -676,6 +688,8 @@ describe("runBusinessIntake — sources and billing", () => {
     const result = await runBusinessIntake("proj-1")
     expect(result).toMatchObject({ ok: false, code: "INTAKE_FAILED" })
     expect(stages().run?.status).toBe("failed")
+    expect(stages().website?.status).toBe("failed")
+    expect(stages().assessment?.status).toBe("failed")
     if (!result.ok) expect(result.message).not.toContain("boom")
   })
 })

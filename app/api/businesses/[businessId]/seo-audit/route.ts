@@ -47,6 +47,8 @@ function auditView(latest: Awaited<ReturnType<typeof getLatestSeoAudit>>) {
   }
 }
 
+export const maxDuration = 300
+
 export async function GET(_req: Request, { params }: { params: Promise<{ businessId: string }> }) {
   try {
     const user = await requireUser()

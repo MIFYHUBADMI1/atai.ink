@@ -174,12 +174,27 @@ export async function chargeBusinessReadCredits(userId: string, projectId: strin
   logger.info("credits.business-read", "charged", { userId, projectId, amount: cost })
 }
 
+/** A deep-crawl charge that can be refunded if the crawl fails after it was taken. */
+export interface DeepCrawlCharge {
+  amount: number
+  idempotencyKey: string
+}
+
 /** Charge a user for a deep crawl (full-site research mode). */
-export async function chargeDeepCrawlCredits(userId: string, projectId: string, pipelineMode?: "legacy" | "heavy") {
+export async function chargeDeepCrawlCredits(
+  userId: string,
+  projectId: string,
+  pipelineMode?: "legacy" | "heavy",
+): Promise<DeepCrawlCharge | null> {
   const cost = await getDeepCrawlCost(pipelineMode)
+  if (cost <= 0) {
+    logger.info("credits.deepCrawl", "charge skipped (zero cost configured)", { userId, projectId })
+    return null
+  }
   const modeLabel = pipelineMode === "heavy" ? "Heavy mode" : "Legacy mode"
+  const idempotencyKey = `deep_crawl_${projectId}_${cryptoId()}`
   await store.addTransaction({
-    id: cryptoId(),
+    id: idempotencyKey,
     userId,
     type: "consume",
     amount: -cost,
@@ -190,6 +205,36 @@ export async function chargeDeepCrawlCredits(userId: string, projectId: string, 
     createdAt: Date.now(),
   })
   logger.info("credits.deepCrawl", "charged", { userId, projectId, amount: cost, mode: pipelineMode ?? "legacy" })
+  return { amount: cost, idempotencyKey }
+}
+
+/** Refund a deep crawl that failed before it could produce evidence. */
+export async function refundDeepCrawlCredits(
+  userId: string,
+  projectId: string,
+  charge: DeepCrawlCharge | null | undefined,
+): Promise<void> {
+  if (!charge || charge.amount <= 0) return
+  try {
+    await grantCredits({
+      userId,
+      creditType: "permanent",
+      amount: charge.amount,
+      transactionType: "other_reversal",
+      idempotencyKey: `${charge.idempotencyKey}_refund`,
+      projectId,
+      referenceType: "project",
+      referenceId: projectId,
+      metadata: { reason: "Deep crawl failed — automatic refund", feature: "deep_crawl" },
+    })
+    logger.info("credits.deepCrawl", "refunded after failed crawl", { userId, projectId, amount: charge.amount })
+  } catch (e) {
+    logger.warn("credits.deepCrawl", "refund failed", {
+      userId,
+      projectId,
+      message: e instanceof Error ? e.message : String(e),
+    })
+  }
 }
 
 /** A plan charge that can be refunded if generation fails after it was taken. */

@@ -4,6 +4,8 @@ import { store } from "@/lib/store/store"
 import { getExistingBusinessCosts } from "@/lib/billing/runtime-config"
 import { getAvailableCredits } from "@/lib/billing/credit-service"
 import { assessmentEngineSurcharge, buildIntakeRecord, businessJourneyCost } from "@/lib/existing-business/intake"
+import { resolveBusinessAnchorProject } from "@/lib/connected-business/anchor"
+import { actorOf, requireWorkspace } from "@/lib/business/http"
 
 /**
  * GET /api/billing/business-connect[?projectId=…]
@@ -18,7 +20,19 @@ import { assessmentEngineSurcharge, buildIntakeRecord, businessJourneyCost } fro
 export async function GET(req: Request) {
   try {
     const user = await requireUser()
-    const projectId = new URL(req.url).searchParams.get("projectId")
+    const params = new URL(req.url).searchParams
+    const projectId = params.get("projectId")
+    const businessId = params.get("businessId")
+
+    if (businessId) {
+      await requireWorkspace(user.id, "read")
+      const { project } = await resolveBusinessAnchorProject({
+        businessId,
+        actor: actorOf(user),
+        permission: "business.read",
+      })
+      return ok(await businessJourneyCost(project, project.intake ?? buildIntakeRecord({}), user.id))
+    }
 
     if (projectId) {
       const project = await store.getProject(projectId)

@@ -32,6 +32,8 @@ const BodySchema = z
 /**
  * GET /api/projects/:id/seo-audit — latest audit for display (no cost).
  */
+export const maxDuration = 300
+
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await requireUser()

@@ -186,6 +186,7 @@ async function stopRequested(projectId: string): Promise<boolean> {
 }
 
 async function abandonIntakeRun(projectId: string): Promise<void> {
+  await failInFlightStages(projectId, "STOPPED", "You stopped this run before it finished.")
   await releaseIntakeRun(projectId, "cancelled")
   await store.appendEvent(
     projectId,
@@ -217,12 +218,16 @@ function websiteStageFields(intake: BusinessIntake, patch: Record<string, unknow
  * for a crawl that was not served from the 7-day cache, so a retry of a failed
  * assessment does not pay for the same pages twice.
  */
-async function readWebsite(project: MirrorProject, intake: BusinessIntake): Promise<WebsiteFacts | null> {
+async function readWebsite(
+  project: MirrorProject,
+  intake: BusinessIntake,
+  payerId: string,
+): Promise<WebsiteFacts | null> {
   const url = intake.website?.url
   if (!url || intake.website?.status === "skipped") return null
 
   const scrapeCost = await getBusinessReadCost()
-  const affordable = await hasSufficientCredits(project.userId, scrapeCost)
+  const affordable = await hasSufficientCredits(payerId, scrapeCost)
   if (!affordable) {
     await patchIntake(project.id, websiteStageFields(intake, {
       status: "failed",
@@ -252,7 +257,7 @@ async function readWebsite(project: MirrorProject, intake: BusinessIntake): Prom
 
   if (!result.facts.fromCache) {
     try {
-      await chargeBusinessReadCredits(project.userId, project.id)
+      await chargeBusinessReadCredits(payerId, project.id)
     } catch (error) {
       // A failed ledger write must not discard evidence the founder paid for.
       logger.error("intake.credits", "scrape charge failed", {
@@ -448,8 +453,9 @@ async function runAssessment(
   intake: BusinessIntake,
   evidence: AssessmentEvidence,
   actions: ResolvedAction[],
+  payerId: string,
 ): Promise<boolean> {
-  const engine = await resolveAssessmentEngine(project.userId)
+  const engine = await resolveAssessmentEngine(payerId)
   const engineRef = engine
     ? {
         tierId: engine.tierId,
@@ -472,7 +478,7 @@ async function runAssessment(
   const outcome = await generateBusinessAssessment(
     {
       projectId: project.id,
-      userId: project.userId,
+      userId: payerId,
       displayName: intake.displayName || project.name,
       evidence,
       ...(engine ? { engine } : {}),
@@ -545,7 +551,7 @@ export type IntakeStartResult =
   | { ok: false; code: string; message: string; meta?: Record<string, unknown> }
 
 type PreparedRun =
-  | { ok: true; project: MirrorProject; intake: BusinessIntake; alreadyDone: boolean }
+  | { ok: true; project: MirrorProject; intake: BusinessIntake; payerId: string; alreadyDone: boolean }
   | { ok: false; code: string; message: string; meta?: Record<string, unknown> }
 
 /**
@@ -553,17 +559,21 @@ type PreparedRun =
  * Both stages are priced up front so the founder is told the whole number
  * before a single credit leaves the account, not one failure at a time.
  */
-export async function businessJourneyCost(project: MirrorProject, intake: BusinessIntake): Promise<BusinessJourneyCost> {
+export async function businessJourneyCost(
+  project: MirrorProject,
+  intake: BusinessIntake,
+  payerId = project.userId,
+): Promise<BusinessJourneyCost> {
   const costs = await getExistingBusinessCosts()
   const websitePending =
     Boolean(intake.website?.url) && intake.website?.status !== "skipped" && intake.website?.status !== "completed"
   const assessmentPending = intake.assessment?.status !== "completed"
   const surcharge = assessmentPending
-    ? await assessmentEngineSurcharge(project.userId)
+    ? await assessmentEngineSurcharge(payerId)
     : { cost: 0, name: null }
   const required =
     (websitePending ? costs.readCost : 0) + (assessmentPending ? costs.assessmentCost + surcharge.cost : 0)
-  const available = await getAvailableCredits(project.userId)
+  const available = await getAvailableCredits(payerId)
   return {
     readCost: costs.readCost,
     assessmentCost: costs.assessmentCost,
@@ -635,28 +645,37 @@ async function ensureBusinessClaim(
   return { ok: true }
 }
 
-async function prepareIntakeRun(
-  projectId: string,
-  options: { userId?: string; allowReassessment?: boolean },
-): Promise<PreparedRun> {
+interface IntakeRunOptions {
+  /** The acting user. Project routes pass the owner; business routes pass the
+   * member after membership has been authorised. */
+  userId?: string
+  /** Who pays. Defaults to the acting user, then the project owner. */
+  payerId?: string
+  /** A business route has already authorised the member. */
+  allowMember?: boolean
+  allowReassessment?: boolean
+}
+
+async function prepareIntakeRun(projectId: string, options: IntakeRunOptions): Promise<PreparedRun> {
   const project = await store.getProject(projectId)
   if (!project) return { ok: false, code: "NOT_FOUND", message: "That business could not be found." }
-  if (options.userId && project.userId !== options.userId) {
+  if (options.userId && project.userId !== options.userId && !options.allowMember) {
     return { ok: false, code: "FORBIDDEN", message: "You do not have access to this business." }
   }
+  const payerId = options.payerId ?? options.userId ?? project.userId
   if (businessStartingPointOf(project) !== "existing_business") {
     return { ok: false, code: "NOT_ELIGIBLE", message: "This business was not initialized as an existing business." }
   }
 
   const intake = project.intake ?? buildIntakeRecord({})
   if (intakeProgress(intake).status === "completed" && !options.allowReassessment) {
-    return { ok: true, project, intake, alreadyDone: true }
+    return { ok: true, project, intake, payerId, alreadyDone: true }
   }
 
   const claim = await ensureBusinessClaim(project, intake)
   if (!claim.ok) return claim
 
-  const cost = await businessJourneyCost(project, intake)
+  const cost = await businessJourneyCost(project, intake, payerId)
   if (cost.shortfall > 0) {
     return {
       ok: false,
@@ -667,7 +686,7 @@ async function prepareIntakeRun(
   }
 
   try {
-    await checkRateLimit({ action: "business_intake_run", identifier: project.userId, limit: 6, windowMs: 60 * 60_000 })
+    await checkRateLimit({ action: "business_intake_run", identifier: payerId, limit: 6, windowMs: 60 * 60_000 })
   } catch (error) {
     if (error instanceof AppError && error.code === "RATE_LIMITED") {
       return { ok: false, code: "RATE_LIMITED", message: "Too many attempts. Please wait a little and try again." }
@@ -683,17 +702,53 @@ async function prepareIntakeRun(
     }
   }
 
-  return { ok: true, project, intake, alreadyDone: false }
+  return { ok: true, project, intake, payerId, alreadyDone: false }
 }
 
 /** The work itself. The claim is already held by the caller. */
-async function executeIntakeRun(project: MirrorProject, intake: BusinessIntake): Promise<IntakeRunResult> {
+/**
+ * An unexpected throw can happen between "this stage is processing" and the
+ * stage writing its own verdict. Without this, `intakeProgress` keeps reading
+ * `processing` forever and the founder sees a spinner with no retry. Mark every
+ * stage that never settled as failed before releasing the run.
+ */
+async function failInFlightStages(projectId: string, code: string, message: string): Promise<void> {
+  try {
+    const current = (await store.getProject(projectId))?.intake
+    if (!current) return
+    const now = Date.now()
+    const patch: Record<string, unknown> = {}
+    if (current.website?.status === "pending" || current.website?.status === "processing") {
+      patch["intake.website.status"] = "failed"
+      patch["intake.website.completedAt"] = now
+      patch["intake.website.errorCode"] = code
+      patch["intake.website.errorMessage"] = message
+    }
+    if (current.assessment?.status === "pending" || current.assessment?.status === "processing") {
+      patch["intake.assessment.status"] = "failed"
+      patch["intake.assessment.errorCode"] = code
+      patch["intake.assessment.errorMessage"] = message
+    }
+    if (Object.keys(patch).length) await patchIntake(projectId, patch)
+  } catch (error) {
+    logger.warn("intake.run", "could not mark in-flight stages failed", {
+      projectId,
+      message: error instanceof Error ? error.message : String(error),
+    })
+  }
+}
+
+async function executeIntakeRun(
+  project: MirrorProject,
+  intake: BusinessIntake,
+  payerId: string,
+): Promise<IntakeRunResult> {
   const projectId = project.id
   try {
     const stopBeforeWebsite = await stopGate(projectId)
     if (stopBeforeWebsite) return stopBeforeWebsite
 
-    const websiteFacts = await readWebsite(project, intake)
+    const websiteFacts = await readWebsite(project, intake, payerId)
 
     const stopBeforeAssessment = await stopGate(projectId)
     if (stopBeforeAssessment) return stopBeforeAssessment
@@ -706,6 +761,9 @@ async function executeIntakeRun(project: MirrorProject, intake: BusinessIntake):
     if (!domainClaim.ok) {
       // Stop before the assessment: no credits for a business that cannot be
       // connected, and no assessment that would describe someone else's site.
+      // The pending assessment must be settled too, or the page keeps polling
+      // a stage that will never finish.
+      await failInFlightStages(projectId, domainClaim.code, domainClaim.message)
       await releaseIntakeRun(projectId, "failed")
       return { ok: false, code: domainClaim.code, message: domainClaim.message }
     }
@@ -726,11 +784,11 @@ async function executeIntakeRun(project: MirrorProject, intake: BusinessIntake):
 
     const actions = resolveObjectiveActions({
       projectId,
-      userId: project.userId,
-      prefs: await loadFeaturePreferences(project.userId),
+      userId: payerId,
+      prefs: await loadFeaturePreferences(payerId),
       objectives: current.objectives,
     })
-    const assessmentCompleted = await runAssessment(project, current, evidence, actions)
+    const assessmentCompleted = await runAssessment(project, current, evidence, actions, payerId)
     const status = intakeProgress((await store.getProject(projectId))?.intake).status
 
     await releaseIntakeRun(projectId, status === "failed" ? "failed" : "completed")
@@ -738,6 +796,7 @@ async function executeIntakeRun(project: MirrorProject, intake: BusinessIntake):
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     logger.error("intake.run", "unhandled failure", { projectId, message })
+    await failInFlightStages(projectId, "INTAKE_FAILED", "We could not finish this stage. Your saved answers and evidence are kept — try again.")
     await releaseIntakeRun(projectId, "failed")
     return {
       ok: false,
@@ -753,7 +812,7 @@ async function executeIntakeRun(project: MirrorProject, intake: BusinessIntake):
  */
 export async function runBusinessIntake(
   projectId: string,
-  options: { userId?: string; allowReassessment?: boolean } = {},
+  options: IntakeRunOptions = {},
 ): Promise<IntakeRunResult> {
   const prepared = await prepareIntakeRun(projectId, options)
   if (!prepared.ok) return prepared
@@ -765,7 +824,7 @@ export async function runBusinessIntake(
       assessmentCompleted: prepared.intake.assessment?.status === "completed",
     }
   }
-  return executeIntakeRun(prepared.project, prepared.intake)
+  return executeIntakeRun(prepared.project, prepared.intake, prepared.payerId)
 }
 
 /**
@@ -790,7 +849,7 @@ function keepAlive(work: Promise<unknown>) {
 
 export async function startIntakeRun(
   projectId: string,
-  options: { userId?: string; allowReassessment?: boolean } = {},
+  options: IntakeRunOptions = {},
 ): Promise<IntakeStartResult> {
   const prepared = await prepareIntakeRun(projectId, options)
   if (!prepared.ok) return prepared
@@ -803,7 +862,7 @@ export async function startIntakeRun(
       assessmentCompleted: prepared.intake.assessment?.status === "completed",
     }
   }
-  const run = executeIntakeRun(prepared.project, prepared.intake).catch((error) => {
+  const run = executeIntakeRun(prepared.project, prepared.intake, prepared.payerId).catch((error) => {
     logger.error("intake.start", "background run threw", {
       projectId,
       message: error instanceof Error ? error.message : String(error),

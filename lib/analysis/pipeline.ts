@@ -7,7 +7,7 @@ import { TotalumError } from "@/lib/integrations/totalum/errors"
 import type { LaunchProjectResponse } from "@/lib/integrations/totalum/types"
 import { initializeProjectInfrastructure } from "@/lib/infrastructure/service"
 import { getInfrastructurePlan } from "@/lib/infrastructure/plans"
-import { chargeScrapeCredits, chargePlanCredits, refundPlanCredits, chargeDeepCrawlCredits, reserveCredits, refundReservation, getTierCost, classifyComplexity, hasSufficientCredits, getScrapeCost, getDeepCrawlCost, getPlanCost, type PlanCreditCharge } from "@/lib/credits/credits"
+import { chargeScrapeCredits, chargePlanCredits, refundPlanCredits, chargeDeepCrawlCredits, refundDeepCrawlCredits, reserveCredits, refundReservation, getTierCost, classifyComplexity, hasSufficientCredits, getScrapeCost, getDeepCrawlCost, getPlanCost, type DeepCrawlCharge, type PlanCreditCharge } from "@/lib/credits/credits"
 import { buildInitialBuildPrompt } from "./prompt-builder"
 import { githubBuildContext } from "./github-context"
 import { analyzeWebsite } from "./understanding"
@@ -18,6 +18,7 @@ import { getProjectAttachmentContext } from "@/lib/projects/attachments"
 import { recordCreditBlock } from "@/lib/credits/credit-block"
 import { authorizeProductionWork } from "@/lib/billing/entitlements/require"
 import { AppError } from "@/lib/errors"
+import { assertPublicHttpUrl } from "@/lib/runtime/router/adapters/shared/ssrf"
 import { makeAIArtifact, rawTextFromError, stageFromError, type NewAIArtifact } from "@/lib/types/ai-artifacts"
 
 function event(stage: string, message: string, level: ProjectEvent["level"] = "info"): ProjectEvent {
@@ -300,6 +301,12 @@ export async function runWebsiteAnalysis(projectId: string, pipelineMode?: "lega
   let planCharge: PlanCreditCharge | null = null
   try {
     await store.updateProject(projectId, { state: "analyzing" })
+    try {
+      assertPublicHttpUrl(project.sourceUrl)
+    } catch {
+      await markPipelineFailure(projectId, "understand", "This source address is not public.", "The website address is not publicly reachable.")
+      return
+    }
     await store.appendEvent(projectId, event("analyze", `🔍 Putting on detective hat... Time to stalk ${project.sourceUrl} (legally!)`))
     console.log("[v0] pipeline.website: state -> analyzing", { projectId, sourceUrl: project.sourceUrl })
 
@@ -359,14 +366,29 @@ export async function runWebsiteAnalysis(projectId: string, pipelineMode?: "lega
       assets: crawlAssets.length,
     })
 
-    // Charge credits for the scrape.
-    try {
-      await chargeScrapeCredits(project.userId, projectId, pipelineMode)
-      const modeLabel = pipelineMode === "heavy" ? "Heavy mode" : "Legacy"
-      await store.appendEvent(projectId, event("analyze", `💰 Ka-ching! Charged ${scrapeCost} credits for the web crawl (${modeLabel}). Worth every penny!`))
-    } catch (e) {
-      console.log("[v0] pipeline.website: scrape credit charge failed", { projectId, message: (e as Error).message })
-      logger.error("pipeline.scrape", "credit charge failed", { projectId, message: (e as Error).message })
+    // A cached read is free: the founder already paid for those pages. A retry
+    // after a plan failure must not be charged for the same crawl again.
+    if (evidence.usage?.cached) {
+      await store.appendEvent(projectId, event("analyze", "Using the copy Atai read recently — no new crawl charge."))
+    } else {
+      try {
+        await chargeScrapeCredits(project.userId, projectId, pipelineMode)
+        const modeLabel = pipelineMode === "heavy" ? "Heavy mode" : "Legacy"
+        await store.appendEvent(projectId, event("analyze", `💰 Ka-ching! Charged ${scrapeCost} credits for the web crawl (${modeLabel}). Worth every penny!`))
+      } catch (e) {
+        console.log("[v0] pipeline.website: scrape credit charge failed", { projectId, message: (e as Error).message })
+        logger.error("pipeline.scrape", "credit charge failed", { projectId, message: (e as Error).message })
+        if (e instanceof AppError && e.code === "INSUFFICIENT_CREDITS") {
+          await recordCreditBlock(projectId, project.userId, { required: scrapeCost, action: "the website analysis", resume: "analysis" })
+        }
+        await markPipelineFailure(
+          projectId,
+          "understand",
+          "We couldn't take the crawl charge, so the AI analysis did not start. Your credits are unchanged.",
+          "Website crawl charge failed.",
+        )
+        return
+      }
     }
 
     await store.appendEvent(projectId, event("analyze", `🧠 Feeding everything to our AI... It's speed-reading like it's cramming for finals!`))
@@ -553,8 +575,15 @@ export async function runDeepCrawlAnalysis(projectId: string, pipelineMode?: "le
   const deepCrawlCost = await getDeepCrawlCost(mode)
 
   let phase: "understand" | "plan" = "understand"
+  let deepCrawlCharge: DeepCrawlCharge | null = null
   try {
     await store.updateProject(projectId, { state: "analyzing" })
+    try {
+      assertPublicHttpUrl(project.sourceUrl)
+    } catch {
+      await markPipelineFailure(projectId, "understand", "This source address is not public.", "The website address is not publicly reachable.")
+      return
+    }
     await store.appendEvent(projectId, event("analyze", `Deep crawling ${project.sourceUrl} — collecting entire site (${mode} mode)`))
     console.log("[v0] pipeline.deepCrawl: state -> analyzing", { projectId, sourceUrl: project.sourceUrl, mode, cost: deepCrawlCost })
 
@@ -578,17 +607,33 @@ export async function runDeepCrawlAnalysis(projectId: string, pipelineMode?: "le
 
     // Charge credits upfront for deep crawl at the configured cost.
     try {
-      await chargeDeepCrawlCredits(project.userId, projectId, mode)
+      deepCrawlCharge = await chargeDeepCrawlCredits(project.userId, projectId, mode)
       await store.appendEvent(projectId, event("analyze", `Deep crawl credits charged (${deepCrawlCost})`))
     } catch (e) {
       console.log("[v0] pipeline.deepCrawl: credit charge failed", { projectId, message: (e as Error).message })
       logger.error("pipeline.deepCrawl", "credit charge failed", { projectId, message: (e as Error).message })
+      if (e instanceof AppError && e.code === "INSUFFICIENT_CREDITS") {
+        await recordCreditBlock(projectId, project.userId, { required: deepCrawlCost, action: "the full site crawl", resume: "analysis" })
+      }
+      await markPipelineFailure(
+        projectId,
+        "understand",
+        "We couldn't take the deep-crawl charge, so the crawl did not start. Your credits are unchanged.",
+        "Deep crawl charge failed.",
+      )
+      return
     }
 
     // Deep crawl the entire site
     console.log("[v0] pipeline.deepCrawl: crawlWebsiteDeep starting", { projectId })
     const evidence = await crawlWebsiteDeep(project.sourceUrl, 50)
     console.log("[v0] pipeline.deepCrawl: crawlWebsiteDeep done", { projectId, pages: evidence.pages.length })
+    if (evidence.usage?.cached) {
+      // The cache served this read, so the upfront charge is returned.
+      await refundDeepCrawlCredits(project.userId, projectId, deepCrawlCharge)
+      deepCrawlCharge = null
+      await store.appendEvent(projectId, event("analyze", "Using the copy Atai read recently — no new deep-crawl charge."))
+    }
     await store.appendEvent(projectId, event("analyze", `Deep crawl complete — ${evidence.pages.length} pages collected`))
 
     // Convert crawled evidence into ProjectUnderstanding
@@ -697,6 +742,10 @@ export async function runDeepCrawlAnalysis(projectId: string, pipelineMode?: "le
     console.log("[v0] pipeline.deepCrawl: FAILED", { projectId, phase, message: errorMessage })
     logger.error("pipeline.deepCrawl", "failed", { projectId, phase, message: errorMessage })
     await captureFailureArtifact(projectId, e)
+    // The crawl itself failed before it produced evidence; the founder should
+    // not pay for pages that were never collected. A planning failure after a
+    // successful crawl keeps the crawl charge and refunds only the plan.
+    if (phase === "understand") await refundDeepCrawlCredits(project.userId, projectId, deepCrawlCharge)
 
     // Store the detailed error message so users can see what went wrong and how to fix it
     await markPipelineFailure(

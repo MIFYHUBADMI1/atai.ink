@@ -59,7 +59,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ busines
     // Await the decision, not the run: a rate limit or a run already in flight
     // must reach the founder as a sentence, not as a page that silently does
     // nothing when they press the button again.
-    const result = await startIntakeRun(project.id, { userId: user.id, allowReassessment: reassess })
+    const result = await startIntakeRun(project.id, {
+      userId: user.id,
+      payerId: user.id,
+      allowMember: true,
+      allowReassessment: reassess,
+    })
     if (!result.ok) {
       // The numbers travel with the refusal so the founder is shown the
       // balance, the price and the gap instead of a sentence alone.

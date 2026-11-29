@@ -13,6 +13,10 @@ const mocks = vi.hoisted(() => ({
   findUser: vi.fn(),
   getRepo: vi.fn(),
   insertGitHub: vi.fn(),
+  firecrawlConfigured: vi.fn(() => true),
+  findCreateIdempotency: vi.fn(),
+  saveCreateIdempotency: vi.fn(async () => true),
+  deleteProject: vi.fn(async () => true),
 }))
 
 vi.mock("@/lib/store/store", () => ({
@@ -22,7 +26,12 @@ vi.mock("@/lib/store/store", () => ({
     getProject: mocks.getProject,
     listProjects: mocks.listProjects,
     appendEvent: mocks.appendEvent,
+    deleteProject: mocks.deleteProject,
   },
+}))
+vi.mock("@/lib/start/pending-store", () => ({
+  findCreateIdempotency: mocks.findCreateIdempotency,
+  saveCreateIdempotency: mocks.saveCreateIdempotency,
 }))
 vi.mock("@/lib/domain/service", () => ({
   BUSINESS_ALREADY_CONNECTED_MESSAGE:
@@ -56,7 +65,7 @@ vi.mock("@/lib/projects/attachments", () => ({
   saveProjectAttachments: vi.fn(async () => []),
   clearProjectAttachments: vi.fn(async () => undefined),
 }))
-vi.mock("@/lib/integrations/firecrawl/service", () => ({ normalizeUrl: (url: string) => url }))
+vi.mock("@/lib/integrations/firecrawl/service", () => ({ normalizeUrl: (url: string) => url, isFirecrawlConfigured: mocks.firecrawlConfigured }))
 
 import { createUserProject } from "./create-project"
 import { GitHubApiError } from "@/lib/integrations/github/client"
@@ -80,6 +89,10 @@ beforeEach(() => {
   mocks.findUser.mockReset().mockResolvedValue({ id: USER, githubAccessToken: null })
   mocks.getRepo.mockReset().mockResolvedValue({ private: false, default_branch: "main" })
   mocks.insertGitHub.mockReset().mockResolvedValue(undefined)
+  mocks.firecrawlConfigured.mockReset().mockReturnValue(true)
+  mocks.findCreateIdempotency.mockReset()
+  mocks.saveCreateIdempotency.mockReset().mockResolvedValue(true)
+  mocks.deleteProject.mockReset().mockResolvedValue(true)
 })
 
 describe("createUserProject — one business, one account", () => {
@@ -235,6 +248,7 @@ describe("createUserProject — one business, one account", () => {
     const existing = {
       id: "p-old",
       userId: USER,
+      mode: "github",
       name: "owner/repo",
       state: "created",
       createdAt: Date.now(),
@@ -261,6 +275,7 @@ describe("createUserProject — one business, one account", () => {
     const existing = {
       id: "p-stalled",
       userId: USER,
+      mode: "github",
       name: "owner/repo",
       state: "analyzing",
       createdAt: staleAt,
@@ -284,6 +299,7 @@ describe("createUserProject — one business, one account", () => {
     const existing = {
       id: "p-analysis",
       userId: USER,
+      mode: "github",
       name: "owner/repo",
       state: "analysis_complete",
       createdAt: Date.now(),
@@ -303,5 +319,88 @@ describe("createUserProject — one business, one account", () => {
 
     expect(mocks.startPlanRegeneration).toHaveBeenCalledWith("p-analysis", ["analysis_complete"], 123)
     expect(mocks.startProjectPipeline).not.toHaveBeenCalled()
+  })
+})
+
+
+describe("createUserProject — website", () => {
+  it("does not reuse a scratch project that happens to mention the same address", async () => {
+    mocks.listProjects.mockResolvedValue([
+      { id: "scratch-1", userId: USER, mode: "scratch", idea: "https://example.com", sourceUrl: "https://example.com", createdAt: Date.now() },
+    ])
+
+    await createUserProject(USER, {
+      mode: "website",
+      name: "Reference site",
+      url: "https://example.com",
+    })
+
+    expect(mocks.createProject).toHaveBeenCalledTimes(1)
+  })
+
+  it("reuses a website project for the same address", async () => {
+    mocks.listProjects.mockResolvedValue([
+      { id: "web-1", userId: USER, mode: "website", sourceUrl: "https://example.com", createdAt: Date.now() },
+    ])
+    mocks.getProject.mockResolvedValue({ id: "web-1", userId: USER, mode: "website", state: "created" })
+
+    const result = await createUserProject(USER, {
+      mode: "website",
+      name: "Reference site",
+      url: "https://example.com",
+    })
+
+    expect(result).toMatchObject({ reused: true })
+    expect(mocks.createProject).not.toHaveBeenCalled()
+  })
+
+  it("refuses a private or loopback address before creating a project", async () => {
+    const result = await createUserProject(USER, {
+      mode: "website",
+      name: "Local site",
+      url: "http://127.0.0.1",
+    })
+
+    expect(result).toHaveProperty("error")
+    expect(mocks.createProject).not.toHaveBeenCalled()
+    const body = await (result as { error: Response }).error.json()
+    expect(body.error.code).toBe("VALIDATION")
+  })
+
+  it("refuses before creating a project when website reading is not configured", async () => {
+    mocks.firecrawlConfigured.mockReturnValue(false)
+
+    const result = await createUserProject(USER, {
+      mode: "website",
+      name: "Reference site",
+      url: "https://example.com",
+    })
+
+    expect(result).toHaveProperty("error")
+    expect(mocks.createProject).not.toHaveBeenCalled()
+    const body = await (result as { error: Response }).error.json()
+    expect(body.error.code).toBe("PROVIDER_NOT_CONFIGURED")
+  })
+})
+
+
+describe("createUserProject — duplicate submits", () => {
+  it("returns the winning project and removes the orphan when a concurrent submit won the key", async () => {
+    mocks.saveCreateIdempotency.mockResolvedValue(false)
+    mocks.findCreateIdempotency
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ userId: USER, key: "key-1", projectId: "winner" })
+    mocks.getProject.mockResolvedValue({ id: "winner", userId: USER, name: "Winner" })
+
+    const result = await createUserProject(USER, {
+      mode: "website",
+      name: "Reference site",
+      url: "https://example.com",
+      idempotencyKey: "key-1",
+    })
+
+    expect(result).toMatchObject({ reused: true })
+    expect((result as { project: { id: string } }).project.id).toBe("winner")
+    expect(mocks.deleteProject).toHaveBeenCalledWith(expect.not.stringMatching(/^winner$/), USER)
   })
 })

@@ -69,3 +69,17 @@ describe("crawlWebsite — redirects", () => {
     expect(evidence.pages.map((p) => p.url)).toContain("https://www.example.com/pricing")
   })
 })
+
+describe("crawlWebsite — time budget", () => {
+  it("keeps the pages already read instead of starting another page after the budget", async () => {
+    mapMock.mockResolvedValue({
+      links: ["https://example.com/about", "https://example.com/pricing"],
+    })
+    scrapeMock.mockImplementation(async (url: string) => page(`text of ${url}`))
+
+    const evidence = await crawlWebsite("https://example.com", { maxPages: 4, budgetMs: 0 })
+
+    expect(evidence.pages.map((p) => p.url)).toEqual(["https://example.com"])
+    expect(scrapeMock).toHaveBeenCalledTimes(1)
+  })
+})

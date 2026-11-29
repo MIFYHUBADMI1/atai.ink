@@ -80,6 +80,8 @@ export function BusinessProfile({
   initialView,
   base,
   apiBase,
+  costUrl,
+  engineSettingsNext,
   headingLevel = "h1",
 }: {
   projectId: string
@@ -93,6 +95,11 @@ export function BusinessProfile({
    *  connected business addresses the same operations by business id, so the
    *  anchor project id never appears in the browser. */
   apiBase?: string
+  /** Where the journey price is read. A connected business quotes by business
+   *  id so the anchor project id does not appear in the browser. */
+  costUrl?: string
+  /** Where the AI settings page returns after an engine switch. */
+  engineSettingsNext?: string
   /** "h2" when the host page already owns the page title (one h1 per page). */
   headingLevel?: "h1" | "h2"
 }) {
@@ -135,7 +142,7 @@ export function BusinessProfile({
   useEffect(() => {
     if (view.assessment.result) return
     let cancelled = false
-    jsonFetcher<JourneyCost>(`/api/billing/business-connect?projectId=${projectId}`)
+    jsonFetcher<JourneyCost>(costUrl ?? `/api/billing/business-connect?projectId=${projectId}`)
       .then((next) => {
         if (!cancelled) setCost(next)
       })
@@ -143,7 +150,7 @@ export function BusinessProfile({
     return () => {
       cancelled = true
     }
-  }, [projectId, view.assessment.result, view.website.status])
+  }, [projectId, costUrl, view.assessment.result, view.website.status])
 
   useEffect(() => {
     if (!running && !watching) return
@@ -351,6 +358,7 @@ export function BusinessProfile({
               {active.id === "assessment" ? (
                 <AssessmentStep
                   projectId={projectId}
+                  engineSettingsNext={engineSettingsNext}
                   view={view}
                   cost={cost}
                   running={running || watching}
@@ -585,6 +593,7 @@ function ClaimHeld({ hostname }: { hostname?: string }) {
 
 function AssessmentStep({
   projectId,
+  engineSettingsNext,
   view,
   cost,
   running,
@@ -595,6 +604,7 @@ function AssessmentStep({
   blocked,
 }: {
   projectId: string
+  engineSettingsNext?: string
   view: IntakeView
   cost: JourneyCost | null
   running: boolean
@@ -646,6 +656,7 @@ function AssessmentStep({
       ) : engineTrouble ? (
         <EngineTroublePanel
           projectId={projectId}
+          settingsNext={engineSettingsNext}
           failedEngine={assessment.engine}
           reason={assessment.error?.reason}
           onRetry={() => onStart()}
