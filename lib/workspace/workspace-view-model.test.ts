@@ -190,4 +190,21 @@ describe("workspace view model", () => {
     expect(steps.find((step) => step.id === "plan")!.status).toBe("at_work")
     expect(steps.find((step) => step.id === "plan")!.detail).toBe("Drafting the plan")
   })
+
+  it("shows a stalled GitHub understanding step with a restart after ten quiet minutes", () => {
+    const now = 1_700_000_000_000
+    const steps = buildJourneySteps(
+      project({
+        mode: "github",
+        state: "analyzing",
+        updatedAt: now - 10 * 60_000,
+        events: [{ id: "e1", at: now - 10 * 60_000, level: "info", stage: "analyze", message: "Starting the understanding step…" }],
+      }),
+      now,
+    )
+    const understand = steps.find((step) => step.id === "understand")!
+    expect(understand.elapsedMs).toBe(10 * 60_000)
+    expect(understand.stalled).toBe(true)
+    expect(understand.action?.restart).toBe(true)
+  })
 })

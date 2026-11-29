@@ -2,10 +2,12 @@ import { store, cryptoId } from "@/lib/store/store"
 import { logger } from "@/lib/logging/logger"
 import { fail } from "@/lib/api/respond"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
-import { startProjectPipeline } from "@/lib/projects/pipeline-recovery"
+import { startPlanRegeneration, startProjectPipeline } from "@/lib/projects/pipeline-recovery"
 import { saveProjectAttachments } from "@/lib/projects/attachments"
 import { authorizeProjectCreation, ENTITLEMENT_ENFORCEMENT_ENABLED } from "@/lib/billing/entitlements/require"
 import { normalizeUrl } from "@/lib/integrations/firecrawl/service"
+import { usersCol } from "@/lib/db/collections"
+import { getRepo, GitHubApiError } from "@/lib/integrations/github/client"
 import { buildIntakeRecord, sanitizeIntakeInput, startBusinessIntake, type IntakeInput } from "@/lib/existing-business/intake"
 import { INTAKE_SOURCE_ERROR, hasIntakeSource } from "@/lib/existing-business/source-rule"
 import {
@@ -83,6 +85,86 @@ function newProject(
     deploymentHistory: [],
     createdAt: now,
     updatedAt: now,
+  }
+}
+
+/**
+ * Catches a missing or inaccessible repository before a project row, a GitHub
+ * link or a credit charge exists. A rate limit or network error is allowed
+ * through: the pipeline reports it with the same retry controls as any other
+ * failure, and blocking creation would turn a transient GitHub problem into a
+ * permanent one.
+ */
+async function validateGitHubRepository(
+  userId: string,
+  owner: string,
+  name: string,
+): Promise<{ ok: true; defaultBranch?: string } | { ok: false; message: string }> {
+  const user = await (await usersCol()).findOne({ id: userId })
+  const token = user?.githubAccessToken || null
+  try {
+    const repo = await getRepo(token, owner, name)
+    return { ok: true, defaultBranch: repo.default_branch }
+  } catch (error) {
+    if (error instanceof GitHubApiError) {
+      if (error.status === 404) {
+        return {
+          ok: false,
+          message: token
+            ? "Repository not found, or your GitHub account does not have access to it."
+            : "This repository is private or does not exist. Connect GitHub in Settings → Profile to access private repositories.",
+        }
+      }
+      if (error.status === 401) {
+        return {
+          ok: false,
+          message: "GitHub access expired. Reconnect GitHub in Settings → Profile and try again.",
+        }
+      }
+    }
+    return { ok: true }
+  }
+}
+
+/** A reused project must not be a dead end: if the earlier attempt never
+ * produced a plan, restart the pipeline before handing the page back. */
+async function resumeUnplannedProject(project: MirrorProject): Promise<MirrorProject> {
+  if (project.specification) return project
+  if (project.state === "analysis_complete") {
+    try {
+      await startPlanRegeneration(project.id, ["analysis_complete"], project.updatedAt)
+    } catch (error) {
+      logger.error("projects.create", "reused project could not restart its plan", {
+        projectId: project.id,
+        error: (error as Error).message,
+      })
+      return project
+    }
+    return (await store.getProject(project.id)) ?? project
+  }
+  if (!["created", "analysis_failed", "plan_failed", "pending_plan"].includes(project.state)) return project
+  try {
+    await startProjectPipeline(project.id)
+  } catch (error) {
+    logger.error("projects.create", "reused project could not restart its pipeline", {
+      projectId: project.id,
+      error: (error as Error).message,
+    })
+    return project
+  }
+  return (await store.getProject(project.id)) ?? project
+}
+
+async function startAnalysis(project: MirrorProject): Promise<void> {
+  try {
+    await startProjectPipeline(project.id)
+  } catch (error) {
+    // The project is already created and the workspace has retry controls;
+    // a failed start must not turn a successful creation into a 500.
+    logger.error("projects.create", "pipeline could not start", {
+      projectId: project.id,
+      error: (error as Error).message,
+    })
   }
 }
 
@@ -182,8 +264,15 @@ export async function createUserProject(userId: string, body: CreateProjectInput
       return { error: fail("VALIDATION", "Extend mode requires a description of what you want to add or change.", 422) }
     }
     const repoLabel = `${body.githubRepoOwner}/${body.githubRepoName}`
+    const repoCheck = await validateGitHubRepository(userId, body.githubRepoOwner, body.githubRepoName)
+    if (!repoCheck.ok) {
+      return { error: fail("GITHUB_REPO_NOT_FOUND", repoCheck.message, 422) }
+    }
+    // An empty branch field means "use the repository's default", not a
+    // hard-coded `main`: an older repository may still use `master`.
+    const githubBranch = body.githubBranch?.trim() || repoCheck.defaultBranch || "main"
     const existing = await findRecentDuplicate(userId, { github: repoLabel, idea: originalIntent })
-    if (existing) return { project: existing, reused: true }
+    if (existing) return { project: await resumeUnplannedProject(existing), reused: true }
 
     const preferences = body.preferences
     const projectName = body.name?.trim() || preferences?.appName || titleFromIntent(originalIntent, repoLabel)
@@ -222,12 +311,12 @@ export async function createUserProject(userId: string, body: CreateProjectInput
       userRequest: githubSubMode === "extend" ? body.userRequest?.trim() : originalIntent,
       repoOwner: body.githubRepoOwner,
       repoName: body.githubRepoName,
-      branch: body.githubBranch || "main",
+      branch: githubBranch,
       createdAt: Date.now(),
       updatedAt: Date.now(),
     })
     await stageAttachments(project.id, userId, body.attachments)
-    if (!body.skipAnalysis) void startProjectPipeline(project.id)
+    if (!body.skipAnalysis) await startAnalysis(project)
     return { project, reused: false }
   }
 
@@ -242,7 +331,7 @@ export async function createUserProject(userId: string, body: CreateProjectInput
       return { error: fail("VALIDATION", "Please enter a valid website URL.", 422) }
     }
     const existing = await findRecentDuplicate(userId, { sourceUrl, idea: originalIntent })
-    if (existing) return { project: existing, reused: true }
+    if (existing) return { project: await resumeUnplannedProject(existing), reused: true }
 
     const preferences = body.preferences
     const host = new URL(sourceUrl).host
@@ -263,7 +352,7 @@ export async function createUserProject(userId: string, body: CreateProjectInput
       await saveCreateIdempotency(userId, idempotencyKey, project.id)
     }
     await stageAttachments(project.id, userId, body.attachments)
-    if (!body.skipAnalysis) void startProjectPipeline(project.id)
+    if (!body.skipAnalysis) await startAnalysis(project)
     return { project, reused: false }
   }
 
@@ -312,7 +401,7 @@ export async function createUserProject(userId: string, body: CreateProjectInput
   // comparison only makes sense for the build-from-idea journey.
   if (!isExistingBusiness) {
     const existing = await findRecentDuplicate(userId, { idea })
-    if (existing) return { project: existing, reused: true }
+    if (existing) return { project: await resumeUnplannedProject(existing), reused: true }
   }
 
   const preferences = body.preferences
@@ -364,6 +453,6 @@ export async function createUserProject(userId: string, body: CreateProjectInput
     void startBusinessIntake(project.id)
     return { project, reused: false }
   }
-  if (!body.skipAnalysis) void startProjectPipeline(project.id)
+  if (!body.skipAnalysis) await startAnalysis(project)
   return { project, reused: false }
 }

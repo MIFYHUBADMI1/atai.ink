@@ -8,6 +8,11 @@ const mocks = vi.hoisted(() => ({
   reserveBusinessClaim: vi.fn(),
   releaseProjectClaims: vi.fn(async () => 1),
   startBusinessIntake: vi.fn(),
+  startProjectPipeline: vi.fn(),
+  startPlanRegeneration: vi.fn(),
+  findUser: vi.fn(),
+  getRepo: vi.fn(),
+  insertGitHub: vi.fn(),
 }))
 
 vi.mock("@/lib/store/store", () => ({
@@ -35,7 +40,15 @@ vi.mock("@/lib/billing/entitlements/require", () => ({
   ENTITLEMENT_ENFORCEMENT_ENABLED: false,
   authorizeProjectCreation: vi.fn(async () => ({ allowed: true })),
 }))
-vi.mock("@/lib/projects/pipeline-recovery", () => ({ startProjectPipeline: vi.fn() }))
+vi.mock("@/lib/projects/pipeline-recovery", () => ({ startProjectPipeline: mocks.startProjectPipeline, startPlanRegeneration: mocks.startPlanRegeneration }))
+vi.mock("@/lib/db/collections", () => ({
+  usersCol: async () => ({ findOne: mocks.findUser }),
+  projectGitHubCol: async () => ({ insertOne: mocks.insertGitHub }),
+}))
+vi.mock("@/lib/integrations/github/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/integrations/github/client")>()
+  return { ...actual, getRepo: mocks.getRepo }
+})
 vi.mock("@/lib/projects/attachments", () => ({
   saveProjectAttachments: vi.fn(async () => []),
   clearProjectAttachments: vi.fn(async () => undefined),
@@ -43,6 +56,7 @@ vi.mock("@/lib/projects/attachments", () => ({
 vi.mock("@/lib/integrations/firecrawl/service", () => ({ normalizeUrl: (url: string) => url }))
 
 import { createUserProject } from "./create-project"
+import { GitHubApiError } from "@/lib/integrations/github/client"
 
 const USER = "user-1"
 const BUSINESS = {
@@ -58,6 +72,11 @@ beforeEach(() => {
   mocks.reserveBusinessClaim.mockReset()
   mocks.releaseProjectClaims.mockReset().mockResolvedValue(1)
   mocks.startBusinessIntake.mockReset()
+  mocks.startProjectPipeline.mockReset().mockResolvedValue(undefined)
+  mocks.startPlanRegeneration.mockReset().mockResolvedValue({ ok: true, status: 202, message: "Planning restarted." })
+  mocks.findUser.mockReset().mockResolvedValue({ id: USER, githubAccessToken: null })
+  mocks.getRepo.mockReset().mockResolvedValue({ private: false })
+  mocks.insertGitHub.mockReset().mockResolvedValue(undefined)
 })
 
 describe("createUserProject — one business, one account", () => {
@@ -142,5 +161,99 @@ describe("createUserProject — one business, one account", () => {
 
     expect(mocks.reserveBusinessClaim).not.toHaveBeenCalled()
     expect(mocks.createProject).toHaveBeenCalledTimes(1)
+  })
+
+  it("rejects a missing or inaccessible repository before creating anything", async () => {
+    mocks.getRepo.mockRejectedValue(new GitHubApiError(404, "Not Found"))
+
+    const result = await createUserProject(USER, {
+      mode: "github",
+      name: "Missing repo",
+      githubRepoOwner: "owner",
+      githubRepoName: "missing",
+    })
+
+    expect(mocks.createProject).not.toHaveBeenCalled()
+    expect(mocks.startProjectPipeline).not.toHaveBeenCalled()
+    const error = (result as { error: Response }).error
+    expect(error.status).toBe(422)
+    const body = await error.json()
+    expect(body.error.code).toBe("GITHUB_REPO_NOT_FOUND")
+    expect(body.error.message).toMatch(/private or does not exist/i)
+  })
+
+  it("creates a GitHub project and awaits the pipeline start", async () => {
+    mocks.createProject.mockResolvedValue(undefined)
+    mocks.findUser.mockResolvedValue({ id: USER, githubAccessToken: "tok" })
+    mocks.getRepo.mockResolvedValue({ private: false, language: "TypeScript", default_branch: "master" })
+
+    const result = await createUserProject(USER, {
+      mode: "github",
+      name: "Billing app",
+      githubRepoOwner: "owner",
+      githubRepoName: "billing",
+      githubSubMode: "clone",
+    })
+
+    expect(mocks.getRepo).toHaveBeenCalledWith("tok", "owner", "billing")
+    expect(mocks.createProject).toHaveBeenCalledTimes(1)
+    const projectId = (result as { project: { id: string } }).project.id
+    expect(mocks.insertGitHub).toHaveBeenCalledWith(expect.objectContaining({
+      projectId,
+      repoOwner: "owner",
+      repoName: "billing",
+      branch: "master",
+    }))
+    expect(mocks.startProjectPipeline).toHaveBeenCalledWith(projectId)
+  })
+
+  it("restarts a reused project that never produced a plan", async () => {
+    const existing = {
+      id: "p-old",
+      userId: USER,
+      name: "owner/repo",
+      state: "created",
+      createdAt: Date.now(),
+      specification: undefined,
+    }
+    mocks.listProjects.mockResolvedValue([existing])
+    mocks.getProject.mockResolvedValue(existing)
+
+    const result = await createUserProject(USER, {
+      mode: "github",
+      name: "Repo",
+      githubRepoOwner: "owner",
+      githubRepoName: "repo",
+      githubSubMode: "clone",
+    })
+
+    expect(mocks.createProject).not.toHaveBeenCalled()
+    expect(mocks.startProjectPipeline).toHaveBeenCalledWith("p-old")
+    expect(result).toMatchObject({ reused: true })
+  })
+
+  it("restarts planning for a reused project that already understood the source", async () => {
+    const existing = {
+      id: "p-analysis",
+      userId: USER,
+      name: "owner/repo",
+      state: "analysis_complete",
+      createdAt: Date.now(),
+      updatedAt: 123,
+      specification: undefined,
+    }
+    mocks.listProjects.mockResolvedValue([existing])
+    mocks.getProject.mockResolvedValue(existing)
+
+    await createUserProject(USER, {
+      mode: "github",
+      name: "Repo",
+      githubRepoOwner: "owner",
+      githubRepoName: "repo",
+      githubSubMode: "clone",
+    })
+
+    expect(mocks.startPlanRegeneration).toHaveBeenCalledWith("p-analysis", ["analysis_complete"], 123)
+    expect(mocks.startProjectPipeline).not.toHaveBeenCalled()
   })
 })

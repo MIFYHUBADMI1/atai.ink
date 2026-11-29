@@ -515,8 +515,8 @@ const STEP_STATUS_LABEL: Record<JourneyTeamStatus, string> = {
  * Matches the server's stall window (lib/projects/pipeline-recovery.ts) so the
  * button is only offered when the restart can actually claim the step. */
 const STEP_RESTART_MS: Partial<Record<JourneyPhase, number>> = {
-  understand: 20 * 60_000,
-  plan: 20 * 60_000,
+  understand: 8 * 60_000,
+  plan: 12 * 60_000,
 }
 
 function phaseForStage(stage: string): JourneyPhase | null {

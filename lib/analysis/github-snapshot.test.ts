@@ -89,7 +89,7 @@ describe("GitHub snapshot fetching", () => {
 
     expect(fetchMock).toHaveBeenCalledWith(
       "https://raw.githubusercontent.com/acme/app/main/src/index.ts",
-      { cache: "no-store" },
+      { cache: "no-store", signal: expect.any(AbortSignal) },
     )
     expect(getFileContent).not.toHaveBeenCalled()
     expect(snapshot).toContain("console.log('public')")

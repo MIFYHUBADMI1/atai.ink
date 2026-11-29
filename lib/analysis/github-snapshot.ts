@@ -89,7 +89,7 @@ async function fetchRawFile(owner: string, repo: string, branch: string, path: s
   const filePath = path.split("/").map(encodeURIComponent).join("/")
   const response = await fetch(
     `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${branchPath}/${filePath}`,
-    { cache: "no-store" },
+    { cache: "no-store", signal: AbortSignal.timeout(10_000) },
   )
   if (!response.ok) return null
   return response.text()

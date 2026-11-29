@@ -5,6 +5,7 @@ import { classifyComplexity, chargePlanCredits, refundPlanCredits, type PlanCred
 import { startProjectBuild, startProjectDeploy } from "@/lib/projects/project-actions"
 import { markPipelineFailure, runDeepCrawlAnalysis, runScratchAnalysis, runWebsiteAnalysis } from "@/lib/analysis/pipeline"
 import { runGitHubAnalysis } from "@/lib/analysis/github-pipeline"
+import { keepPipelineAlive } from "@/lib/projects/pipeline-keepalive"
 import { generateSpecificationFromUnderstanding } from "@/lib/analysis/specification"
 import { getProjectAttachmentContext } from "@/lib/projects/attachments"
 import { CONNECTED_BUSINESS_BUILD_BLOCKED, isConnectedBusiness } from "@/lib/connected-business/guards"
@@ -33,8 +34,8 @@ const MAX_STALL_RESTARTS = 1
 const STALL_MS: Record<"created" | "pending_plan" | "analyzing" | "analysis_complete", number> = {
   created: 45_000,
   pending_plan: 15 * 60_000,
-  analyzing: 20 * 60_000,
-  analysis_complete: 20 * 60_000,
+  analyzing: 8 * 60_000,
+  analysis_complete: 15 * 60_000,
 }
 
 export type RetryType = "understand" | "plan" | "build" | "launch"
@@ -272,7 +273,7 @@ export async function startProjectPipeline(
             : "Restarting the understanding step…",
     ),
   )
-  void runWithAutoRetry(projectId, phase)
+  keepPipelineAlive(runWithAutoRetry(projectId, phase))
 
   return {
     ok: true,
@@ -323,7 +324,7 @@ export async function startPlanRegeneration(
     event("specify", reusable ? "Re-drafting your plan from what we already understood…" : "Restarting the plan…"),
   )
 
-  void runWithAutoRetry(projectId, "plan")
+  keepPipelineAlive(runWithAutoRetry(projectId, "plan"))
 
   return { ok: true, status: 202, retryType: "plan", message: "Planning restarted." }
 }
@@ -381,7 +382,7 @@ export async function recoverStalledPipeline(project: MirrorProject, now = Date.
     project.id,
     event(stageFor(phase), `${phaseLabel(phase)} stopped responding — restarting it automatically.`, "warn"),
   )
-  void runWithAutoRetry(project.id, phase)
+  keepPipelineAlive(runWithAutoRetry(project.id, phase))
   return true
 }
 

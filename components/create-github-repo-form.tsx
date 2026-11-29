@@ -115,7 +115,7 @@ export function CreateGitHubRepoForm({ hasGitHub }: { hasGitHub: boolean }) {
         name: title.trim(),
         githubRepoOwner: parsed!.owner,
         githubRepoName: parsed!.name,
-        githubBranch: branch.trim() || parsed!.branch || "main",
+        githubBranch: branch.trim() || parsed!.branch || undefined,
         githubSubMode: subMode,
         userRequest: subMode === "extend" ? userRequest.trim() : undefined,
         idea: capturedIntent || (subMode === "extend" ? userRequest.trim() : undefined),

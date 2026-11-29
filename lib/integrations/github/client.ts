@@ -29,6 +29,7 @@ async function ghFetch<T>(
       ...(body ? { "Content-Type": "application/json" } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
+    signal: AbortSignal.timeout(15_000),
   })
   if (!res.ok) {
     const text = await res.text().catch(() => "")
