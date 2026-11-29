@@ -1,12 +1,18 @@
 import "server-only"
 
+import { after } from "next/server"
 import { z } from "zod"
 
 import { fail, handleRouteError, ok } from "@/lib/api/respond"
 import { requireUser } from "@/lib/auth/session"
 import { actorOf, requireWorkspace } from "@/lib/business/http"
 import { BuilderProviderError } from "@/lib/connected-business/builders/providers"
-import { builderDashboard, connectBuilder } from "@/lib/connected-business/builders/service"
+import {
+  builderDashboard,
+  connectBuilder,
+  processBuilderDispatchJobs,
+  processBuilderStatusSync,
+} from "@/lib/connected-business/builders/service"
 import { BUILDER_PROVIDERS } from "@/lib/types/builder"
 
 const ConnectSchema = z
@@ -28,12 +34,19 @@ export async function GET(req: Request, { params }: { params: Promise<{ business
     const url = new URL(req.url)
     const priority = url.searchParams.get("priority")
     const priorityIndex = priority === null ? undefined : Number.parseInt(priority, 10)
-    return ok(await builderDashboard({
+    const dashboard = await builderDashboard({
       businessId,
       actor: actorOf(user),
       ...(priorityIndex !== undefined && Number.isFinite(priorityIndex) ? { priorityIndex } : {}),
       includeRepositoryContext: true,
-    }))
+    })
+    after(async () => {
+      await Promise.allSettled([
+        processBuilderDispatchJobs({ limit: 2 }),
+        processBuilderStatusSync({ limit: 2 }),
+      ])
+    })
+    return ok(dashboard)
   } catch (error) {
     return handleRouteError("api.businesses.builders.get", error)
   }
