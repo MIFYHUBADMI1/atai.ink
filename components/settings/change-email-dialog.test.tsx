@@ -15,6 +15,7 @@ function props(overrides: Partial<ChangeEmailDialogViewProps> = {}): ChangeEmail
     currentPassword: "",
     busy: false,
     error: null,
+    limit: null,
     onNewEmail: noop,
     onCurrentPassword: noop,
     onSubmit: vi.fn(),
@@ -68,5 +69,22 @@ describe("ChangeEmailDialogView", () => {
   it("shows the sending state", () => {
     const html = render({ newEmail: "new@example.com", currentPassword: "secret", busy: true })
     expect(html).toContain("Sending…")
+  })
+
+  it("keeps the submit disabled and explains a cooldown or cap", () => {
+    const html = render({
+      newEmail: "new@example.com",
+      currentPassword: "secret",
+      limit: {
+        enabled: false,
+        label: "Change email in 2:30",
+        detail: "You've requested too many email changes today. Try again in 24 hours.",
+        tone: "locked",
+      },
+    })
+
+    expect(html).toContain("Change email in 2:30")
+    expect(html).toContain("too many email changes")
+    expect(html).toContain('disabled=""')
   })
 })

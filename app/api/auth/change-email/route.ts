@@ -5,8 +5,12 @@ import { usersCol, verificationTokensCol, ensureIndexes } from "@/lib/db/collect
 import { generateToken, hashToken, verifyPassword } from "@/lib/auth/crypto"
 import { sendMail } from "@/lib/email/mailer"
 import { emailChangeEmail } from "@/lib/email/templates"
-import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { deviceBucketForRequest, grantEmailChangeResendBudget } from "@/lib/auth/verification-resend-store"
+import {
+  consumeEmailChangeRequest,
+  getEmailChangeState,
+  type EmailChangeState,
+} from "@/lib/auth/email-change-limit"
 import { getPublicBaseUrl, isSmtpConfigured } from "@/lib/env"
 import { normalizeEmail } from "@/lib/auth/users"
 import { AppError } from "@/lib/errors"
@@ -60,23 +64,34 @@ export async function POST(req: Request) {
       return fail("VALIDATION", "This email address is already associated with another account.", 422)
     }
 
-    // Rate limit: a 3-minute cooldown and at most 3 requests per 24 hours.
-    await checkRateLimit({
-      action: "change_email_cooldown",
-      identifier: user.id,
-      limit: 1,
-      windowMs: 3 * 60 * 1000,
-      errorCode: "RATE_LIMITED",
-      message: "Please wait a few minutes before requesting another email change.",
-    })
-    await checkRateLimit({
-      action: "change_email",
-      identifier: user.id,
-      limit: 3,
-      windowMs: 24 * 60 * 60 * 1000,
-      errorCode: "RATE_LIMITED",
-      message: "You've requested too many email changes today. Try again in 24 hours.",
-    })
+    const device = deviceBucketForRequest(req)
+    const identity = { userId: user.id, email: newEmail, device }
+
+    if (!isSmtpConfigured()) {
+      logger.warn("email.change_email_skipped", "SMTP not configured", { userId: user.id })
+      return ok(
+        { sent: false, reason: "unconfigured", change: await getEmailChangeState(identity) },
+        { headers: { "Cache-Control": "no-store" } },
+      )
+    }
+
+    // A 3-minute cooldown, and at most 3 sends per 24 hours per account,
+    // recipient address and browser. A refused request is a real 429 with the
+    // reason, remaining count and Retry-After, not a silent no-op.
+    const consumed = await consumeEmailChangeRequest(identity)
+    if (!consumed.ok) {
+      const headers = new Headers({
+        "Retry-After": String(consumed.state.retryAfterSeconds),
+        "Cache-Control": "no-store",
+      })
+      return fail("RATE_LIMITED", consumed.state.message, 429, headers, {
+        reason: consumed.state.reason,
+        remaining: consumed.state.remaining,
+        allowed: consumed.state.allowed,
+        retryAfterSeconds: consumed.state.retryAfterSeconds,
+        nextRequestAt: consumed.state.nextRequestAt,
+      })
+    }
 
     // Issue a confirmation token
     await ensureIndexes()
@@ -97,15 +112,23 @@ export async function POST(req: Request) {
       expiresAt: new Date(now + 60 * 60 * 1000), // 1 hour
     })
 
+    const confirmUrl = `${getPublicBaseUrl()}/confirm-email-change?token=${token}`
+    const { subject, html, text } = emailChangeEmail(user.name, newEmail, confirmUrl)
+
+    try {
+      await sendMail({ to: newEmail, subject, html, text })
+    } catch (e) {
+      if (e instanceof AppError) {
+        return fail("EMAIL_UNAVAILABLE", "Failed to send confirmation email. Please try again.", 503)
+      }
+      throw e
+    }
+
     // Correcting an unverified address keeps the resend usage and earns at
     // most two extra attempts; it must never reset the counter to 3.
     if (!user.emailVerified) {
       try {
-        await grantEmailChangeResendBudget({
-          userId: user.id,
-          email: newEmail,
-          device: deviceBucketForRequest(req),
-        })
+        await grantEmailChangeResendBudget({ userId: user.id, email: newEmail, device })
       } catch (e) {
         logger.error("email.change_email", "could not carry resend budget", {
           userId: user.id,
@@ -114,24 +137,28 @@ export async function POST(req: Request) {
       }
     }
 
-    if (!isSmtpConfigured()) {
-      logger.warn("email.change_email_skipped", "SMTP not configured", { userId: user.id })
-      return ok({ sent: false, reason: "unconfigured" })
-    }
-
-    const confirmUrl = `${getPublicBaseUrl()}/confirm-email-change?token=${token}`
-    const { subject, html, text } = emailChangeEmail(user.name, newEmail, confirmUrl)
-
-    try {
-      await sendMail({ to: newEmail, subject, html, text })
-      return ok({ sent: true })
-    } catch (e) {
-      if (e instanceof AppError) {
-        return fail("EMAIL_UNAVAILABLE", "Failed to send confirmation email. Please try again.", 503)
-      }
-      throw e
-    }
+    return ok({ sent: true, change: consumed.state }, { headers: { "Cache-Control": "no-store" } })
   } catch (e) {
     return handleRouteError("api.auth.change_email", e)
+  }
+}
+
+/** Read-only change-email budget for the settings dialog. It never consumes an
+ * attempt and accepts an optional `?email=` so the recipient cap can be shown
+ * before the founder submits. */
+export async function GET(req: Request) {
+  try {
+    await checkAuthRequest(req, "change_email_state")
+    const user = await requireUser({ allowUnverified: true })
+    const emailParam = new URL(req.url).searchParams.get("email")
+    const email = emailParam ? normalizeEmail(emailParam) : null
+    const state: EmailChangeState = await getEmailChangeState({
+      userId: user.id,
+      email,
+      device: deviceBucketForRequest(req),
+    })
+    return ok({ change: state }, { headers: { "Cache-Control": "no-store" } })
+  } catch (e) {
+    return handleRouteError("api.auth.change_email_state", e)
   }
 }

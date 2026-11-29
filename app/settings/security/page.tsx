@@ -1,12 +1,13 @@
 "use client"
 
-import { useState, useCallback } from "react"
+import { useEffect, useState, useCallback } from "react"
 import Link from "next/link"
 import useSWR from "swr"
 import { SettingsShell } from "@/components/settings/settings-shell"
 import { ChangeEmailDialog } from "@/components/settings/change-email-dialog"
 import { postJson, deleteJson, jsonFetcher, useSession } from "@/lib/client/api"
 import { changeEmailFormError } from "@/lib/settings/change-email"
+import { emailChangeUiState, type EmailChangeState } from "@/lib/auth/email-change-limit"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -74,6 +75,38 @@ export default function SecuritySettingsPage() {
   const [emailDialogOpen, setEmailDialogOpen] = useState(false)
   const [emailError, setEmailError] = useState<string | null>(null)
   const [changingEmail, setChangingEmail] = useState(false)
+  const [changeState, setChangeState] = useState<EmailChangeState | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+
+  const refreshChangeState = useCallback(async (email?: string) => {
+    try {
+      const url = email
+        ? `/api/auth/change-email?email=${encodeURIComponent(email)}`
+        : "/api/auth/change-email"
+      const data = await jsonFetcher<{ change: EmailChangeState }>(url)
+      setChangeState(data.change)
+    } catch {
+      // The server enforces the same policy; a read failure must not block the
+      // dialog from opening.
+    }
+  }, [])
+
+  useEffect(() => {
+    void refreshChangeState()
+  }, [refreshChangeState])
+
+  const changeDeadline = changeState?.nextRequestAt ?? null
+  useEffect(() => {
+    if (!changeDeadline || changeDeadline <= Date.now()) return
+    const timer = window.setInterval(() => {
+      const current = Date.now()
+      setNow(current)
+      if (current >= changeDeadline) window.clearInterval(timer)
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [changeDeadline])
+
+  const changeUi = emailChangeUiState(changeState, now)
 
   const [currentPassword, setCurrentPassword] = useState("")
   const [newPassword, setNewPassword] = useState("")
@@ -144,7 +177,21 @@ export default function SecuritySettingsPage() {
     setChangingEmail(true)
     setEmailError(null)
     try {
-      await postJson("/api/auth/change-email", { newEmail, currentPassword })
+      const result = await postJson<
+        | { sent: true; change?: EmailChangeState }
+        | { sent: false; reason: string; change?: EmailChangeState }
+      >("/api/auth/change-email", { newEmail, currentPassword })
+      if (result.change) setChangeState(result.change)
+      else await refreshChangeState()
+      if (!result.sent) {
+        const message =
+          result.reason === "unconfigured"
+            ? "Email delivery isn't configured on this deployment yet, so we couldn't send the confirmation link."
+            : "We couldn't send the confirmation email. Please try again."
+        setEmailError(message)
+        toast.error(message)
+        return
+      }
       setEmailSent(true)
       setSentTo(newEmail)
       setEmailDialogOpen(false)
@@ -155,10 +202,11 @@ export default function SecuritySettingsPage() {
       const message = err instanceof Error ? err.message : "Failed to send confirmation"
       setEmailError(message)
       toast.error(message)
+      await refreshChangeState()
     } finally {
       setChangingEmail(false)
     }
-  }, [currentPassword, isPasswordUser, newEmail, session])
+  }, [currentPassword, isPasswordUser, newEmail, refreshChangeState, session])
 
   const confirmRevoke = useCallback(async () => {
     if (!confirmAction) return
@@ -256,31 +304,50 @@ export default function SecuritySettingsPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  disabled={!changeUi.enabled}
                   onClick={() => {
                     setEmailSent(false)
                     setEmailError(null)
                     setEmailDialogOpen(true)
+                    void refreshChangeState()
                   }}
                 >
-                  Change to a different email
+                  {changeUi.enabled ? "Change to a different email" : changeUi.label}
                 </Button>
               </div>
             </div>
           ) : (
             <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <p className="text-sm text-muted-foreground">
-                We&apos;ll send a confirmation link before anything changes.
-              </p>
+              <div className="min-w-0">
+                <p className="text-sm text-muted-foreground">
+                  We&apos;ll send a confirmation link before anything changes.
+                </p>
+                {changeUi.detail ? (
+                  <p
+                    className={
+                      changeUi.tone === "locked"
+                        ? "mt-1 text-xs leading-5 text-destructive"
+                        : changeUi.tone === "warning"
+                          ? "mt-1 text-xs leading-5 text-amber-700 dark:text-amber-300"
+                          : "mt-1 text-xs leading-5 text-muted-foreground"
+                    }
+                  >
+                    {changeUi.detail}
+                  </p>
+                ) : null}
+              </div>
               <Button
                 onClick={() => {
                   setEmailError(null)
                   setEmailDialogOpen(true)
+                  void refreshChangeState()
                 }}
                 variant="outline"
                 className="sm:ml-auto"
+                disabled={!changeUi.enabled}
               >
                 <Mail className="size-4" aria-hidden />
-                Change email
+                {changeUi.label}
               </Button>
             </div>
           )}
@@ -645,6 +712,7 @@ export default function SecuritySettingsPage() {
         currentPassword={currentPassword}
         busy={changingEmail}
         error={emailError}
+        limit={changeUi}
         onNewEmail={(value) => {
           setNewEmail(value)
           setEmailError(null)

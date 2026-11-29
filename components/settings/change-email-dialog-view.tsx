@@ -1,7 +1,9 @@
 "use client"
 
 import { useState, type FormEvent } from "react"
-import { AlertCircle, Eye, EyeOff, Loader2, LockKeyhole, Mail, ShieldCheck } from "lucide-react"
+import { AlertCircle, Clock3, Eye, EyeOff, Loader2, LockKeyhole, Mail, ShieldCheck } from "lucide-react"
+
+import type { EmailChangeUiState } from "@/lib/auth/email-change-limit"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -15,6 +17,7 @@ export interface ChangeEmailDialogViewProps {
   currentPassword: string
   busy: boolean
   error: string | null
+  limit: EmailChangeUiState | null
   onNewEmail: (value: string) => void
   onCurrentPassword: (value: string) => void
   onSubmit: () => void
@@ -34,6 +37,7 @@ export function ChangeEmailDialogView({
   currentPassword,
   busy,
   error,
+  limit,
   onNewEmail,
   onCurrentPassword,
   onSubmit,
@@ -126,6 +130,27 @@ export function ChangeEmailDialogView({
           </span>
         </div>
 
+        {limit?.detail ? (
+          <div
+            className={
+              limit.tone === "locked"
+                ? "flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
+                : limit.tone === "warning"
+                  ? "flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-sm text-amber-700 dark:text-amber-300"
+                  : "flex items-start gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2.5 text-sm text-muted-foreground"
+            }
+          >
+            {limit.tone === "locked" ? (
+              <LockKeyhole className="mt-0.5 size-4 shrink-0" aria-hidden />
+            ) : limit.tone === "warning" ? (
+              <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+            ) : (
+              <Clock3 className="mt-0.5 size-4 shrink-0" aria-hidden />
+            )}
+            <p className="leading-5">{limit.detail}</p>
+          </div>
+        ) : null}
+
         {error ? (
           <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
             <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -139,13 +164,15 @@ export function ChangeEmailDialogView({
           </Button>
           <Button
             type="submit"
-            disabled={busy || !newEmail.trim() || (needsPassword && !currentPassword)}
+            disabled={busy || !newEmail.trim() || (needsPassword && !currentPassword) || Boolean(limit && !limit.enabled)}
           >
             {busy ? (
               <>
                 <Loader2 className="size-4 animate-spin" aria-hidden />
                 Sending…
               </>
+            ) : limit && !limit.enabled ? (
+              limit.label
             ) : (
               "Send confirmation link"
             )}
