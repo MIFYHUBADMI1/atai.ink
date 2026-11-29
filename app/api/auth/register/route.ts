@@ -1,6 +1,7 @@
 import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import { findUserByEmail, createPasswordUser, normalizeEmail, toPublicUser } from "@/lib/auth/users"
-import { hashPassword, isPasswordStrongEnough } from "@/lib/auth/crypto"
+import { hashPassword } from "@/lib/auth/crypto"
+import { assertPasswordAcceptable } from "@/lib/auth/password-policy"
 import { createSession, setSessionCookie } from "@/lib/auth/session"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { issueAndSendVerificationEmail } from "@/lib/auth/verification"
@@ -52,12 +53,12 @@ export async function POST(req: Request) {
     if (email.length > 254 || !EMAIL_RE.test(email)) return fail("VALIDATION", "Please enter a valid email address.", 422)
     if (!name || name.length > 80) return fail("VALIDATION", "Please enter your name.", 422)
     if (referralCode.length > 100) return fail("VALIDATION", "Please enter a valid referral code.", 422)
-    if (!isPasswordStrongEnough(password) || password.length > 1024) return fail("VALIDATION", "Choose a password between 8 and 1,024 characters.", 422)
-
     await checkRateLimit({ action: "register", identifier: normalizeEmail(email), limit: 5, windowMs: 60 * 60 * 1000 })
 
     const existing = await findUserByEmail(email)
     if (existing) return fail("EMAIL_ALREADY_REGISTERED", undefined, 409)
+
+    await assertPasswordAcceptable(password)
 
     const passwordHash = await hashPassword(password)
     const user = await createPasswordUser({ email, name, passwordHash })

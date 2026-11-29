@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useSession } from "@/lib/client/api"
 import { useAuthModal } from "@/components/auth/auth-context"
 import { AuthTrigger } from "@/components/auth/auth-trigger"
+import { EmailVerificationGate } from "@/components/auth/email-verification-gate"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -28,6 +29,12 @@ export function AuthGate({ next, children }: { next: string; children: ReactNode
     openAuth("login", { next })
   }, [blocked, next, openAuth])
 
+  // An authenticated but unverified account sees the verification gate, never
+  // the workspace. The API enforces the same rule, so bypassing this view
+  // reveals no data.
+  if (session && !session.user.emailVerified) {
+    return <EmailVerificationGate email={session.user.email} provider={session.user.authProvider} next={next} />
+  }
   if (session) return children
   if (isLoading && !waitedOut) return null
 

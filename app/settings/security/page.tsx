@@ -91,8 +91,8 @@ export default function SecuritySettingsPage() {
       toast.error("Please fill in all fields")
       return
     }
-    if (newPassword.length < 8) {
-      toast.error("New password must be at least 8 characters")
+    if (newPassword.length < 10) {
+      toast.error("New password must be at least 10 characters")
       return
     }
     if (newPassword !== confirmPassword) {
@@ -296,7 +296,7 @@ export default function SecuritySettingsPage() {
                     type={showNew ? "text" : "password"}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="At least 8 characters"
+                    placeholder="At least 10 characters"
                     className="pr-10"
                     autoComplete="new-password"
                   />

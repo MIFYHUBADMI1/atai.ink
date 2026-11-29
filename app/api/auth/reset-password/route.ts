@@ -1,6 +1,6 @@
 import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import { readAuthBody } from "@/lib/api/request-body"
-import { isPasswordStrongEnough } from "@/lib/auth/crypto"
+import { assertPasswordAcceptable } from "@/lib/auth/password-policy"
 import { resetPassword } from "@/lib/auth/password-reset"
 import { checkAuthRequest } from "@/lib/auth/request-limit"
 import { AppError } from "@/lib/errors"
@@ -14,9 +14,7 @@ export async function POST(req: Request) {
     const password = typeof body.password === "string" ? body.password : ""
     if (!token || !password) return fail("VALIDATION", "Please open your reset link and choose a new password.", 422)
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return fail("VERIFICATION_INVALID", "This reset link is invalid.", 400)
-    if (!isPasswordStrongEnough(password) || password.length > 1024) {
-      return fail("VALIDATION", "Choose a password between 8 and 1,024 characters.", 422)
-    }
+    await assertPasswordAcceptable(password)
     await resetPassword(token, password)
     return ok({ reset: true }, { headers: { "Cache-Control": "no-store" } })
   } catch (error) {

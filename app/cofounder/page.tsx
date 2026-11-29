@@ -39,6 +39,7 @@ export const dynamic = "force-dynamic"
 export default async function CofounderPage() {
   const user = await getCurrentUser()
   if (!user) redirect("/login?next=%2Fcofounder")
+  if (!user.emailVerified) redirect("/verify-email-required?next=%2Fcofounder")
 
   const [settings, tiers, storedTier, resolved, projects, latest, access] = await Promise.all([
     readCofounderSettings(user.id),

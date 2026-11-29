@@ -12,7 +12,7 @@ import { checkAuthRequest } from "@/lib/auth/request-limit"
 export async function POST(req: Request) {
   try {
     await checkAuthRequest(req, "resend_verification")
-    const user = await requireUser()
+    const user = await requireUser({ allowUnverified: true })
     logger.info("api.auth.resend_verification", "requested", { userId: user.id })
     if (user.emailVerified) {
       return ok({ alreadyVerified: true })

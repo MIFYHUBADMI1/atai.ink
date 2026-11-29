@@ -27,6 +27,7 @@ export const metadata: Metadata = {
 export default async function ProjectsPage() {
   const user = await getCurrentUser()
   if (!user) redirect("/login?next=/projects")
+  if (!user.emailVerified) redirect("/verify-email-required?next=/projects")
 
   const actor = userActor(user.id)
 

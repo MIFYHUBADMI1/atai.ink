@@ -13,6 +13,7 @@ export const metadata: Metadata = {
 export default async function ReferralsPage() {
   const user = await getCurrentUser()
   if (!user) redirect("/login?next=%2Freferrals")
+  if (!user.emailVerified) redirect("/verify-email-required?next=%2Freferrals")
 
   return (
     <main className="min-h-svh bg-background text-foreground">

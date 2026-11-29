@@ -39,6 +39,7 @@ export const metadata: Metadata = {
 export default async function DevelopersLayout({ children }: { children: ReactNode }) {
   const user = await getCurrentUser()
   if (!user) redirect("/login?next=/developers")
+  if (!user.emailVerified) redirect("/verify-email-required?next=/developers")
 
   const projects = await store.listProjects(user.id)
 

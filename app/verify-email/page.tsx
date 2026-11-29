@@ -1,5 +1,4 @@
 import type { Metadata } from "next"
-import { Suspense } from "react"
 import { VerifyEmailClient } from "@/components/auth/verify-email-client"
 import { AuthShell } from "@/components/auth/auth-shell"
 import { AuthVisual } from "@/components/auth/auth-visual"
@@ -10,11 +9,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-export default function VerifyEmailPage({
+export default async function VerifyEmailPage({
   searchParams,
 }: {
   searchParams: Promise<{ token?: string }>
 }) {
+  const { token } = await searchParams
   return (
     <AuthShell
       title="Verify your email"
@@ -36,9 +36,7 @@ export default function VerifyEmailPage({
         />
       }
     >
-      <Suspense>
-        <VerifyEmailClient searchParams={searchParams} />
-      </Suspense>
+      <VerifyEmailClient token={token} />
     </AuthShell>
   )
 }

@@ -1,7 +1,10 @@
 import { verificationTokensCol, usersCol } from "@/lib/db/collections"
 import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import { hashToken } from "@/lib/auth/crypto"
-import { normalizeEmail } from "@/lib/auth/users"
+import { markEmailVerified, normalizeEmail } from "@/lib/auth/users"
+import { destroyAllSessionsForUser } from "@/lib/auth/session"
+import { sendMail } from "@/lib/email/mailer"
+import { emailAddressChangedEmail } from "@/lib/email/templates"
 import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logging/logger"
 import { checkAuthRequest } from "@/lib/auth/request-limit"
@@ -30,16 +33,22 @@ export async function POST(req: Request) {
       throw new AppError("VERIFICATION_INVALID")
     }
 
-    const newEmail = (record as { metadata?: { newEmail?: string } }).metadata?.newEmail
+    const metadata = (record as { metadata?: { newEmail?: string; oldEmail?: string } }).metadata
+    const newEmail = metadata?.newEmail
     if (!newEmail) {
       logger.error("email.confirm_change", "Token missing newEmail metadata", { userId: record.userId })
       return fail("VERIFICATION_INVALID", "Invalid verification token.", 400)
     }
+    const normalizedNew = normalizeEmail(newEmail)
+
+    const users = await usersCol()
+    const current = await users.findOne({ id: record.userId, deletedAt: { $exists: false } })
+    if (!current) throw new AppError("VERIFICATION_INVALID")
+    const oldEmail = metadata?.oldEmail ?? current.email
 
     // Check the new email isn't already taken (race condition guard)
-    const users = await usersCol()
     const conflict = await users.findOne({
-      email: normalizeEmail(newEmail),
+      email: normalizedNew,
       id: { $ne: record.userId },
       deletedAt: { $exists: false },
     })
@@ -47,18 +56,46 @@ export async function POST(req: Request) {
       return fail("VALIDATION", "This email address has been taken by another account since the request was made.", 422)
     }
 
-    // Update the email
     await users.updateOne(
       { id: record.userId },
-      { $set: { email: normalizeEmail(newEmail), updatedAt: Date.now() } },
+      { $set: { email: normalizedNew, updatedAt: Date.now() } },
     )
+    // Proving control of the new address is a verification. markEmailVerified
+    // also grants the welcome bonus if this account never received it.
+    await markEmailVerified(record.userId)
+
+    // A change of address invalidates every existing session — a stolen
+    // session must not survive the recovery step.
+    await destroyAllSessionsForUser(record.userId)
+
+    const now = Date.now()
+    await tokenCol.updateMany(
+      { userId: record.userId, purpose: "email_change", usedAt: { $exists: false } },
+      { $set: { usedAt: now } },
+    )
+
+    // Security notice to the OLD address: the only party who might not know.
+    if (oldEmail && oldEmail !== normalizedNew) {
+      try {
+        const notice = emailAddressChangedEmail(current.name, oldEmail, normalizedNew)
+        await sendMail({ to: oldEmail, ...notice })
+      } catch (error) {
+        logger.error("email.confirm_change", "security notice failed", {
+          userId: record.userId,
+          error: error instanceof Error ? error.message : String(error),
+        })
+      }
+    }
 
     logger.info("email.change_confirmed", "Email changed successfully", {
       userId: record.userId,
-      newEmail: normalizeEmail(newEmail),
+      newEmail: normalizedNew,
     })
 
-    return ok({ message: "Email address updated successfully." })
+    return ok({
+      message: "Email updated. For security, you've been signed out — sign in again with your new address.",
+      signedOut: true,
+    })
   } catch (e) {
     return handleRouteError("api.auth.confirm_email_change", e)
   }

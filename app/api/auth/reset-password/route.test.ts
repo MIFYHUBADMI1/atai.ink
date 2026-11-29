@@ -4,6 +4,20 @@ const mock = vi.hoisted(() => ({ reset: vi.fn(), limit: vi.fn(), error: vi.fn() 
 vi.mock("@/lib/auth/password-reset", () => ({ resetPassword: mock.reset }))
 vi.mock("@/lib/auth/request-limit", () => ({ checkAuthRequest: mock.limit }))
 vi.mock("@/lib/logging/logger", () => ({ logger: { error: mock.error } }))
+// Keep route tests off the Have I Been Pwned network while preserving the
+// length rule the route's 422 assertions depend on.
+vi.mock("@/lib/auth/password-policy", async () => {
+  const { AppError } = await import("@/lib/errors")
+  return {
+    MIN_PASSWORD_LENGTH: 10,
+    MAX_PASSWORD_LENGTH: 1024,
+    assertPasswordAcceptable: async (password: string) => {
+      if (typeof password !== "string" || password.length < 10 || password.length > 1024) {
+        throw new AppError("VALIDATION", "Choose a password between 10 and 1,024 characters.", 422)
+      }
+    },
+  }
+})
 
 import { POST } from "./route"
 import { AppError } from "@/lib/errors"

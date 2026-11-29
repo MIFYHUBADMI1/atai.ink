@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { redirect } from "next/navigation"
 import { Megaphone } from "lucide-react"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
 import { ComingSoonPage } from "@/components/workspace/coming-soon"
@@ -14,6 +15,7 @@ import { STATE_LABELS } from "@/lib/types/project"
  */
 export default async function AdsPage() {
   const user = await getCurrentUser()
+  if (user && !user.emailVerified) redirect("/verify-email-required?next=/ads")
 
   if (!isMarketStudioEnabled()) {
     return (

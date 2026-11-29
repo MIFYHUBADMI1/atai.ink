@@ -2,7 +2,7 @@ import { ObjectId } from "mongodb"
 import { requireUser } from "@/lib/auth/session"
 import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import { usersCol, verificationTokensCol, ensureIndexes } from "@/lib/db/collections"
-import { generateToken, hashToken } from "@/lib/auth/crypto"
+import { generateToken, hashToken, verifyPassword } from "@/lib/auth/crypto"
 import { sendMail } from "@/lib/email/mailer"
 import { emailChangeEmail } from "@/lib/email/templates"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
@@ -17,7 +17,7 @@ import { readAuthBody } from "@/lib/api/request-body"
 export async function POST(req: Request) {
   try {
     await checkAuthRequest(req, "change_email")
-    const user = await requireUser()
+    const user = await requireUser({ allowUnverified: true })
     const body = await readAuthBody(req)
 
     if (!body.newEmail || typeof body.newEmail !== "string") {
@@ -34,6 +34,18 @@ export async function POST(req: Request) {
     // Can't change to the same email
     if (newEmail === user.email) {
       return fail("VALIDATION", "This is already your current email address.", 422)
+    }
+
+    // Re-authenticate password accounts. Without this, a stolen session could
+    // swap the address to an attacker's inbox and then reset the password.
+    if (user.authProvider === "password" && user.passwordHash) {
+      const currentPassword = typeof body.currentPassword === "string" ? body.currentPassword : ""
+      if (!currentPassword) {
+        return fail("VALIDATION", "Enter your current password to change your email address.", 422)
+      }
+      if (!(await verifyPassword(currentPassword, user.passwordHash))) {
+        return fail("VALIDATION", "Current password is incorrect.", 422)
+      }
     }
 
     // Check if the new email is already taken by another user
@@ -70,7 +82,7 @@ export async function POST(req: Request) {
       userId: user.id,
       purpose: "email_change",
       tokenHash: hashToken(token),
-      metadata: { newEmail },
+      metadata: { newEmail, oldEmail: user.email },
       createdAt: now,
       expiresAt: new Date(now + 60 * 60 * 1000), // 1 hour
     })

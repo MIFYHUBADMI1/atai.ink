@@ -25,6 +25,7 @@ export const metadata: Metadata = {
 export default async function FinancesPage() {
   const user = await getCurrentUser()
   if (!user) redirect("/login?next=/finances")
+  if (!user.emailVerified) redirect("/verify-email-required?next=/finances")
   if (!(await userHasBuiltBusiness(user.id))) return <BusinessLockedPage section="Business finances" />
   const finances = await getPlatformFinances(user.id)
 

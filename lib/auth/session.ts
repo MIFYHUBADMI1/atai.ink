@@ -6,6 +6,7 @@ import { findUserById, type UserDoc } from "@/lib/auth/users"
 import { getMaxActiveSessionsForUser, DEFAULT_USER_MAX_ACTIVE_SESSIONS } from "@/lib/auth/session-policy"
 import type { SessionDoc } from "@/lib/types/db"
 import { AppError } from "@/lib/errors"
+import { assertEmailVerified } from "@/lib/auth/verification-policy"
 
 /**
  * Real, database-backed sessions (spec section 6). A random opaque token is
@@ -240,13 +241,22 @@ export async function getUserId(): Promise<string | null> {
   return user?.id ?? null
 }
 
+export interface RequireUserOptions {
+  /** Only the handful of routes that must work before verification
+   * (session bootstrap, resend, change-email/password, account deletion). */
+  allowUnverified?: boolean
+}
+
 /** Resolve the current user or throw a typed 401 — the standard guard for
  * any API route that requires authentication. Ban/suspension is enforced
- * here, not only at login: a session created before a ban must die with it. */
-export async function requireUser(): Promise<UserDoc> {
+ * here, not only at login: a session created before a ban must die with it.
+ * Verified email is required by default; internal functionality is locked
+ * for unverified accounts. */
+export async function requireUser(options: RequireUserOptions = {}): Promise<UserDoc> {
   const user = await getCurrentUser()
   if (!user) throw new AppError("UNAUTHORIZED")
   if (user.banned || user.suspended) throw new AppError("UNAUTHORIZED")
+  if (!options.allowUnverified) assertEmailVerified(user)
   return user
 }
 

@@ -19,6 +19,7 @@ export const metadata: Metadata = {
 export default async function ToursPage() {
   const user = await getCurrentUser()
   if (!user) redirect("/login?next=/tours")
+  if (!user.emailVerified) redirect("/verify-email-required?next=/tours")
 
   const [context, progress] = await Promise.all([
     tourContextForUser(user.id),

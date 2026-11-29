@@ -32,7 +32,7 @@ const CACHE_HEADERS = {
 export async function GET() {
   const t0 = Date.now()
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowUnverified: true })
     const tAuth = Date.now()
 
     // Single-flight wrapper: concurrent identical calls share one DB query.

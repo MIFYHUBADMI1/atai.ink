@@ -1,6 +1,7 @@
 import { requireUser } from "@/lib/auth/session"
 import { ok, fail, handleRouteError } from "@/lib/api/respond"
-import { hashPassword, verifyPassword, isPasswordStrongEnough } from "@/lib/auth/crypto"
+import { hashPassword, verifyPassword } from "@/lib/auth/crypto"
+import { assertPasswordAcceptable } from "@/lib/auth/password-policy"
 import { setPasswordHash } from "@/lib/auth/users"
 import { createSession, setSessionCookie, destroyAllSessionsForUser } from "@/lib/auth/session"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
@@ -11,7 +12,7 @@ import { readAuthBody } from "@/lib/api/request-body"
 export async function POST(req: Request) {
   try {
     await checkAuthRequest(req, "change_password")
-    const user = await requireUser()
+    const user = await requireUser({ allowUnverified: true })
     const body = await readAuthBody(req)
 
     if (typeof body.currentPassword !== "string" || typeof body.newPassword !== "string" ||
@@ -35,10 +36,8 @@ export async function POST(req: Request) {
       }
     }
 
-    // Validate new password strength
-    if (!isPasswordStrongEnough(body.newPassword)) {
-      return fail("VALIDATION", "New password must be at least 8 characters.", 422)
-    }
+    // Validate new password strength + breach status
+    await assertPasswordAcceptable(body.newPassword)
 
     if (body.currentPassword === body.newPassword) {
       return fail("VALIDATION", "New password must be different from your current password.", 422)

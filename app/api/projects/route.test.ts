@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { MirrorProject } from "@/lib/types/project"
 import { isConnectedBusiness } from "@/lib/connected-business/guards"
+import { AppError } from "@/lib/errors"
 
 /**
  * Project list route.
@@ -10,16 +11,18 @@ import { isConnectedBusiness } from "@/lib/connected-business/guards"
  * from scratch and its business sections stay locked.
  */
 
-const { requireUser, listProjects } = vi.hoisted(() => ({
+const { requireUser, listProjects, createProject } = vi.hoisted(() => ({
   requireUser: vi.fn(),
   listProjects: vi.fn(),
+  createProject: vi.fn(),
 }))
 
 vi.mock("@/lib/auth/session", () => ({ requireUser }))
 vi.mock("@/lib/store/store", () => ({ store: { listProjects } }))
+vi.mock("@/lib/projects/create-project", () => ({ createUserProject: createProject }))
 vi.mock("@/lib/media/project-thumbnail", () => ({ resolveProjectThumbnail: () => undefined }))
 
-const { GET } = await import("./route")
+const { GET, POST } = await import("./route")
 
 function project(overrides: Partial<MirrorProject> = {}): MirrorProject {
   return {
@@ -37,6 +40,7 @@ function project(overrides: Partial<MirrorProject> = {}): MirrorProject {
 beforeEach(() => {
   vi.clearAllMocks()
   requireUser.mockResolvedValue({ id: "u1" })
+  createProject.mockResolvedValue({ project: { id: "p2" }, reused: false })
 })
 
 describe("GET /api/projects", () => {
@@ -56,5 +60,36 @@ describe("GET /api/projects", () => {
     const built = body.data.projects.find((p) => p.id === "built")
     expect(built?.startingPoint).toBeUndefined()
     expect(isConnectedBusiness(built)).toBe(false)
+  })
+})
+
+describe("project creation is locked until the email is verified", () => {
+  const request = (body: unknown) =>
+    new Request("http://localhost/api/projects", { method: "POST", body: JSON.stringify(body) })
+
+  it("refuses POST with EMAIL_NOT_VERIFIED and creates nothing", async () => {
+    requireUser.mockRejectedValue(new AppError("EMAIL_NOT_VERIFIED"))
+
+    const response = await POST(request({ name: "A new thing" }))
+
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ error: { code: "EMAIL_NOT_VERIFIED" } })
+    expect(createProject).not.toHaveBeenCalled()
+  })
+
+  it("refuses GET for the same account", async () => {
+    requireUser.mockRejectedValue(new AppError("EMAIL_NOT_VERIFIED"))
+
+    const response = await GET()
+
+    expect(response.status).toBe(403)
+    expect(listProjects).not.toHaveBeenCalled()
+  })
+
+  it("still creates for a verified account", async () => {
+    const response = await POST(request({ name: "A new thing" }))
+
+    expect(response.status).toBe(201)
+    expect(createProject).toHaveBeenCalledWith("u1", { name: "A new thing" })
   })
 })

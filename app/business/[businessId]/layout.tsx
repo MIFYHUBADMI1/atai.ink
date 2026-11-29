@@ -30,6 +30,7 @@ export default async function BusinessLayout({
   const { businessId } = await params
   const user = await getCurrentUser()
   if (!user) redirect(`/login?next=${encodeURIComponent(`/business/${businessId}`)}`)
+  if (!user.emailVerified) redirect(`/verify-email-required?next=${encodeURIComponent(`/business/${businessId}`)}`)
 
   const surface = await businessWorkspaceAccess(user.id)
   if (!surface.enabled) notFound()

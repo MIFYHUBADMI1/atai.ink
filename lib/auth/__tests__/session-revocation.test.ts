@@ -43,7 +43,7 @@ const TOKEN_HASH = hashToken("tok_banned_user")
 
 function userDoc(overrides: Record<string, unknown> = {}) {
   return {
-    id: "u1", email: "u1@example.com", isAdmin: false,
+    id: "u1", email: "u1@example.com", isAdmin: false, emailVerified: true,
     banned: false, suspended: false, ...overrides,
   } as never
 }
@@ -67,6 +67,22 @@ describe("requireUser — ban enforcement", () => {
     mockFindUserById.mockResolvedValue(userDoc({ suspended: true }))
 
     await expect(requireUser()).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+  })
+})
+
+describe("requireUser — email verification enforcement", () => {
+  it("rejects an unverified account's authenticated request", async () => {
+    mockSessionFindOne.mockResolvedValue({ userId: "u1", expiresAt: new Date(Date.now() + 60_000) })
+    mockFindUserById.mockResolvedValue(userDoc({ emailVerified: false }))
+
+    await expect(requireUser()).rejects.toMatchObject({ code: "EMAIL_NOT_VERIFIED" })
+  })
+
+  it("lets the account's own verification routes opt in", async () => {
+    mockSessionFindOne.mockResolvedValue({ userId: "u1", expiresAt: new Date(Date.now() + 60_000) })
+    mockFindUserById.mockResolvedValue(userDoc({ emailVerified: false }))
+
+    await expect(requireUser({ allowUnverified: true })).resolves.toMatchObject({ id: "u1" })
   })
 })
 

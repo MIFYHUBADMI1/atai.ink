@@ -107,6 +107,34 @@ export function emailChangeEmail(name: string, newEmail: string, confirmUrl: str
   }
 }
 
+export function emailAddressChangedEmail(name: string, oldEmail: string, newEmail: string) {
+  const bodyHtml = [
+    emailParagraph(`Hey ${emailStrong(name)},`),
+    emailParagraph("The email address on your Atai account was just changed."),
+    emailMetaTable([
+      { label: "Previous email", value: oldEmail },
+      { label: "New email", value: newEmail },
+    ]),
+    emailParagraph("If you made this change, no action is needed — you can sign in with the new address."),
+    emailNote(
+      "If you did not make this change, someone may have access to your account. Contact support immediately at <strong class=\"email-strong\" style=\"color:#18181b;\">hi@atai.ink</strong>.",
+    ),
+  ].join("")
+
+  return {
+    subject: "Your Atai email address was changed",
+    html: renderEmailShell({
+      title: "Your email address was changed",
+      preheader: "The email address on your Atai account was changed.",
+      eyebrow: "Security",
+      heading: "Your email address was changed",
+      bodyHtml,
+      footerNote: "This is a transactional security notice regarding your account.",
+    }),
+    text: `The email on your Atai account changed from ${oldEmail} to ${newEmail}. If this wasn't you, contact hi@atai.ink immediately.`,
+  }
+}
+
 export function sessionVerificationEmail(name: string, code: string) {
   const bodyHtml = [
     emailParagraph(`Hey ${emailStrong(name)},`),

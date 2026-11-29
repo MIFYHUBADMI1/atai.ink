@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   ingress: vi.fn(), accountLimit: vi.fn(), findUser: vi.fn(), verify: vi.fn(), dummy: vi.fn(),
   createUser: vi.fn(), session: vi.fn(), setCookie: vi.fn(), hash: vi.fn(), verification: vi.fn(),
   claim: vi.fn(), markVerified: vi.fn(), updateUser: vi.fn(), requireUser: vi.fn(), setPassword: vi.fn(), revoke: vi.fn(),
-  sessionLimit: vi.fn(),
+  sessionLimit: vi.fn(), password: vi.fn(),
 }))
 vi.mock("@/lib/auth/request-limit", () => ({ checkAuthRequest: mocks.ingress }))
 vi.mock("@/lib/auth/rate-limit", () => ({ checkRateLimit: mocks.accountLimit }))
@@ -21,6 +21,9 @@ vi.mock("@/lib/auth/session", () => ({
   createSession: mocks.session, setSessionCookie: mocks.setCookie, requireUser: mocks.requireUser, destroyAllSessionsForUser: mocks.revoke,
   sessionLimitReached: mocks.sessionLimit,
 }))
+// The breach check is a network call with its own test; route tests stub the
+// policy so they never depend on Have I Been Pwned being reachable.
+vi.mock("@/lib/auth/password-policy", () => ({ assertPasswordAcceptable: mocks.password }))
 vi.mock("@/lib/auth/verification", () => ({ issueAndSendVerificationEmail: mocks.verification }))
 vi.mock("@/lib/referrals/referrals", () => ({ captureReferral: vi.fn(), processVerificationReward: vi.fn(async () => false) }))
 vi.mock("@/lib/logging/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }))
@@ -58,6 +61,7 @@ beforeEach(() => {
   mocks.hash.mockResolvedValue("password-hash")
   mocks.setPassword.mockResolvedValue(true)
   mocks.sessionLimit.mockResolvedValue(false)
+  mocks.password.mockResolvedValue(undefined)
 })
 
 describe("auth ingress ordering", () => {

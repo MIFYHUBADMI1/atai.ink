@@ -202,7 +202,7 @@ export default function AdminUsersPage() {
   const handleResetPassword = useCallback(async () => {
     if (!selectedUser) return
     if (resetPassword.length < 8) {
-      toast.error("New password must be at least 8 characters")
+      toast.error("New password must be at least 10 characters")
       return
     }
     setResetBusy(true)
@@ -912,7 +912,7 @@ export default function AdminUsersPage() {
           </DialogHeader>
           <div className="space-y-3">
             <div>
-              <Label className="text-xs">New password (at least 8 characters)</Label>
+              <Label className="text-xs">New password (at least 10 characters)</Label>
               <Input
                 type="text"
                 value={resetPassword}

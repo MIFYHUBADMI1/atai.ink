@@ -60,8 +60,11 @@ export function ConfirmEmailChangeClient({
             <p className="mt-2 text-sm text-muted-foreground text-pretty">
               {message ?? "Your email address has been changed successfully."}
             </p>
-            <Link href="/settings/security" className={`${buttonVariants({ size: "lg" })} mt-6 w-full`}>
-              Back to security settings
+            <p className="mt-3 text-xs text-muted-foreground">
+              For your security, every device has been signed out. Sign in again with your new address.
+            </p>
+            <Link href="/login?next=%2Fsettings%2Fsecurity" className={`${buttonVariants({ size: "lg" })} mt-6 w-full`}>
+              Sign in with your new email
             </Link>
           </>
         )}

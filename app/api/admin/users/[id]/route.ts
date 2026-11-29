@@ -1,7 +1,8 @@
 import { requireAdmin } from "@/lib/auth/session"
 import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import { usersCol, sessionsCol } from "@/lib/db/collections"
-import { hashPassword, isPasswordStrongEnough } from "@/lib/auth/crypto"
+import { hashPassword } from "@/lib/auth/crypto"
+import { assertPasswordAcceptable } from "@/lib/auth/password-policy"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { adminAdjustCredits, getCreditHistory } from "@/lib/billing/credit-service"
 import { logger } from "@/lib/logging/logger"
@@ -208,9 +209,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
           return fail("VALIDATION", "This account signs in with Google or GitHub — it has no Atai password to reset.", 422)
         }
         const newPassword = typeof body.newPassword === "string" ? body.newPassword : ""
-        if (!isPasswordStrongEnough(newPassword) || newPassword.length > 1024) {
-          return fail("VALIDATION", "New password must be at least 8 characters.", 422)
-        }
+        await assertPasswordAcceptable(newPassword)
         const passwordHash = await hashPassword(newPassword)
         await col.updateOne({ id }, { $set: { passwordHash, updatedAt: now } })
         // Sign the account out everywhere so the new password is the only

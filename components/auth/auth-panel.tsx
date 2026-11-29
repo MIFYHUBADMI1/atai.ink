@@ -192,8 +192,8 @@ export function AuthPanel({
   async function onSignup(event: React.FormEvent) {
     event.preventDefault()
     setError(null)
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters.")
+    if (password.length < 10) {
+      setError("Password must be at least 10 characters.")
       return
     }
     setBusy(true)
@@ -367,8 +367,8 @@ export function AuthPanel({
             onChange={setPassword}
             autoComplete="new-password"
             disabled={submitting}
-            minLength={8}
-            hint="At least 8 characters."
+            minLength={10}
+            hint="At least 10 characters."
           />
           {error ? <AuthError message={error} /> : null}
           <button type="submit" className={cn(buttonVariants({ size: "lg" }), "h-11 w-full")} disabled={submitting}>

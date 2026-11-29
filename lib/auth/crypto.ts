@@ -27,8 +27,12 @@ export async function verifyPasswordWithoutUser(password: string): Promise<false
   return false
 }
 
+export const MIN_PASSWORD_LENGTH = 10
+
+/** Length is the only synchronous rule. Breach checking is async and lives in
+ * `lib/auth/password-policy.ts`, which every entry point calls. */
 export function isPasswordStrongEnough(password: string): boolean {
-  return typeof password === "string" && password.length >= 8
+  return typeof password === "string" && password.length >= MIN_PASSWORD_LENGTH
 }
 
 /**

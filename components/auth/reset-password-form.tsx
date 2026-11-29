@@ -20,8 +20,8 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
     event.preventDefault()
     if (pending.current || !token || status !== "ready") return
     setError(null)
-    if (password.length < 8 || password.length > 1024) {
-      setError("Choose a password between 8 and 1,024 characters.")
+    if (password.length < 10 || password.length > 1024) {
+      setError("Choose a password between 10 and 1,024 characters.")
       return
     }
     if (password !== confirm) {
@@ -79,15 +79,15 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
     <form onSubmit={handleSubmit} className="flex flex-col gap-4" aria-busy={submitting}>
       <div className="flex flex-col gap-2">
         <Label htmlFor="password">New password</Label>
-        <Input id="password" type="password" autoComplete="new-password" required minLength={8} maxLength={1024}
+        <Input id="password" type="password" autoComplete="new-password" required minLength={10} maxLength={1024}
           className="text-base" value={password} onChange={(event) => setPassword(event.target.value)} disabled={submitting} />
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="confirm">Confirm new password</Label>
-        <Input id="confirm" type="password" autoComplete="new-password" required minLength={8} maxLength={1024}
+        <Input id="confirm" type="password" autoComplete="new-password" required minLength={10} maxLength={1024}
           className="text-base" value={confirm} onChange={(event) => setConfirm(event.target.value)} disabled={submitting} />
       </div>
-      <p className="text-xs text-muted-foreground">At least 8 characters. This link works once and expires an hour after it was sent.</p>
+      <p className="text-xs text-muted-foreground">At least 10 characters. This link works once and expires an hour after it was sent.</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <Button type="submit" size="lg" disabled={submitting}>
         {submitting ? "Setting your password…" : "Set new password"}

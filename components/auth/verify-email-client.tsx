@@ -1,47 +1,54 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import { CheckCircle2, Loader2, MailCheck, XCircle } from "lucide-react"
-import { buttonVariants } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { postJson } from "@/lib/client/api"
+import { initialVerifyEmailStatus, type VerifyEmailStatus } from "@/lib/auth/verify-email-status"
 import { cn } from "@/lib/utils"
 
-type Status = "verifying" | "success" | "error" | "missing"
-
-export function VerifyEmailClient({
-  searchParams,
-}: {
-  searchParams: Promise<{ token?: string }>
-}) {
-  const [status, setStatus] = useState<Status>("verifying")
+/**
+ * A verification link opens `ready` and waits for a click. Auto-submitting on
+ * mount let an email scanner burn the one-time token before the founder ever
+ * opened the message.
+ */
+export function VerifyEmailClient({ token }: { token?: string }) {
+  const [status, setStatus] = useState<VerifyEmailStatus>(() => initialVerifyEmailStatus(token))
   const [message, setMessage] = useState<string | null>(null)
 
-  useEffect(() => {
-    let cancelled = false
-    searchParams.then(async (params) => {
-      const token = params.token
-      if (!token) {
-        if (!cancelled) setStatus("missing")
-        return
-      }
-      try {
-        await postJson("/api/auth/verify-email", { token })
-        if (!cancelled) setStatus("success")
-      } catch (err) {
-        if (!cancelled) {
-          setStatus("error")
-          setMessage(err instanceof Error ? err.message : "This verification link is invalid.")
-        }
-      }
-    })
-    return () => {
-      cancelled = true
+  async function confirm() {
+    if (!token) return
+    setStatus("verifying")
+    setMessage(null)
+    try {
+      await postJson("/api/auth/verify-email", { token })
+      setStatus("success")
+    } catch (err) {
+      setStatus("error")
+      setMessage(err instanceof Error ? err.message : "This verification link is invalid.")
     }
-  }, [searchParams])
+  }
 
   return (
     <div className="flex flex-col items-center gap-4 text-center">
+      {status === "ready" && (
+        <>
+          <span className="grid size-12 place-items-center rounded-full border border-primary/20 bg-primary/10">
+            <MailCheck className="size-6 text-primary" />
+          </span>
+          <div>
+            <p className="text-sm font-semibold text-foreground">Confirm your email</p>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground text-pretty">
+              Click the button below to confirm this address and unlock your workspace. This link can only be used once.
+            </p>
+          </div>
+          <Button type="button" size="lg" className="mt-2 h-11 w-full" onClick={confirm}>
+            Confirm my email
+          </Button>
+        </>
+      )}
+
       {status === "verifying" && (
         <>
           <span className="grid size-12 place-items-center rounded-full border border-primary/20 bg-primary/10">

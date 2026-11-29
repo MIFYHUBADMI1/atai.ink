@@ -26,7 +26,8 @@ export default async function ProjectWorkspaceLayout({
 }) {
   const { projectId } = await params
   const user = await getCurrentUser()
-  if (!user) return children
+  if (!user) redirect(`/login?next=${encodeURIComponent(`/project/${projectId}`)}`)
+  if (!user.emailVerified) redirect(`/verify-email-required?next=${encodeURIComponent(`/project/${projectId}`)}`)
 
   const project = await store.getProject(projectId)
   if (!project || project.userId !== user.id) notFound()

@@ -12,6 +12,7 @@ export const metadata = {
 export default async function NewExistingBusinessPage() {
   const user = await getCurrentUser()
   if (!user) redirect(`/login?next=${encodeURIComponent("/new/existing")}`)
+  if (!user.emailVerified) redirect(`/verify-email-required?next=${encodeURIComponent("/new/existing")}`)
 
   return (
     <DashboardShell title="Connect your existing business">
