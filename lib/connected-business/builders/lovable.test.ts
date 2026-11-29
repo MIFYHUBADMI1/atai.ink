@@ -21,7 +21,7 @@ vi.mock("@/lib/db/collections", () => ({
 }))
 
 import type { BuilderConnectionDoc } from "@/lib/types/builder"
-import { lovableDispatch, lovableStatus } from "./lovable"
+import { lovableCallbackUrl, lovableDispatch, lovableStatus, startLovableOAuth } from "./lovable"
 
 const connection: BuilderConnectionDoc = {
   id: "bld_lovable",
@@ -40,6 +40,29 @@ const connection: BuilderConnectionDoc = {
 beforeEach(() => {
   mocks.callMcpTool.mockReset()
   mocks.openMcpSession.mockClear()
+})
+
+describe("Lovable OAuth registration", () => {
+  it("uses one stable callback for every business", () => {
+    expect(lovableCallbackUrl()).toBe("http://localhost:3000/api/builders/lovable/callback")
+  })
+
+  it("surfaces Lovable's registration error instead of a generic message", async () => {
+    delete process.env.LOVABLE_MCP_CLIENT_ID
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error: "invalid_redirect_uri",
+          error_description: "Open dynamic client registration is limited to loopback redirect URIs.",
+        }),
+        { status: 400, headers: { "content-type": "application/json" } },
+      ),
+    )
+    await expect(
+      startLovableOAuth({ businessId: "biz_1", actor: { kind: "user", id: "user_1" } }),
+    ).rejects.toThrow("Open dynamic client registration is limited to loopback redirect URIs.")
+    fetchMock.mockRestore()
+  })
 })
 
 describe("Lovable MCP execution", () => {

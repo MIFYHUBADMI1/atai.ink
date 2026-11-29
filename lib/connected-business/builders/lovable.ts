@@ -16,6 +16,15 @@ import { BuilderProviderError } from "./providers"
 const SCOPES = "offline projects:read projects:write workspaces:read workspaces:write"
 const STATE_TTL_MS = 10 * 60_000
 
+/**
+ * One callback for every business. Lovable lets a registered OAuth client
+ * carry at most ten exact redirect URIs, so a per-business path cannot scale;
+ * the state row already carries the business id.
+ */
+export function lovableCallbackUrl(): string {
+  return `${getAppUrl()}/api/builders/lovable/callback`
+}
+
 function base64url(value: Buffer): string {
   return value.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "")
 }
@@ -48,11 +57,27 @@ async function registerClient(redirectUri: string): Promise<{ clientId: string; 
     }),
     signal: AbortSignal.timeout(20_000),
   })
+  const data = (await response.json().catch(() => null)) as {
+    client_id?: string
+    client_secret?: string
+    error?: string
+    error_description?: string
+  } | null
   if (!response.ok) {
-    throw new AppError("AI_UNAVAILABLE", "Lovable did not register Atai as an OAuth client.", 502)
+    const detail = data?.error_description || data?.error
+    const hint =
+      data?.error === "invalid_redirect_uri"
+        ? " Register a Web server OAuth client in Lovable workspace settings with the callback URL above, then set LOVABLE_MCP_CLIENT_ID and LOVABLE_MCP_CLIENT_SECRET."
+        : ""
+    throw new AppError(
+      "AI_UNAVAILABLE",
+      detail
+        ? `Lovable rejected the OAuth client registration: ${detail}.${hint}`
+        : "Lovable did not register Atai as an OAuth client. Register a Web server OAuth client in Lovable workspace settings and set LOVABLE_MCP_CLIENT_ID and LOVABLE_MCP_CLIENT_SECRET.",
+      502,
+    )
   }
-  const data = (await response.json()) as { client_id?: string; client_secret?: string }
-  if (!data.client_id) throw new AppError("AI_UNAVAILABLE", "Lovable returned no OAuth client id.", 502)
+  if (!data?.client_id) throw new AppError("AI_UNAVAILABLE", "Lovable returned no OAuth client id.", 502)
   return {
     clientId: data.client_id,
     ...(data.client_secret ? { clientSecret: data.client_secret } : {}),
@@ -70,7 +95,7 @@ export async function startLovableOAuth(input: {
   })
   if (input.actor.kind !== "user") throw new AppError("BUSINESS_FORBIDDEN")
 
-  const redirectUri = `${getAppUrl()}/api/businesses/${input.businessId}/builders/lovable/callback`
+  const redirectUri = lovableCallbackUrl()
   const client = await registerClient(redirectUri)
   const state = base64url(randomBytes(24))
   const verifier = base64url(randomBytes(32))
@@ -105,19 +130,29 @@ export async function startLovableOAuth(input: {
   return { url: `${config.lovableOAuthBaseUrl.replace(/\/$/, "")}/authorize?${params.toString()}` }
 }
 
+export async function lovableOAuthBusinessId(state: string): Promise<string | null> {
+  const doc = await (await builderOAuthStatesCol()).findOne({ state, provider: "lovable" })
+  return doc?.businessId ?? null
+}
+
 export async function finishLovableOAuth(input: {
-  businessId: string
+  /** Omitted by the stable callback; the state row carries the business id. */
+  businessId?: string
   actorId: string
   code: string
   state: string
 }): Promise<BuilderConnectionDoc> {
   const states = await builderOAuthStatesCol()
-  const doc = await states.findOne({ state: input.state, businessId: input.businessId, provider: "lovable" })
+  const doc = await states.findOne({
+    state: input.state,
+    provider: "lovable",
+    ...(input.businessId ? { businessId: input.businessId } : {}),
+  })
   if (!doc || doc.expiresAt < Date.now() || doc.actorId !== input.actorId) {
     throw new AppError("VALIDATION", "This Lovable connection request expired. Start again.", 400)
   }
   await requireBusinessAccess({
-    businessId: input.businessId,
+    businessId: doc.businessId,
     actor: { kind: "user", id: input.actorId },
     permission: "integrations.manage",
   })
@@ -166,7 +201,7 @@ export async function finishLovableOAuth(input: {
     updatedAt: now,
   }
   const col = await builderConnectionsCol()
-  const existing = await col.findOne({ businessId: input.businessId, provider: "lovable" })
+  const existing = await col.findOne({ businessId: doc.businessId, provider: "lovable" })
   if (existing) {
     await col.updateOne(
       { id: existing.id },
@@ -188,7 +223,7 @@ export async function finishLovableOAuth(input: {
   }
   const created: BuilderConnectionDoc = {
     id: `bld_${randomBytes(12).toString("hex")}`,
-    businessId: input.businessId,
+    businessId: doc.businessId,
     provider: "lovable",
     status: "connected",
     connectionType: "mcp_oauth",
