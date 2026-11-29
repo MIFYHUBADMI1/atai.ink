@@ -109,8 +109,8 @@ export function VerificationGuideDialog({
           <div className="flex min-w-0 flex-col gap-4">
             <ol className="flex flex-col gap-3 text-sm">
               <Step n={1} title="Download the file">
-                Keep the name exactly as it is — <Code>{fileName ?? "the downloaded file"}</Code>. A renamed file is
-                not served at the address the check asks for.
+                Keep the name exactly as it is — <Code>{fileName ?? "the downloaded file"}</Code>. It is a small
+                branded page; opening it locally is safe, and the token the check needs is inside it.
               </Step>
               <Step n={2} title="Put it in the folder your site is published from">
                 On Vercel or Next.js that is the <Code>public/</Code> folder, then redeploy. On WordPress, the site
@@ -127,7 +127,7 @@ export function VerificationGuideDialog({
               <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-700 break-words dark:text-amber-400">
                 This challenge was created before file names were shortened. Press{" "}
                 <span className="font-medium">New challenge</span> on the card to get a short name like{" "}
-                <Code>atai-verify-Ab3dEf9hIj2k.txt</Code> — the long one still works, it is just harder to find.
+                <Code>atai-verify-Ab3dEf9hIj2k.html</Code> — the long one still works, it is just harder to find.
               </p>
             ) : null}
 

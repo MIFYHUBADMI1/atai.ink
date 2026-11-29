@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { completeAssessmentResult, completeIntakeView } from "./intake-view"
+import { completeAssessmentResult, completeIntakeView, intakeApiFor } from "./intake-view"
 
 describe("completeIntakeView", () => {
   it("turns an empty payload into a full, renderable view", () => {
@@ -98,5 +98,15 @@ describe("completeAssessmentResult", () => {
   it("returns undefined for a non-object", () => {
     expect(completeAssessmentResult(null)).toBeUndefined()
     expect(completeAssessmentResult("nope")).toBeUndefined()
+  })
+})
+
+describe("intakeApiFor", () => {
+  it("uses the project intake endpoint by default", () => {
+    expect(intakeApiFor("p1")).toBe("/api/projects/p1/intake")
+  })
+
+  it("uses the business intake endpoint on the operate surface", () => {
+    expect(intakeApiFor("p1", "/api/businesses/biz_1")).toBe("/api/businesses/biz_1/intake")
   })
 })

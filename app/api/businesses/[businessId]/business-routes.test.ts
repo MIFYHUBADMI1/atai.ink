@@ -44,7 +44,9 @@ const {
   setDomainMethod: vi.fn(),
   verifyDomainOwnership: vi.fn(),
   getOwnedDomain: vi.fn(),
-  fileContentForToken: vi.fn((token: string) => `atai-verification=${token}\n`),
+  fileContentForToken: vi.fn((token: string, fileName?: string) =>
+    fileName?.endsWith(".html") ? `<!doctype html><code>atai-verification=${token}</code>` : `atai-verification=${token}\n`,
+  ),
   getProject: vi.fn(),
   createApiKey: vi.fn(),
   revokeApiKey: vi.fn(async () => true),
@@ -208,6 +210,23 @@ describe("who pays and who owns the records", () => {
     expect(response.status).toBe(200)
     expect(getOwnedDomain).toHaveBeenCalledWith({ userId: "owner", projectId: "p1", domainId: "d1" })
     expect(await response.text()).toBe("atai-verification=tok\n")
+  })
+
+  it("serves the branded HTML artifact with the HTML content type", async () => {
+    getOwnedDomain.mockResolvedValueOnce({
+      id: "d1",
+      status: "pending",
+      token: "tok",
+      fileName: "atai-verify-Ab3dEf9hIj2k.html",
+    })
+
+    const response = await file.GET(
+      new Request("http://localhost"),
+      params({ businessId: "biz_1", domainId: "d1" }),
+    )
+
+    expect(response.headers.get("content-type")).toContain("text/html")
+    expect(await response.text()).toContain("<!doctype html>")
   })
 
   it("registers a domain on the owning account, not the member", async () => {

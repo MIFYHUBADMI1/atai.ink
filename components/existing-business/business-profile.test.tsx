@@ -59,6 +59,18 @@ describe("BusinessProfile", () => {
     expect(html).toContain("Step 1 of 3")
   })
 
+  it("does not label an absent website as 'Not applicable'", () => {
+    const html = render(
+      view({
+        website: { submitted: false, analyzed: false, status: "skipped" },
+        assessment: { status: "pending" },
+      }),
+    )
+
+    expect(html).toContain("No website connected")
+    expect(html).not.toContain("Not applicable")
+  })
+
   it("opens the domain step, and only that panel, once the first read exists", () => {
     const html = render(view())
 

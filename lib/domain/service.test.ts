@@ -176,8 +176,12 @@ describe("token primitives", () => {
   })
 
   it("file name and content are derived from the token", () => {
-    expect(fileNameForToken("tok")).toMatch(/^atai-verify-[A-Za-z0-9_-]{12}\.txt$/)
+    expect(fileNameForToken("tok")).toMatch(/^atai-verify-[A-Za-z0-9_-]{12}\.html$/)
     expect(fileContentForToken("tok")).toBe("atai-verification=tok\n")
+    const page = fileContentForToken("tok", "atai-verify-Ab3dEf9hIj2k.html")
+    expect(page).toContain("<!doctype html>")
+    expect(page).toContain("atai-verification=tok")
+    expect(page).toContain("This website is verifying ownership with Atai.")
   })
 
   it("gives a short, typeable file name that never carries the token", () => {
@@ -488,6 +492,19 @@ describe("verifyDomainOwnership — html file", () => {
       `/${doc.fileName}`,
       expect.objectContaining({ allowHostnameChange: false }),
     )
+  })
+
+  it("verifies a branded HTML artifact that carries the token line", async () => {
+    const doc = await register("https://example.com", "html_file")
+    fetchMock.mockResolvedValue({
+      status: 200,
+      body: fileContentForToken(doc.token!, doc.fileName),
+      contentType: "text/html",
+      hostname: "example.com",
+      redirects: 0,
+    })
+    const outcome = await verifyDomainOwnership({ ...OWNER, domainId: doc.id })
+    expect(outcome.doc.status).toBe("verified")
   })
 
   it("reports TOKEN_MISMATCH when the file exists with wrong content", async () => {

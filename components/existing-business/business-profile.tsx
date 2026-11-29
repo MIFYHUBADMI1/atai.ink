@@ -22,7 +22,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { jsonFetcher, postJson, type ApiError } from "@/lib/client/api"
 import { formatNumber, formatTimestamp } from "@/lib/client/format"
-import { completeIntakeView } from "@/lib/existing-business/intake-view"
+import { completeIntakeView, intakeApiFor } from "@/lib/existing-business/intake-view"
 import { BUSINESS_CLAIM_SUPPORT_HREF } from "@/lib/domain/claim-copy"
 import type { IntakeView } from "@/lib/existing-business/view"
 import { projectBase, workspaceBase, type WorkspaceBase, type WorkspaceBaseRef } from "@/lib/connected-business/surface"
@@ -105,6 +105,7 @@ export function BusinessProfile({
 }) {
   const routeBase = base ? workspaceBase(base) : projectBase(projectId)
   const api = apiBase ?? `/api/projects/${projectId}`
+  const intakeApi = intakeApiFor(projectId, apiBase)
   const [readingOpen, setReadingOpen] = useState(false)
   // Every view this component holds goes through `completeIntakeView`: a poll
   // or start response must never replace a full view with a partial one and
@@ -124,14 +125,17 @@ export function BusinessProfile({
 
   const refresh = useCallback(async () => {
     try {
-      const next = await jsonFetcher<IntakeView>(api)
+      const next = await jsonFetcher<IntakeView>(intakeApi)
       setView(completeIntakeView(next))
     } catch {
       // A failed poll is not a failed intake — keep the last honest state.
     }
-  }, [api])
+  }, [intakeApi])
 
-  const running = view.overall === "pending" || view.overall === "processing"
+  // "Writing the first read" is an action, not a default. A pending stage that
+  // no run has claimed yet should still offer the button; only a processing
+  // stage (or a run started from this page) is genuinely in flight.
+  const running = view.website.status === "processing" || view.assessment.status === "processing"
   // A run started from this page is accepted by the server before it does any
   // work, so the view it returns is still the old one. Without this the page
   // looked frozen: the button re-enabled and nothing ever changed.
@@ -196,7 +200,7 @@ export function BusinessProfile({
     setError(null)
     try {
       const data = await postJson<{ started: boolean; view: IntakeView }>(
-        api,
+        intakeApi,
         action ? { action } : {},
       )
       setView(completeIntakeView(data.view))
@@ -699,8 +703,9 @@ function AssessmentStep({
 
       <ul className="flex flex-col gap-2">
         <StageLine
-          label={website.url ? `Reading ${website.url.replace(/^https?:\/\//, "")}` : "Reading your website"}
+          label={website.url ? `Reading ${website.url.replace(/^https?:\/\//, "")}` : "Website"}
           status={website.status}
+          statusLabel={website.status === "skipped" && !website.submitted ? "No website connected" : undefined}
           detail={
             website.analyzed
               ? `${website.pagesCrawled ?? 0} page${website.pagesCrawled === 1 ? "" : "s"} read${website.fromCache ? " — cached, no new spend" : ""}`
@@ -733,12 +738,16 @@ function Alert({ children }: { children: React.ReactNode }) {
 function StageLine({
   label,
   status,
+  statusLabel,
   detail,
   reason,
   action,
 }: {
   label: string
   status: IntakeView["assessment"]["status"]
+  /** A status word specific to this line, when the shared label would be
+   * misleading (an absent website is not "not applicable"). */
+  statusLabel?: string
   detail?: string
   /** The operator-facing cause. Shown so a failing step can be diagnosed
    * instead of retried blindly. */
@@ -769,7 +778,7 @@ function StageLine({
                 : "bg-secondary text-secondary-foreground",
         )}
       >
-        {intakeStatusLabel(status)}
+        {statusLabel ?? intakeStatusLabel(status)}
       </span>
     </li>
   )

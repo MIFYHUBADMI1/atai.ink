@@ -21,12 +21,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     if (doc.status === "revoked" || !doc.token || !doc.fileName) {
       return fail("CHALLENGE_MISSING", "This domain needs a new verification token before it can be checked.", 409)
     }
-    return new Response(fileContentForToken(doc.token), {
+    const html = doc.fileName.endsWith(".html")
+    return new Response(fileContentForToken(doc.token, doc.fileName), {
       status: 200,
       headers: {
-        // The file is a single plain-text line; serving it as text keeps hosts
-        // from rendering it as a page and makes the browser check trivial.
-        "content-type": "text/plain; charset=utf-8",
+        "content-type": html ? "text/html; charset=utf-8" : "text/plain; charset=utf-8",
         "content-disposition": `attachment; filename="${doc.fileName}"`,
         "cache-control": "no-store",
       },

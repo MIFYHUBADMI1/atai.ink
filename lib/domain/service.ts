@@ -79,14 +79,65 @@ export function hashDomainToken(token: string): string {
 /** Filename is derived from the token so every challenge is unique, and it is
  * fixed at generation time so a founder cannot be talked into fetching an
  * arbitrary path. It is deliberately short enough to find in a host's file
- * manager, and hashed so the public file name reveals nothing about the token. */
+ * manager, and hashed so the public file name reveals nothing about the token.
+ * The HTML extension lets the artifact be a branded page when a founder opens
+ * it; the token line remains machine-checkable. Older `.txt` challenges keep
+ * working because their stored fileName is preserved. */
 export function fileNameForToken(token: string): string {
   const digest = createHash("sha256").update(token).digest("base64url").slice(0, 12)
-  return `atai-verify-${digest}.txt`
+  return `atai-verify-${digest}.html`
 }
 
-export function fileContentForToken(token: string): string {
-  return `${FILE_CONTENT_PREFIX}${token}\n`
+export function verificationLineForToken(token: string): string {
+  return `${FILE_CONTENT_PREFIX}${token}`
+}
+
+/** A small, self-contained page: no scripts, no external assets, no cookies.
+ * It tells a curious visitor what the file is and gives the checker the exact
+ * token line it expects. */
+function brandedVerificationPage(line: string): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Atai | Website ownership verification</title>
+<style>
+  :root { color-scheme: light; --ink: #17211b; --muted: #5c6b61; --line: #dce5de; --paper: #f5f8f4; --green: #176b45; --mint: #e5f3e9; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at top left, #eaf5ec, transparent 42%), var(--paper); color: var(--ink); font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { width: min(100%, 620px); padding: clamp(24px, 6vw, 48px); border: 1px solid var(--line); border-radius: 28px; background: rgba(255,255,255,.82); box-shadow: 0 24px 70px rgba(23,33,27,.10); }
+  .eyebrow { margin: 0 0 18px; color: var(--green); font: 600 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .18em; text-transform: uppercase; }
+  h1 { margin: 0; max-width: 14ch; font-size: clamp(28px, 6vw, 46px); line-height: 1.05; letter-spacing: -.04em; }
+  p { margin: 18px 0 0; color: var(--muted); }
+  .token { margin-top: 28px; padding: 16px 18px; border: 1px solid #c7ddcc; border-radius: 16px; background: var(--mint); }
+  .token span { display: block; margin-bottom: 6px; color: var(--green); font: 600 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .14em; text-transform: uppercase; }
+  code { display: block; overflow-wrap: anywhere; color: #123c29; font: 500 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .note { font-size: 13px; }
+  a { display: inline-block; margin-top: 26px; color: var(--green); font-weight: 650; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">Atai verification</p>
+  <h1>This website is verifying ownership with Atai.</h1>
+  <p>You found a small proof file, not a broken page. It confirms that the person who runs this site also controls it in Atai. Atai helps founders read their live site, decide what to fix first, and grow — without touching their code.</p>
+  <div class="token">
+    <span>Verification token</span>
+    <code>${line}</code>
+  </div>
+  <p class="note">Keep this page online while the check runs. It has no scripts, no cookies and no tracking.</p>
+  <a href="https://atai.ink">Meet Atai &rarr;</a>
+</main>
+</body>
+</html>
+`
+}
+
+export function fileContentForToken(token: string, fileName?: string): string {
+  const line = verificationLineForToken(token)
+  return fileName?.endsWith(".html") ? brandedVerificationPage(line) : `${line}\n`
 }
 
 function pushHistory(doc: Pick<BusinessDomainDoc, "history">, status: BusinessDomainStatus, detail?: string) {
@@ -739,9 +790,11 @@ export async function verifyDomainOwnership(input: {
             ...input.limits,
           },
         )
-        const expected = fileContentForToken(token)
+        const expected = verificationLineForToken(token)
         const got = page.body
-        const found = got.trim() === expected.trim() || got.includes(expected.trim())
+        // The artifact may be the branded HTML page or an older plain-text
+        // file. Both are valid when they carry the exact token line.
+        const found = got.trim() === expected.trim() || got.includes(expected)
         outcome = found
           ? { ok: true }
           : got.trim().length === 0

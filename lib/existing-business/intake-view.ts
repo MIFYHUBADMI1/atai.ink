@@ -41,6 +41,14 @@ const CONNECTION_STATUSES: readonly BusinessConnectionStatus[] = [
   "revoked",
 ]
 
+/** The status/run endpoint is `/intake` on both surfaces; the surrounding
+ *  base is also used for domains, connection and reading. Passing `/api/...`
+ *  to refresh used to return the project/business document, which looked like
+ *  a brand-new intake and left the page stuck on "writing the first read". */
+export function intakeApiFor(projectId: string, apiBase?: string): string {
+  return `${apiBase ?? `/api/projects/${projectId}`}/intake`
+}
+
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
 }

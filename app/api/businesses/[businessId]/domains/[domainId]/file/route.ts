@@ -33,10 +33,11 @@ export async function GET(
       return fail("CHALLENGE_MISSING", "This domain needs a new verification token before it can be checked.", 409)
     }
 
-    return new Response(fileContentForToken(doc.token), {
+    const html = doc.fileName.endsWith(".html")
+    return new Response(fileContentForToken(doc.token, doc.fileName), {
       status: 200,
       headers: {
-        "content-type": "text/plain; charset=utf-8",
+        "content-type": html ? "text/html; charset=utf-8" : "text/plain; charset=utf-8",
         "content-disposition": `attachment; filename="${doc.fileName}"`,
         "cache-control": "no-store",
       },
