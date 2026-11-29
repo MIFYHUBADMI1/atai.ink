@@ -67,6 +67,7 @@ const h = vi.hoisted(() => {
     failCap: false,
     failConsume: false,
     seq: 0,
+    assets: [] as Doc[],
   }
 
   function cursor(initial: Doc[]) {
@@ -112,6 +113,14 @@ const h = vi.hoisted(() => {
 
 vi.mock("@/lib/db/collections", () => ({
   projectsCol: async () => h.collection,
+  projectAssetsCol: async () => ({
+    find: (filter: Doc) => ({
+      toArray: async () => h.state.assets.filter((row) => row.projectId === filter.projectId),
+    }),
+  }),
+  projectAttachmentsCol: async () => ({
+    find: () => ({ toArray: async () => [] }),
+  }),
   ensureIndexes: vi.fn(async () => undefined),
 }))
 
@@ -157,6 +166,8 @@ import {
   cancelInfrastructurePlan,
   handleExpiration,
   runInfrastructureLifecycleSweep,
+  runInfrastructureRenewalSweep,
+  runInfrastructureStorageSweep,
 } from "./service"
 import { evaluateInfrastructureAccess, infrastructureDenial } from "./access"
 import type { InfrastructureSubscription } from "@/lib/types/project"
@@ -214,6 +225,7 @@ beforeEach(() => {
   h.state.failCap = false
   h.state.failConsume = false
   h.state.seq = 0
+  h.state.assets = []
 })
 
 afterEach(() => {
@@ -336,6 +348,63 @@ describe("infrastructure lifecycle — purchase and renewal", () => {
     const after = h.state.projects[0].infrastructure as InfrastructureSubscription
     expect(after.expiresAt).toBe(before.expiresAt)
     expect(after.renewalCount ?? 0).toBe(0)
+  })
+})
+
+describe("infrastructure lifecycle — recurring renewal", () => {
+  it("renews a due paid plan from credits when auto-renew is on", async () => {
+    const oldExpiry = NOW
+    h.state.projects = [project("p1", subscription({ expiresAt: oldExpiry, autoRenew: true }))]
+
+    const report = await runInfrastructureRenewalSweep(NOW)
+
+    expect(report.renewed).toBe(1)
+    expect(h.state.consumeCalls).toHaveLength(1)
+    expect(h.state.consumeCalls[0].amount).toBe(5_000)
+    expect(h.state.consumeCalls[0].idempotencyKey).toBe(`infra_renewal_p1_basic_${oldExpiry}`)
+    const infra = h.state.projects[0].infrastructure as InfrastructureSubscription
+    expect(infra.planId).toBe("basic")
+    expect(infra.expiresAt).toBe(oldExpiry + 30 * DAY)
+    expect(infra.autoRenew).toBe(true)
+  })
+
+  it("marks a plan past due when the renewal charge fails, without extending it", async () => {
+    h.state.balance = 0
+    h.state.projects = [project("p1", subscription({ expiresAt: NOW, autoRenew: true }))]
+
+    const report = await runInfrastructureRenewalSweep(NOW)
+
+    expect(report.insufficient).toBe(1)
+    const infra = h.state.projects[0].infrastructure as InfrastructureSubscription
+    expect(infra.expiresAt).toBe(NOW)
+    expect(infra.status).toBe("past_due")
+    expect(infra.renewalFailureReason).toContain("Insufficient credits")
+  })
+
+  it("does not renew a cancelled plan", async () => {
+    h.state.projects = [project("p1", subscription({ expiresAt: NOW, autoRenew: false, status: "cancelled" }))]
+
+    const report = await runInfrastructureRenewalSweep(NOW)
+
+    expect(report.scanned).toBe(0)
+    expect(h.state.consumeCalls).toHaveLength(0)
+  })
+})
+
+describe("infrastructure lifecycle — storage sweep", () => {
+  it("marks a project over quota from the records that hold bytes", async () => {
+    h.state.projects = [project("p1", subscription({ storageLimitBytes: 100 }))]
+    h.state.assets = [
+      { projectId: "p1", size: 60 },
+      { projectId: "p1", size: 60 },
+    ]
+
+    const report = await runInfrastructureStorageSweep()
+
+    expect(report.overQuota).toBe(1)
+    const infra = h.state.projects[0].infrastructure as InfrastructureSubscription
+    expect(infra.storageUsedBytes).toBe(120)
+    expect(infra.overQuota).toBe(true)
   })
 })
 

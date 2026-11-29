@@ -2,6 +2,7 @@ import { requireUser } from "@/lib/auth/session"
 import { fail, failInsufficientCredits, handleRouteError, ok } from "@/lib/api/respond"
 import { sendProjectFollowup } from "@/lib/projects/project-actions"
 import { logger } from "@/lib/logging/logger"
+import { authorizeSpecialistTeam, entitlementDenial } from "@/lib/billing/entitlements/require"
 
 /**
  * POST /api/projects/[id]/agent — follow-up edit instruction to the builder.
@@ -17,6 +18,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const body = (await req.json().catch(() => ({}))) as { prompt?: string }
     const prompt = (body.prompt ?? "").trim()
     if (prompt.length < 2) return fail("VALIDATION", "Please describe the change you want.", 422)
+
+    const teamDenied = entitlementDenial(await authorizeSpecialistTeam(user.id))
+    if (teamDenied) return fail(teamDenied.code, teamDenied.message, 402)
 
     const result = await sendProjectFollowup(user.id, id, prompt)
     if (!result.ok) {

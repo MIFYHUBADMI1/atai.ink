@@ -23,6 +23,21 @@ const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 /**
  * Get cached website evidence from database
  */
+/**
+ * Whether a fresh read already exists. Quotes use this so a cached read is not
+ * priced again; the run itself still decides from `usage.cached`.
+ */
+export async function hasCachedWebsiteEvidence(
+  inputUrl: string,
+  crawlMode: "smart" | "deep" = "smart",
+): Promise<boolean> {
+  try {
+    return Boolean(await getCachedEvidence(normalizeUrl(inputUrl), crawlMode))
+  } catch {
+    return false
+  }
+}
+
 async function getCachedEvidence(url: string, crawlMode: "smart" | "deep"): Promise<WebsiteEvidence | null> {
   try {
     const col = await firecrawlCacheCol()

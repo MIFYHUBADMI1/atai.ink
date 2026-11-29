@@ -19,7 +19,27 @@ function pageExistsForPath(routePath: string): boolean {
     .replace(/^\//, "")
     .split("/")
     .map((segment) => (segment === "{project}" ? "[projectId]" : segment))
-  return existsSync(path.join(APP, ...segments, "page.tsx"))
+
+  let dir = APP
+  for (const segment of segments) {
+    const direct = path.join(dir, segment)
+    if (existsSync(direct)) {
+      dir = direct
+      continue
+    }
+    // Route groups do not change the URL. A page can live under `(build)/`
+    // while the tour still points at `/project/<id>/plan`.
+    const grouped = readdirSync(dir)
+      .filter((entry) => entry.startsWith("(") && entry.endsWith(")"))
+      .map((entry) => path.join(dir, entry, segment))
+      .find((candidate) => existsSync(candidate))
+    if (!grouped) return false
+    dir = grouped
+  }
+  if (existsSync(path.join(dir, "page.tsx"))) return true
+  return readdirSync(dir)
+    .filter((entry) => entry.startsWith("(") && entry.endsWith(")"))
+    .some((entry) => existsSync(path.join(dir, entry, "page.tsx")))
 }
 
 describe("tour routes are real pages", () => {

@@ -5,6 +5,7 @@ import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { reserveCredits, releaseReservation, getAvailableCredits } from "@/lib/billing/credit-service"
 import { classifyComplexity, getTierCost } from "@/lib/credits/credits"
 import { launchProject, isTotalumConfigured } from "@/lib/integrations/totalum/service"
+import { reconcileAmbiguousLaunch } from "@/lib/analysis/launch-reconcile"
 import { TotalumError } from "@/lib/integrations/totalum/errors"
 import { prepareRequestedProjectId } from "@/lib/projects/project-actions"
 import { authorizeProductionWork } from "@/lib/billing/entitlements/require"
@@ -145,11 +146,20 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       const defaultPlan = getInfrastructurePlan(project.infrastructure?.planId ?? "testing")
       const infraCap = defaultPlan?.totalumInfrastructureCredits ?? 5
 
-      const launch = await launchProject({
-        projectId: requestedProjectId,
-        prompt: run.prompt,
-        maxInfrastructureCreditsPerMonth: infraCap,
-      })
+      let launch
+      try {
+        launch = await launchProject({
+          projectId: requestedProjectId,
+          prompt: run.prompt,
+          maxInfrastructureCreditsPerMonth: infraCap,
+        })
+      } catch (launchError) {
+        // A timeout or dropped acknowledgement does not mean the build did not
+        // start. Ask Totalum before refunding or marking the run failed.
+        const reconciled = await reconcileAmbiguousLaunch(requestedProjectId, launchError)
+        if (!reconciled) throw launchError
+        launch = reconciled
+      }
       if (launch.projectId !== requestedProjectId) {
         throw new TotalumError("PROJECT_ID_UNAVAILABLE")
       }

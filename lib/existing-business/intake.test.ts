@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AppError } from "@/lib/errors"
 import type { BusinessIntake } from "@/lib/types/business-intake"
 
+const cachedWebsiteMock = vi.hoisted(() => vi.fn(async () => false))
+vi.mock("@/lib/integrations/firecrawl/service", () => ({
+  hasCachedWebsiteEvidence: cachedWebsiteMock,
+}))
+
 // In-memory project document + a collection fake that understands the dotted
 // $set paths and the atomic claim filter the orchestrator actually issues.
 let projectDoc: Record<string, unknown> | null = null
@@ -137,6 +142,7 @@ import { generateBusinessAssessment } from "./assessment"
 import {
   STALE_RUN_MS,
   buildIntakeRecord,
+  businessJourneyCost,
   claimIntakeRun,
   intakeProgress,
   runBusinessIntake,
@@ -211,6 +217,7 @@ beforeEach(() => {
   availableMock.mockResolvedValue(1_000)
   engineMock.mockResolvedValue(SPARK_ENGINE)
   costsMock.mockResolvedValue({ readCost: 40, assessmentCost: 60 })
+  cachedWebsiteMock.mockResolvedValue(false)
   rateMock.mockResolvedValue(undefined as never)
   domainsMock.mockResolvedValue([])
   registerMock.mockResolvedValue({
@@ -336,6 +343,25 @@ describe("claimIntakeRun", () => {
   it("claims a project with no run record at all", async () => {
     delete (projectDoc!.intake as BusinessIntake).run
     expect(await claimIntakeRun("proj-1")).toBe(true)
+  })
+})
+
+describe("businessJourneyCost — cached reads", () => {
+  it("does not quote a read that will come from the cache", async () => {
+    cachedWebsiteMock.mockResolvedValue(true)
+    const cost = await businessJourneyCost(projectDoc as never, stages())
+
+    expect(cost.readCached).toBe(true)
+    expect(cost.readCost).toBe(0)
+    expect(cost.required).toBe(60)
+  })
+
+  it("quotes the read when no cached evidence exists", async () => {
+    const cost = await businessJourneyCost(projectDoc as never, stages())
+
+    expect(cost.readCached).toBe(false)
+    expect(cost.readCost).toBe(40)
+    expect(cost.required).toBe(100)
   })
 })
 

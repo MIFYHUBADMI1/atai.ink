@@ -16,6 +16,7 @@ import { getAvailableCredits } from "@/lib/billing/credit-service"
 import { readValuePropositionText } from "@/lib/analysis/plan-sections"
 import { AppError } from "@/lib/errors"
 import { creditLedgerCol } from "@/lib/db/collections"
+import { authorizeCompetitionIntel, entitlementDenial } from "@/lib/billing/entitlements/require"
 
 async function readIntentKey(req: Request, userId: string, projectId: string): Promise<string> {
   const body: unknown = await req.json().catch(() => null)
@@ -44,6 +45,9 @@ async function post(
     if (!project.specification) {
       return fail("VALIDATION", "No specification found for this project.", 409)
     }
+
+    const intelDenied = entitlementDenial(await authorizeCompetitionIntel(user.id))
+    if (intelDenied) return fail(intelDenied.code, intelDenied.message, 402)
 
     const intentKey = await readIntentKey(req, user.id, id)
 

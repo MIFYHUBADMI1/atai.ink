@@ -22,8 +22,9 @@ import type {
  * Infrastructure plans are fixed-duration, credit-funded entitlements:
  *  - a purchase/renewal charges Atai Credits through the existing ledger;
  *  - the purchased terms and paid-through timestamp are stored on the project;
- *  - a daily sweep downgrades an expired paid plan to the free Testing cap;
- *  - there is no automatic recurring provider billing, so `autoRenew` is false.
+ *  - a daily sweep renews paid plans from Atai Credits when `autoRenew` is on;
+ *  - an expired plan without a successful renewal is downgraded to Testing;
+ *  - there is no provider-side recurring billing; renewal is ledger-funded.
  */
 
 export const INFRASTRUCTURE_PERIOD_MS = 30 * 24 * 60 * 60 * 1000
@@ -329,7 +330,9 @@ export async function activatePlan(
       status: "active",
       startedAt,
       expiresAt: periodEnd,
-      autoRenew: false,
+      // Paid infrastructure renews from the founder's Atai Credit balance
+      // unless they cancel. Testing never auto-renews.
+      autoRenew: plan.isPaid && plan.AtaiPrice > 0,
       purchasedTerms: snapshotPlan(plan, now),
       renewedAt: renewalApplied ? now : current?.renewedAt,
       renewalCount,
@@ -719,6 +722,143 @@ export async function runInfrastructureLifecycleSweep(
       report.failed++
       report.errors.push({ projectId: row.id, error: result.error ?? "cap update failed" })
     } else report.skipped++
+  }
+
+  return report
+}
+
+export interface InfrastructureRenewalReport {
+  scanned: number
+  renewed: number
+  insufficient: number
+  skipped: number
+  failed: number
+  errors: Array<{ projectId: string; error: string }>
+}
+
+/**
+ * Renew paid infrastructure from the founder's credit balance.
+ *
+ * This runs before `runInfrastructureLifecycleSweep` so a due plan gets one
+ * chance to renew before the expiration worker downgrades it. Renewal is
+ * idempotent per paid-through period: the purchase key is derived from the
+ * period being renewed, so a retry cannot charge twice.
+ */
+export async function runInfrastructureRenewalSweep(
+  now: number = Date.now(),
+): Promise<InfrastructureRenewalReport> {
+  const col = await projectsCol()
+  const report: InfrastructureRenewalReport = {
+    scanned: 0,
+    renewed: 0,
+    insufficient: 0,
+    skipped: 0,
+    failed: 0,
+    errors: [],
+  }
+
+  const rows = (await col
+    .find({
+      "infrastructure.planId": { $exists: true, $nin: ["testing", "enterprise"] },
+      "infrastructure.status": { $in: ["active", "past_due"] },
+      "infrastructure.autoRenew": true,
+      "infrastructure.expiresAt": { $lte: now },
+    })
+    .sort({ "infrastructure.expiresAt": 1 })
+    .limit(100)
+    .toArray()) as MirrorProject[]
+
+  report.scanned = rows.length
+  for (const project of rows) {
+    const infra = project.infrastructure
+    if (!infra || infra.planId === "testing" || infra.planId === "enterprise") {
+      report.skipped++
+      continue
+    }
+    if (infrastructureNeedsReview(infra)) {
+      report.skipped++
+      continue
+    }
+    const renewalKey = `renewal_${project.id}_${infra.planId}_${infra.expiresAt}`
+    try {
+      const result = await activatePlan(project.id, project.userId, infra.planId as InfrastructurePlanId, renewalKey, { renewal: true })
+      if (result.success) {
+        report.renewed++
+        continue
+      }
+      if (result.message.startsWith("Insufficient credits")) {
+        report.insufficient++
+        await col.updateOne(
+          { id: project.id, "infrastructure.expiresAt": infra.expiresAt },
+          {
+            $set: {
+              "infrastructure.status": "past_due",
+              "infrastructure.renewalFailedAt": now,
+              "infrastructure.renewalFailureReason": result.message,
+              updatedAt: now,
+            },
+          },
+        )
+      } else {
+        report.skipped++
+      }
+    } catch (error) {
+      report.failed++
+      report.errors.push({ projectId: project.id, error: (error as Error).message })
+      logger.error("infrastructure.renewal", "renewal failed", {
+        projectId: project.id,
+        planId: infra.planId,
+        error: (error as Error).message,
+      })
+    }
+  }
+
+  return report
+}
+
+export interface InfrastructureStorageReport {
+  scanned: number
+  refreshed: number
+  overQuota: number
+  failed: number
+  errors: Array<{ projectId: string; error: string }>
+}
+
+/**
+ * Recompute storage usage for projects that carry an infrastructure record.
+ * Uploads already reserve bytes under a lock; this sweep catches drift and
+ * marks projects over quota so the admin view and the next upload agree.
+ */
+export async function runInfrastructureStorageSweep(
+  limit = 500,
+): Promise<InfrastructureStorageReport> {
+  const col = await projectsCol()
+  const report: InfrastructureStorageReport = {
+    scanned: 0,
+    refreshed: 0,
+    overQuota: 0,
+    failed: 0,
+    errors: [],
+  }
+
+  const rows = (await col
+    .find(
+      { "infrastructure.planId": { $exists: true } },
+      { projection: { id: 1, "infrastructure.storageLimitBytes": 1 } },
+    )
+    .limit(limit)
+    .toArray()) as MirrorProject[]
+
+  report.scanned = rows.length
+  for (const project of rows) {
+    try {
+      const usage = await refreshProjectStorageUsage(project.id)
+      report.refreshed++
+      if (!usage.withinLimit) report.overQuota++
+    } catch (error) {
+      report.failed++
+      report.errors.push({ projectId: project.id, error: (error as Error).message })
+    }
   }
 
   return report

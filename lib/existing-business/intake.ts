@@ -39,6 +39,7 @@ import {
   reserveBusinessClaim,
 } from "@/lib/domain/service"
 import { hostnameOfUrl, isSameSiteHost } from "@/lib/domain/host"
+import { hasCachedWebsiteEvidence } from "@/lib/integrations/firecrawl/service"
 import { resolveCofounderModel } from "@/lib/cofounder/model"
 import {
   businessStartingPointOf,
@@ -530,7 +531,7 @@ export type IntakeRunResult =
 
 /** What a caller learns about a run it asked for: accepted, already done, or refused. */
 export interface BusinessJourneyCost {
-  /** Credits the read alone costs. */
+  /** Credits the read alone costs. Zero when a fresh cached read exists. */
   readCost: number
   /** The flat price of the co-founder's write. */
   assessmentCost: number
@@ -544,6 +545,8 @@ export interface BusinessJourneyCost {
   available: number
   /** How many credits are missing before the journey can finish. */
   shortfall: number
+  /** True when the website read will come from the 7-day cache. */
+  readCached: boolean
 }
 
 export type IntakeStartResult =
@@ -568,20 +571,28 @@ export async function businessJourneyCost(
   const websitePending =
     Boolean(intake.website?.url) && intake.website?.status !== "skipped" && intake.website?.status !== "completed"
   const assessmentPending = intake.assessment?.status !== "completed"
+  // The run charges the read only when the crawl actually happened. A cached
+  // read is free, so the quote must not ask for credits the run will not spend.
+  const readCached =
+    websitePending && intake.website?.url
+      ? await hasCachedWebsiteEvidence(intake.website.url)
+      : false
+  const readCost = websitePending && !readCached ? costs.readCost : 0
   const surcharge = assessmentPending
     ? await assessmentEngineSurcharge(payerId)
     : { cost: 0, name: null }
   const required =
-    (websitePending ? costs.readCost : 0) + (assessmentPending ? costs.assessmentCost + surcharge.cost : 0)
+    readCost + (assessmentPending ? costs.assessmentCost + surcharge.cost : 0)
   const available = await getAvailableCredits(payerId)
   return {
-    readCost: costs.readCost,
+    readCost,
     assessmentCost: costs.assessmentCost,
     engineCost: surcharge.cost,
     engineName: surcharge.name,
     required,
     available,
     shortfall: Math.max(0, required - available),
+    readCached,
   }
 }
 

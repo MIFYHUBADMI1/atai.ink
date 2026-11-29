@@ -2,7 +2,12 @@ import { requireUser } from "@/lib/auth/session"
 import { store, cryptoId } from "@/lib/store/store"
 import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import { addCustomDomain, removeCustomDomain, isTotalumConfigured, getDeploymentStatus } from "@/lib/integrations/totalum/service"
-import { releaseCustomDomainSlot, reserveCustomDomainSlot } from "@/lib/billing/entitlements/require"
+import {
+  authorizeCustomDomain,
+  entitlementDenial,
+  releaseCustomDomainSlot,
+  reserveCustomDomainSlot,
+} from "@/lib/billing/entitlements/require"
 import type { ProjectEvent } from "@/lib/types/project"
 
 function event(stage: string, message: string, level: ProjectEvent["level"] = "info"): ProjectEvent {
@@ -35,6 +40,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const hasExistingDomain =
       Boolean(project.deployment?.customDomain) ||
       (project.deploymentHistory ?? []).some((entry) => Boolean(entry.customDomain))
+    const domainDenied = entitlementDenial(await authorizeCustomDomain(user.id, hasExistingDomain))
+    if (domainDenied) return fail(domainDenied.code, domainDenied.message, 402)
     const reservation = hasExistingDomain ? {} : await reserveCustomDomainSlot(user.id, id, hostname)
     if (reservation.denial) return fail(reservation.denial.code, reservation.denial.message, 402)
     if (reservation.busy) return fail(reservation.busy.code, reservation.busy.message, 409)

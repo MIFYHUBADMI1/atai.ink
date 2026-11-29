@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   deployStatus: vi.fn(),
   reserve: vi.fn(),
   release: vi.fn(),
+  authorizeDomain: vi.fn(),
 }))
 
 vi.mock("@/lib/auth/session", () => ({ requireUser: h.user }))
@@ -24,6 +25,9 @@ vi.mock("@/lib/integrations/totalum/service", () => ({
   getDeploymentStatus: h.deployStatus,
 }))
 vi.mock("@/lib/billing/entitlements/require", () => ({
+  authorizeCustomDomain: h.authorizeDomain,
+  entitlementDenial: (check: { allowed?: boolean; code?: string; reason?: string } | null) =>
+    check && !check.allowed ? { code: check.code, message: check.reason } : null,
   reserveCustomDomainSlot: h.reserve,
   releaseCustomDomainSlot: h.release,
 }))
@@ -56,6 +60,7 @@ beforeEach(() => {
   h.project.mockResolvedValue(project())
   h.updateProject.mockResolvedValue(project())
   h.appendEvent.mockResolvedValue(undefined)
+  h.authorizeDomain.mockResolvedValue({ allowed: true })
   h.reserve.mockResolvedValue({ holdId: "domain_hold" })
   h.release.mockResolvedValue(undefined)
   h.deployStatus.mockResolvedValue({ status: "success" })
@@ -64,6 +69,18 @@ beforeEach(() => {
 })
 
 describe("PUT /api/projects/:id/domain — entitlement", () => {
+  it("refuses the capability check before reserving a slot", async () => {
+    h.authorizeDomain.mockResolvedValueOnce({
+      allowed: false,
+      code: "CUSTOM_DOMAIN_NOT_INCLUDED",
+      reason: "No custom domain on this plan.",
+    })
+    const response = await PUT(request(), context)
+    expect(response.status).toBe(402)
+    expect(h.reserve).not.toHaveBeenCalled()
+    expect(h.deployStatus).not.toHaveBeenCalled()
+  })
+
   it("refuses a plan without a custom-domain registration before calling the provider", async () => {
     h.reserve.mockResolvedValue({
       denial: { code: "CUSTOM_DOMAIN_NOT_INCLUDED", message: "No custom domain on this plan." },
