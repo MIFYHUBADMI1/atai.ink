@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { useEffect, useRef, useState, type CSSProperties } from "react"
+import { useEffect, useRef, useState } from "react"
 import {
   AppWindow,
   ArrowLeft,
@@ -83,22 +83,16 @@ const BUILDER_APP_NAV = [
   { href: "/feature-requests", label: "Feature Requests", icon: Lightbulb, match: (path: string) => path.startsWith("/feature-requests") },
 ] as const
 
-const BUILDER_THEME = {
-  "--primary": "oklch(0.55 0.2 250)",
-  "--primary-foreground": "oklch(0.99 0 0)",
-  "--ring": "oklch(0.55 0.2 250)",
-} as CSSProperties
-
 function BuilderProfile() {
   const { session, isLoading } = useSession()
   return (
     <div className="flex min-w-0 items-center gap-2.5 rounded-xl px-1 py-1">
       <AccountMenu />
       <div className="min-w-0">
-        <p className="truncate text-xs font-semibold text-white">
+        <p className="truncate text-xs font-semibold text-foreground">
           {isLoading ? "Loading…" : session?.user.name ?? "Your account"}
         </p>
-        <p className="truncate text-[10px] uppercase tracking-[0.14em] text-slate-500">
+        <p className="truncate text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
           {session?.user.isAdmin ? "Admin" : "Founder"}
         </p>
       </div>
@@ -124,10 +118,10 @@ function BuilderSidebarBody({
   const root = `/business/${businessId}`
 
   return (
-    <div className="flex h-full flex-col bg-[#0b1220] text-slate-300">
+    <div className="flex h-full flex-col text-foreground">
       <div className="flex h-16 shrink-0 items-center gap-2.5 px-5">
         <BrandMark size={30} />
-        <Link href="/dashboard" onClick={onNavigate} className="text-lg font-semibold tracking-tight text-white">
+        <Link href="/dashboard" onClick={onNavigate} className="text-lg font-semibold tracking-tight text-foreground">
           Atai
         </Link>
       </div>
@@ -146,11 +140,11 @@ function BuilderSidebarBody({
                   className={cn(
                     "group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-medium transition-colors",
                     active
-                      ? "bg-blue-600 text-white shadow-[0_10px_24px_-16px_rgba(37,99,235,0.9)]"
-                      : "text-slate-400 hover:bg-white/5 hover:text-white",
+                      ? "bg-accent text-foreground"
+                      : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
                   )}
                 >
-                  <Icon className={cn("size-4 shrink-0", active ? "text-white" : "text-slate-500 group-hover:text-blue-300")} aria-hidden />
+                  <Icon className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted-foreground group-hover:text-primary")} aria-hidden />
                   <span className="truncate">{item.label}</span>
                 </Link>
               </li>
@@ -158,20 +152,20 @@ function BuilderSidebarBody({
           })}
         </ul>
 
-        <div className="my-4 border-t border-white/10" />
+        <div className="my-4 border-t border-border" />
 
         <div className="mb-2 flex items-center justify-between px-2">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">Connected Business</p>
-          <ChevronDown className="size-3.5 text-slate-600" aria-hidden />
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Connected Business</p>
+          <ChevronDown className="size-3.5 text-muted-foreground/70" aria-hidden />
         </div>
 
-        <div className="mb-2 flex min-w-0 items-center gap-2.5 rounded-xl bg-white/5 p-2.5 ring-1 ring-white/10">
-          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-blue-500 to-violet-600 text-xs font-semibold text-white">
+        <div className="mb-2 flex min-w-0 items-center gap-2.5 rounded-xl border border-border bg-background p-2.5">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-primary to-primary/60 text-xs font-semibold text-primary-foreground">
             {initialOf(businessName)}
           </span>
           <div className="min-w-0">
-            <p className="truncate text-xs font-semibold text-white">{businessName}</p>
-            <p className="truncate text-[10px] uppercase tracking-[0.14em] text-slate-500">{STATUS_LABEL[status]}</p>
+            <p className="truncate text-xs font-semibold text-foreground">{businessName}</p>
+            <p className="truncate text-[10px] uppercase tracking-[0.14em] text-muted-foreground">{STATUS_LABEL[status]}</p>
           </div>
         </div>
 
@@ -190,11 +184,11 @@ function BuilderSidebarBody({
                   className={cn(
                     "group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-medium transition-colors",
                     active
-                      ? "bg-blue-600/15 text-white ring-1 ring-blue-400/20"
-                      : "text-slate-400 hover:bg-white/5 hover:text-white",
+                      ? "bg-primary/10 text-primary ring-1 ring-primary/20"
+                      : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
                   )}
                 >
-                  <Icon className={cn("size-4 shrink-0", active ? "text-blue-300" : "text-slate-500 group-hover:text-blue-300")} aria-hidden />
+                  <Icon className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted-foreground group-hover:text-primary")} aria-hidden />
                   <span className="truncate">{item.label}</span>
                 </Link>
               </li>
@@ -203,18 +197,18 @@ function BuilderSidebarBody({
         </ul>
       </nav>
 
-      <div className="shrink-0 space-y-3 border-t border-white/10 p-3">
+      <div className="shrink-0 space-y-3 border-t border-border p-3">
         <Link
           href="/pricing"
           onClick={onNavigate}
-          className="block rounded-2xl bg-gradient-to-br from-violet-600 to-blue-700 p-3.5 text-white shadow-[0_16px_36px_-18px_rgba(79,70,229,0.9)] transition-transform hover:-translate-y-0.5"
+          className="block rounded-2xl border border-primary/20 bg-primary/10 p-3.5 text-foreground transition-colors hover:bg-primary/15"
         >
           <div className="flex items-center gap-2">
-            <Crown className="size-4 text-amber-300" aria-hidden />
+            <Crown className="size-4 text-primary" aria-hidden />
             <p className="text-sm font-semibold">Upgrade your plan</p>
           </div>
-          <p className="mt-1 text-[11px] leading-4 text-violet-100/80">Unlock more powerful features and higher limits.</p>
-          <span className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-white">
+          <p className="mt-1 text-[11px] leading-4 text-muted-foreground">Unlock more powerful features and higher limits.</p>
+          <span className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-primary">
             Upgrade Now <ArrowRight className="size-3" aria-hidden />
           </span>
         </Link>
@@ -266,9 +260,9 @@ function BuilderAppShell({
   }
 
   return (
-    <div className="min-h-svh bg-[#f5f8ff] text-slate-950 dark:bg-slate-950 dark:text-white" style={BUILDER_THEME}>
+    <div className="min-h-svh bg-background text-foreground">
       <div className="flex min-h-svh">
-        <aside className="sticky top-0 hidden h-svh w-[248px] shrink-0 overflow-hidden lg:block">
+        <aside className="sticky top-0 hidden h-svh w-[248px] shrink-0 overflow-hidden border-r border-border bg-card/40 lg:block">
           <BuilderSidebarBody
             businessId={businessId}
             businessName={businessName}
@@ -282,14 +276,14 @@ function BuilderAppShell({
           <div className="fixed inset-0 z-50 lg:hidden">
             <button
               type="button"
-              className="absolute inset-0 bg-slate-950/55 backdrop-blur-sm"
+              className="absolute inset-0 bg-black/40 backdrop-blur-sm"
               aria-label="Close navigation"
               onClick={() => setMobileOpen(false)}
             />
-            <aside className="relative h-full w-[min(286px,86vw)] shadow-2xl">
+            <aside className="relative h-full w-[min(286px,86vw)] border-r border-border bg-card shadow-2xl">
               <button
                 type="button"
-                className="absolute right-3 top-4 z-10 grid size-8 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white"
+                className="absolute right-3 top-4 z-10 grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"
                 aria-label="Close navigation"
                 onClick={() => setMobileOpen(false)}
               >
@@ -308,11 +302,11 @@ function BuilderAppShell({
         ) : null}
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur supports-[backdrop-filter]:bg-white/70 dark:border-slate-800 dark:bg-slate-950/80">
+          <header className="sticky top-0 z-30 border-b border-border/80 bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
             <div className="flex h-16 items-center gap-2 px-3 sm:gap-3 sm:px-5 lg:px-7">
               <button
                 type="button"
-                className="grid size-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 lg:hidden dark:border-slate-800 dark:text-slate-300"
+                className="grid size-9 shrink-0 place-items-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground lg:hidden"
                 aria-label="Open navigation"
                 onClick={() => setMobileOpen(true)}
               >
@@ -320,16 +314,16 @@ function BuilderAppShell({
               </button>
 
               <form onSubmit={submitSearch} className="relative min-w-0 flex-1 sm:max-w-xl">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" aria-hidden />
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
                 <input
                   ref={searchRef}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder="Search in your workspace..."
                   aria-label="Search in your workspace"
-                  className="h-10 w-full rounded-full border border-slate-200 bg-slate-50/80 pl-9 pr-16 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-blue-300 focus:bg-white focus-visible:ring-2 focus-visible:ring-blue-100 dark:border-slate-800 dark:bg-slate-900 dark:text-white dark:focus:border-blue-700 dark:focus-visible:ring-blue-950"
+                  className="h-10 w-full rounded-full border border-border bg-muted/50 pl-9 pr-16 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50 focus:bg-background focus-visible:ring-2 focus-visible:ring-ring"
                 />
-                <kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-400 sm:inline-flex dark:border-slate-700 dark:bg-slate-800">
+                <kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline-flex">
                   Ctrl + K
                 </kbd>
               </form>
@@ -338,7 +332,7 @@ function BuilderAppShell({
                 <DashboardNotifications />
                 <Link
                   href="/new"
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.9)] transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <Plus className="size-4" aria-hidden />
                   <span className="hidden sm:inline">Create Business</span>

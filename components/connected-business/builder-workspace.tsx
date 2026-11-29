@@ -769,19 +769,19 @@ export function BuilderWorkspace({
 
       <section
         id="coding-platforms"
-        className="scroll-mt-24 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_18px_50px_-38px_rgba(15,23,42,0.25)] sm:p-5 dark:border-slate-800 dark:bg-slate-900"
+        className="scroll-mt-24 rounded-2xl border border-border/80 bg-card p-4 shadow-sm sm:p-5"
       >
         <div className="grid gap-5 xl:grid-cols-[320px_minmax(0,1fr)] xl:items-start">
           <div className="flex items-start gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600 ring-1 ring-blue-100 dark:bg-blue-950/50 dark:text-blue-300 dark:ring-blue-900/60">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
               <LayoutGrid className="size-5" aria-hidden />
             </span>
             <div className="min-w-0">
-              <h2 className="text-lg font-semibold tracking-tight text-slate-950 dark:text-white">Supported Coding Platforms</h2>
-              <p className="mt-1 text-sm leading-6 text-slate-500 dark:text-slate-400">
+              <h2 className="text-lg font-semibold tracking-tight text-foreground">Supported Coding Platforms</h2>
+              <p className="mt-1 text-sm leading-6 text-muted-foreground">
                 Connect with your preferred coding agent from the most popular platforms.
               </p>
-              <p className="mt-2 text-xs font-medium text-slate-400 dark:text-slate-500">
+              <p className="mt-2 text-xs font-medium text-muted-foreground/80">
                 {data.connections.filter((connection) => connection.status === "connected").length} connected
               </p>
             </div>
@@ -802,19 +802,19 @@ export function BuilderWorkspace({
                   onClick={() => openProvider(provider.id)}
                   aria-pressed={selected}
                   className={cn(
-                    "group flex min-h-[132px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl border bg-white p-3 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-slate-950",
+                    "group flex min-h-[132px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl border bg-card p-3 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     connected
-                      ? "border-emerald-200 bg-emerald-50/40 dark:border-emerald-900/60 dark:bg-emerald-950/20"
+                      ? "border-success/30 bg-success/10"
                       : needsAttention
-                        ? "border-amber-200 bg-amber-50/40 dark:border-amber-900/60 dark:bg-amber-950/20"
-                        : "border-slate-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_14px_30px_-24px_rgba(37,99,235,0.5)] dark:border-slate-800 dark:hover:border-blue-800",
-                    selected && "border-blue-300 ring-2 ring-blue-500/25 dark:border-blue-700",
+                        ? "border-amber-500/30 bg-amber-500/10"
+                        : "border-border hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-sm",
+                    selected && "border-primary/50 ring-2 ring-primary/20",
                   )}
                 >
                   <ProviderLogo provider={provider.id} size="md" />
-                  <span className="mt-1 max-w-full truncate text-xs font-semibold text-slate-900 dark:text-slate-100">{meta.label}</span>
-                  <span className="max-w-full truncate text-[10px] leading-4 text-slate-500 dark:text-slate-400">{meta.short}</span>
-                  <span className={cn("mt-auto inline-flex items-center gap-1 text-[10px] font-medium", connected ? "text-emerald-600 dark:text-emerald-400" : needsAttention ? "text-amber-600 dark:text-amber-400" : "text-slate-400")}>
+                  <span className="mt-1 max-w-full truncate text-xs font-semibold text-foreground">{meta.label}</span>
+                  <span className="max-w-full truncate text-[10px] leading-4 text-muted-foreground">{meta.short}</span>
+                  <span className={cn("mt-auto inline-flex items-center gap-1 text-[10px] font-medium", connected ? "text-success" : needsAttention ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>
                     {connected ? <CheckCircle2 className="size-3" aria-hidden /> : <CircleDot className="size-3" aria-hidden />}
                     {connected ? "Connected" : needsAttention ? "Needs attention" : disconnected ? "Reconnect" : "Connect"}
                   </span>
@@ -824,16 +824,16 @@ export function BuilderWorkspace({
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-slate-400">Capabilities</span>
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border/70 pt-3">
+          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Capabilities</span>
           {Array.from(new Set(data.providers.flatMap((provider) => provider.capabilities))).map((capability) => (
             <Chip key={capability} tone="muted">{CAPABILITY_LABEL[capability]}</Chip>
           ))}
         </div>
 
         {data.connections.filter((connection) => connection.status === "connected").length > 0 ? (
-          <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-slate-400">Connected builders</p>
+          <div className="mt-4 border-t border-border/70 pt-4">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Connected builders</p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {data.connections
                 .filter((connection) => connection.status === "connected")
@@ -847,14 +847,14 @@ export function BuilderWorkspace({
                       key={connection.id}
                       type="button"
                       onClick={() => openProvider(connection.provider)}
-                      className="flex min-w-0 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-2.5 text-left transition-colors hover:border-blue-200 hover:bg-white dark:border-slate-800 dark:bg-slate-950/40 dark:hover:border-blue-800"
+                      className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-muted/40 p-2.5 text-left transition-colors hover:border-primary/30 hover:bg-card"
                     >
                       <ProviderLogo provider={connection.provider} size="sm" />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-semibold text-slate-900 dark:text-slate-100">{meta.label}</span>
-                        <span className="block truncate text-[11px] text-slate-500 dark:text-slate-400">{target}</span>
+                        <span className="block truncate text-xs font-semibold text-foreground">{meta.label}</span>
+                        <span className="block truncate text-[11px] text-muted-foreground">{target}</span>
                       </span>
-                      <span className="shrink-0 text-[11px] font-semibold text-blue-600 dark:text-blue-300">Manage</span>
+                      <span className="shrink-0 text-[11px] font-semibold text-primary">Manage</span>
                     </button>
                   )
                 })}
@@ -863,11 +863,11 @@ export function BuilderWorkspace({
         ) : null}
 
         {selectedConfig ? (
-          <div id="provider-connection" className="mt-5 scroll-mt-24 border-t border-slate-200 pt-5 dark:border-slate-800">
+          <div id="provider-connection" className="mt-5 scroll-mt-24 border-t border-border pt-5">
             <div className="mb-3 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-slate-400">Connection details</p>
-                <p className="mt-0.5 truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Connection details</p>
+                <p className="mt-0.5 truncate text-sm font-semibold text-foreground">
                   {PROVIDER_META[selectedConfig.id].label}
                 </p>
               </div>
@@ -892,7 +892,7 @@ export function BuilderWorkspace({
             />
           </div>
         ) : (
-          <p className="mt-5 rounded-xl border border-dashed border-slate-200 px-4 py-3 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          <p className="mt-5 rounded-xl border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
             Choose a platform above to connect it or manage an existing connection.
           </p>
         )}
@@ -910,7 +910,6 @@ export function BuilderWorkspace({
         title="Next implementation brief"
         description="Atai turns its assessment into a precise implementation brief. Review it before anything leaves Atai."
         actions={data.prompt ? <CopyButton text={data.prompt.body} /> : null}
-        className="border-slate-200/80 bg-white shadow-[0_18px_50px_-40px_rgba(15,23,42,0.25)] dark:border-slate-800 dark:bg-slate-900"
       >
         {data.priorities.length > 0 ? (
           <div className="mb-4 flex flex-wrap gap-2">
@@ -922,8 +921,8 @@ export function BuilderWorkspace({
                 className={cn(
                   "rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
                   priorityIndex === priority.index
-                    ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
-                    : "border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/60",
+                    ? "border-primary/40 bg-primary/10 text-primary"
+                    : "border-border text-muted-foreground hover:bg-muted",
                 )}
               >
                 {priority.priority.replace("_", " ")} · {priority.title}
@@ -932,11 +931,11 @@ export function BuilderWorkspace({
           </div>
         ) : null}
         {data.prompt ? (
-          <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-slate-200 bg-slate-50 p-4 font-mono text-[11px] leading-5 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
+          <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-border bg-muted/40 p-4 font-mono text-[11px] leading-5 text-foreground">
             {data.prompt.body}
           </pre>
         ) : (
-          <div className="rounded-xl border border-dashed border-slate-200 p-4 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          <div className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
             {data.promptUnavailableReason ?? "Finish your co-founder's first read first."}
           </div>
         )}
@@ -946,30 +945,29 @@ export function BuilderWorkspace({
         icon={ListChecks}
         title="Implementation activity"
         description="Approved tasks, handoffs and execution status. A GitHub handoff is not reported as agent execution."
-        className="border-slate-200/80 bg-white shadow-[0_18px_50px_-40px_rgba(15,23,42,0.25)] dark:border-slate-800 dark:bg-slate-900"
       >
         <div className="mb-4 grid grid-cols-3 gap-2">
-          <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3 dark:border-blue-900/50 dark:bg-blue-950/20">
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-blue-600 dark:text-blue-300">Active</p>
-            <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900 dark:text-white">{activeTasks}</p>
+          <div className="rounded-xl border border-primary/20 bg-primary/5 p-3">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-primary">Active</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-foreground">{activeTasks}</p>
           </div>
-          <div className="rounded-xl border border-amber-100 bg-amber-50/60 p-3 dark:border-amber-900/50 dark:bg-amber-950/20">
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-amber-600 dark:text-amber-300">Awaiting review</p>
-            <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900 dark:text-white">{pendingTasks}</p>
+          <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-amber-600 dark:text-amber-400">Awaiting review</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-foreground">{pendingTasks}</p>
           </div>
-          <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-3 dark:border-emerald-900/50 dark:bg-emerald-950/20">
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-emerald-600 dark:text-emerald-300">Completed</p>
-            <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900 dark:text-white">{completedTasks}</p>
+          <div className="rounded-xl border border-success/20 bg-success/5 p-3">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-success">Completed</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-foreground">{completedTasks}</p>
           </div>
         </div>
         {data.tasks.length === 0 ? (
-          <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-slate-200 p-4 dark:border-slate-800">
-            <span className="grid size-9 place-items-center rounded-xl bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+          <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-border p-4">
+            <span className="grid size-9 place-items-center rounded-xl bg-muted text-muted-foreground">
               <Clock className="size-4" aria-hidden />
             </span>
             <div>
-              <p className="text-sm font-medium text-slate-900 dark:text-slate-100">No implementation tasks yet</p>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              <p className="text-sm font-medium text-foreground">No implementation tasks yet</p>
+              <p className="mt-1 text-sm text-muted-foreground">
                 Connect a builder, create an implementation task, then approve it before anything leaves Atai.
               </p>
             </div>
