@@ -37,6 +37,7 @@ export interface SessionUser {
     hoursPerDay?: string
     intent?: string
     selectedPlanId?: string
+    path?: string
     /** Always set when onboarding is complete */
     completedAt?: number
     dismissedAt?: number

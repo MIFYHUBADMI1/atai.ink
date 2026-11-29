@@ -29,6 +29,7 @@ export async function POST(req: Request) {
       hoursPerDay?: string
       intent?: string
       selectedPlanId?: string
+      path?: string
       dismissed?: boolean
       activated?: boolean
     }
@@ -56,6 +57,7 @@ export async function POST(req: Request) {
       hoursPerDay: parsed.hoursPerDay || existing.hoursPerDay,
       intent: parsed.intent || existing.intent,
       selectedPlanId: parsed.selectedPlanId || existing.selectedPlanId,
+      path: parsed.path || existing.path,
     }
 
     if (body.dismissed) {

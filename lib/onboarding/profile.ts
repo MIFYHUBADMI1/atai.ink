@@ -107,6 +107,7 @@ export type OnboardingProfileInput = {
   hoursPerDay?: string
   intent?: string
   selectedPlanId?: string
+  path?: string
 }
 
 const SOURCE_IDS = new Set(ONBOARDING_SOURCES.map((item) => item.id))
@@ -116,6 +117,7 @@ const REVENUE_IDS = new Set(ONBOARDING_REVENUE_TARGETS.map((item) => item.id))
 const USER_TARGET_IDS = new Set(ONBOARDING_USER_TARGETS.map((item) => item.id))
 const HOURS_IDS = new Set(ONBOARDING_HOURS.map((item) => item.id))
 const INTENT_IDS = new Set(ONBOARDING_INTENTS.map((item) => item.id))
+const PATH_IDS = new Set(ONBOARDING_PATHS.map((item) => item.id))
 
 function pickId(value: unknown, allowed: Set<string>): string | undefined {
   if (typeof value !== "string") return undefined
@@ -147,6 +149,7 @@ export function parseOnboardingProfile(body: OnboardingProfileInput): Onboarding
     hoursPerDay: pickId(body.hoursPerDay, HOURS_IDS),
     intent: pickId(body.intent, INTENT_IDS),
     selectedPlanId: selectedPlanId || undefined,
+    path: pickId(body.path, PATH_IDS) as OnboardingPathId | undefined,
   }
 }
 

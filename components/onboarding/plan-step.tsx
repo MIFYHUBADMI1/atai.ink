@@ -1,12 +1,13 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import useSWR from "swr"
 import { toast } from "sonner"
 import { CheckoutButton } from "@/components/billing/checkout-button"
 import { PlanChangeDialog } from "@/components/billing/plan-change-dialog"
 import { formatUSD, type SubscriptionPlan } from "@/lib/billing/config"
 import { jsonFetcher } from "@/lib/client/api"
+import { requiresPaidCheckout, type OnboardingPlanCheck } from "@/lib/onboarding/plan"
 import { cn } from "@/lib/utils"
 
 type Overview = {
@@ -18,10 +19,12 @@ export function OnboardingPlanStep({
   selectedPlanId,
   onSelect,
   onBeforeCheckout,
+  onPlanCheckChange,
 }: {
   selectedPlanId?: string
   onSelect: (planId: string) => void
   onBeforeCheckout?: () => void | Promise<void>
+  onPlanCheckChange?: (check: OnboardingPlanCheck) => void
 }) {
   const { data, error } = useSWR<Overview>("/api/billing/overview", jsonFetcher)
   const plans = data?.plans ?? []
@@ -31,6 +34,19 @@ export function OnboardingPlanStep({
   const current = plans.find((p) => p.id === activePlanId)
   const target = plans.find((p) => p.id === changeTo)
   const onPaidPlan = Boolean(current && current.priceUSD > 0)
+  const catalogUnavailable = Boolean(error) || Boolean(data && plans.length === 0)
+  const requiresCheckout = catalogUnavailable
+    ? false
+    : requiresPaidCheckout({ selectedPlanId, activePlanId, plans })
+  const plansReady = Boolean(data) || Boolean(error)
+
+  useEffect(() => {
+    if (catalogUnavailable) onSelect("explorer")
+  }, [catalogUnavailable, onSelect])
+
+  useEffect(() => {
+    onPlanCheckChange?.({ requiresCheckout, ready: plansReady })
+  }, [onPlanCheckChange, plansReady, requiresCheckout])
 
   function startCheckout(planId: string) {
     setCheckoutPending(true)
@@ -64,7 +80,7 @@ export function OnboardingPlanStep({
       </div>
       {plans.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          {error ? "Plans are temporarily unavailable." : "Loading plans…"}
+          {catalogUnavailable ? "Plans are temporarily unavailable." : "Loading plans…"}
         </p>
       ) : (
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -99,7 +115,7 @@ export function OnboardingPlanStep({
                     >
                       Change plan
                     </button>
-                  ) : (
+                  ) : activePlanId === plan.id ? null : (
                     <CheckoutButton type="subscription" productId={plan.id} returnPath="/start" onBeforeCheckout={onBeforeCheckout} className="h-8 rounded-lg px-3 text-sm" disabled={checkoutPending}>
                       Checkout {plan.name}
                     </CheckoutButton>
@@ -111,6 +127,11 @@ export function OnboardingPlanStep({
         })}
       </div>
       )}
+      {requiresCheckout ? (
+        <p className="text-xs leading-5 text-amber-700 dark:text-amber-300">
+          Use the checkout button above to start this plan, or choose Explorer to continue free.
+        </p>
+      ) : null}
       {current && target ? (
         <PlanChangeDialog
           open={Boolean(changeTo)}

@@ -4,7 +4,7 @@ import { useClientStore } from "@/lib/store/client-store"
 export const PENDING_START_KEY = "atai:pending-start"
 export const REFERRAL_KEY = "referral_code"
 
-export type AuthView = "login" | "signup" | "forgot" | "forgot-sent" | "verify" | "session-verify"
+export type AuthView = "login" | "signup" | "forgot" | "forgot-sent" | "session-verify"
 
 export type PendingStart = {
   prompt: string

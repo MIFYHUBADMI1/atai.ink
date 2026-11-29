@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
 import type { ReactNode } from "react"
 
-const { PLAN } = vi.hoisted(() => ({
+const { PLAN, state } = vi.hoisted(() => ({
   PLAN: {
     id: "starter",
     name: "SENTINEL_PLAN",
@@ -13,11 +13,18 @@ const { PLAN } = vi.hoisted(() => ({
     active: true,
     features: [],
   },
+  state: {
+    subscription: null as null | { planId: string; currentPeriodEnd: null; cancelAtPeriodEnd: boolean },
+  },
 }))
+
+beforeEach(() => {
+  state.subscription = null
+})
 
 vi.mock("swr", () => ({
   default: () => ({
-    data: { subscription: null, plans: [PLAN] },
+    data: { subscription: state.subscription, plans: [PLAN] },
     error: null,
     isLoading: false,
     mutate: vi.fn(),
@@ -48,5 +55,24 @@ describe("onboarding plan step catalog source", () => {
 
     expect(html).toContain("SENTINEL_PLAN")
     expect(html).toContain('data-product="starter"')
+    expect(html).toContain("Use the checkout button above")
+  })
+
+  it("does not ask for checkout when the free plan is selected", () => {
+    const html = renderToStaticMarkup(
+      <OnboardingPlanStep selectedPlanId="explorer" onSelect={vi.fn()} />,
+    )
+
+    expect(html).not.toContain("Use the checkout button above")
+  })
+
+  it("does not offer checkout for the plan the account already has", () => {
+    state.subscription = { planId: "starter", currentPeriodEnd: null, cancelAtPeriodEnd: false }
+    const html = renderToStaticMarkup(
+      <OnboardingPlanStep selectedPlanId="starter" onSelect={vi.fn()} />,
+    )
+
+    expect(html).not.toContain("data-product=\"starter\"")
+    expect(html).toContain("Current plan")
   })
 })

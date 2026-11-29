@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { BrandMark } from "@/components/brand-logo"
 import { Button } from "@/components/ui/button"
@@ -21,9 +21,11 @@ import { VideoEmbed } from "@/components/video-embed"
 import { peekPendingStart, restorePendingStart, resendVerificationEmail, savePendingStart } from "@/lib/auth/client-intent"
 import { recordOnboardingDismissed, saveOnboardingProfile } from "@/lib/onboarding/activate"
 import { ONBOARDING_COPY } from "@/lib/onboarding/copy"
+import type { OnboardingPlanCheck } from "@/lib/onboarding/plan"
 import {
   ONBOARDING_INTENTS,
   ONBOARDING_PACE,
+  ONBOARDING_PATHS,
   ONBOARDING_REVENUE_TARGETS,
   ONBOARDING_ROLES,
   ONBOARDING_SOURCES,
@@ -136,12 +138,23 @@ function FirstMissionInner() {
   const [hoursPerDay, setHoursPerDay] = useState("")
   const [intent, setIntent] = useState("")
   const [selectedPlanId, setSelectedPlanId] = useState("explorer")
+  const [planCheck, setPlanCheck] = useState<OnboardingPlanCheck>({ requiresCheckout: false, ready: false })
   const [closed, setClosed] = useState(false)
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([])
   const [projectTitle, setProjectTitle] = useState("")
   const [draftHydrated, setDraftHydrated] = useState(false)
   const hydrated = useRef(false)
   const advanceTimer = useRef<number | null>(null)
+
+  const handlePlanCheck = useCallback((check: OnboardingPlanCheck) => {
+    setPlanCheck((current) =>
+      current.ready === check.ready && current.requiresCheckout === check.requiresCheckout ? current : check,
+    )
+  }, [])
+
+  useEffect(() => {
+    if (beat !== "plan") setPlanCheck({ requiresCheckout: false, ready: false })
+  }, [beat])
 
   const pending = typeof window === "undefined" ? null : peekPendingStart()
   const surface = resolveFirstMissionSurface({
@@ -194,6 +207,10 @@ function FirstMissionInner() {
     if (existing?.hoursPerDay) setHoursPerDay((current) => current || existing.hoursPerDay || "")
     if (existing?.intent) setIntent((current) => current || existing.intent || "")
     if (existing?.selectedPlanId) setSelectedPlanId((current) => (current !== "explorer" ? current : existing.selectedPlanId || "explorer"))
+    if (existing?.path) {
+      const restoredPath = ONBOARDING_PATHS.find((option) => option.id === existing.path)
+      if (restoredPath) setPath((current) => current || restoredPath.id)
+    }
     if (existing?.businessDescription) setVision((current) => current || existing.businessDescription || "")
     try {
       const composerPrefs = loadComposerPrefs(ONBOARDING_COMPOSER_KEYS)
@@ -221,12 +238,11 @@ function FirstMissionInner() {
   const detected = useMemo(() => detectStartMode(vision), [vision])
   const effectiveMode = modeTouched ? mode : (detected ?? mode)
   useEffect(() => {
+    // The verify beat waits for the explicit Resend button. Auto-sending here
+    // would spend the 3-minute cooldown and the 24-hour budget just by walking
+    // back and forth through the mission.
     if (beat !== "verify") return
-    if (session?.user.emailVerified) {
-      setBeat("context")
-      return
-    }
-    void resendVerificationEmail().catch(() => undefined)
+    if (session?.user.emailVerified) setBeat("context")
   }, [beat, session?.user.emailVerified])
 
   const includeVerify = Boolean(session && !session.user.emailVerified) || beat === "verify"
@@ -301,7 +317,8 @@ function FirstMissionInner() {
     effortScale: effortScale ?? undefined,
     hoursPerDay: hoursPerDay || undefined,
     intent: intent || undefined,
-    selectedPlanId,
+    selectedPlanId: planCheck.ready && !planCheck.requiresCheckout ? selectedPlanId : "explorer",
+    path: path || undefined,
   }
 
   function persistQuiet(extra?: Record<string, unknown>) {
@@ -363,6 +380,7 @@ function FirstMissionInner() {
   }
 
   async function finish() {
+    if (!planCheck.ready || planCheck.requiresCheckout) return
     setBusy(true)
     setError(null)
     try {
@@ -399,7 +417,7 @@ function FirstMissionInner() {
    */
   function choosePath(next: OnboardingPathId) {
     setPath(next)
-    persistQuiet()
+    persistQuiet({ path: next })
     const destination = destinationForPath(next)
     if (!destination) {
       go("vision")
@@ -677,11 +695,9 @@ function FirstMissionInner() {
         {beat === "plan" ? (
           <OnboardingPlanStep
             selectedPlanId={selectedPlanId}
-            onSelect={(id) => {
-              setSelectedPlanId(id)
-              persistQuiet({ selectedPlanId: id })
-            }}
+            onSelect={setSelectedPlanId}
             onBeforeCheckout={() => prepareCheckout()}
+            onPlanCheckChange={handlePlanCheck}
           />
         ) : null}
 
@@ -729,8 +745,14 @@ function FirstMissionInner() {
             </Button>
           ) : null}
           {beat === "plan" ? (
-            <Button onClick={() => void finish()} disabled={busy}>
-              {selectedPlanId === "explorer" ? ONBOARDING_COPY.primaryCta : "Continue with this plan"}
+            <Button onClick={() => void finish()} disabled={busy || !planCheck.ready || planCheck.requiresCheckout}>
+              {!planCheck.ready
+                ? "Loading plans…"
+                : planCheck.requiresCheckout
+                  ? "Complete checkout above"
+                  : selectedPlanId === "explorer"
+                    ? ONBOARDING_COPY.primaryCta
+                    : "Continue with this plan"}
             </Button>
           ) : null}
         </div>

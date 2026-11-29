@@ -24,6 +24,8 @@ export interface UserOnboarding {
   hoursPerDay?: string
   intent?: string
   selectedPlanId?: string
+  /** The fork chosen in the mission: build, import, or connect. */
+  path?: string
   completedAt?: number
   dismissedAt?: number
 }

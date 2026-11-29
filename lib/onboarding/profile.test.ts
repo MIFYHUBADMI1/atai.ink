@@ -25,11 +25,13 @@ describe("parseOnboardingProfile", () => {
       hoursPerDay: "2-3",
       intent: "ai_builder_only",
       selectedPlanId: "starter",
+      path: "connect",
     })
     expect(parsed.effortScale).toBe(8)
     expect(parsed.intent).toBe("ai_builder_only")
     expect(parsed.selectedPlanId).toBe("starter")
     expect(parsed.hoursPerDay).toBe("2-3")
+    expect(parsed.path).toBe("connect")
   })
 
   it("drops invalid enums and out-of-range effort", () => {
@@ -38,10 +40,12 @@ describe("parseOnboardingProfile", () => {
       effortScale: 12,
       hoursPerDay: "all-day",
       intent: "maybe",
+      path: "rebuild",
     })
     expect(parsed.role).toBeUndefined()
     expect(parsed.effortScale).toBeUndefined()
     expect(parsed.hoursPerDay).toBeUndefined()
     expect(parsed.intent).toBeUndefined()
+    expect(parsed.path).toBeUndefined()
   })
 })

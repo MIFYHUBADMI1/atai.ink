@@ -21,13 +21,13 @@ import {
   registerWithPassword,
   requestPasswordReset,
   resendSessionVerificationCode,
-  resendVerificationEmail,
+  sanitizeNext,
   verifySessionCode,
 } from "@/lib/auth/client-intent"
 import { cn } from "@/lib/utils"
 
 const COPY: Record<
-  Extract<AuthView, "login" | "signup" | "forgot" | "forgot-sent" | "verify" | "session-verify">,
+  Extract<AuthView, "login" | "signup" | "forgot" | "forgot-sent" | "session-verify">,
   { title: string; subtitle: string }
 > = {
   login: {
@@ -45,10 +45,6 @@ const COPY: Record<
   "forgot-sent": {
     title: "Check your email",
     subtitle: "We've sent password reset instructions if an account exists for that address.",
-  },
-  verify: {
-    title: "Check your email",
-    subtitle: "We've sent a verification link so you can confirm your account.",
   },
   "session-verify": {
     title: "Check your email",
@@ -209,8 +205,7 @@ export function AuthPanel({
           `You joined through ${result.referrerName ? `${result.referrerName}'s` : "a friend's"} referral link — ${result.referralBonus!.toLocaleString()} bonus credits added.`,
         )
       }
-      onViewChange("verify")
-      setBusy(false)
+      onAuthenticated(next)
     } catch (err) {
       setError(humanizeAuthError(err))
       setBusy(false)
@@ -231,17 +226,6 @@ export function AuthPanel({
     }
   }
 
-  async function onResend() {
-    if (resendState === "sending") return
-    setResendState("sending")
-    try {
-      await resendVerificationEmail()
-      setResendState("sent")
-    } catch {
-      setResendState("error")
-    }
-  }
-
   const copy = COPY[view] ?? COPY.login
 
   return (
@@ -256,7 +240,7 @@ export function AuthPanel({
         <div className="flex flex-col gap-1.5 text-center">
           <h2 className="text-xl font-semibold tracking-tight">{copy.title}</h2>
           <p className="text-sm leading-6 text-muted-foreground">{copy.subtitle}</p>
-          {(view === "forgot-sent" || view === "verify" || view === "session-verify") && email ? (
+          {(view === "forgot-sent" || view === "session-verify") && email ? (
             <p className="text-sm font-medium text-foreground">{email}</p>
           ) : null}
         </div>
@@ -462,21 +446,6 @@ export function AuthPanel({
         </form>
       )}
 
-      {view === "verify" && (
-        <div className="flex flex-col gap-3">
-          {resendState === "sent" ? <p className="text-center text-sm text-muted-foreground">Verification email sent.</p> : null}
-          {resendState === "error" ? <AuthError message="Couldn't resend the email. Please try again." /> : null}
-          <button type="button" className={cn(buttonVariants({ size: "lg" }), "h-11 w-full")} onClick={() => onAuthenticated(next)}>
-            Continue
-          </button>
-          <button type="button" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 w-full")} disabled={resendState === "sending"} onClick={onResend}>
-            {resendState === "sending" ? "Sending..." : "Resend email"}
-          </button>
-          <button type="button" className="text-center text-sm font-medium text-primary underline-offset-4 hover:underline" onClick={() => onViewChange("login")}>
-            Back to sign in
-          </button>
-        </div>
-      )}
     </div>
   )
 }
@@ -547,7 +516,7 @@ export function AuthPageAdapter({
 }) {
   const router = useRouter()
   const [view, setView] = useState<AuthView>(initialView)
-  const destination = next || "/dashboard"
+  const destination = sanitizeNext(next)
 
   useEffect(() => {
     persistReferralCode(new URLSearchParams(window.location.search).get("ref"))

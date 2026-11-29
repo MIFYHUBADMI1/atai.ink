@@ -38,6 +38,7 @@ export interface PublicUser {
     hoursPerDay?: string
     intent?: string
     selectedPlanId?: string
+    path?: string
     completedAt?: number
     dismissedAt?: number
   }
