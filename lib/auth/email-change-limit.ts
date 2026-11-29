@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto"
 
 import { checkRateLimit } from "@/lib/auth/rate-limit"
-import { formatResendDuration } from "@/lib/auth/verification-resend"
 import { ensureIndexes, rateLimitsCol } from "@/lib/db/collections"
 import { AppError } from "@/lib/errors"
 import type { RateLimitDoc } from "@/lib/types/db"
+import type { EmailChangeState } from "@/lib/settings/email-change-ui"
 
 export const EMAIL_CHANGE_LIMIT = 3
 export const EMAIL_CHANGE_COOLDOWN_MS = 3 * 60 * 1000
@@ -22,25 +22,6 @@ export interface EmailChangeIdentity {
   /** null for the page-level read; the recipient cap is only read with an address. */
   email: string | null
   device: string
-}
-
-export interface EmailChangeState {
-  canRequest: boolean
-  reason: "ready" | "cooldown" | "limit"
-  used: number
-  allowed: number
-  remaining: number
-  /** Absolute time the next request is allowed, when known. */
-  nextRequestAt: number | null
-  retryAfterSeconds: number
-  message: string
-}
-
-export interface EmailChangeUiState {
-  enabled: boolean
-  label: string
-  detail: string
-  tone: "default" | "warning" | "locked"
 }
 
 function keyOf(action: string, identifier: string): string {
@@ -211,62 +192,4 @@ export async function consumeEmailChangeRequest(
   }
 
   return { ok: true, state: await getEmailChangeState(identity, now) }
-}
-
-/** The settings page's button copy. A null state means "not loaded yet" and
- * keeps the button usable; the API enforces the same policy. */
-export function emailChangeUiState(
-  state: EmailChangeState | null,
-  now: number,
-): EmailChangeUiState {
-  if (!state) {
-    return { enabled: true, label: "Change email", detail: "", tone: "default" }
-  }
-
-  const waitSeconds =
-    state.nextRequestAt !== null
-      ? Math.max(0, Math.ceil((state.nextRequestAt - now) / 1000))
-      : state.retryAfterSeconds
-
-  if (state.reason === "limit") {
-    if (waitSeconds > 0) {
-      return {
-        enabled: false,
-        label: `Email changes locked · ${formatResendDuration(waitSeconds * 1000)}`,
-        detail: state.message,
-        tone: "locked",
-      }
-    }
-    return {
-      enabled: true,
-      label: "Change email",
-      detail: "You can try again now. The server will confirm the latest limit.",
-      tone: "warning",
-    }
-  }
-
-  if (state.reason === "cooldown" && waitSeconds > 0) {
-    return {
-      enabled: false,
-      label: `Change email in ${formatResendDuration(waitSeconds * 1000)}`,
-      detail: state.message,
-      tone: "default",
-    }
-  }
-
-  if (state.canRequest) {
-    return {
-      enabled: true,
-      label: "Change email",
-      detail: state.message,
-      tone: state.remaining === 1 ? "warning" : "default",
-    }
-  }
-
-  return {
-    enabled: true,
-    label: "Change email",
-    detail: "You can try again now. The server will confirm the latest limit.",
-    tone: "warning",
-  }
 }

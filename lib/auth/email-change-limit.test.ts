@@ -53,13 +53,13 @@ vi.mock("@/lib/db/collections", () => ({
 
 import {
   consumeEmailChangeRequest,
-  emailChangeUiState,
   getEmailChangeState,
   EMAIL_CHANGE_COOLDOWN_MS,
   EMAIL_CHANGE_LIMIT,
   type EmailChangeIdentity,
 } from "./email-change-limit"
 import { resetMemoryRateLimitForTests } from "./rate-limit"
+import { emailChangeUiState } from "@/lib/settings/email-change-ui"
 
 const T = 1_700_000_000_000
 let now = T

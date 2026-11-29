@@ -1,5 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // mongodb loads optional native/CLI modules (mongocryptd, gssapi, socks)
+  // behind require(). Bundling it into a route tries to resolve those and
+  // fails the production build; keep the driver external on the server.
+  serverExternalPackages: ["mongodb"],
   images: {
     // Deliberate: media is served from ImageKit, which already resizes and
     // optimizes at the edge, and Vercel's optimizer would bill a second pass

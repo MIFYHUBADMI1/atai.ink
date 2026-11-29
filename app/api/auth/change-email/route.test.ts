@@ -42,7 +42,7 @@ vi.mock("@/lib/env", () => ({
 }))
 
 import { GET, POST } from "./route"
-import type { EmailChangeState } from "@/lib/auth/email-change-limit"
+import type { EmailChangeState } from "@/lib/settings/email-change-ui"
 
 const user = {
   id: "u1",

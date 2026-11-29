@@ -9,8 +9,8 @@ import { deviceBucketForRequest, grantEmailChangeResendBudget } from "@/lib/auth
 import {
   consumeEmailChangeRequest,
   getEmailChangeState,
-  type EmailChangeState,
 } from "@/lib/auth/email-change-limit"
+import type { EmailChangeState } from "@/lib/settings/email-change-ui"
 import { getPublicBaseUrl, isSmtpConfigured } from "@/lib/env"
 import { normalizeEmail } from "@/lib/auth/users"
 import { AppError } from "@/lib/errors"

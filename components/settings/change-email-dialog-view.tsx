@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react"
 import { AlertCircle, Clock3, Eye, EyeOff, Loader2, LockKeyhole, Mail, ShieldCheck } from "lucide-react"
 
-import type { EmailChangeUiState } from "@/lib/auth/email-change-limit"
+import type { EmailChangeUiState } from "@/lib/settings/email-change-ui"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
