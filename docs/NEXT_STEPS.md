@@ -1,514 +1,216 @@
 # 🎯 Next Steps & Roadmap
 
-**Your guide to building a trillion-dollar company**
+**Last updated**: 2026-11-30
+**Status**: Open work, not a promise of dates
+
+> **Correction to the previous version of this file:** code generation, GitHub
+> integration, deployment, connected business, the co-founder, coding agents,
+> growth, analytics, billing, and entitlements are **built**. Do not rebuild them.
+> This roadmap starts from what is actually left. See
+> [`CURRENT_STATUS.md`](CURRENT_STATUS.md) for the shipped state.
 
 ---
 
-## 🚨 CRITICAL PATH (Must Do First)
+## How to use this file
 
-### Phase 1: Complete Core Feature (1-2 weeks)
-**Goal**: Make the platform actually work end-to-end
+- **Shipped** — do not re-implement; extend it.
+- **Now** — needed before a public launch.
+- **Next** — valuable, but not launch-blocking.
+- **Not planned** — deliberate non-goals; do not promise them.
 
-#### Week 1: Code Generation
-- [ ] **Day 1-2**: Study the specification format
-  - Review `ApplicationSpecification` interface
-  - Understand `ComponentSpecification` structure
-  - Map spec → React components
-
-- [ ] **Day 3-4**: Implement component generator
-  - Create `lib/builder/generator.ts`
-  - Generate React components from spec
-  - Generate Tailwind CSS classes
-  - Generate page layouts
-
-- [ ] **Day 5-7**: Test and refine
-  - Generate test projects
-  - Fix component quality issues
-  - Ensure TypeScript types are correct
-  - Validate build output
-
-**Deliverable**: `specification → working Next.js code`
-
-#### Week 2: Build & Deploy
-- [ ] **Day 1-2**: GitHub integration
-  - Create GitHub repo for user
-  - Push generated code
-  - Set up proper file structure
-
-- [ ] **Day 3-4**: Vercel deployment
-  - Connect GitHub repo to Vercel
-  - Configure environment variables
-  - Trigger deployment
-  - Monitor build status
-
-- [ ] **Day 5-7**: Polish & test
-  - Test full flow end-to-end
-  - Add error handling
-  - Return live URL to user
-  - Update UI with deployment status
-
-**Deliverable**: Click "Build" → Get live website URL
+Every item names the module or audit that owns it, so the next person can start
+without re-discovering the context.
 
 ---
 
-## 🎯 Phase 2: Launch Preparation (2-3 weeks)
+## Shipped (do not rebuild)
 
-### Week 3: Quality & Polish
-- [ ] Add loading states everywhere
-- [ ] Improve error messages
-- [ ] Mobile responsive UI
-- [ ] Add project editing feature
-- [ ] Implement export/download feature
-- [ ] Add more email templates
-- [ ] Performance optimization
-
-### Week 4: Analytics & Monitoring
-- [ ] Set up PostHog analytics
-- [ ] Add error tracking (Sentry)
-- [ ] Set up performance monitoring
-- [ ] Add user feedback widget
-- [ ] Create internal dashboards
-
-### Week 5: Content & Marketing
-- [ ] Write landing page copy
-- [ ] Create demo videos
-- [ ] Build example showcase
-- [ ] Write blog posts
-- [ ] Set up social media
-- [ ] Create marketing materials
+- Build journeys: idea, reference website, GitHub import.
+- Standard and Pro planning pipelines; complexity classification.
+- Totalum launch, deployment, subdomains, custom domains, domain claims and
+  verification.
+- Connected business (ADR-8): businesses, members, applications, permissions,
+  existing-business intake, operate workspace, migration and rollback.
+- AI co-founder with scoped conversations, tools, approvals, streaming, settings.
+- Coding-agent Builder: Cursor, Lovable, GitHub-issue handoff, outbox dispatch,
+  autopilot, status sweeps.
+- Growth, product analytics, SEO audit, Studio, ads, campaigns, competition.
+- Credits, ledger, buckets, reversals, refunds, subscription grants,
+  infrastructure lifecycle, entitlements, reservations, commercial catalog,
+  offers, public billing config.
+- Auth security: verified-account gate, password policy + HIBP, resend and
+  change-email budgets, session revocation.
+- Admin surfaces, guided tours, in-app docs, runtime API and SDK.
 
 ---
 
-## 🚀 Phase 3: Soft Launch (Week 6-8)
+## Now (launch-blocking)
 
-### Week 6: Beta Testing
-- [ ] Invite 10-20 beta users
-- [ ] Collect feedback
-- [ ] Fix critical bugs
-- [ ] Improve onboarding flow
-- [ ] Add help documentation
+### 1. Ratify the credit grants and pricing
+`PROVISIONAL_MONTHLY_CREDITS` in `lib/billing/entitlements/catalog.ts` is
+explicitly placeholder data. The Phase 4 contribution-margin model must set the
+real numbers before launch. Until then, do not present monthly grants as final.
 
-### Week 7: Pricing & Packaging
-- [ ] Finalize pricing tiers
-- [ ] Create subscription plans
-- [ ] Set up Stripe products
-- [ ] Add pricing page
-- [ ] Add upgrade prompts
+**Owner**: billing. **Evidence**: `CURRENT_STATUS.md` "Current prices", the
+monetisation audit.
 
-### Week 8: Launch Prep
-- [ ] Final testing
-- [ ] Update documentation
-- [ ] Prepare support system
-- [ ] Set up monitoring alerts
-- [ ] Create launch plan
+### 2. Rehearse the connected-business migration on a replica set
+The fake collections model transactions but do not prove driver retry, write
+conflicts, or index builds. Run the full sequence against a real replica set
+before touching production data:
 
----
+```bash
+npm run migrate:businesses:preflight
+npm run migrate:businesses -- dry-run --run-id=<id>
+npm run migrate:businesses -- apply --run-id=<id>
+npm run migrate:businesses:verify
+```
 
-## 💰 Phase 4: Public Launch (Week 9-12)
+Then rehearse `rollback -- dry-run` and confirm the guarded rollback refuses an
+in-use business.
 
-### Week 9: Launch Day
-- [ ] Announce on social media
-- [ ] Post on Product Hunt
-- [ ] Post on Hacker News
-- [ ] Post on Reddit (r/SideProject, r/webdev)
-- [ ] Email beta users
-- [ ] Monitor for issues
+**Owner**: connected business. **Evidence**:
+`runbooks/connected-business-migration.md`.
 
-### Week 10-12: Growth
-- [ ] Respond to feedback quickly
-- [ ] Fix bugs reported by users
-- [ ] Add requested features
-- [ ] Create content (blog posts, tutorials)
-- [ ] Engage with community
-- [ ] Track key metrics
+### 3. Run the money reconciliation before launch
+Legacy bucket/aggregate drift is detectable and repairable, but only after a dry
+run:
 
----
+```bash
+scripts/reconcile-credit-balances.ts dry-run
+scripts/reconcile-subscription-payments.ts dry-run
+```
 
-## 📊 Feature Roadmap
+Apply only with an explicit actor and reason. A payment with no grant-bucket
+reference must stay `unresolved` / `needs_review`, never guessed.
 
-### Q1 2027 (Post-Launch)
+**Owner**: billing. **Evidence**: `lib/billing/credit-reconciliation.ts`,
+`lib/billing/subscription-payment-grants.ts`.
 
-#### High Priority
-1. **Custom Domains** (1 week)
-   - Let users use their own domains
-   - Automatic SSL setup
-   - DNS configuration helper
+### 4. Decide the connected-business rollout
+The rollout is `off | internal | all` at `/admin/connected-business`. Plan the
+staged move (internal → selected accounts → all) and write the support runbook for
+claim disputes, domain release, and re-verification failures.
 
-2. **Project Templates** (1 week)
-   - Pre-built templates
-   - Industry-specific (SaaS, eCommerce, Blog)
-   - Quick start options
+**Owner**: connected business. **Evidence**: `lib/business/flags.ts`,
+`audits/connected-business-a-prime-5-production-readiness-audit-2026-11-23.md`.
 
-3. **AI Chat Editor** (2 weeks)
-   - Chat with AI to edit generated code
-   - "Make the button bigger"
-   - "Change color scheme to dark mode"
+### 5. Close the catalog operational gap
+- Activation must stay explicit (preview → checksum → activate) and refuse
+  Dodo-id, price, credit, or entitlement drift.
+- Admin-created Dodo products are **not persisted**; checkout only finds them by
+  exact name. Either persist the mapping or document the naming contract.
+- `subscription_records.pricingVersion` / `entitlementVersion` point at versions
+  that are written by a migration script, not by checkout activation. Decide
+  whether activation should stamp them.
 
-4. **Version Control** (1 week)
-   - Save project versions
-   - Rollback to previous versions
-   - Compare versions
+**Owner**: billing/catalog. **Evidence**:
+`audits/atai-monetization-engine-audit-2026-11-21.md`, `history/phase-a7.*`.
 
-5. **Team Collaboration** (2 weeks)
-   - Invite team members
-   - Shared workspaces
-   - Role-based permissions
+### 6. Automate webhook recovery
+Webhook recovery is manual only; the Vercel Hobby plan rejects sub-daily crons.
+Either move to a plan that allows frequent crons, add an external scheduler, or
+build a request-triggered recovery path.
 
-#### Medium Priority
-6. **API Access** (1 week)
-   - Public API for integrations
-   - API key management
-   - Webhooks
-
-7. **Advanced Analytics** (1 week)
-   - Usage insights
-   - Popular features
-   - User behavior tracking
-
-8. **White Label** (2 weeks)
-   - Remove Atai branding
-   - Custom branding
-   - Enterprise feature
-
-9. **SEO Optimizer** (1 week)
-   - Automatic meta tags
-   - Structured data
-   - SEO score
-
-10. **A/B Testing** (2 weeks)
-    - Test different versions
-    - Analytics integration
-    - Automatic winner selection
-
-### Q2 2027 (Growth Phase)
-
-#### New Features
-11. **Mobile App Builder** (3 weeks)
-    - Generate React Native apps
-    - iOS + Android
-    - Share codebase with web
-
-12. **Design System Builder** (2 weeks)
-    - Extract design tokens
-    - Generate component library
-    - Figma integration
-
-13. **CMS Integration** (2 weeks)
-    - Connect to headless CMS
-    - Content editing UI
-    - Preview changes
-
-14. **Form Builder** (1 week)
-    - Visual form designer
-    - Validation rules
-    - Backend integration
-
-15. **Authentication Templates** (1 week)
-    - Pre-built auth flows
-    - Social login
-    - 2FA support
-
-#### Enterprise Features
-16. **SSO Integration** (2 weeks)
-    - SAML support
-    - OAuth providers
-    - Enterprise auth
-
-17. **Audit Logs** (1 week)
-    - Complete activity history
-    - Compliance reporting
-    - Data retention
-
-18. **Custom AI Models** (2 weeks)
-    - Bring your own model
-    - Fine-tuning support
-    - Model marketplace
-
-19. **Advanced Billing** (1 week)
-    - Usage-based pricing
-    - Invoicing
-    - Purchase orders
-
-20. **SLA & Support** (ongoing)
-    - Priority support
-    - Uptime guarantees
-    - Dedicated account manager
+**Owner**: billing/platform.
 
 ---
 
-## 🎨 UI/UX Improvements
+## Next (valuable, not launch-blocking)
 
-### Short-term
-- [ ] Better loading states
-- [ ] Skeleton screens
-- [ ] Progress indicators
-- [ ] Empty states
-- [ ] Error boundaries
-- [ ] Toast notifications
-- [ ] Keyboard shortcuts
+### 7. Growth tasks: from tracked to executed
+Growth tasks are stored and shown, but not executed on a timer. If the product
+wants scheduled execution, add a worker/sweep with the same idempotency and
+refund discipline as the builder outbox.
 
-### Long-term
-- [ ] Dark mode
-- [ ] Customizable dashboard
-- [ ] Drag-and-drop page builder
-- [ ] Real-time collaboration
-- [ ] Command palette (⌘K)
-- [ ] Guided onboarding
-- [ ] Interactive tutorials
+**Owner**: growth.
 
----
+### 8. Autonomous agents — only if the product decides
+`useAgent` exists as a plan capability but has **no route** because no autonomous
+agent surface has launched. Do not attach it to the builder follow-up route,
+which is a paid build edit. Launching it needs a product decision, a route, a
+credit model, and a kill switch.
 
-## 🔧 Technical Debt
+**Owner**: product + platform.
 
-### Must Fix
-- [ ] Add integration tests (API endpoints)
-- [ ] Add E2E tests (Playwright)
-- [ ] Add component tests (React Testing Library)
-- [ ] Set up CI/CD pipeline
-- [ ] Add performance monitoring
-- [ ] Implement proper logging
-- [ ] Add rate limiting
-- [ ] Security audit
+### 9. `applyWebhookDowngrade`
+The read-only over-limit marking path exists but is unused. Either wire it into
+the downgrade flow or delete it so it does not look like a live control.
 
-### Should Fix
-- [ ] Refactor large files (>500 lines)
-- [ ] Add TypeScript strict mode
-- [ ] Improve error handling
-- [ ] Add request validation (Zod)
-- [ ] Database query optimization
-- [ ] Reduce bundle size
-- [ ] Add code documentation
-- [ ] Set up Storybook
+**Owner**: billing.
 
-### Nice to Have
-- [ ] GraphQL API option
-- [ ] WebSocket support
-- [ ] Background job queue (BullMQ)
-- [ ] Redis caching layer
-- [ ] Database read replicas
-- [ ] Microservices architecture
-- [ ] Kubernetes deployment
-- [ ] Multi-region support
+### 10. Integration test depth
+Add real-database coverage for money reversals, connected-business transactions,
+and domain-claim races. Keep each integration file on its own database; vitest
+runs files in parallel.
+
+**Owner**: platform.
+
+### 11. Observability and alerts
+The audits name failure modes that are currently logged, not alerted: assessment
+parse failures, launch reconciliation timeouts, dispatch retries, domain re-check
+failures, credit integrity drift. Turn the important ones into alerts.
+
+**Owner**: platform.
+
+### 12. Mobile and accessibility polish
+The operate surface has explicit mobile rules (horizontal nav strip, `min-w-0` +
+`break-all`, no fixed widths). Audit the remaining build surfaces against the same
+rules.
+
+**Owner**: frontend.
 
 ---
 
-## 📈 Growth Strategy
+## Not planned (do not promise)
 
-### Month 1-3: Get First 100 Users
-**Focus**: Product quality & word of mouth
-
-- **Product Hunt**: Launch with great demo video
-- **Hacker News**: Share technical deep-dive
-- **Reddit**: Engage in web dev communities
-- **Twitter/X**: Share progress updates
-- **LinkedIn**: Target agencies & developers
-- **YouTube**: Tutorial videos
-- **Blog**: SEO content (how-to guides)
-
-**Goal**: 100 users, $1,000 MRR
-
-### Month 4-6: Get First 1,000 Users
-**Focus**: Content marketing & SEO
-
-- **SEO**: Rank for "website cloner", "ai website builder"
-- **Blog**: 2-3 posts per week
-- **Guest Posts**: Write for dev blogs
-- **Podcasts**: Get interviewed
-- **Webinars**: Live demos
-- **Partnerships**: Integrate with other tools
-- **Affiliates**: 30% commission program
-
-**Goal**: 1,000 users, $10,000 MRR
-
-### Month 7-12: Get First 10,000 Users
-**Focus**: Paid advertising & partnerships
-
-- **Google Ads**: Target high-intent keywords
-- **Facebook/Instagram**: Target designers/agencies
-- **LinkedIn Ads**: Target enterprises
-- **YouTube Ads**: Pre-roll on dev channels
-- **Sponsorships**: Dev podcasts/newsletters
-- **Agencies**: White-label partnerships
-- **Referrals**: Give 1 month free for referrals
-
-**Goal**: 10,000 users, $100,000 MRR
-
-### Year 2: Get to $1M ARR
-**Focus**: Enterprise sales & ecosystem
-
-- **Sales Team**: Hire 2-3 sales reps
-- **Enterprise**: Target Fortune 500
-- **Integrations**: Figma, Webflow, WordPress
-- **Marketplace**: Template marketplace
-- **Community**: Build strong community
-- **Events**: Host conferences/meetups
-- **PR**: Get in TechCrunch, Wired, etc.
-
-**Goal**: $1,000,000 ARR
-
-### Year 3-5: Get to $100M ARR
-**Focus**: Scale & domination
-
-- **International**: Expand globally
-- **Acquisitions**: Buy competitors
-- **Platform**: Become the platform
-- **IPO Prep**: Get ready to go public
-- **Brand**: Become household name
-
-**Goal**: $100,000,000 ARR → Trillion-dollar valuation
+- A direct Lovable/Bolt/Replit/v0 **import** connector. Those founders use the
+  connect path, or export to GitHub first.
+- Remote control of handoff providers. Atai writes a GitHub Issue; it does not
+  drive Bolt, v0, Replit, Copilot, or Windsurf.
+- Hosting generated apps on Vercel. They run on Totalum.
+- Rebuilding or redeploying a connected business's existing app.
+- Publishing content or running ads automatically on a founder's behalf.
+- A production launch on the Explorer plan (0 production apps, 0 subdomains).
+- Exact analytics for a site that has not installed the snippet.
 
 ---
 
-## 💡 Business Model Ideas
+## Definition of launch-ready
 
-### Current Model
-- **Freemium**: 500 free planning credits; paid plans for production builds
-- **Credit Packs**: Pay-as-you-go
-- **Subscriptions**: Monthly plans
-
-### Additional Revenue Streams
-1. **Enterprise Plans**: $500-5000/month
-2. **White Label**: $10,000/year
-3. **Templates**: $50-200 each
-4. **Consulting**: $200/hour implementation
-5. **Training**: $500 courses
-6. **API Access**: $0.01 per request
-7. **Marketplace**: 30% commission on templates
-8. **Affiliates**: 30% commission for 12 months
-9. **Partnerships**: Rev-share with agencies
-10. **Sponsorships**: Dev tools sponsoring free tier
+- [ ] Monthly credit grants ratified and published from config
+- [ ] Connected-business migration rehearsed on a replica set and verified
+- [ ] Credit and subscription reconciliation dry runs clean (or repaired)
+- [ ] Rollout decision recorded and support runbook written
+- [ ] Catalog activation and Dodo product mapping documented
+- [ ] Webhook recovery path decided
+- [ ] `npx tsc --noEmit`, `npx vitest run`, `npm run lint`, `pnpm build` green
+- [ ] CI green on the release commit
+- [ ] Pricing/help copy reads config, not hardcoded numbers
 
 ---
 
-## 🎯 Key Metrics to Track
+## Verification
 
-### Product Metrics
-- **MAU** (Monthly Active Users)
-- **DAU** (Daily Active Users)
-- **Retention**: 7-day, 30-day
-- **Activation**: % who complete first project
-- **Time to Value**: How fast users succeed
+```bash
+npx tsc --noEmit
+npx vitest run
+npm run lint
+pnpm build
+```
 
-### Business Metrics
-- **MRR** (Monthly Recurring Revenue)
-- **ARR** (Annual Recurring Revenue)
-- **ARPU** (Average Revenue Per User)
-- **LTV** (Lifetime Value)
-- **CAC** (Customer Acquisition Cost)
-- **Churn Rate**: % users who cancel
-- **Growth Rate**: Month-over-month
+Integration tests need a replica set:
 
-### Technical Metrics
-- **API Latency**: p50, p95, p99
-- **Error Rate**: % failed requests
-- **Uptime**: 99.9% target
-- **Build Success Rate**: % successful builds
-- **Crawl Success Rate**: % successful crawls
+```bash
+scripts/test-replica-set.sh start
+MONGODB_REPLICA_URI=... pnpm test:integration
+```
 
 ---
 
-## 🚨 Risk Mitigation
+## Where to go next
 
-### Technical Risks
-- **AI Model Reliability**: Use paid models, multiple fallbacks
-- **Firecrawl Downtime**: Cache aggressively, alternative providers
-- **Database Scaling**: Upgrade to bigger cluster, add replicas
-- **Rate Limiting**: Implement queues, throttling
-
-### Business Risks
-- **Competition**: Move fast, differentiate on quality
-- **Legal Issues**: Get lawyer, proper ToS/Privacy Policy
-- **Payment Fraud**: Stripe Radar, manual review
-- **Copyright Claims**: Clear attribution, fair use
-
-### Market Risks
-- **No Demand**: Validate with users, pivot if needed
-- **Pricing Too High**: A/B test pricing, surveys
-- **Wrong Target**: Try different segments
-- **Economic Downturn**: Focus on ROI value prop
-
----
-
-## 🎓 Learning Resources
-
-### What to Learn Next
-1. **React Advanced Patterns**: For better code generation
-2. **Next.js Internals**: To optimize builds
-3. **AI Prompt Engineering**: Better AI outputs
-4. **Growth Marketing**: User acquisition
-5. **Sales**: Enterprise deals
-
-### Recommended Reading
-- "The Lean Startup" - Eric Ries
-- "Zero to One" - Peter Thiel
-- "Traction" - Gabriel Weinberg
-- "The Mom Test" - Rob Fitzpatrick
-- "Obviously Awesome" - April Dunford
-
----
-
-## ✅ Weekly Checklist (When You're Back)
-
-### Week 1: Get Back Up to Speed
-- [ ] Read all documentation
-- [ ] Set up development environment
-- [ ] Run the app locally
-- [ ] Test all features manually
-- [ ] Fix any broken things
-
-### Week 2: Code Generation
-- [ ] Implement component generator
-- [ ] Test with multiple websites
-- [ ] Refine output quality
-
-### Week 3: Build & Deploy
-- [ ] GitHub integration
-- [ ] Vercel deployment
-- [ ] End-to-end testing
-
-### Week 4: Polish & Launch Prep
-- [ ] UI improvements
-- [ ] Analytics setup
-- [ ] Content creation
-
-### Week 5-8: Soft Launch
-- [ ] Beta testing
-- [ ] Bug fixes
-- [ ] Marketing materials
-
-### Week 9: Public Launch
-- [ ] Launch! 🚀
-- [ ] Monitor metrics
-- [ ] Respond to feedback
-
----
-
-## 💪 Motivational Reminders
-
-**Remember**:
-1. You've already built 85% of this
-2. The hard technical problems are solved
-3. You have a working credit system
-4. You have paying infrastructure
-5. The market is HUGE ($10B+ website builder market)
-6. You're solving a real problem
-7. You can do this! 🚀
-
-**When you feel stuck**:
-- Take a break
-- Read user feedback
-- Remember your goal
-- Break it into smaller steps
-- Ask for help (AI, community, mentors)
-
-**When you feel overwhelmed**:
-- Focus on ONE thing at a time
-- Celebrate small wins
-- Track your progress
-- Remember why you started
-
----
-
-**Good luck! You've got this! 💪🚀**
-
-**Next**: Read `BUSINESS_STRATEGY.md` for go-to-market plan.
+- Shipped state: [`CURRENT_STATUS.md`](CURRENT_STATUS.md)
+- Product rules: [`../AGENTS.md`](../AGENTS.md)
+- Money audit: [`audits/atai-monetization-engine-audit-2026-11-21.md`](audits/atai-monetization-engine-audit-2026-11-21.md)
+- Connected-business runbook: [`runbooks/connected-business-migration.md`](runbooks/connected-business-migration.md)

@@ -52,17 +52,22 @@ const sectionMeta = [
   { id: "pipeline-modes", label: "Atai Standard & Pro", icon: Crown, keywords: ["standard", "pro", "mode", "pipeline", "stages", "quality", "credits", "comparison", "7 stage"] },
   { id: "website-mode", label: "Website Mode", icon: Globe, keywords: ["url", "website", "reference", "inspiration", "scrape", "crawl", "deep crawl", "relevant", "link", "paste", "competitor"] },
   { id: "idea-mode", label: "Idea Mode", icon: Lightbulb, keywords: ["idea", "describe", "description", "problem", "solution", "business model", "founder form", "target audience"] },
+  { id: "connect-business", label: "Connect an Existing Business", icon: Globe, keywords: ["existing business", "connect", "already running", "cursor", "lovable", "bolt", "replit", "v0", "live site", "domain", "assessment", "connection"] },
   { id: "collaborate", label: "Collaborate & Refine Plan", icon: Users, keywords: ["collaborate", "plan", "refine", "review", "chat", "ai chat", "plan_ready", "submit plan", "before build"] },
+  { id: "cofounder", label: "Your AI Co-founder", icon: Users, keywords: ["co-founder", "cofounder", "ai chat", "ask", "advice", "specialists", "tools", "persona", "engine", "scope"] },
   { id: "understanding", label: "Understanding & Planning", icon: Compass, keywords: ["analysis", "plan", "features", "data model", "user flows", "design direction", "blueprint"] },
   { id: "editing-your-plan", label: "Editing Your Plan", icon: FileText, keywords: ["edit", "customize", "modify", "change", "enable", "disable", "features", "instructions"] },
   { id: "building", label: "Building Your Product", icon: Code2, keywords: ["build", "generate", "compile", "deploy", "frontend", "backend", "database", "code"] },
+  { id: "coding-agents", label: "Coding Agents", icon: Code2, keywords: ["cursor", "lovable", "coding agent", "builder", "github issue", "pull request", "handoff", "autopilot", "replit", "bolt", "v0", "copilot", "windsurf"] },
   { id: "database-manager", label: "Database Manager", icon: Database, keywords: ["database", "tables", "records", "fields", "schema", "data", "crud", "create", "edit", "delete"] },
   { id: "workspace", label: "Working With Your Product", icon: Puzzle, keywords: ["workspace", "preview", "source code", "instruction bar", "database manager", "edit", "changes"] },
   { id: "publishing", label: "Publishing & Domains", icon: Upload, keywords: ["publish", "domain", "subdomain", "dns", "deploy", "live", "url", "https", "custom domain"] },
-  { id: "github", label: "GitHub Integration", icon: GitCompare, keywords: ["github", "git", "repo", "repository", "push", "auto-push", "build from", "source control", "version control", "connect", "oauth"] },
+  { id: "growth", label: "Growth & Analytics", icon: Megaphone, keywords: ["growth", "analytics", "seo", "audit", "product analytics", "customers", "priorities", "studio", "ads", "campaigns", "competition"] },
   { id: "credits", label: "Credits & Billing", icon: CreditCard, keywords: ["credits", "billing", "payment", "price", "cost", "top up", "dodo", "free"] },
   { id: "appearance", label: "Themes & Appearance", icon: Settings, keywords: ["theme", "dark", "light", "glass", "glassmorphism", "appearance", "system", "colour", "color"] },
   { id: "account", label: "Account & Settings", icon: Settings, keywords: ["account", "profile", "password", "security", "settings", "referral", "refer", "earn"] },
+  { id: "github", label: "GitHub Integration", icon: GitCompare, keywords: ["github", "git", "repo", "repository", "push", "auto-push", "build from", "source control", "version control", "connect", "oauth"] },
+  { id: "tours", label: "Guided Tours", icon: BookOpen, keywords: ["tour", "tours", "walkthrough", "onboarding", "guide", "tutorial", "spotlight", "help"] },
   { id: "faq", label: "Frequently Asked Questions", icon: HelpCircle, keywords: ["faq", "question", "answer", "help", "support", "problem", "issue", "export", "mobile", "secure"] },
 ]
 
@@ -109,9 +114,10 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
           </h1>
           <p className="mt-5 max-w-2xl text-lg leading-8 text-muted-foreground">
             Step-by-step guides, detailed explanations, and answers to common
-            questions. Learn how to go from an idea or competitor URL to a fully
-            running business — with app, database, payments, users, marketing and
-            infrastructure included.
+            questions. Learn how to go from an idea, a competitor URL, or a
+            business you already run to a fully running operation — with app,
+            database, payments, users, an AI co-founder, growth tools, marketing
+            and infrastructure included.
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3 rounded-xl border border-primary/25 bg-primary/5 px-5 py-4">
             <BookOpen className="size-5 shrink-0 text-primary" />
@@ -153,6 +159,9 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
                 { href: "/docs/runtime-api", icon: KeyRound, label: "Runtime API, SDK & API Keys", desc: "Unified capability API, @atai-group/sdk, key create/rotate & endpoints", color: "text-cyan-600 dark:text-cyan-400", bg: "bg-cyan-500/10" },
                 { href: "/docs/database-manager", icon: Database, label: "Database Manager Handbook", desc: "Modeling tables & records, field types, relations, and the REST API", color: "text-violet-600 dark:text-violet-400", bg: "bg-violet-500/10" },
                 { href: "/docs/growth-marketing", icon: Megaphone, label: "Growth & Marketing Playbook", desc: "Growth overview, Studio, SEO audit, ads, market research & referrals", color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-500/10" },
+                { href: "/new/existing", icon: Globe, label: "Connect an existing business", desc: "Keep a live app and connect it as it is", color: "text-teal-600 dark:text-teal-400", bg: "bg-teal-500/10" },
+                { href: "/cofounder", icon: Users, label: "AI co-founder", desc: "Ask, plan, and get work moving", color: "text-fuchsia-600 dark:text-fuchsia-400", bg: "bg-fuchsia-500/10" },
+                { href: "/tours", icon: BookOpen, label: "Guided tours", desc: "Interactive walkthroughs on the real product", color: "text-indigo-600 dark:text-indigo-400", bg: "bg-indigo-500/10" },
                 { href: "/docs/troubleshooting", icon: LifeBuoy, label: "Troubleshooting & Error Reference", desc: "Symptom → cause → fix for every common Atai problem", color: "text-rose-600 dark:text-rose-400", bg: "bg-rose-500/10" },
                 { href: "/sdk", icon: Code2, label: "Atai SDK & API", desc: "@atai-group/sdk + Runtime API reference — keys, endpoints, limits", color: "text-cyan-600 dark:text-cyan-400", bg: "bg-cyan-500/10" },
                 { href: "/developers", icon: Zap, label: "Developer Portal", desc: "Infrastructure services, quickstart, and API access", color: "text-violet-600 dark:text-violet-400", bg: "bg-violet-500/10" },
@@ -215,7 +224,7 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
               <div className="space-y-4">
                 {[
                   { step: 1, title: "Create an account", body: `Sign up with your email or Google account. You get ${rewards.welcomeBonus.toLocaleString()} free credits to start — no credit card required.` },
-                  { step: 2, title: "Choose your starting point", body: "Describe your business idea, use a website that inspires you, or bring an existing GitHub codebase." },
+                  { step: 2, title: "Choose your starting point", body: "Describe a new business idea, use a website that inspires you, bring an existing GitHub codebase, or connect a business you already run — the setup asks which path you want before anything else." },
                   { step: 3, title: "Atai analyses and plans", body: "Atai reads your input, understands the business, and creates a structured plan you can review." },
                   { step: 4, title: "Collaborate & refine the plan", body: "Review your plan on the Collaborate page. Chat with the AI to adjust features, flows, and business model before anything is built." },
                   { step: 5, title: "Submit and build", body: "Once you're happy with the plan, click Submit. A paid plan is required for production builds; Explorer covers planning. Atai builds the website or product — frontend, backend, database, customer accounts, and infrastructure." },
@@ -231,6 +240,16 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
                     </div>
                   </div>
                 ))}
+              </div>
+              <div className="flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 px-5 py-4">
+                <BookOpen className="size-5 shrink-0 text-primary" />
+                <p className="text-sm">
+                  Prefer to be shown around?{" "}
+                  <Link href="/tours" className="font-medium text-primary underline-offset-2 hover:underline">
+                    Take a guided tour
+                  </Link>{" "}
+                  — interactive walkthroughs on the real product, one decision at a time.
+                </p>
               </div>
             </div>
             <SectionFeedbackInline sectionId="getting-started" />
@@ -436,6 +455,87 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
             <SectionFeedbackInline sectionId="idea-mode" />
           </section>
 
+          {/* ─── CONNECT AN EXISTING BUSINESS ─── */}
+          <section id="connect-business" style={{ opacity: isVisible("connect-business") ? 1 : 0.25, transition: "opacity 0.2s" }}>
+            <SectionHeader icon={Globe} title="Connect an Existing Business" />
+            <div className="space-y-6 text-muted-foreground leading-7">
+              <p>
+                If you already run a business with a live app — built with <strong className="text-foreground">Cursor, Lovable, Bolt, Replit, v0</strong>, or any other tool — you do not have to rebuild it. Atai reads your public pages, writes an honest first assessment, and then helps you operate and grow the business you already have.
+              </p>
+
+              <div className="flex items-start gap-3 rounded-xl border border-primary/25 bg-primary/5 px-5 py-4">
+                <CheckCircle2 className="size-5 shrink-0 text-primary mt-0.5" />
+                <p className="text-sm leading-6">
+                  <strong className="text-foreground">Atai never rebuilds or redeploys your site.</strong> Your application keeps running exactly where it is. Atai reads it, connects to it, and gives you a workspace for the business around it.
+                </p>
+              </div>
+
+              <h3 className="text-lg font-semibold text-foreground">How to start the connection</h3>
+              <ol className="space-y-3 list-decimal list-inside">
+                <li>Open <strong className="text-foreground">New business</strong> from your dashboard.</li>
+                <li>Choose <strong className="text-foreground">&ldquo;Already running an application?&rdquo;</strong> (or go straight to <Link href="/new/existing" className="text-primary underline">/new/existing</Link>).</li>
+                <li>Enter the address of your live app, describe the business in your own words, and pick the goals you care about.</li>
+                <li>Press <strong className="text-foreground">Connect</strong>. Atai reads the site and writes the first read.</li>
+              </ol>
+
+              <h3 className="text-lg font-semibold text-foreground mt-8">The three setup steps</h3>
+              <p>
+                A connected business is walked through setup one step at a time. You only see the step you are on, and the next one opens when the current one is finished.
+              </p>
+              <div className="space-y-3">
+                {[
+                  {
+                    n: "1",
+                    title: "Your co-founder's first read",
+                    body: "Atai reads your website and your own words, then writes an assessment of what the business does, who it serves, and what to fix first. If the AI engine fails, use Fix the issue to pick another engine, or Try again — you are never charged twice for a finished step.",
+                  },
+                  {
+                    n: "2",
+                    title: "Prove the website is yours",
+                    body: "Add the meta tag or small verification file Atai gives you to your site, then press Check. A file belongs in the site root (public/ on Vercel and Next.js; public_html on WordPress). Every address you add must be proved or removed — an unproved address blocks other accounts from connecting it.",
+                  },
+                  {
+                    n: "3",
+                    title: "Connect your application",
+                    body: "Issue a connection key, then let your app call Atai once (the SDK's health.check() handshake). Check now re-reads the status and tells you what it saw.",
+                  },
+                ].map(({ n, title, body }) => (
+                  <div key={n} className="flex gap-4 rounded-lg border border-border bg-card p-4">
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 font-mono text-sm font-bold text-primary">{n}</span>
+                    <div>
+                      <p className="font-medium text-foreground">{title}</p>
+                      <p className="mt-1 text-sm leading-6">{body}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <h3 className="text-lg font-semibold text-foreground mt-8">After setup: your business workspace</h3>
+              <p>
+                Once all three steps are done, your workspace opens with <strong className="text-foreground">Overview, Applications, Co-founder reads, Growth, Builder, Plan, Money, Settings</strong> and <strong className="text-foreground">Connection</strong>. This is the operate surface for a business that already exists — it never links you back into the build toolchain.
+              </p>
+
+              <h3 className="text-lg font-semibold text-foreground mt-8">Applications and teammates</h3>
+              <p>
+                One business can hold more than one <strong className="text-foreground">application</strong> — for example a marketing site and an internal tool. Each application keeps its own address and scope.
+              </p>
+              <p>
+                You can invite <strong className="text-foreground">teammates</strong> and give each a role: owner, admin, marketer, developer, finance, or viewer. Roles decide what a person can see and change; only the owner can manage money. A member can only grant access they already hold, and a business has exactly one owner.
+              </p>
+
+              <h3 className="text-lg font-semibold text-foreground mt-8">What Atai never does</h3>
+              <ul className="space-y-2">
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> It does not rebuild, redeploy, or edit your existing codebase.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> It does not publish anything or run ads for you.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> It does not claim a domain you have not proved, and it never discloses who else has connected a site.</li>
+              </ul>
+              <p className="text-sm">
+                One business belongs to exactly one Atai account. If the site is already connected to another account, you will see a plain message and the address will not be taken from the other owner.
+              </p>
+            </div>
+            <SectionFeedbackInline sectionId="connect-business" />
+          </section>
+
           {/* ─── COLLABORATE & REFINE ─── */}
           <section id="collaborate" style={{ opacity: isVisible("collaborate") ? 1 : 0.25, transition: "opacity 0.2s" }}>
             <SectionHeader icon={Users} title="Collaborate & Refine Your Plan" />
@@ -493,6 +593,57 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
               </p>
             </div>
             <SectionFeedbackInline sectionId="collaborate" />
+          </section>
+
+          {/* ─── AI CO-FOUNDER ─── */}
+          <section id="cofounder" style={{ opacity: isVisible("cofounder") ? 1 : 0.25, transition: "opacity 0.2s" }}>
+            <SectionHeader icon={Users} title="Your AI Co-founder" />
+            <div className="space-y-6 text-muted-foreground leading-7">
+              <p>
+                Your AI co-founder is a dedicated workspace at{" "}
+                <Link href="/cofounder" className="text-primary underline">/cofounder</Link>{" "}
+                where you can think out loud, ask for advice, and get work moving. It already knows the business you are working on — your setup answers, your plan, and the read of your site — so you do not have to explain everything from scratch.
+              </p>
+
+              <h3 className="text-lg font-semibold text-foreground">What it knows</h3>
+              <ul className="space-y-2">
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Your role, revenue goal, customer scale, available time, and whether you want product help or full business help.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> The plan, the current state of the business, and the first assessment of your site.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Nothing private: it never reads your credentials.</li>
+              </ul>
+
+              <h3 className="text-lg font-semibold text-foreground mt-8">One conversation per scope</h3>
+              <p>
+                The co-founder keeps a separate conversation for each scope: your whole account, a specific project, or a connected business. Open it from the header, from a business workspace, or with{" "}
+                <code className="rounded bg-muted px-1.5 py-0.5 text-xs">/cofounder?scope=business&amp;scopeId=…</code>. The browser never decides which transcript you see — the server resolves the scope and checks that you belong to it.
+              </p>
+
+              <h3 className="text-lg font-semibold text-foreground mt-8">What it can do</h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {[
+                  { title: "Explain and advise", body: "Ask why the plan recommends something, what to do this week, or how a page works." },
+                  { title: "Revise the plan", body: "Ask for a correction and it can propose a plan change for you to approve." },
+                  { title: "Run research and audits", body: "Competitor research and SEO audits are real tools with real costs — it asks before spending." },
+                  { title: "Propose tasks", body: "It can suggest next actions; you stay in control of what actually runs." },
+                ].map(({ title, body }) => (
+                  <div key={title} className="rounded-lg border border-border bg-card p-4">
+                    <p className="text-sm font-medium text-foreground">{title}</p>
+                    <p className="mt-1 text-sm leading-6">{body}</p>
+                  </div>
+                ))}
+              </div>
+              <p className="text-sm">
+                On a connected business, build-only tools (request a build, deploy, plan-at-build) are hidden — the co-founder cannot propose work your surface cannot carry out.
+              </p>
+
+              <h3 className="text-lg font-semibold text-foreground mt-8">Credits and control</h3>
+              <ul className="space-y-2">
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Each message costs credits based on the engine tier you choose. If your balance is short, you get a clear top-up dialog with the exact gap — not a failed request.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Press Stop and you keep the partial reply you already paid for.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> In Settings you can choose the engine, persona, name, background notes, history depth, and which tools it may use. You can only narrow its powers, never widen them beyond your plan.</li>
+              </ul>
+            </div>
+            <SectionFeedbackInline sectionId="cofounder" />
           </section>
 
           {/* ─── UNDERSTANDING & PLANNING ─── */}
@@ -589,6 +740,56 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
               </ul>
             </div>
             <SectionFeedbackInline sectionId="building" />
+          </section>
+
+          {/* ─── CODING AGENTS ─── */}
+          <section id="coding-agents" style={{ opacity: isVisible("coding-agents") ? 1 : 0.25, transition: "opacity 0.2s" }}>
+            <SectionHeader icon={Code2} title="Coding Agents (Cursor, Lovable & GitHub Handoff)" />
+            <div className="space-y-6 text-muted-foreground leading-7">
+              <p>
+                A connected business has a <strong className="text-foreground">Builder</strong> page where Atai writes the brief and hands implementation work to an AI coding agent. You stay in control: Atai prepares the task, you approve it, and only then is it sent.
+              </p>
+
+              <div className="flex items-start gap-3 rounded-xl border border-border bg-card px-5 py-4">
+                <Shield className="size-5 shrink-0 text-primary mt-0.5" />
+                <p className="text-sm leading-6">
+                  <strong className="text-foreground">The Builder unlocks after your domain is proved.</strong> Atai will not send work to an agent for a business it has not proved you own.
+                </p>
+              </div>
+
+              <h3 className="text-lg font-semibold text-foreground">What each provider can do</h3>
+              <div className="space-y-3">
+                {[
+                  { name: "Cursor", body: "Direct Cloud Agents work against your repository and can open a pull request. Paste your own Cursor API key — it is encrypted and never shown in a browser response." },
+                  { name: "Lovable", body: "Connects directly over Lovable's MCP server. Register your own Lovable OAuth client, choose a project, then send work and track its status. A Business or Enterprise Lovable workspace is required." },
+                  { name: "GitHub, Replit, Bolt, v0, Copilot, Windsurf", body: "These receive a structured GitHub Issue in your connected repository. Atai does not claim remote control it does not have." },
+                ].map(({ name, body }) => (
+                  <div key={name} className="rounded-lg border border-border bg-card p-4">
+                    <p className="text-sm font-medium text-foreground">{name}</p>
+                    <p className="mt-1 text-sm leading-6">{body}</p>
+                  </div>
+                ))}
+              </div>
+
+              <h3 className="text-lg font-semibold text-foreground mt-8">How a task runs</h3>
+              <ol className="space-y-3 list-decimal list-inside">
+                <li>Atai reads your business and the repository, then writes a structured implementation prompt.</li>
+                <li>You review and approve the task.</li>
+                <li>Atai dispatches it to the provider and tracks the run.</li>
+                <li>When the agent finishes, the task moves to <strong className="text-foreground">awaiting review</strong>. You accept the change to complete it.</li>
+              </ol>
+
+              <h3 className="text-lg font-semibold text-foreground mt-8">Costs and autopilot</h3>
+              <ul className="space-y-2">
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Creating a prompt and queueing a task each cost credits. Both are refunded if creation or dispatch fails.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> <strong className="text-foreground">Autopilot</strong> is an opt-in switch per connection. Leave it off and every task waits for your approval.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> You can connect more than one provider and choose which one is the default.</li>
+              </ul>
+              <p className="text-sm">
+                Open it from <strong className="text-foreground">Business → Builder</strong>, or read the connection guide Atai generates for your app in <strong className="text-foreground">Business → Settings</strong>.
+              </p>
+            </div>
+            <SectionFeedbackInline sectionId="coding-agents" />
           </section>
 
           {/* ─── DATABASE MANAGER ─── */}
@@ -721,6 +922,48 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
               </ol>
             </div>
             <SectionFeedbackInline sectionId="publishing" />
+          </section>
+
+          {/* ─── GROWTH & ANALYTICS ─── */}
+          <section id="growth" style={{ opacity: isVisible("growth") ? 1 : 0.25, transition: "opacity 0.2s" }}>
+            <SectionHeader icon={Megaphone} title="Growth & Analytics" />
+            <div className="space-y-6 text-muted-foreground leading-7">
+              <p>
+                Growth is where the read of your business turns into customers. A connected business has a <strong className="text-foreground">Growth</strong> page that reuses the assessment you already paid for. A built app has the same growth tools inside its workspace.
+              </p>
+
+              <h3 className="text-lg font-semibold text-foreground">What you will find</h3>
+              <div className="space-y-3">
+                {[
+                  { title: "What to fix first", body: "Your assessment's priorities, ordered by what holds the business back most, with a link to work on each one where Atai can actually carry it out." },
+                  { title: "Your site reading", body: "The pages Atai actually read, page by page, so every piece of advice can be traced back to real evidence." },
+                  { title: "SEO audit", body: "Audits the address Atai may audit — your proved domain or your deployed app — and returns a prioritized list of fixes. The price is quoted before it runs and refunded if it fails." },
+                  { title: "Product analytics", body: "Only once your app reports events. Install the snippet or publishable key and Atai can show sessions, pages, journeys and where people stop. No numbers are invented." },
+                  { title: "Studio, ads and campaigns", body: "Draft content, plan campaigns, and prepare ad work. Atai drafts; you approve, publish, and pay on the ad platform yourself." },
+                  { title: "Competitor research", body: "Live web research on the names you give, saved as a report with its evidence." },
+                ].map(({ title, body }) => (
+                  <div key={title} className="rounded-lg border border-border bg-card p-4">
+                    <p className="text-sm font-medium text-foreground">{title}</p>
+                    <p className="mt-1 text-sm leading-6">{body}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-start gap-3 rounded-xl border border-border bg-card px-5 py-4">
+                <CheckCircle2 className="size-5 shrink-0 text-primary mt-0.5" />
+                <p className="text-sm leading-6">
+                  <strong className="text-foreground">A site Atai does not host is measured honestly.</strong> If your app is not yet reporting events, the analytics panel shows an install step — not a grid of zeroes. A number appears only when a real visitor reported one.
+                </p>
+              </div>
+
+              <h3 className="text-lg font-semibold text-foreground mt-8">Where it lives</h3>
+              <ul className="space-y-2">
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Connected business: <strong className="text-foreground">Business → Growth</strong>.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Built app: <strong className="text-foreground">Market &amp; grow</strong>, <strong className="text-foreground">Studio</strong>, <strong className="text-foreground">Ads</strong>, <strong className="text-foreground">Campaigns</strong> and <strong className="text-foreground">Competition</strong> in the workspace.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Deeper guidance: the <Link href="/docs/growth-marketing" className="text-primary underline">Growth &amp; Marketing playbook</Link>.</li>
+              </ul>
+            </div>
+            <SectionFeedbackInline sectionId="growth" />
           </section>
 
           {/* ─── CREDITS ─── */}
@@ -971,6 +1214,51 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
               </div>
             </div>
             <SectionFeedbackInline sectionId="github" />
+          </section>
+
+          {/* ─── GUIDED TOURS ─── */}
+          <section id="tours" style={{ opacity: isVisible("tours") ? 1 : 0.25, transition: "opacity 0.2s" }}>
+            <SectionHeader icon={BookOpen} title="Guided Tours" />
+            <div className="space-y-6 text-muted-foreground leading-7">
+              <p>
+                Guided tours are short, interactive walkthroughs that run on the real product — not on a demo. Each tour moves a spotlight across the screen, explains one decision at a time, and lets you move at your own pace. Open them any time at{" "}
+                <Link href="/tours" className="text-primary underline">/tours</Link>, or when Atai offers one in context.
+              </p>
+
+              <h3 className="text-lg font-semibold text-foreground">Tours you can take</h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {[
+                  "Welcome to Atai",
+                  "Where everything is",
+                  "Create your first business",
+                  "Connect your existing business",
+                  "Understand your business workspace",
+                  "Working with your AI co-founder and teams",
+                  "Hosting and managing your application",
+                  "Market, marketing and advertising",
+                  "Your business finances",
+                  "Competition and positioning",
+                  "Application intelligence",
+                  "Business lessons and resources",
+                ].map((title) => (
+                  <div key={title} className="flex items-start gap-2 rounded-lg border border-border bg-card p-3">
+                    <CheckCircle2 className="size-4 text-primary mt-0.5 shrink-0" />
+                    <span className="text-sm">{title}</span>
+                  </div>
+                ))}
+              </div>
+
+              <h3 className="text-lg font-semibold text-foreground mt-8">How they behave</h3>
+              <ul className="space-y-2">
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Progress is saved to your account, so you can stop and resume later.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> A tour never clicks anything that spends credits, charges money, publishes, or deletes. Those steps are explained, and you operate them yourself.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Tours only appear for features that are switched on for your account — you will never be shown a walkthrough of a page you cannot open.</li>
+              </ul>
+              <p className="text-sm">
+                Prefer reading? The <Link href="/docs/onboarding" className="text-primary underline">extended onboarding guide</Link> covers the same ground in words.
+              </p>
+            </div>
+            <SectionFeedbackInline sectionId="tours" />
           </section>
 
           {/* ─── FAQ ─── */}

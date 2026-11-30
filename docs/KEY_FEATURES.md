@@ -1,5 +1,10 @@
 # 🔑 Key Features Reference
 
+> **Older feature catalogue.** Use [`CURRENT_STATUS.md`](CURRENT_STATUS.md) for
+> what is actually implemented, gated, or absent. Two provider notes: generated
+> apps are built and hosted on **Totalum** (not Vercel), and Atai billing runs on
+> **Dodo** (not Stripe). Vercel hosts the Atai product itself.
+
 **Every major feature explained — what it does, how it works, where the code is**
 
 ---
@@ -334,19 +339,20 @@ At any point → [build_failed] (with error message)
 
 | Layer | Technology | Why |
 |-------|-----------|-----|
-| Framework | Next.js 16.3 (App Router) | Full-stack, Vercel-native |
-| Language | TypeScript 5.7 | Type safety |
-| Database | MongoDB 7 | Flexible schema, cloud Atlas |
+| Framework | Next.js 16.4 (App Router) | Full-stack, Vercel-native |
+| Language | TypeScript 5 | Type safety |
+| Database | MongoDB | Flexible schema, transactions |
 | Styling | Tailwind CSS 4 | Utility-first, fast |
 | UI Components | shadcn/ui + Base UI | Accessible, composable |
 | Auth | Custom JWT (jose) | Full control, no vendor lock-in |
-| Payments | Dodo Payments | Modern Stripe alternative |
-| Crawling | Firecrawl | Best web crawling API |
-| AI | OpenRouter + AI SDK | Multi-model, provider-agnostic |
-| Email | Nodemailer + Gmail SMTP | Simple, reliable |
+| Payments | Dodo Payments | Subscriptions + credit packs |
+| Crawling | Firecrawl | Website reads and crawls |
+| AI | OpenRouter | Multi-model, provider-agnostic |
+| Email | SMTP transport | Verification and notices |
 | Validation | Zod 4 | Schema validation |
 | Testing | Vitest | Fast, TypeScript-native |
-| Deployment | Vercel | Zero-config Next.js hosting |
+| Atai hosting | Vercel | Hosts the Atai product and daily crons |
+| Generated apps | Totalum | Build and production hosting for founder apps |
 | CDN | ImageKit | Image storage + optimization |
 | Analytics | Vercel Analytics | Built-in performance |
 

@@ -1,27 +1,60 @@
 # 🗄️ Database Schema
 
-**Complete MongoDB Collection Reference**
+**Last updated**: 2026-11-30
+**Status**: Collection map plus historical field sketches
+
+> **This file is not an exhaustive field reference.** The schema has grown well
+> beyond the original 15 collections — billing, domains, connected business,
+> co-founder, builders, analytics, blog, lessons, feedback, referrals, runtime,
+> infrastructure, and entitlement holds/locks. The authoritative interfaces and
+> indexes are in `lib/db/collections.ts`, `lib/db/runtime-collections.ts`,
+> `lib/db/ads-collections.ts`, and `lib/types/*`.
+>
+> The detailed field sketches below come from an earlier phase. Provider names
+> have been corrected (Atai billing is **Dodo**, generated apps run on
+> **Totalum**), but verify any field against the code before relying on it.
 
 ---
 
 ## Overview
 
-Atai uses **MongoDB Atlas** (cloud-hosted) for all data storage.
+Atai uses **MongoDB Atlas** for all data storage.
 
-### Database Name
-`Ataiai` (configured in `.env.local`)
+### Database name
+`Ataiai` (configured by `MONGODB_URI` / `MONGODB_DB`).
 
-### Total Collections
-**15 collections** covering users, projects, billing, and system data
+### Collection groups
 
-### Retention Policies
-- **User data**: Permanent (unless user deletes account)
-- **Projects**: Permanent
-- **Credit ledger**: Permanent (audit trail)
-- **Planning runs**: 90 days (auto-deleted via TTL index)
-- **Firecrawl cache**: 7 days (auto-deleted via TTL index)
-- **Sessions**: 30 days (auto-deleted via TTL index)
-- **Verification tokens**: 24 hours (auto-deleted via TTL index)
+| Group | Representative collections |
+|-------|----------------------------|
+| Identity | `users`, sessions, verification tokens, password resets |
+| Projects | `projects`, `build_runs`, `build_authorizations`, planning runs, project events |
+| Billing | `credit_ledger`, credit buckets, `payment_records`, `subscription_records`, catalog versions, holds and locks |
+| Domains | `business_domains` (claims, verification, aliases) |
+| Business | `businesses`, `business_members`, `connected_applications`, `business_rollout` |
+| Co-founder | `cofounder_conversations`, `cofounder_pending_actions`, model tiers |
+| Builder | `builder_connections`, builder tasks and events, `builder_dispatch_jobs`, OAuth states |
+| Analytics | `analytics_events` (indexed by project/time/visitor) |
+| Content | blog articles/categories/revisions/stats, lessons, resources |
+| Growth & feedback | campaigns, content items, feedback, feature requests, referrals |
+| Runtime | API keys, usage, request logs, infrastructure records |
+
+> An index predicate cannot use `$exists: false` in MongoDB. Use `field: null` to
+> mean "missing or null". A single bad predicate can silently skip the rest of a
+> batched index build.
+
+### Retention and TTL
+Most collections use a TTL index on `expiresAt` (`expireAfterSeconds: 0`), so the
+writer decides the lifetime when it creates the row:
+
+- **Sessions, verification tokens, rate limits, build authorizations, holds and
+  locks, Firecrawl cache, analytics events, pending actions** — deleted at their
+  stored `expiresAt`.
+- **Planning runs** — TTL of 90 days from `createdAt`.
+- **User data, projects, credit ledger** — retained (the ledger is the audit trail).
+
+Read the index definitions in `lib/db/collections.ts` before relying on a specific
+duration.
 
 ---
 
@@ -60,7 +93,7 @@ interface CreditBucket {
   amount: number                   // Credits in this bucket
   creditType: "subscription" | "permanent"
   expiresAt?: number               // Expiration (subscription only)
-  subscriptionId?: string          // Stripe subscription ID
+  subscriptionId?: string          // Dodo subscription ID
   grantedAt: number                // When credits were granted
   source: string                   // "signup" | "purchase" | "referral" | "admin"
 }
@@ -204,7 +237,7 @@ interface MirrorProject {
   
   // Build results
   buildRuns: BuildRun[]            // Build/deploy history
-  liveUrl?: string                 // Deployed URL (Vercel)
+  liveUrl?: string                 // Deployed URL (Totalum)
   githubRepo?: string              // GitHub repository URL
   
   // Activity timeline
@@ -266,7 +299,7 @@ interface BuildRun {
   // Results
   liveUrl?: string                 // Deployed URL
   githubRepo?: string              // GitHub repo URL
-  vercelProjectId?: string         // Vercel project ID
+  totalumProjectId?: string         // Totalum project ID
   buildLogs?: string               // Build output logs
   error?: string                   // Error message (if failed)
   
@@ -409,13 +442,13 @@ interface BuildAuthorization {
 ---
 
 ### 10. `payment_records`
-**Purpose**: Stripe payment history
+**Purpose**: Dodo payment history
 
 ```typescript
 interface PaymentRecord {
   _id: ObjectId
   id: string                       // Our payment ID
-  dodoPaymentId: string            // Stripe payment intent ID (unique)
+  dodoPaymentId: string            // Dodo payment intent ID (unique)
   userId: string                   // User ID
   
   // Payment details
@@ -427,8 +460,8 @@ interface PaymentRecord {
   productType: "credit_pack" | "subscription"
   creditsGranted?: number          // Credits from this payment
   
-  // Stripe metadata
-  stripeCustomerId: string         // Stripe customer ID
+  // Dodo metadata
+  dodoCustomerId: string         // Dodo customer ID
   paymentMethod?: string           // Payment method type
   
   // Metadata
@@ -439,20 +472,20 @@ interface PaymentRecord {
 
 **Indexes**:
 - `{ id: 1 }` - unique, sparse
-- `{ dodoPaymentId: 1 }` - unique (Stripe ID)
+- `{ dodoPaymentId: 1 }` - unique (Dodo ID)
 - `{ userId: 1, createdAt: -1 }`
 - `{ status: 1, createdAt: -1 }`
 
 ---
 
 ### 11. `subscription_records`
-**Purpose**: Stripe subscription tracking
+**Purpose**: Dodo subscription tracking
 
 ```typescript
 interface SubscriptionRecord {
   _id: ObjectId
   id: string                       // Our subscription ID
-  dodoSubscriptionId: string       // Stripe subscription ID (unique)
+  dodoSubscriptionId: string       // Dodo subscription ID (unique)
   userId: string                   // User ID
   
   // Subscription details
@@ -466,8 +499,8 @@ interface SubscriptionRecord {
   // Credits
   creditsPerMonth: number          // Monthly credit grant
   
-  // Stripe metadata
-  stripeCustomerId: string
+  // Dodo metadata
+  dodoCustomerId: string
   cancelAtPeriodEnd: boolean       // User scheduled cancellation
   
   // Metadata
@@ -479,7 +512,7 @@ interface SubscriptionRecord {
 
 **Indexes**:
 - `{ id: 1 }` - unique, sparse
-- `{ dodoSubscriptionId: 1 }` - unique (Stripe ID)
+- `{ dodoSubscriptionId: 1 }` - unique (Dodo ID)
 - `{ userId: 1, createdAt: -1 }`
 - `{ status: 1, createdAt: -1 }`
 
@@ -565,17 +598,17 @@ interface FirecrawlCacheDoc {
 ---
 
 ### 15. `webhook_events`
-**Purpose**: Stripe webhook event log
+**Purpose**: Dodo webhook event log
 
 ```typescript
 interface WebhookEventDoc {
   _id: ObjectId
   id: string                       // Our event ID
-  webhookId: string                // Stripe event ID (unique)
+  webhookId: string                // Dodo event ID (unique)
   eventType: string                // "payment_intent.succeeded", etc.
   
   // Event data
-  payload: unknown                 // Full Stripe event payload
+  payload: unknown                 // Full Dodo event payload
   status: "processed" | "failed" | "ignored"
   
   // Metadata
@@ -587,7 +620,7 @@ interface WebhookEventDoc {
 
 **Indexes**:
 - `{ id: 1 }` - unique, sparse
-- `{ webhookId: 1 }` - unique (Stripe event ID)
+- `{ webhookId: 1 }` - unique (Dodo event ID)
 - `{ eventType: 1, receivedAt: -1 }`
 - `{ status: 1, receivedAt: -1 }`
 - `{ receivedAt: -1 }`

@@ -1,5 +1,10 @@
 # 🏆 What You Already Built
 
+> **Historical progress narrative.** The "85% / 90% complete" figures in this file
+> are obsolete. The product now spans build, connect, and operate; see
+> [`CURRENT_STATUS.md`](CURRENT_STATUS.md) for the real state. Generated apps run
+> on **Totalum**; Vercel hosts the Atai product itself.
+
 **Before you feel like quitting, read this. This is real. This exists. YOU built it.**
 
 ---
@@ -332,7 +337,7 @@ That's it. Everything else is polish, not blocking.
 If you returned from school today and started coding:
 
 - **Week 1-2**: Implement code generation (spec → Next.js files)
-- **Week 3**: Connect to GitHub + Vercel deployment
+- **Week 3**: Connect to GitHub + Totalum deployment
 - **Week 4**: Polish, fix UI issues, test full flow end-to-end
 - **Week 5**: Launch on Product Hunt
 

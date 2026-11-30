@@ -49,6 +49,7 @@ Short on time? Here are the answers people ask for most.
 
 - **What is Atai?** An AI business-building platform that helps you plan, build, launch, and grow an online business. → [What Atai is](#1-what-atai-is)
 - **Do I need to code?** No. You describe what you want; Atai builds it.
+- **I already have a business or app. Do I have to rebuild it?** No. Use the connect path: **[Connect an existing business](/new/existing)**. Atai reads it as it is and never redeploys it.
 - **How do I create an account?** → [Sign up](/register)
 - **How do I sign in?** → [Sign in](/login)
 - **I forgot my password.** → [Reset it here](/forgot-password)
@@ -157,7 +158,7 @@ After you verify, Atai runs a short, friendly setup conversation — usually und
 
 - **What are you building?** One clear sentence is enough.
 - **Who is it for?** Your audience — freelancers, small shops, students, and so on.
-- **How do you want to start?** An idea, a website, or an existing codebase. (See [Section 5](#5-choose-how-you-want-to-start).)
+- **How do you want to start?** An idea, a website, an existing codebase, or a business you already run. (See [Section 5](#5-choose-how-you-want-to-start).)
 - A few optional questions about your goals and experience.
 
 You can **skip** optional questions. Your answers simply help Atai make a better first plan — nothing is locked in, and you can change everything later.
@@ -172,7 +173,9 @@ Atai creates your workspace and takes you to your first project, where you'll de
 
 ## 5. Choose how you want to start
 
-You can start a new business at any time from your dashboard, or go straight to the **[start page](/start)**. There are three starting points, and each suits a different situation.
+You can start a new business at any time from your dashboard, or go straight to the **[start page](/start)**. Atai asks which kind of starting point you have before anything else, then offers four ways in. Each suits a different situation.
+
+> **Already running a business?** You do not have to rebuild it. The **[connect an existing business](/new/existing)** path keeps your live app exactly where it is and connects it to Atai. See [A business you already run](#a-business-you-already-run-connect-it-as-it-is) below.
 
 ### An idea (recommended for beginners)
 
@@ -193,6 +196,24 @@ You want to use an existing site as a **reference** for the kind of business or 
 You already have a project on GitHub and want to continue, improve, or extend it. Atai reads the repository, understands the structure, and helps you build on it.
 
 **Best for:** developers and technical users with existing code. If you're not technical, start with an idea instead.
+
+### A business you already run (connect it as it is)
+
+You already have a live application — built with Cursor, Lovable, Bolt, Replit, v0, or any other tool — and you want Atai to help you run and grow the business around it. This path **does not rebuild or redeploy your site**. Atai reads your public pages and your own words, writes an honest first assessment, then gives you a workspace for the business.
+
+Go to **[Connect an existing business](/new/existing)** (or **New business → Already running an application?**). Setup is three steps, one at a time:
+
+1. **Your co-founder's first read.** Atai reads your website and writes an assessment of what the business does and what to fix first.
+2. **Prove the website is yours.** Add the meta tag or verification file Atai gives you, then press **Check**. Every address you add must be proved or removed — an unproved address blocks other accounts from connecting it.
+3. **Connect your application.** Issue a connection key and let your app call Atai once. **Check now** re-reads the status.
+
+Once all three are done, your workspace opens with **Overview, Applications, Co-founder reads, Growth, Builder, Plan, Money, Settings** and **Connection**.
+
+One business can hold more than one **application** (for example a marketing site and an internal tool), and you can invite **teammates** with roles — owner, admin, marketer, developer, finance, or viewer. Only the owner can manage money, and a business has exactly one owner.
+
+> **What Atai never does here:** it does not rebuild, redeploy or edit your existing codebase, it does not publish anything or run ads for you, and it never claims a domain you have not proved. One business belongs to exactly one Atai account.
+
+**Best for:** founders with a working product who need help with operations, growth, marketing and decisions — not another build.
 
 ---
 
@@ -345,6 +366,8 @@ Your dashboard is your command center: it shows your businesses, recent activity
 
 Each business has a workspace — the home page for that project. It shows the current state, build controls, a preview, and your publishing history. When you're not sure where to go, start here.
 
+A **connected business** has its own workspace at `/business/BUSINESS_ID` with **Overview, Applications, Co-founder reads, Growth, Builder, Plan, Money, Settings** and **Connection**. It never sends you back into the build toolchain.
+
 ### The Database Manager
 
 Every app comes with a built-in database you can view and edit yourself. Think of it as spreadsheets behind the scenes: each **table** holds one kind of thing (like Customers or Orders), and each **record** is one row.
@@ -357,7 +380,23 @@ You don't need to write code or queries. → [Read the Database Manager guide](/
 
 ### The AI co-founder
 
-You can ask the AI co-founder questions at any time — "How do I grow this week?", "What does this page do?", "Help me improve my plan." It can explain things and point you to the right place. Think of it as a knowledgeable teammate who's always available.
+Your AI co-founder is a dedicated workspace at **[the Co-founder page](/cofounder)**. It already knows the business you are working on — your setup answers, your plan, and the first read of your site — so you do not have to explain everything from scratch.
+
+- Ask it anything: "How do I grow this week?", "What does this page do?", "Help me improve my plan."
+- It keeps a separate conversation per scope: your whole account, one project, or one connected business.
+- It can explain, advise, propose plan changes for your approval, run research and audits (which cost credits and ask first), and suggest tasks.
+- On a connected business, build-only tools are hidden — it will not propose a build or deploy for a business that runs elsewhere.
+- Each message costs credits by engine tier. If your balance is short, you get a clear top-up dialog. Press **Stop** and you keep the partial reply.
+- In Settings you can choose the engine, persona, name, background notes, history depth and tools. You can only narrow what it may do.
+
+### Connect a coding agent
+
+A connected business has a **Builder** page where Atai writes the brief and hands implementation work to an AI coding agent — Cursor or Lovable directly, or GitHub, Replit, Bolt, v0, Copilot and Windsurf through a structured GitHub Issue.
+
+- The Builder unlocks **after your domain is proved**.
+- Atai prepares the task, you approve it, then it is dispatched. **Autopilot** is opt-in per connection.
+- Creating a prompt and queueing a task each cost credits, refunded if creation or dispatch fails.
+- When the agent finishes, the task waits for you to review and accept the change.
 
 ### Making changes
 
@@ -376,6 +415,16 @@ Building the product is half the work; getting customers is the other half. Atai
 ### Growth overview
 
 Your starting point. It brings together market research, competitors, launch status, and a short list of recommended next steps. If you're not sure what to do this week, start here.
+
+For a **connected business**, the Growth page reuses the assessment you already paid for: it shows what to fix first, the pages Atai actually read, and the growth tools for a business Atai does not host.
+
+### Product analytics
+
+Product analytics shows what visitors actually do inside your app — sessions, entry and exit pages, journeys, devices, referrers, and where people stop. It only appears once your app reports events.
+
+- Install the analytics snippet or create a publishable browser key.
+- A site Atai does not host shows an **install step**, not a grid of zeroes. A number appears only when a real visitor reported one.
+- Below three sessions, Atai says it does not have enough data rather than guessing.
 
 ### Content Studio
 
@@ -503,6 +552,7 @@ You can connect services like Google or GitHub. If you ever want to disconnect, 
 You're never on your own. If you get stuck:
 
 - **Support email:** **support@atai.ink** — include your project name, what you were doing, the exact message you saw, and roughly when it happened.
+- **Guided tours:** [take an interactive walkthrough](/tours) on the real product — welcome, navigation, creating a business, connecting an existing business, the workspace, the co-founder, hosting, growth, finances, competition, intelligence, and lessons. Tours never click anything that spends credits, charges money, publishes, or deletes.
 - **Troubleshooting guide:** [fix the most common problems here](/docs/troubleshooting).
 - **Resources:** [guides, playbooks, and tutorials](/resources).
 - **Feature requests:** [tell us what to build next](/feature-requests).
@@ -893,6 +943,10 @@ The fastest way to find anything. Bookmark it. Replace `PROJECT_ID` with your pr
 | Start from an idea | [https://atai.ink/new/idea](https://atai.ink/new/idea) |
 | Start from a website | [https://atai.ink/new/website](https://atai.ink/new/website) |
 | Start from a GitHub repo | [https://atai.ink/new/github](https://atai.ink/new/github) |
+| Connect a business I already run (keep my live app) | [https://atai.ink/new/existing](https://atai.ink/new/existing) |
+| Open a connected business's workspace | [https://atai.ink/business/BUSINESS_ID](https://atai.ink/business/BUSINESS_ID) |
+| Ask my AI co-founder (dedicated workspace) | [https://atai.ink/cofounder](https://atai.ink/cofounder) |
+| Take a guided tour | [https://atai.ink/tours](https://atai.ink/tours) |
 | Review/refine my plan before building | [https://atai.ink/project/PROJECT_ID/collaborate](https://atai.ink/project/PROJECT_ID/collaborate) |
 | See the raw plan | [https://atai.ink/project/PROJECT_ID/plan](https://atai.ink/project/PROJECT_ID/plan) |
 | Watch build progress | [https://atai.ink/project/PROJECT_ID/progress](https://atai.ink/project/PROJECT_ID/progress) and [/tasks](https://atai.ink/project/PROJECT_ID/tasks) |
@@ -911,7 +965,7 @@ The fastest way to find anything. Bookmark it. Replace `PROJECT_ID` with your pr
 | Invite friends and earn credits | [https://atai.ink/referrals](https://atai.ink/referrals) |
 | Request a feature or vote | [https://atai.ink/feature-requests](https://atai.ink/feature-requests) |
 | Discover / fork other people's businesses | [https://atai.ink/explore](https://atai.ink/explore), [https://atai.ink/public/ID](https://atai.ink/public/ID) |
-| Ask the AI co-founder anything | Click **"Ask your AI co-founder"** in the logged-in header (a panel, not a URL) |
+| Ask the AI co-founder anything | [https://atai.ink/cofounder](https://atai.ink/cofounder) (or **"Ask your AI co-founder"** in the logged-in header) |
 | Developer API keys / playground / usage | [https://atai.ink/developers/keys](https://atai.ink/developers/keys), [/developers/playground](https://atai.ink/developers/playground), [/developers/usage](https://atai.ink/developers/usage) |
 | SDK & Runtime API reference | [https://atai.ink/sdk](https://atai.ink/sdk) |
 | Standard vs Pro comparison | [https://atai.ink/modes-comparison](https://atai.ink/modes-comparison) |
@@ -953,22 +1007,30 @@ All public pages below are prefixed `https://atai.ink`. Replace `PROJECT_ID`, `T
 
 ### D.2 Authentication
 
-`/register` · `/login` · `/verify-email` · `/forgot-password` · `/reset-password` · `/confirm-email-change` · `/start` (workspace creation) · `/new` · `/new/idea` · `/new/website` · `/new/github`
+`/register` · `/login` · `/verify-email` · `/forgot-password` · `/reset-password` · `/confirm-email-change` · `/start` (workspace creation) · `/new` · `/new/idea` · `/new/website` · `/new/github` · `/new/existing` (connect a business you already run)
 
 API: `/api/auth/register`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/verify-email`, `/api/auth/resend-verification`, `/api/auth/forgot-password`, `/api/auth/reset-password`, `/api/auth/change-email`, `/api/auth/confirm-email-change`, `/api/auth/change-password`, `/api/auth/sessions`, `/api/auth/onboarding`, `/api/auth/google`, `/api/auth/google/callback`, `/api/auth/github`, `/api/auth/github/callback`, `/api/me`, `/api/me/profile`, `/api/me/avatar`
 
 ### D.3 Signed-in top level
 
-`/dashboard` · `/projects` · `/workspace` (→ redirects to `/dashboard`, kept for old bookmarks) · `/notifications` · `/finances` · `/referrals` · `/settings` · `/settings/profile` · `/settings/security` · `/settings/billing` · `/settings/appearance` · `/settings/features` · `/account` (→ `/settings/profile`) · `/billing/top-up` (→ `/settings/billing`) · `/ads` · `/market` (coming-soon placeholder) · `/competition` (coming-soon placeholder) · `/hosting` (coming-soon placeholder)
+`/dashboard` · `/projects` · `/cofounder` (AI co-founder workspace) · `/tours` (guided tours) · `/workspace` (→ redirects to `/dashboard`, kept for old bookmarks) · `/notifications` · `/finances` · `/referrals` · `/settings` · `/settings/profile` · `/settings/security` · `/settings/billing` · `/settings/appearance` · `/settings/features` · `/settings/ai` · `/settings/feedback` · `/account` (→ `/settings/profile`) · `/billing/top-up` (→ `/settings/billing`) · `/ads` · `/market` (coming-soon placeholder) · `/competition` (coming-soon placeholder) · `/hosting` (coming-soon placeholder)
 
 > `/seo` is **not** a page — only `/seo/sitemap.xml` exists there. For SEO work use the project-level [Market / SEO tool](https://atai.ink/project/PROJECT_ID/market/seo).
 
 ### D.4 One business (all project pages)
 
-`/project/PROJECT_ID` (Workspace) · `/progress` · `/collaborate` · `/plan` · `/edit` · `/tasks` · `/source` · `/tree` · `/repo-code` · `/readme` · `/database` · `/database/TABLE_NAME` · `/env` · `/hosting` · `/runtime` · `/runtime/health` · `/runtime/keys` · `/runtime/limits` · `/runtime/models` · `/runtime/requests` · `/runtime/requests/REQUEST_ID` · `/runtime/usage` · `/studio` · `/market` · `/market/seo` · `/promote` · `/ads` · `/campaigns` · `/competition` · `/finances` · `/intelligence` · `/lessons` · `/resources`
+`/project/PROJECT_ID` (Workspace) · `/progress` · `/collaborate` · `/plan` · `/edit` · `/tasks` · `/source` · `/tree` · `/repo-code` · `/readme` · `/database` · `/database/TABLE_NAME` · `/env` · `/hosting` · `/runtime` · `/runtime/health` · `/runtime/keys` · `/runtime/limits` · `/runtime/models` · `/runtime/requests` · `/runtime/requests/REQUEST_ID` · `/runtime/usage` · `/studio` · `/market` · `/market/seo` · `/promote` · `/ads` · `/campaigns` · `/competition` · `/finances` · `/intelligence` · `/lessons` · `/resources` · `/business` (bridge that creates or opens the connected-business workspace)
 
 Key project APIs: `/api/projects`, `/api/projects/ID`, `/api/projects/ID/status`, `/api/projects/ID/build`, `/api/projects/ID/deploy`, `/api/projects/ID/domain`, `/api/projects/ID/launch`, `/api/projects/ID/retry`, `/api/projects/ID/recover`, `/api/projects/ID/auto-complete`, `/api/projects/ID/agent`, `/api/projects/ID/agent/stop`, `/api/projects/ID/chats`, `/api/projects/ID/export`, `/api/projects/ID/fork`, `/api/projects/ID/versions`, `/api/projects/ID/version-diff`, `/api/projects/ID/visibility`, `/api/projects/ID/settings`, `/api/projects/ID/secrets`, `/api/projects/ID/logs`, `/api/projects/ID/analytics-consent`, `/api/projects/ID/runtime/*`
 
-### D.5 Admin
+### D.5 Connected business workspace
+
+A business you connect (rather than build) has its own operate workspace. Replace `BUSINESS_ID` with the business id.
+
+`/business/BUSINESS_ID` (Overview) · `/applications` · `/reads` (assessment and site reading) · `/growth` · `/growth/studio` · `/builder` (coding agents) · `/plan` · `/money` · `/settings` · `/connection`
+
+Key business APIs: `/api/business/access`, `/api/business/availability`, `/api/businesses`, `/api/businesses/BUSINESS_ID` (+ `/snapshot`, `/applications`, `/members`, `/intake`, `/intake/reading`, `/domains`, `/domains/ID/verify`, `/cofounder`, `/seo-audit`, `/analytics-key`, `/builders/*`, `/delete`)
+
+### D.6 Admin
 
 `/admin` · `/admin/users` · `/admin/billing` (+ `/audit`, `/configuration`, `/credit-packs`, `/plans`, `/reconciliation`, `/subscriptions`, `/user-billing`, `/webhooks`) · `/admin/payments` · `/admin/transactions` · `/admin/ledger` · `/admin/cancellations` · `/admin/referrals` · `/admin/feedback` · `/admin/feature-requests` · `/admin/planning-runs` · `/admin/infrastructure` · `/admin/runtime` · `/admin/runtime/pricing` · `/admin/learning` · `/admin/lessons` · `/admin/resources` · `/admin/ads` · `/admin/tools` · `/admin/dodo-products`

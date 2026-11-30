@@ -9,24 +9,29 @@ const DOC_SECTIONS = [
   ["pipeline-modes", "Atai Standard & Pro"],
   ["website-mode", "Website Mode"],
   ["idea-mode", "Idea Mode"],
+  ["connect-business", "Connect an Existing Business"],
   ["collaborate", "Collaborate & Refine Plan"],
+  ["cofounder", "Your AI Co-founder"],
   ["understanding", "Understanding & Planning"],
   ["editing-your-plan", "Editing Your Plan"],
   ["building", "Building Your Application"],
+  ["coding-agents", "Coding Agents"],
   ["database-manager", "Database Manager"],
   ["workspace", "Working With Your App"],
   ["publishing", "Publishing & Domains"],
-  ["github", "GitHub Integration"],
+  ["growth", "Growth & Analytics"],
   ["credits", "Credits & Billing"],
   ["appearance", "Themes & Appearance"],
   ["account", "Account & Settings"],
+  ["github", "GitHub Integration"],
+  ["tours", "Guided Tours"],
   ["faq", "Frequently Asked Questions"],
 ] as const
 
 export const metadata: Metadata = {
   title: "Atai Documentation | Guides, Tutorials & Help",
   description:
-    "Complete guide to Atai. Learn how to turn websites and ideas into working applications, manage projects, publish to custom domains, and get the most out of every feature.",
+    "Complete guide to Atai. Learn how to turn websites and ideas into working applications, connect a business you already run, work with your AI co-founder and coding agents, publish to custom domains, grow with analytics, and get the most out of every feature.",
   keywords: [
     "Atai documentation",
     "how to use Atai",
@@ -34,6 +39,10 @@ export const metadata: Metadata = {
     "idea mode",
     "website mode",
     "GitHub mode",
+    "connect existing business",
+    "AI co-founder",
+    "coding agents",
+    "guided tours",
     "publish a website",
     "custom domains",
     "AI credits and billing",
@@ -65,7 +74,7 @@ const jsonLd = [
     headline: "Atai Documentation",
     name: "Atai Documentation",
     description:
-      "Complete guide to Atai: how to turn an idea or website into a working application, plan with AI teams, build, publish to a custom domain, manage credits, and operate a business.",
+      "Complete guide to Atai: how to turn an idea or website into a working application, connect a business you already run, plan with AI co-founders and teams, build, publish to a custom domain, manage credits, and operate and grow a business.",
     url: `${SITE_URL}/docs`,
     mainEntityOfPage: { "@type": "WebPage", "@id": `${SITE_URL}/docs` },
     author: { "@type": "Organization", name: "Atai", url: SITE_URL },
@@ -76,7 +85,10 @@ const jsonLd = [
     about: [
       { "@type": "Thing", name: "Starting an online business with AI" },
       { "@type": "Thing", name: "Building a website or application" },
+      { "@type": "Thing", name: "Connecting a business that already runs" },
+      { "@type": "Thing", name: "Working with an AI co-founder and coding agents" },
       { "@type": "Thing", name: "Publishing and custom domains" },
+      { "@type": "Thing", name: "Growing with analytics and guided tours" },
     ],
     hasPart: DOC_SECTIONS.map(([id, name]) => ({
       "@type": "TechArticle",

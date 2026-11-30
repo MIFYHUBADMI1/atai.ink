@@ -1,5 +1,16 @@
 # 💳 Credit System
 
+**Last updated**: 2026-11-30
+**Status**: Conceptual reference. The canonical money path is
+`lib/billing/credit-service.ts` (grant / consume / reverse / expire) and
+`lib/billing/dodo-event-processing.ts` (verified webhooks). `lib/credits/credits.ts`
+still contains helpers, but no new code should write balances directly. Read
+[`../AGENTS.md`](../AGENTS.md) and
+[`audits/atai-monetization-engine-audit-2026-11-21.md`](audits/atai-monetization-engine-audit-2026-11-21.md)
+before changing anything here.
+
+---
+
 **Complete reference for how credits work, flow, and are charged**
 
 ---

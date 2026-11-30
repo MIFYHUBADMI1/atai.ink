@@ -1,431 +1,300 @@
 # ✅ Current Implementation Status
 
-**Last Updated**: September 9, 2026  
-**Overall Completion**: ~85%
+**Last updated**: 2026-11-30
+**App version**: 5.0.0
+**Stage**: Active development, pre-launch (no production users assumed)
+**Package manager**: `pnpm` only
+
+This file describes what is actually shipped in the repository. It replaces the
+September 2026 snapshot that described the product as "85% complete" and listed
+code generation and deployment as blockers. Both of those are built and live in
+the codebase.
 
 ---
 
-## 🟢 Fully Implemented & Working
+## How to read this document
 
-### Core Features
+| Label | Meaning |
+|-------|---------|
+| **Implemented** | Code shipped, with tests where the area has them |
+| **Gated** | Shipped but behind a feature flag, rollout, or plan entitlement |
+| **Partial** | Works, with a stated limitation |
+| **Not built** | Deliberately absent — do not promise it in copy |
 
-#### 1. Website Crawling ✅
-- **Smart Crawl Mode** (20 credits)
-  - Map URL to discover pages
-  - Scrape top 7 most relevant pages
-  - Extract screenshots, titles, descriptions
-  - Cache results for 7 days
-  
-- **Deep Crawl Mode** (500-1000 credits)
-  - Recursive crawl up to 50 pages
-  - 15-minute timeout for JavaScript-heavy sites
-  - Web search supplement for blocked sites (Netflix, etc.)
-  - Legacy mode (raw data) vs Heavy mode (AI pipeline)
-  - Database-backed caching
-
-#### 2. AI Planning Pipeline ✅ (7 Stages)
-- **Stage 1: Research Agent** - Gap analysis
-- **Stage 2: Primary Planner** - Specification generation
-- **Stage 3: Independent Critic** - Quality review
-- **Stage 4: Repair Service** - Fix issues
-- **Stage 5: Semantic Validator** - Data consistency (non-blocking)
-- **Stage 6: Sanitizer** - Clean data
-- **Stage 7: Complexity Classifier** - Assign complexity level
-
-**Resilience Features**:
-- Non-critical stages fail gracefully
-- Automatic data sanitization for invalid AI responses
-- Fallback models when primary fails
-- Detailed error messages with recommendations
-
-#### 3. Credit System ✅
-- **Credit Types**:
-  - Subscription credits (monthly, expire)
-  - Permanent credits (never expire)
-  - Oldest-first consumption
-
-- **Operations**:
-  - Reserve → Execute → Charge/Refund pattern
-  - Idempotent transactions
-  - Complete audit trail in credit_ledger
-
-- **Costs**:
-  - Smart Crawl: 20 credits
-  - Deep Crawl Legacy: 500 credits
-  - Deep Crawl Heavy: 1000 credits
-  - Build: 50 credits (planned)
-  - AI Pipeline: 100 credits
-
-#### 4. User Authentication ✅
-- Email/password registration
-- JWT session tokens (httpOnly cookies)
-- Password hashing (bcrypt)
-- Email verification
-- Password reset flow
-- Session management
-
-#### 5. Database ✅
-- MongoDB Atlas (cloud)
-- 15+ collections
-- Proper indexes
-- TTL indexes for cache/sessions
-- Migration scripts
-
-#### 6. Admin Dashboard ✅
-- User management
-- Credit management (grant/deduct)
-- Billing overview
-- Subscription management
-- Webhook monitoring
-- Infrastructure audit logs
-- Planning run logs
-- Transaction history
-
-#### 7. User Dashboard ✅
-- Project list
-- Project creation
-- Credit balance display
-- Project detail view
-- Activity timeline
-
-#### 8. Stripe Integration ✅
-- Credit pack purchases
-- Subscription plans
-- Webhook handling
-- Customer portal
-- Payment records
-- Refunds (admin)
+The source of truth for product rules is [`AGENTS.md`](../AGENTS.md). This file is
+the map; `AGENTS.md` is the detail.
 
 ---
 
-## 🟡 Partially Implemented
+## The product is three surfaces, not one pipeline
 
-### 1. Code Generation 🟡
-**Status**: Scaffold exists, needs completion
+1. **Build** — start from an idea, a reference website, or a GitHub repository;
+   Atai plans it, builds it, and publishes it.
+2. **Connect** — connect a business that already runs (Cursor, Lovable, Bolt,
+   Replit, v0, anything). Atai reads it, proves the domain, connects the app, and
+   never rebuilds or redeploys it.
+3. **Operate & grow** — an AI co-founder, coding-agent handoff, growth and
+   analytics, SEO, money, applications, and teammates.
 
-**What Works**:
-- Specification generation (complete)
-- Basic component templates
-- Page structure planning
-
-**What's Missing**:
-- Actual React component generation from spec
-- Tailwind CSS styling generation
-- Asset optimization
-- Image handling
-- Form generation
-- API route generation
-
-**Files to Complete**:
-- `lib/builder/` (needs implementation)
-- `lib/templates/` (needs expansion)
-
-### 2. Vercel Deployment 🟡
-**Status**: API integration exists, not fully tested
-
-**What Works**:
-- Vercel API client
-- Token authentication
-
-**What's Missing**:
-- Actual deployment flow
-- GitHub repo creation
-- Environment variable setup
-- Domain configuration
-- Build monitoring
-
-**Files to Complete**:
-- `lib/integrations/vercel/` (needs testing)
-- `lib/builder/deploy.ts` (needs implementation)
-
-### 3. Email System 🟡
-**Status**: Resend integrated, limited templates
-
-**What Works**:
-- Email verification
-- Password reset
-
-**What's Missing**:
-- Welcome email
-- Credit low warning
-- Build complete notification
-- Monthly usage reports
-- Marketing emails
-
-**Files to Update**:
-- `lib/email/` (add more templates)
+The build surface and the connected-business surface are intentionally isolated:
+`app/business/**` never links into `/project/**` and vice versa, enforced by
+`lib/connected-business/isolation.test.ts`.
 
 ---
 
-## 🔴 Not Implemented Yet
+## Implemented by area
 
-### 1. Build & Deploy Feature ❌
-**Priority**: HIGH
+### Accounts and authentication
+- Email/password and Google sign-in; GitHub OAuth is also used to connect a
+  repository or bind an identity to a signed-in account.
+- JWT sessions in httpOnly cookies, session revocation, session policy.
+- `requireUser()` refuses unverified accounts by default; a small allowlist of
+  routes works before verification.
+- Password policy is one async gate (`assertPasswordAcceptable`): 10–1,024
+  characters plus a Have I Been Pwned k-anonymity check that fails open.
+- Email verification link opens `ready` and waits for a click (email scanners do
+  not burn the token). Resend has a 3-minute cooldown, 3 per 24h, then a 24h lock.
+- Changing an email re-authenticates, uses a one-time token, marks the new address
+  verified, revokes every session, and notifies the old address.
+- Account deletion and re-authentication flows are implemented.
 
-User cannot actually build/deploy projects yet. The entire flow exists but final connection is missing.
+### Onboarding
+- The mission asks the fork first: **build**, **import** (GitHub), or **connect**
+  (`ONBOARDING_PATHS`, `components/onboarding/path-step.tsx`).
+- `onboarding.path` is validated and stored; it is durable, and the mission does
+  not reappear once onboarding is completed.
+- Founder answers (role, revenue goal, customer scale, time, intent) are turned
+  into a labelled context block for the first plan — they are context, not a
+  survey.
+- Paid plans are recorded only at checkout; the plan footer cannot claim a plan
+  the account is not on.
+- The connect journey also completes onboarding (`recordOnboardingActivation`).
 
-**What's Needed**:
-1. Connect specification → code generator
-2. Test generated code quality
-3. Push to GitHub repo
-4. Deploy to Vercel
-5. Return live URL to user
+### Project creation and planning
+- `/new/idea`, `/new/website`, `/new/github`, `/new/existing`.
+- GitHub is checked before a project row or charge exists (404/401/empty repo are
+  refused); `default_branch`, privacy, and language are stored.
+- A bounded, secret-free GitHub snapshot is read with the user's token, redacted,
+  and added to the build context. Private repos work; public anonymous reads use
+  `raw.githubusercontent.com`.
+- A reused recent project is resumed, not returned dead.
+- Two planning pipelines: **Standard** (single pass) and **Pro** (7 stages:
+  understanding, research, planning, critique, repair, validation, sanitization),
+  plus complexity classification.
+- GitHub plan generation is charged through the same ledger as every other plan.
 
-**Estimated Time**: 1-2 weeks
+### Build, launch, and deployment
+- Builds are launched on **Totalum** (`lib/integrations/totalum`); the generated
+  app runs there. Atai itself is hosted on Vercel, but Vercel is **not** the build
+  provider.
+- Auto-launch after analysis, manual build route, and a launch-reconcile step so a
+  timed-out acknowledgement is checked against Totalum before refunding.
+- Build tiers: Simple 50,000 / Medium 75,000 / Complex 100,000 credits (defaults,
+  admin-editable).
+- Deployment cost: 500 credits per production deployment (default).
+- Pipeline runs are registered with `after()` so a serverless host cannot freeze
+  the run after the response is sent.
+- Build recovery, follow-up edits, version history, export, fork, and visibility.
 
-### 2. Project Editing ❌
-**Priority**: MEDIUM
+### Domains and hosting
+- Free Atai subdomain and custom domains; domain changes are plan-gated and
+  capacity is reserved before the provider runs.
+- Domain claims: one business per hostname, canonical `www` handling, 72h
+  reservations for unverified claims, unique partial index settles races.
+- Ownership verification by meta tag or verification file; the file name is
+  short and hashed. Verification refuses cross-site redirects.
+- Daily re-check of verified domains, claim reminders/expiry notices, and audited
+  support release.
+- Verification tokens are encrypted at rest (AES-256-GCM).
 
-Users cannot edit projects after creation.
+### Connected business (ADR-8)
+- `lib/business/` owns businesses, memberships, applications, and permissions;
+  membership is the authorisation source of truth.
+- Roles: owner, admin, marketer, developer, finance, viewer. Owner differs from
+  admin only by `money.manage`. One owner per business (partial unique index).
+- The operate workspace is `/business/[businessId]` with Overview, Applications,
+  Co-founder reads, Growth, Builder, Plan, Money, Settings, Connection.
+- Existing-business intake: website read (Firecrawl, cleaned and bounded), an
+  assessment written by the founder's engine, three-step setup (assessment →
+  domain proof → connection), and honest per-step completion.
+- Connection truth requires a verified domain **and** a first authenticated call.
+- Rollout is controlled at `/admin/connected-business` (`off | internal | all`);
+  outside the rollout pages and APIs return 404.
+- Migration is preflight → dry-run → apply → verify → rollback, with a guarded
+  rollback that refuses to delete a business that has been used.
+- Permanent deletion is owner-only, re-authenticated, and cascades in one order.
+- Snapshot cache (`BusinessDataProvider`) hydrates one client slice and never
+  bypasses authorisation.
 
-**What's Needed**:
-- Edit project name/description
-- Re-crawl website
-- Manual spec editing UI
-- Version history
+### AI co-founder
+- Dedicated workspace at `/cofounder`, one conversation per scope (account,
+  project, or connected business). The server resolves the scope; the browser
+  cannot choose another transcript.
+- Reads the founder's onboarding, plan, and first site read as untrusted
+  background. Never reads credentials.
+- Tool registry with build-only vs operate-only tools; a business turn cannot
+  propose a build, deploy, or plan-at-build.
+- Streaming charges before the response starts, so an insufficient balance is a
+  real 402; Stop keeps the partial reply.
+- Settings are founder-narrowed: engine tier, persona, name, instructions,
+  background notes, history depth, disabled tools.
+- Pending actions require explicit approval; the approval path re-authorises.
 
-**Estimated Time**: 1 week
+### Coding agents (Builder)
+- Providers: **Cursor** and **Lovable** direct dispatch; **GitHub, Replit, Bolt,
+  v0, GitHub Copilot, Windsurf** receive a structured GitHub Issue.
+- Cursor uses the founder's own API key (encrypted). Lovable uses the founder's
+  own OAuth client over MCP (DCR only for localhost).
+- Approval-first; **Autopilot** is opt-in per connection.
+- Dispatch is an outbox (`builder_dispatch_jobs`) with a lease, retries, and a
+  daily sweep; status polling refreshes runs. A completed run waits for the
+  founder to accept the change.
+- Costs: prompt 10 / task 25 credits (defaults), refunded on failure.
+- Builder unlocks only after the domain is proved. Deleting a business removes
+  its connections, tasks, events, jobs, and OAuth states.
 
-### 3. Team Collaboration ❌
-**Priority**: LOW
+### Growth, analytics, and SEO
+- Growth overview is a discriminated union: measured (runtime) or unmeasured
+  (external site). A site Atai does not host runs **no** metric query and shows an
+  install step, never zeroes.
+- Product analytics: dependency-free browser snippet plus key-authenticated
+  server/SDK events, one normaliser, publishable keys forced to analytics scope,
+  pure summary with a 20,000-event cap and `sampled` flag.
+- SEO audit is a real paid crawl: 100 credits by default, charged before the
+  crawl, refunded exactly on failure, and only against a proved/deployed address.
+- Studio, ads, campaigns, competition research, resources, and lessons exist and
+  are feature-gated per founder where noted.
 
-No multi-user features yet.
+### Billing, credits, and entitlements
+- Money moves only in `lib/billing/credit-service.ts` and verified Dodo webhooks.
+- Credit types: subscription (expiring) and permanent; oldest-first consumption.
+- Ledger is idempotency-keyed and transactional; reversals debit exact grant
+  buckets; refunds link to the grants they funded.
+- Subscription grants, infrastructure lifecycle (fixed-duration, credit-funded),
+  entitlement enforcement, resource reservations, and reconciliation are built.
+- Commercial catalog can be database-authoritative only when both
+  `CATALOG_SOURCE=db` and `CATALOG_DB_PUBLIC_READS=enabled`; otherwise code wins.
+- Public billing config is one source for customer-facing numbers.
+- Referral attribution uses a first-touch cookie; both sides are paid; bonuses are
+  idempotent.
 
-**What's Needed**:
-- Team workspaces
-- Shared credits
-- Role-based permissions
-- Project sharing
+### Admin
+- Pricing control centre, catalog authoring/activation, offers, Dodo products,
+  reconciliation, credit integrity.
+- Domain claims and releases, claim notices and recheck sweeps.
+- Connected-business rollout, builder prompt audit, entitlement hold sweeps.
+- Planning runs, infrastructure, runtime, users, feedback, feature requests,
+  referrals, blog, lessons, resources.
 
-**Estimated Time**: 2-3 weeks
+### Help and guidance
+- In-app `/docs` covers build, connect, co-founder, coding agents, growth,
+  tours, publishing, credits, and more.
+- Extended guides: `/docs/onboarding`, `/docs/runtime-api`,
+  `/docs/database-manager`, `/docs/growth-marketing`, `/docs/troubleshooting`.
+- Guided tours at `/tours` run on the real product; a tour never spends credits,
+  charges money, publishes, or deletes.
+- `llms.txt` / `llms-full.txt` provide machine-readable documentation.
 
-### 4. Analytics Dashboard ❌
-**Priority**: MEDIUM
-
-No usage analytics or insights.
-
-**What's Needed**:
-- PostHog integration
-- Usage metrics
-- Error tracking
-- Performance monitoring
-- User behavior tracking
-
-**Estimated Time**: 1 week
-
-### 5. API Documentation ❌
-**Priority**: LOW
-
-No public API docs yet.
-
-**What's Needed**:
-- OpenAPI/Swagger spec
-- API key generation
-- Rate limiting per key
-- Public API docs site
-
-**Estimated Time**: 1-2 weeks
-
-### 6. SEO Optimization ❌
-**Priority**: LOW
-
-Generated sites have basic SEO.
-
-**What's Needed**:
-- Meta tag optimization
-- Structured data
-- Sitemap generation
-- robots.txt generation
-- Social media tags
-
-**Estimated Time**: 1 week
-
-### 7. Custom Domains ❌
-**Priority**: MEDIUM
-
-Users cannot add custom domains.
-
-**What's Needed**:
-- Domain verification
-- SSL certificate setup
-- DNS configuration
-- Vercel domain API
-
-**Estimated Time**: 1 week
-
-### 8. Export Feature ❌
-**Priority**: LOW
-
-Users cannot download generated code.
-
-**What's Needed**:
-- ZIP file generation
-- GitHub export
-- Download UI
-
-**Estimated Time**: 2-3 days
-
----
-
-## 🐛 Known Issues
-
-### High Priority Bugs
-
-1. **Netflix Deep Crawl Timeout** 🟡
-   - Status: Mitigated with web search supplement
-   - Still times out, but now returns data from web search
-   - Need better handling for heavily protected sites
-
-2. **AI Model Failures** 🟡
-   - Status: Pipeline now resilient to failures
-   - Some free models are unreliable
-   - Need paid model fallbacks for production
-
-### Medium Priority Bugs
-
-3. **Cache Invalidation** 🟡
-   - 7-day TTL may be too long for frequently updated sites
-   - Need manual cache clear option
-
-4. **Credit Race Conditions** 🟢
-   - Status: Fixed with reservation pattern
-   - No longer an issue
-
-### Low Priority Bugs
-
-5. **Slow Page Loads** 🟡
-   - Some pages take 3-5s to load
-   - Need performance optimization
-   - Add loading skeletons
-
-6. **Mobile UI Issues** 🟡
-   - Dashboard not fully responsive
-   - Need mobile-first design
-
----
-
-## 📊 Test Coverage
-
-### What's Tested ✅
-- Credit system logic
-- Research schema validation
-- Critique report structure
-- Database collection schemas
-
-### What's Not Tested ❌
-- API endpoints (no integration tests)
-- UI components (no component tests)
-- End-to-end flows (no E2E tests)
-- Performance tests
-- Load tests
-
-**Action Needed**: Set up testing infrastructure
+### Other shipped surfaces
+- Runtime API + `@atai-group/sdk` (capability router, keys, usage, health).
+- Database Manager, blog/content, lessons and learning paths, resources,
+  feature requests, feedback with attachments, notifications, finances,
+  referrals, explore/fork, competitions.
 
 ---
 
-## 🚀 Production Readiness
+## Partial, gated, or deliberately limited
 
-### Ready for Production ✅
-- User authentication
-- Credit system
-- Database schema
-- Admin dashboard
-- Payment processing
-- Basic crawling
-
-### Not Ready for Production ❌
-- Build & deploy feature (core feature missing!)
-- Error monitoring
-- Performance optimization
-- Load testing
-- Backup strategy
-- Disaster recovery plan
-
-**Recommendation**: Need 2-4 more weeks before launch
+| Area | Status | Note |
+|------|--------|------|
+| Connected business | **Gated** | Rollout `off/internal/all`; outside it the surface answers 404 |
+| Growth features | **Gated** | `seoAudit`, `studio`, `growthTasks`, `campaigns` are per-founder switches |
+| Enterprise plan | **Sales-led** | `custom: true`, `purchaseState: "contact"`; not self-serve |
+| Autonomous agents | **Not launched** | `useAgent` capability exists but has no route; do not attach it to builder follow-ups |
+| Growth tasks | **Partial** | Tasks are tracked, not executed on a timer |
+| Webhook downgrade | **Unused** | `applyWebhookDowngrade` exists but is not wired |
+| Monthly credit grants | **Provisional** | `PROVISIONAL_MONTHLY_CREDITS` is explicitly placeholder data |
+| Webhook recovery | **Manual** | Vercel Hobby rejects sub-daily crons; recovery is manual |
+| Import path | **GitHub only** | No direct Lovable/Bolt/Replit/v0 import; export to GitHub or use connect |
+| Product analytics | **Conditional** | Requires the app to report events; below 3 sessions Atai says so |
+| SEO audit | **Conditional** | Only the proved domain or deployed URL; refuses otherwise |
 
 ---
 
-## 📈 Metrics
+## What is deliberately *not* claimed
 
-### Lines of Code
-- **TypeScript**: ~15,000 lines
-- **React Components**: ~3,000 lines
-- **Tests**: ~500 lines
-
-### Database Stats
-- **Collections**: 15
-- **Indexes**: 40+
-- **Users**: 0 (pre-launch)
-- **Projects**: 0 (pre-launch)
-
-### API Endpoints
-- **Total**: 50+
-- **Public**: 5
-- **User**: 30
-- **Admin**: 15
+- Atai does not rebuild, redeploy, or edit a connected business's existing code.
+- Atai does not publish content or run ads on a founder's behalf.
+- Atai does not claim remote control of handoff providers (Bolt, v0, Replit,
+  Copilot, Windsurf); it writes a GitHub Issue.
+- Explorer is planning-only: 0 production apps and 0 subdomains.
+- A site Atai does not host is not measured until the snippet is installed.
+- Atai does not guarantee income, customers, or business success.
 
 ---
 
-## 🎯 Completion Checklist
+## Current prices and costs (code defaults)
 
-To reach 100% completion:
+Plan prices (`PLAN_PRICING`, USD/month): Explorer 0, Starter 89.99, Growth 199.99,
+Scale 499.99, Enterprise contact.
 
-- [ ] Implement code generation (70% → 90%)
-- [ ] Test Vercel deployment (0% → 100%)
-- [ ] Add more email templates (40% → 80%)
-- [ ] Build project editing UI (0% → 100%)
-- [ ] Set up analytics (0% → 100%)
-- [ ] Write API documentation (0% → 100%)
-- [ ] Add SEO features (0% → 100%)
-- [ ] Implement custom domains (0% → 100%)
-- [ ] Add export feature (0% → 100%)
-- [ ] Set up error monitoring (0% → 100%)
-- [ ] Performance optimization (60% → 90%)
-- [ ] Write E2E tests (0% → 80%)
-- [ ] Mobile responsive UI (60% → 100%)
+Monthly credit grants (`PROVISIONAL_MONTHLY_CREDITS`): Explorer 500,
+Starter 150,000, Growth 400,000, Scale 1,200,000, Enterprise negotiated.
+These are provisional and must be ratified before launch.
 
----
+Welcome bonus: 500 credits on verification (admin-editable).
 
-## 🏁 Launch Readiness
+Permanent packs: 200k / $59, 500k / $119, 1M / $219, 5M / $859, 15M / $2,499.
 
-### MVP Requirements (Must Have)
-- [x] User registration & auth
-- [x] Credit system
-- [x] Website crawling
-- [x] AI analysis
-- [ ] **Code generation** ← BLOCKER
-- [ ] **Build & deploy** ← BLOCKER
-- [x] Payment processing
-- [x] Admin dashboard
+Action costs (defaults, admin-editable in `lib/billing/runtime-config.ts`):
 
-### Nice to Have (Post-Launch)
-- [ ] Team collaboration
-- [ ] API access
-- [ ] Custom domains
-- [ ] Export feature
-- [ ] Advanced analytics
+| Action | Credits |
+|--------|---------|
+| Standard scrape / plan | 5 / 5 |
+| Pro scrape / plan | 100 / 100 |
+| Deep crawl (legacy / heavy) | 500 / 1,000 |
+| Build (simple / medium / complex) | 50,000 / 75,000 / 100,000 |
+| Production deployment | 500 |
+| Connect a business (read + assessment) | 40 + 60 (engine surcharge added) |
+| Co-founder chat message | 2 |
+| Plan analysis | 10 |
+| Auto-complete a section | 8 |
+| SEO audit | 100 |
+| Builder prompt / task | 10 / 25 |
+| Fork (simple / medium / complex) | 15,000 / 45,000 / 50,000 |
 
-**Launch Status**: Blocked on code generation + deployment
+Do not hardcode these in copy. Customer-facing surfaces read
+`getPublicBillingConfig()`; internal defaults live in `runtime-config.ts` and
+`lib/billing/config.ts`.
 
 ---
 
-## 📝 Recent Changes (Last 7 Days)
+## Verification
 
-### September 9, 2026
-- ✅ Fixed pipeline resilience (all stages fault-tolerant)
-- ✅ Added web search supplement for blocked sites
-- ✅ Implemented database-backed caching (replaced in-memory)
-- ✅ Fixed user-facing error messages (removed "Firecrawl" mentions)
-- ✅ Added deep crawl timeout handling (15 minutes)
-- ✅ Created comprehensive documentation folder
+```bash
+npx tsc --noEmit
+npx vitest run
+npm run lint          # zero errors; remaining warnings are pre-existing debt
+```
 
-### September 2-8, 2026
-- ✅ Implemented deep crawl pipeline modes (legacy/heavy)
-- ✅ Fixed credit costs (500/1000 for deep crawl)
-- ✅ Fixed TypeScript build errors (logger signatures, schemas)
-- ✅ Added project understanding schema completeness
-- ✅ Fixed research schema validation
+Real-database integration tests need a replica set:
+
+```bash
+scripts/test-replica-set.sh start
+MONGODB_REPLICA_URI=... pnpm test:integration
+```
+
+Integration tests skip loudly without the URI and never count as passing. Lint
+must report zero errors; CI runs typecheck → lint → tests → build.
 
 ---
 
-**Next**: Read `NEXT_STEPS.md` to see priorities.
+## Where to go next
+
+- Product rules and invariants: [`AGENTS.md`](../AGENTS.md)
+- Monetisation invariants and open gaps:
+  [`docs/audits/atai-monetization-engine-audit-2026-11-21.md`](audits/atai-monetization-engine-audit-2026-11-21.md)
+- Connected-business readiness:
+  [`docs/audits/connected-business-a-prime-5-production-readiness-audit-2026-11-23.md`](audits/connected-business-a-prime-5-production-readiness-audit-2026-11-23.md)
+- Roadmap: [`NEXT_STEPS.md`](NEXT_STEPS.md)
+- User-facing help: `/docs` in the running app

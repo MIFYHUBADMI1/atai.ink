@@ -62,7 +62,7 @@ Let's be specific about what you'd lose if you abandon Atai today:
 |--------|----------------------|
 | User authentication (login, register, sessions, email verify, password reset) | 1-2 weeks |
 | Credit system (buckets, reservation, charge, refund, ledger, idempotency) | 2-3 weeks |
-| Stripe billing (subscriptions, webhooks, credit packs, customer portal) | 2-3 weeks |
+| Dodo billing (subscriptions, webhooks, credit packs, customer portal) | 2-3 weeks |
 | Admin dashboard (users, credits, billing, subscriptions, transactions) | 2-3 weeks |
 | MongoDB schema + 40+ indexes | 1 week |
 | 7-stage AI pipeline (research, plan, critique, repair, validate, sanitize, classify) | 3-4 weeks |
@@ -80,7 +80,7 @@ You now know:
 - How Firecrawl API works, what it can and can't do, how to handle blocked sites
 - How to build resilient AI pipelines with fallbacks
 - How MongoDB indexing actually works in production
-- How Stripe webhooks work and how to handle idempotency
+- How Dodo webhooks work and how to handle idempotency
 - How Next.js 16 App Router works at a deep level
 - How credit systems with reservation patterns work
 - The specific failure modes of AI models (invalid JSON, bad enums, hallucinated values)

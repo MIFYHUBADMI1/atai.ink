@@ -160,6 +160,29 @@ If your message isn't here, search this page for a few of its words — the sect
 ### The free address stopped working
 - *Fix:* check the project is still published and the build succeeded. Re-publish if unsure. If you changed your project's name, the address may have changed too.
 
+**Connecting a business you already run**
+
+### I don't see where to connect my existing business
+- *Fix:* open **New business**, then choose **Already running an application?** — or go straight to `/new/existing`. You do not need to rebuild your site; Atai reads it as it is.
+
+### My website won't prove that it's mine
+- *Cause:* the verification file or meta tag is in the wrong place, or a redirect is sending Atai to another site.
+- *Fix:* put the file in your site root — `public/` on Vercel and Next.js, `public_html` on WordPress — then press **Check** again. If your site redirects to a different domain, prove the address it actually serves. Every address you add must be proved or removed; an unproved address blocks other accounts from connecting that site.
+
+### It says no authenticated call has reached Atai yet
+- *Cause:* the connection key was issued, but your app has not called Atai once.
+- *Fix:* install the key in your app and make one call (the SDK's `health.check()` handshake), then press **Check now**. The status is read live, so a reload is not needed.
+
+### The connection failed with an AI engine error
+- *Fix:* the panel names the engine that failed. Use **Fix the issue** to pick another engine, or **Try again**. You are not charged twice for a step that already finished.
+
+### My Builder is locked
+- *Cause:* a coding agent cannot receive work until the domain is proved.
+- *Fix:* finish the domain step first. Once the website is proved yours, the Builder unlocks on the business overview.
+
+### A guided tour stopped or I can't find it
+- *Fix:* open **Guided tours** from the sidebar (`/tours`). Progress is saved to your account, so you can resume. Tours only appear for features that are switched on for you.
+
 **Database**
 
 ### A table says "not found"

@@ -22,6 +22,8 @@ Open your project first. The growth tools appear in your project's menu (**Growt
 
 If you're not sure where to begin, open the **growth overview** — it points you to the right next step.
 
+If you **connected an existing business** rather than building one, open **Business → Growth**. It reuses the assessment Atai already wrote for your site, shows what to fix first, and offers the same tools against the address you proved.
+
 Two things worth knowing before you start:
 
 - **Growth tools work on published projects.** Some of them (especially the SEO audit) need a live site to look at, because there's nothing to check until your project is published.
@@ -426,6 +428,17 @@ You can't improve what you don't look at, but most dashboards are noise. Track a
 | **Cost per customer** | Are you spending less than a customer is worth? |
 
 Five numbers is enough. Look at them weekly, not hourly — daily numbers bounce around and teach you nothing.
+
+### Product analytics: what happens inside the app
+
+Atai can show you sessions, entry and exit pages, journeys, devices, referrers and where people stop — but only once your app reports events. Install the analytics snippet or create a publishable browser key first.
+
+Two honesty rules matter here:
+
+- A site Atai does not host shows an **install step**, not a grid of zeroes. A number appears only when a real visitor reported one.
+- Below three sessions, Atai says it does not have enough data. It will not invent a trend from nothing.
+
+A publishable key is the only credential that belongs in a page. It can only collect analytics; it cannot read or change your data. Never put a secret runtime key in browser code.
 
 ### A simple weekly check
 

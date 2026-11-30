@@ -1,154 +1,191 @@
-# 📚 Atai — Complete Documentation
+# 📚 Atai — Documentation
 
-**Your full guide for returning from school and picking up where you left off.**  
-*Last updated: September 2026*
+**Last updated**: 2026-11-30
+**App version**: 5.0.0
+**Status**: Active development, pre-launch
 
----
-
-## 🚨 READ THESE FIRST (most important)
-
-| # | File | What it covers | Time |
-|---|------|----------------|------|
-| 1 | **[DONT_QUIT.md](DONT_QUIT.md)** 🛑 | Why you shouldn't abandon this for a new idea | 15 min |
-| 2 | **[WHY_THIS_WILL_WORK.md](WHY_THIS_WILL_WORK.md)** 🔥 | Market validation, numbers, why this wins | 15 min |
-| 3 | **[WHAT_YOU_ALREADY_BUILT.md](WHAT_YOU_ALREADY_BUILT.md)** 🏆 | Every feature that already exists and works | 20 min |
-| 4 | **[START_HERE.md](START_HERE.md)** ⭐ | Entry point, orientation, learning path | 20 min |
+This folder holds the **internal** engineering and product documentation. The
+help pages end users read live in the app at **`/docs`**; several of those pages
+are rendered from the markdown in this folder, so keep the user-facing files in
+sync when behaviour changes.
 
 ---
 
-## 📖 Full Reading Order (Days 1-5)
+## 🎯 The single most important thing to know
 
-### Day 1 — Understand what you built (2-3 hours)
-1. [DONT_QUIT.md](DONT_QUIT.md) — Read before anything else
-2. [WHY_THIS_WILL_WORK.md](WHY_THIS_WILL_WORK.md) — Market & motivation
-3. [WHAT_YOU_ALREADY_BUILT.md](WHAT_YOU_ALREADY_BUILT.md) — Everything that exists
-4. [START_HERE.md](START_HERE.md) — Orientation & checklist
-5. [CURRENT_STATUS.md](CURRENT_STATUS.md) — What's done, what's not
+Atai is **not** an "85% complete app with no code generation". That snapshot is
+obsolete.
 
-### Day 2 — Understand the architecture (3-4 hours)
-6. [SYSTEM_OVERVIEW.md](SYSTEM_OVERVIEW.md) — High-level design
-7. [KEY_FEATURES.md](KEY_FEATURES.md) — Every feature explained
-8. [AI_PIPELINE.md](AI_PIPELINE.md) — 7-stage AI pipeline deep dive
-9. [CREDIT_SYSTEM.md](CREDIT_SYSTEM.md) — Billing mechanics
+The repository ships three surfaces:
 
-### Day 3 — Understand the data (2-3 hours)
-10. [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) — All 15 collections, indexes, queries
+1. **Build** — idea, reference website, or GitHub import → plan → build on
+   Totalum → publish to a subdomain or custom domain.
+2. **Connect** — connect a business that already runs, prove the domain, connect
+   the app, and operate it without rebuilding it.
+3. **Operate & grow** — AI co-founder, coding-agent handoff, growth and product
+   analytics, SEO, money, applications, and teammates.
 
-### Day 4 — Get running & plan (3-4 hours)
-11. [DEVELOPMENT_SETUP.md](DEVELOPMENT_SETUP.md) — Local setup guide
-12. [TROUBLESHOOTING.md](TROUBLESHOOTING.md) — Fix common issues
-13. [NEXT_STEPS.md](NEXT_STEPS.md) — Exact roadmap (what to build and when)
+Billing, credits, entitlements, domains, auth security, admin tooling, guided
+tours, and the runtime API are also implemented. See
+[`CURRENT_STATUS.md`](CURRENT_STATUS.md) for the authoritative, area-by-area
+status and the list of gated or partial features.
 
-### Day 5 — Understand the business (2 hours)
-14. [BUSINESS_STRATEGY.md](BUSINESS_STRATEGY.md) — Go-to-market, pricing, growth
+The product rules and invariants live in [`../AGENTS.md`](../AGENTS.md). Read it
+before changing onboarding, billing, domains, connected business, or the
+co-founder. This file is the index; `AGENTS.md` is the detail.
 
 ---
 
-## 📂 All Files
+## 🚀 Read this first
 
-### 🔥 Motivational (Read When You Want to Quit)
-| File | Purpose |
-|------|---------|
-| [DONT_QUIT.md](DONT_QUIT.md) | Anti-shiny-object-syndrome. Brutally honest about why starting over is wrong. |
-| [WHY_THIS_WILL_WORK.md](WHY_THIS_WILL_WORK.md) | Market size, real numbers, why Atai has an edge. |
-| [WHAT_YOU_ALREADY_BUILT.md](WHAT_YOU_ALREADY_BUILT.md) | Full inventory of every working feature — more than you'll remember. |
-
-### 🗺️ Navigation & Status
-| File | Purpose |
-|------|---------|
-| [START_HERE.md](START_HERE.md) | Your welcome back message. Checklists, orientation, learning path. |
-| [CURRENT_STATUS.md](CURRENT_STATUS.md) | What's 100% done, partially done, and not started. Known bugs. |
-| [NEXT_STEPS.md](NEXT_STEPS.md) | Week-by-week roadmap to launch. Feature priorities. Growth plan. |
-| [BUSINESS_STRATEGY.md](BUSINESS_STRATEGY.md) | $50B market analysis, pricing, revenue projections, go-to-market. |
-
-### 🏗️ Architecture & Technical
-| File | Purpose |
-|------|---------|
-| [SYSTEM_OVERVIEW.md](SYSTEM_OVERVIEW.md) | High-level architecture, all workflows, all integrations. |
-| [KEY_FEATURES.md](KEY_FEATURES.md) | Smart Crawl, Deep Crawl, AI spec, Dodo Payments, models, state machine. |
-| [AI_PIPELINE.md](AI_PIPELINE.md) | 7-stage pipeline in depth — stages, resilience, modes, debugging. |
-| [CREDIT_SYSTEM.md](CREDIT_SYSTEM.md) | Reserve/charge/refund pattern, credit types, idempotency. |
-| [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | All 15 MongoDB collections with TypeScript interfaces + query examples. |
-
-### 🛠️ Developer Guides
-| File | Purpose |
-|------|---------|
-| [DEVELOPMENT_SETUP.md](DEVELOPMENT_SETUP.md) | Install → configure → run → verify. One-day setup guide. |
-| [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Every common error, what causes it, how to fix it. |
+| If you are… | Start here |
+|-------------|-----------|
+| New to the codebase | [`START_HERE.md`](START_HERE.md) |
+| Asking "what works today?" | [`CURRENT_STATUS.md`](CURRENT_STATUS.md) |
+| Asking "what's next?" | [`NEXT_STEPS.md`](NEXT_STEPS.md) |
+| Looking for a rule or invariant | [`../AGENTS.md`](../AGENTS.md) |
+| Editing user help copy | [`ONBOARDING_GUIDE.md`](ONBOARDING_GUIDE.md), [`TROUBLESHOOTING_USER.md`](TROUBLESHOOTING_USER.md) |
+| Touching money | [`audits/atai-monetization-engine-audit-2026-11-21.md`](audits/atai-monetization-engine-audit-2026-11-21.md) |
+| Touching connected business | [`runbooks/connected-business-migration.md`](runbooks/connected-business-migration.md) |
+| Shipping a change | [`DEVELOPMENT_SETUP.md`](DEVELOPMENT_SETUP.md) |
 
 ---
 
-## 🎯 The Single Most Important Thing to Know
+## 🗂️ Documentation map
 
-**The app is 85% complete.**
+### Current — keep these accurate
 
-What's missing is the code generation output — turning the `ApplicationSpecification` (which the AI already generates) into actual downloadable Next.js files.
+| File | What it covers |
+|------|----------------|
+| [`START_HERE.md`](START_HERE.md) | Orientation: what Atai is, repo layout, key modules, how to run it |
+| [`CURRENT_STATUS.md`](CURRENT_STATUS.md) | Area-by-area implementation status, gated features, prices, verification |
+| [`NEXT_STEPS.md`](NEXT_STEPS.md) | Roadmap and open work |
+| [`DEVELOPMENT_SETUP.md`](DEVELOPMENT_SETUP.md) | Local setup, environment variables, commands |
+| [`ONBOARDING_GUIDE.md`](ONBOARDING_GUIDE.md) | User-facing end-to-end guide (renders `/docs/onboarding`) |
+| [`TROUBLESHOOTING_USER.md`](TROUBLESHOOTING_USER.md) | User-facing symptom → cause → fix (renders `/docs/troubleshooting`) |
+| [`GROWTH_MARKETING_PLAYBOOK.md`](GROWTH_MARKETING_PLAYBOOK.md) | User-facing growth playbook (renders `/docs/growth-marketing`) |
+| [`DATABASE_MANAGER.md`](DATABASE_MANAGER.md) | User-facing Database Manager handbook (renders `/docs/database-manager`) |
+| [`RUNTIME_API_SDK_KEYS.md`](RUNTIME_API_SDK_KEYS.md) | User-facing Runtime API, SDK, and API keys (renders `/docs/runtime-api`) |
+| [`DEVELOPER_PORTAL_SETUP.md`](DEVELOPER_PORTAL_SETUP.md) | Developer portal and API key setup |
+| [`runbooks/connected-business-migration.md`](runbooks/connected-business-migration.md) | Preflight → dry-run → apply → verify → rollback procedure |
 
-That's **2-3 weeks of focused work**.
+### Architecture and subsystem references
 
-After that, you can launch.
+| File | What it covers | Note |
+|------|----------------|------|
+| [`AI_PIPELINE.md`](AI_PIPELINE.md) | Analysis → spec → build pipeline | Older; verify against `lib/analysis` |
+| [`SYSTEM_OVERVIEW.md`](SYSTEM_OVERVIEW.md) | Current high-level architecture | Reflects Totalum/Dodo and the three surfaces |
+| [`DATABASE_SCHEMA.md`](DATABASE_SCHEMA.md) | MongoDB collections | Grown well beyond the original 15 collections |
+| [`CREDIT_SYSTEM.md`](CREDIT_SYSTEM.md) | Credits, ledger, consumption | Superseded by `AGENTS.md` + `lib/billing` |
+| [`RUNTIME_API_ARCHITECTURE.md`](RUNTIME_API_ARCHITECTURE.md) | Runtime API design | Current direction |
+| [`RUNTIME_ROUTER.md`](RUNTIME_ROUTER.md) | Capability router and adapters | |
+| [`RUNTIME_API_KEYS.md`](RUNTIME_API_KEYS.md) | API key model and scopes | |
+| [`RUNTIME_AUTH.md`](RUNTIME_AUTH.md) | Runtime authentication | |
+| [`PHASE_11_RUNTIME_CONTROL_CENTER_STATUS.md`](PHASE_11_RUNTIME_CONTROL_CENTER_STATUS.md) | Runtime control centre | |
+| [`ATAI_PHASE2_ARCHITECTURE_DESIGN.md`](ATAI_PHASE2_ARCHITECTURE_DESIGN.md) | Phase 2 design | Historical reference |
+| [`ATAI_PHASE2_REVISION.md`](ATAI_PHASE2_REVISION.md) | Phase 2 revision | Historical reference |
+| [`ATAI_PHASE3_PRELAUNCH_CHECKLIST.md`](ATAI_PHASE3_PRELAUNCH_CHECKLIST.md) | Pre-launch checklist | Historical; re-verify items |
+| [`ATAI_PRICING_PHASE1_READINESS_REPORT.md`](ATAI_PRICING_PHASE1_READINESS_REPORT.md) | Pricing readiness | Historical |
+| [`KEY_FEATURES.md`](KEY_FEATURES.md) | Feature catalogue | Older; `CURRENT_STATUS.md` wins |
+| [`WHAT_YOU_ALREADY_BUILT.md`](WHAT_YOU_ALREADY_BUILT.md) | Progress narrative | Historical |
+| [`BUSINESS_STRATEGY.md`](BUSINESS_STRATEGY.md) | Strategy and positioning | Product context |
+| [`WHY_THIS_WILL_WORK.md`](WHY_THIS_WILL_WORK.md) | Rationale | Product context |
+| [`DONT_QUIT.md`](DONT_QUIT.md) | Founder note | Non-technical |
 
-See `NEXT_STEPS.md` → "CRITICAL PATH" section.
+### Reports, audits, and history
 
----
-
-## ⚡ Quick Reference
-
-### How to start the app
-```powershell
-npm run dev
-# → http://localhost:3000
-```
-
-### How to build (check for errors)
-```powershell
-npm run build
-```
-
-### How to run tests
-```powershell
-npm test
-```
-
-### Where the key logic lives
-```
-lib/analysis/pipeline.ts         ← Crawl + analysis entry point
-lib/planning/orchestrator.ts     ← 7-stage AI pipeline
-lib/credits/credits.ts           ← Credit system
-lib/integrations/firecrawl/      ← Website crawling
-lib/integrations/openrouter/     ← AI model calls
-lib/db/collections.ts            ← Database collections + indexes
-app/api/                         ← All REST API routes
-app/admin/                       ← Admin dashboard
-```
-
-### The tech stack
-```
-Next.js 16 (App Router) + TypeScript + MongoDB + Tailwind CSS
-Firecrawl (crawling) + OpenRouter (AI) + Dodo Payments (billing)
-Vercel (hosting) + Gmail SMTP (email) + ImageKit (CDN)
-```
-
-### Payment provider
-⚠️ **Dodo Payments** — NOT Stripe. Some old docs/comments may say Stripe. Ignore them.
-
-### Production URL
-`https://atai.ink` (single public origin — no subdomains)
-
-### MongoDB Atlas
-Connection string is in `.env.local` → `MONGODB_URI`  
-Dashboard: https://cloud.mongodb.com  
-⚠️ **After 4 months away**: Check if the free-tier cluster was paused and resume it!
+- [`audits/`](audits/) — point-in-time audits (monetisation, security, connected
+  business, guided tours, SEO, competitions, settings, full product).
+- [`history/`](history/) — implementation reports for shipped phases (A6, A7.0–A7.5,
+  public billing config).
+- [`implementation/`](implementation/) — implementation notes.
+- Root-level `*_AUDIT_REPORT.md`, `*_REDESIGN_REPORT.md`, `*_STATUS.md` — older
+  reviews. Treat them as history unless `CURRENT_STATUS.md` says otherwise.
 
 ---
 
-## 💬 If You Have Questions
+## 🧱 Stack at a glance
 
-1. **Ctrl+F in these docs** — comprehensive coverage of everything
-2. **Search the codebase** — files are well-commented
-3. **Git log** — `git log --oneline` shows what changed and when
-4. **Ask Kiro** — AI assistant in the IDE, paste your question + relevant code
+| Layer | Choice |
+|-------|--------|
+| Framework | Next.js (App Router) + React + TypeScript |
+| Styling | Tailwind CSS + shadcn/ui primitives |
+| Database | MongoDB (transactions used for money and business writes) |
+| Auth | Custom JWT sessions, Google OAuth, GitHub OAuth for repo/identity linking |
+| Build provider | **Totalum** (`lib/integrations/totalum`) |
+| Website reading | Firecrawl |
+| AI models | OpenRouter (engine tier per founder, admin-configurable) |
+| Payments | **Dodo** (subscriptions, credit packs, webhooks) |
+| Email | SMTP transport |
+| Media | ImageKit (images are intentionally unoptimised in Next) |
+| Hosting of Atai itself | Vercel (`vercel.json` daily crons) |
+| Package manager | `pnpm` (lockfile committed; do not add `package-lock.json`) |
+
+Built applications run on Totalum, not Vercel. Vercel hosts the Atai product.
 
 ---
 
-*You built something real. Finish it. 🚀*
+## ⚡ Quick commands
+
+```bash
+pnpm install
+pnpm dev
+pnpm build
+pnpm test              # vitest
+pnpm lint              # eslint, flat config
+npx tsc --noEmit
+```
+
+Real-database tests need a replica set:
+
+```bash
+scripts/test-replica-set.sh start
+MONGODB_REPLICA_URI=... pnpm test:integration
+```
+
+CI runs typecheck → lint → tests → build. Lint must report **zero errors**;
+remaining warnings are pre-existing `no-explicit-any` / `no-unused-vars` debt.
+
+---
+
+## 💰 Money rules (read before touching billing)
+
+- Money moves only in `lib/billing/credit-service.ts` (grant / consume / reverse /
+  expire) and `lib/billing/dodo-event-processing.ts` (verified webhooks).
+- Never write a balance field directly. Never grant credits from a route.
+- Plan prices and monthly grants are **code constants** in
+  `lib/billing/entitlements/catalog.ts`; `PROVISIONAL_MONTHLY_CREDITS` is
+  explicitly provisional.
+- Customer-facing numbers come from `getPublicBillingConfig()`; runtime costs come
+  from `lib/billing/runtime-config.ts` and are admin-editable.
+- Refunds reverse the exact grant buckets that funded the payment; a grant with no
+  bucket reference is refused rather than guessed.
+
+---
+
+## ✍️ Writing docs
+
+- The **user-facing** source of truth is the in-app `/docs` experience
+  (`components/docs-content.tsx`, `app/docs/*`) plus the markdown guides listed
+  above. Do not promise a capability the code does not have.
+- Name the real path: **connect** for a business that already runs, **import** for
+  GitHub, **build** for a new idea or reference website.
+- Never promise a direct Lovable/Bolt/Replit/v0 import — those use the connect
+  path or export to GitHub.
+- Do not describe Explorer as able to launch a production app.
+- Do not claim remote control of handoff providers; Atai writes a GitHub Issue.
+- Keep prices and grants out of prose unless they are read from config.
+
+---
+
+## 📍 Product context
+
+**Atai** (Advanced Technologies and AI Enterprises) helps people start, run,
+manage, and grow an online business with AI. It is not an app generator for its
+own sake: planning, building, hosting, operating, and growth are one journey.
+
+It does not promise income, customers, or business success.
+
+- Production: `https://atai.ink`
+- User help: `https://atai.ink/docs`
+- Blog: `https://atai.ink/blog`
