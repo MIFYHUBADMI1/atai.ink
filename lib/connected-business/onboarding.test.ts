@@ -10,7 +10,7 @@ vi.mock("@/lib/db/collections", () => ({
   businessesCol: async () => ({ findOneAndUpdate: mocks.findOneAndUpdate }),
 }))
 
-import { markOnboardingStepComplete, onboardingCompletedStepIds } from "./onboarding"
+import { markOnboardingStepComplete, onboardingCompletedStepIds, unmarkOnboardingStepComplete } from "./onboarding"
 
 const actor = { kind: "user" as const, id: "user_1" }
 
@@ -41,6 +41,19 @@ describe("onboarding progress writes", () => {
       markOnboardingStepComplete({ businessId: "biz_1", actor, stepId: "not-a-step" }),
     ).rejects.toMatchObject({ code: "VALIDATION", status: 422 })
     expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it("clears a manual mark without touching the business timestamp", async () => {
+    await unmarkOnboardingStepComplete({ businessId: "biz_1", actor, stepId: "analytics", now: 456 })
+
+    expect(mocks.findOneAndUpdate).toHaveBeenCalledWith(
+      { id: "biz_1" },
+      {
+        $unset: { "onboarding.steps.analytics": "" },
+        $set: { "onboarding.updatedAt": 456 },
+      },
+      { returnDocument: "after" },
+    )
   })
 
   it("is a 404 when the business no longer exists", async () => {

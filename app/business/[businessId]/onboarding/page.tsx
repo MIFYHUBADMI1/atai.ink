@@ -57,10 +57,14 @@ export default async function BusinessOnboardingPage({
   // Step 2 is done once Atai has actually recorded an analytics event, or the
   // founder marked it complete by hand. A key alone is not evidence of a visit.
   const analyticsReady = await hasAnalyticsEvents(project.id).catch(() => false)
+  const markedStepIds = onboardingCompletedStepIds(business)
   const roadmap = buildOnboardingRoadmap({
     analyticsReady,
-    completedStepIds: onboardingCompletedStepIds(business),
+    completedStepIds: markedStepIds,
   })
+  // Undo only applies to a hand-marked step. Once events exist, the evidence
+  // keeps the step complete, so offering "not complete" would be a lie.
+  const canUnmarkAnalytics = markedStepIds.includes("analytics") && !analyticsReady
 
   return (
     <div className="flex flex-col gap-6">
@@ -75,7 +79,12 @@ export default async function BusinessOnboardingPage({
           </Chip>
         }
       />
-      <OnboardingRoadmapView businessId={business.id} roadmap={roadmap} apiBaseUrl={getAppUrl()} />
+      <OnboardingRoadmapView
+        businessId={business.id}
+        roadmap={roadmap}
+        apiBaseUrl={getAppUrl()}
+        canUnmarkAnalytics={canUnmarkAnalytics}
+      />
     </div>
   )
 }

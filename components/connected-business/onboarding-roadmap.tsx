@@ -27,7 +27,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { postJson } from "@/lib/client/api"
+import { deleteJson, postJson } from "@/lib/client/api"
 import type { OnboardingRoadmap, RoadmapStep } from "@/lib/connected-business/onboarding-roadmap"
 import { cn } from "@/lib/utils"
 
@@ -46,11 +46,14 @@ export function OnboardingRoadmapView({
   businessId,
   roadmap,
   apiBaseUrl,
+  canUnmarkAnalytics,
 }: {
   businessId: string
   roadmap: OnboardingRoadmap
   /** Public Atai origin, for the manual curl examples. */
   apiBaseUrl: string
+  /** True only when step 2 is complete because the founder marked it, not because events exist. */
+  canUnmarkAnalytics: boolean
 }) {
   const router = useRouter()
   const [analyticsOpen, setAnalyticsOpen] = useState(false)
@@ -93,6 +96,7 @@ export function OnboardingRoadmapView({
         open={analyticsOpen}
         onOpenChange={setAnalyticsOpen}
         completed={analyticsCompleted}
+        canUnmark={canUnmarkAnalytics}
         onCompleted={() => router.refresh()}
       />
     </div>
@@ -167,6 +171,7 @@ function AnalyticsDialog({
   open,
   onOpenChange,
   completed,
+  canUnmark,
   onCompleted,
 }: {
   businessId: string
@@ -174,14 +179,15 @@ function AnalyticsDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   completed: boolean
+  canUnmark: boolean
   onCompleted: () => void
 }) {
   const [path, setPath] = useState<SetupPath>("agent")
-  const [marking, setMarking] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   async function markComplete() {
-    setMarking(true)
+    setBusy(true)
     setError(null)
     try {
       await postJson(`/api/businesses/${businessId}/onboarding`, { stepId: "analytics" })
@@ -191,7 +197,21 @@ function AnalyticsDialog({
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not mark this step complete. Please try again.")
     } finally {
-      setMarking(false)
+      setBusy(false)
+    }
+  }
+
+  async function unmarkComplete() {
+    setBusy(true)
+    setError(null)
+    try {
+      await deleteJson(`/api/businesses/${businessId}/onboarding`, { stepId: "analytics" })
+      toast.success("Step reopened.")
+      onCompleted()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not reopen this step. Please try again.")
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -249,15 +269,30 @@ function AnalyticsDialog({
           </div>
 
           <DialogFooter className="mx-0 mb-0">
-            <Button
-              type="button"
-              onClick={markComplete}
-              disabled={marking || completed}
-              className="w-full sm:w-auto"
-            >
-              {marking ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}
-              {completed ? "Step complete" : marking ? "Marking…" : "Mark step complete"}
-            </Button>
+            {completed ? (
+              canUnmark ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={unmarkComplete}
+                  disabled={busy}
+                  className="w-full sm:w-auto"
+                >
+                  {busy ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}
+                  Mark as not complete
+                </Button>
+              ) : (
+                <Button type="button" disabled className="w-full sm:w-auto">
+                  <Check className="mr-2 size-4" aria-hidden />
+                  Step complete
+                </Button>
+              )
+            ) : (
+              <Button type="button" onClick={markComplete} disabled={busy} className="w-full sm:w-auto">
+                {busy ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}
+                {busy ? "Marking…" : "Mark step complete"}
+              </Button>
+            )}
             <DialogClose render={<Button type="button" variant="outline" className="w-full sm:w-auto" />}>
               Close
             </DialogClose>

@@ -234,11 +234,15 @@ export async function postNdjson<T>(
   throw new Error("The co-founder's reply ended before it finished. Please try again.")
 }
 
-export async function deleteJson<T>(url: string): Promise<T> {
+export async function deleteJson<T>(url: string, payload?: unknown): Promise<T> {
   const res = await fetch(url, {
     method: "DELETE",
     credentials: "include",
-    headers: { accept: "application/json" },
+    headers: {
+      accept: "application/json",
+      ...(payload === undefined ? {} : { "content-type": "application/json" }),
+    },
+    body: payload === undefined ? undefined : JSON.stringify(payload),
     signal: jsonSignal(),
   })
   const body = await res.json().catch(() => null)
