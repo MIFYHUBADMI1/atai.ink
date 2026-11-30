@@ -39,6 +39,7 @@ import type { BuilderDashboard } from "@/lib/connected-business/builders/service
 import type { BusinessSnapshot } from "@/lib/connected-business/snapshot"
 import { BUSINESS_REFRESH_INTERVAL_MS } from "@/lib/connected-business/snapshot"
 import type { Theme } from "@/components/theme-provider"
+import { clearBrowserStorage, readLastUserId, writeLastUserId } from "@/lib/auth/session-storage"
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -46,6 +47,9 @@ const SESSION_REFRESH_INTERVAL_MS = 300_000 // 5 minutes — shared-data revalid
 const STALE_THRESHOLD_MS = 300_000 // stale after 5 minutes
 let sessionFetchGeneration = 0
 let sessionInflight: Promise<void> | null = null
+let projectsFetchGeneration = 0
+let creditCostsFetchGeneration = 0
+let themeFetchGeneration = 0
 let businessFetchGeneration = 0
 let businessInflight: { businessId: string; includeBuilder: boolean; promise: Promise<void> } | null = null
 
@@ -170,6 +174,10 @@ interface BusinessSlice {
 // ─── Lifecycle slice ─────────────────────────────────────────────────────────
 
 interface LifecycleSlice {
+  /** Bumped whenever user-scoped caches must be discarded (SWR keys on it). */
+  dataEpoch: number
+  /** Wipe user-scoped slices while keeping the authenticated session. */
+  clearUserScopedData: () => void
   /** Wipe all data — called on logout */
   clearAll: () => void
 }
@@ -181,6 +189,7 @@ type ClientStore = SessionSlice & ProjectsSlice & CreditCostsSlice & BusinessSli
 // ─── Store implementation ────────────────────────────────────────────────────
 
 export const useClientStore = create<ClientStore>((set, get) => ({
+  dataEpoch: 0,
 
   // ── Session ────────────────────────────────────────────────────────────────
 
@@ -196,14 +205,39 @@ export const useClientStore = create<ClientStore>((set, get) => ({
     if (sessionInflight) return sessionInflight
     const generation = ++sessionFetchGeneration
     set({ sessionLoading: true, sessionError: null })
-    sessionInflight = (async () => {
+    let promise: Promise<void> | null = null
+    promise = (async () => {
       try {
         const data = await apiFetch<SessionInfo>("/api/me")
         if (generation !== sessionFetchGeneration) return
+        const previous = get().session
+        const lastUser = readLastUserId()
+        const changedUser = Boolean(previous && previous.userId !== data.userId)
+        const changedStorageUser = Boolean(lastUser && lastUser !== data.userId)
+        const shouldReset = changedUser || changedStorageUser
+        if (shouldReset) get().clearUserScopedData()
+        if (shouldReset) await clearBrowserStorage()
+        if (generation !== sessionFetchGeneration) return
+        writeLastUserId(data.userId)
         set({ session: data, sessionLoading: false, sessionError: null, sessionFetchedAt: Date.now() })
       } catch (e) {
         if (generation !== sessionFetchGeneration) return
-        const signedOut = isUnauthorized(e) || (e instanceof Error && e.name === "TimeoutError")
+        // A timeout is not a sign-out. Only the server saying 401 clears the
+        // session; treating a slow /api/me as signed-out mixed old page data
+        // with a null session and let a later retry resurrect the wrong user.
+        const signedOut = isUnauthorized(e)
+        if (signedOut) {
+          const state = get()
+          const hadUserData = Boolean(
+            state.session || state.projects.length > 0 || state.businessId || readLastUserId(),
+          )
+          if (hadUserData) {
+            get().clearUserScopedData()
+            await clearBrowserStorage()
+            if (generation !== sessionFetchGeneration) return
+            writeLastUserId(null)
+          }
+        }
         set({
           session: signedOut ? null : get().session,
           sessionLoading: false,
@@ -211,10 +245,11 @@ export const useClientStore = create<ClientStore>((set, get) => ({
           sessionFetchedAt: Date.now(),
         })
       } finally {
-        sessionInflight = null
+        if (sessionInflight === promise) sessionInflight = null
       }
     })()
-    return sessionInflight
+    sessionInflight = promise
+    return promise
   },
 
   invalidateSession: async () => {
@@ -257,11 +292,14 @@ export const useClientStore = create<ClientStore>((set, get) => ({
       set({ projectsLoading: false, projectsFetchedAt: Date.now() })
       return
     }
+    const generation = ++projectsFetchGeneration
     set({ projectsLoading: true, projectsError: null })
     try {
       const data = await apiFetch<{ projects: ProjectSummary[] }>("/api/projects")
+      if (generation !== projectsFetchGeneration) return
       set({ projects: data.projects, projectsLoading: false, projectsFetchedAt: Date.now() })
     } catch (e) {
+      if (generation !== projectsFetchGeneration) return
       set({
         projectsLoading: false,
         projectsError: e instanceof Error ? e.message : "Failed to load projects",
@@ -283,11 +321,14 @@ export const useClientStore = create<ClientStore>((set, get) => ({
   fetchCreditCosts: async () => {
     // Only fetch once per session — cost table doesn't change at runtime
     if (get().creditCosts || get().creditCostsLoading) return
+    const generation = ++creditCostsFetchGeneration
     set({ creditCostsLoading: true })
     try {
       const data = await apiFetch<CreditCostTable>("/api/credit-costs")
+      if (generation !== creditCostsFetchGeneration) return
       set({ creditCosts: data, creditCostsLoading: false, creditCostsFetchedAt: Date.now() })
     } catch {
+      if (generation !== creditCostsFetchGeneration) return
       set({ creditCostsLoading: false })
     }
   },
@@ -437,11 +478,14 @@ export const useClientStore = create<ClientStore>((set, get) => ({
 
   fetchTheme: async () => {
     if (get().themeFetched || get().themeLoading) return
+    const generation = ++themeFetchGeneration
     set({ themeLoading: true })
     try {
       const data = await apiFetch<{ theme: Theme }>("/api/user/theme")
+      if (generation !== themeFetchGeneration) return
       set({ theme: data.theme, themeFetched: true, themeLoading: false })
     } catch {
+      if (generation !== themeFetchGeneration) return
       set({ themeFetched: true, themeLoading: false })
     }
   },
@@ -458,19 +502,19 @@ export const useClientStore = create<ClientStore>((set, get) => ({
 
   // ── Lifecycle ──────────────────────────────────────────────────────────────
 
-  clearAll: () => {
-    const timer = get()._sessionTimer
-    if (timer) clearInterval(timer)
-    const businessTimer = get()._businessTimer
-    if (businessTimer) clearInterval(businessTimer)
+  clearUserScopedData: () => {
+    // Invalidate every read that could still be in flight for the previous
+    // account. A response that lands after this point is ignored instead of
+    // repopulating the store under the new session.
+    projectsFetchGeneration++
+    creditCostsFetchGeneration++
+    themeFetchGeneration++
     businessFetchGeneration++
     businessInflight = null
+    const businessTimer = get()._businessTimer
+    if (businessTimer) clearInterval(businessTimer)
     set({
-      session: null,
-      sessionLoading: false,
-      sessionError: null,
-      sessionFetchedAt: null,
-      _sessionTimer: null,
+      dataEpoch: get().dataEpoch + 1,
       projects: [],
       projectsLoading: false,
       projectsError: null,
@@ -495,10 +539,30 @@ export const useClientStore = create<ClientStore>((set, get) => ({
       themeLoading: false,
     })
   },
+
+  clearAll: () => {
+    const timer = get()._sessionTimer
+    if (timer) clearInterval(timer)
+    const businessTimer = get()._businessTimer
+    if (businessTimer) clearInterval(businessTimer)
+    sessionFetchGeneration++
+    sessionInflight = null
+    get().clearUserScopedData()
+    set({
+      session: null,
+      sessionLoading: false,
+      sessionError: null,
+      sessionFetchedAt: null,
+      _sessionTimer: null,
+      _businessTimer: null,
+    })
+  },
+
 }))
 
 // ─── Convenience selectors (stable references, no re-render on unrelated changes) ──
 
+export const selectDataEpoch = (s: ClientStore) => s.dataEpoch
 export const selectSession = (s: ClientStore) => s.session
 export const selectSessionLoading = (s: ClientStore) => s.sessionLoading
 export const selectProjects = (s: ClientStore) => s.projects

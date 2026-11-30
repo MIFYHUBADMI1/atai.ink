@@ -140,9 +140,12 @@ export function humanizeAuthError(error: unknown): string {
 }
 
 export async function refreshSessionAfterAuth() {
-  // The session cookie is already set at this point — a slow /api/me (dev
-  // compiles, cold DB) must not strand a successful sign-in on the auth
-  // screen. Retry briefly before giving up.
+  // The cookie now belongs to the new account. Wipe the old session and every
+  // user-scoped slice first: returning early because an old session object was
+  // still in memory is how the previous account's data survived a sign-in.
+  useClientStore.getState().clearAll()
+  // A slow /api/me (dev compiles, cold DB) must not strand a successful
+  // sign-in on the auth screen. Retry briefly before giving up.
   for (let attempt = 0; attempt < 4; attempt++) {
     await useClientStore.getState().fetchSession()
     if (useClientStore.getState().session?.user) return

@@ -259,16 +259,26 @@ describe("setSessionCookie — scope follows the request origin", () => {
     expect(options.secure).toBe(true) // canonical is https ⇒ no silent downgrade
   })
 
-  it("clearSessionCookie deletes with the SAME domain it set", async () => {
+  it("setSessionCookie removes both variants before writing the new cookie", async () => {
+    requestFrom({ host: "mirrorsite.atai.ink", proto: "https" })
+    await setSessionCookie("tok")
+    expect(mockCookiesDelete).toHaveBeenCalledWith({ name: "Atai_session", path: "/" })
+    expect(mockCookiesDelete).toHaveBeenCalledWith({ name: "Atai_session", path: "/", domain: ".atai.ink" })
+    expect(mockCookiesSet).toHaveBeenCalledTimes(1)
+  })
+
+  it("clearSessionCookie deletes the host-only and domain variants", async () => {
     // ResponseCookies.delete takes ONE options object in this Next version —
     // passing (name, options) would silently no-op the domain-scoped delete.
     requestFrom({ host: "mirrorsite.atai.ink", proto: "https" })
     await clearSessionCookie()
+    expect(mockCookiesDelete).toHaveBeenCalledWith({ name: "Atai_session", path: "/" })
     expect(mockCookiesDelete).toHaveBeenCalledWith({ name: "Atai_session", path: "/", domain: ".atai.ink" })
 
     mockCookiesDelete.mockClear()
     requestFrom({ host: "localhost:3000" })
     await clearSessionCookie()
+    expect(mockCookiesDelete).toHaveBeenCalledWith({ name: "Atai_session", path: "/" })
     expect(mockCookiesDelete).toHaveBeenCalledWith({ name: "Atai_session", path: "/", domain: undefined })
   })
 })

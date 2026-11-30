@@ -100,6 +100,8 @@ describe("proxy — session gate still applies elsewhere", () => {
   it("admits a request WITH a session cookie", () => {
     const result = proxy(runtimeRequest("/api/projects", { sessionId: "cookie-present" }))
     expect(result.headers.get("x-middleware-Next")).toBe("1")
+    expect(result.headers.get("cache-control")).toBe("private, no-store")
+    expect(result.headers.get("vary")).toBe("Cookie")
   })
 
   it("ignores non-API paths", () => {

@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation"
 import { useState } from "react"
-import { mutate } from "swr"
 import { LogOut, Shield, User, Users, Palette } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
@@ -16,7 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useSession, postJson } from "@/lib/client/api"
-import { useClientStore } from "@/lib/store/client-store"
+import { resetClientSession } from "@/lib/auth/session-reset"
 import { toast } from "sonner"
 
 function initials(name: string): string {
@@ -29,7 +28,6 @@ function initials(name: string): string {
 export function AccountMenu() {
   const router = useRouter()
   const { session, isLoading } = useSession()
-  const clearAll = useClientStore((s) => s.clearAll)
   const [signingOut, setSigningOut] = useState(false)
 
   if (isLoading) {
@@ -44,12 +42,11 @@ export function AccountMenu() {
     setSigningOut(true)
     try {
       await postJson("/api/auth/logout")
-      // Clear the Zustand client store (session, projects, credit costs)
-      clearAll()
-      // Also wipe the SWR in-memory cache for any remaining SWR hooks
-      await mutate(() => true, undefined, { revalidate: false })
-      // Full page reload — tears down all React state ensuring a clean slate
-      window.location.href = "/login"
+      // Clear Zustand, SWR, localStorage/sessionStorage/IndexedDB/cache and
+      // tell other tabs. The full navigation then tears down component timers
+      // and Next's router cache.
+      await resetClientSession({ clearStorage: true, broadcast: "signed-out" })
+      window.location.replace("/login")
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't sign out. Please try again.")
       setSigningOut(false)

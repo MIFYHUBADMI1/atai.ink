@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
 import { buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -12,6 +11,8 @@ import {
   verifySessionCode,
 } from "@/lib/auth/client-intent"
 import { cn } from "@/lib/utils"
+import { useClientStore } from "@/lib/store/client-store"
+import { finishSignIn } from "@/lib/auth/session-reset"
 
 /**
  * Landing page for OAuth sign-ins (Google/GitHub) that hit the session cap.
@@ -23,7 +24,6 @@ export function SessionVerifyClient({
 }: {
   searchParams: Promise<{ vid?: string; next?: string; email?: string }>
 }) {
-  const router = useRouter()
   const [params, setParams] = useState<{ vid?: string; next?: string; email?: string } | null>(null)
   const [code, setCode] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -55,10 +55,10 @@ export function SessionVerifyClient({
     event.preventDefault()
     setError(null)
     setSubmitting(true)
+    const hadSession = Boolean(useClientStore.getState().session)
     try {
       await verifySessionCode(code.trim())
-      router.push(destination)
-      router.refresh()
+      await finishSignIn(destination, { clearStorage: hadSession })
     } catch (err) {
       setError(humanizeAuthError(err))
       setSubmitting(false)

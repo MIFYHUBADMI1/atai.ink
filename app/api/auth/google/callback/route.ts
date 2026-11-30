@@ -19,6 +19,13 @@ function withReferralWelcome(path: string, bonus: number): string {
   return `${base}${separator}welcome=referral&bonus=${bonus}${hash ? `#${hash}` : ""}`
 }
 
+/** Lets the landing tab tell other tabs that the shared cookie changed. */
+function withOAuthLanding(path: string): string {
+  const [base, hash] = path.split("#")
+  const separator = base.includes("?") ? "&" : "?"
+  return `${base}${separator}auth=oauth${hash ? `#${hash}` : ""}`
+}
+
 /**
  * Google OAuth callback (spec section 3). Verifies the CSRF `state`,
  * exchanges the code for a verified ID token, then either:
@@ -150,7 +157,7 @@ export async function GET(req: Request) {
     const token = await createSession(user.id)
     await setSessionCookie(token)
 
-    return NextResponse.redirect(`${appUrl}${next}`)
+    return NextResponse.redirect(`${appUrl}${withOAuthLanding(next)}`)
   } catch (e) {
     logger.error("api.auth.google.callback", "OAuth callback failed", { stage, errorName: e instanceof Error ? e.name : "UnknownError", errorMessage: e instanceof Error ? e.message : String(e) })
     const params = new URLSearchParams({ error: "google_auth_failed", stage })

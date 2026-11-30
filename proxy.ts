@@ -44,6 +44,17 @@ export function referralCodeFrom(request: NextRequest): string | null {
  * is why Google and GitHub signups arrived unattributed. First touch wins so a
  * later link cannot steal attribution from the one a founder actually used.
  */
+/**
+ * Authenticated API responses are per-account. Mark them private and
+ * uncacheable here as a floor: a route that forgets `Cache-Control` must not
+ * let a browser or shared proxy serve Account A's JSON to Account B.
+ */
+function privateApi(response: NextResponse): NextResponse {
+  response.headers.set("Cache-Control", "private, no-store")
+  response.headers.set("Vary", "Cookie")
+  return response
+}
+
 function withReferral(request: NextRequest, response: NextResponse): NextResponse {
   const code = referralCodeFrom(request)
   if (!code || request.cookies.get(REFERRAL_COOKIE)?.value) return response
@@ -154,14 +165,16 @@ export function proxy(request: NextRequest) {
   if (!hasSession) {
     return withReferral(
       request,
-      NextResponse.json(
-        { ok: false, error: { code: "UNAUTHORIZED", message: "Please sign in to continue." } },
-        { status: 401 },
+      privateApi(
+        NextResponse.json(
+          { ok: false, error: { code: "UNAUTHORIZED", message: "Please sign in to continue." } },
+          { status: 401 },
+        ),
       ),
     )
   }
 
-  return withReferral(request, NextResponse.next())
+  return withReferral(request, privateApi(NextResponse.next()))
 }
 
 export const config = {

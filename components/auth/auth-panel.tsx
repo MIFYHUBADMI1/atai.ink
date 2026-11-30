@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
 import { Mail } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -25,6 +24,8 @@ import {
   verifySessionCode,
 } from "@/lib/auth/client-intent"
 import { cn } from "@/lib/utils"
+import { useClientStore } from "@/lib/store/client-store"
+import { finishSignIn } from "@/lib/auth/session-reset"
 
 const COPY: Record<
   Extract<AuthView, "login" | "signup" | "forgot" | "forgot-sent" | "session-verify">,
@@ -66,7 +67,7 @@ export function AuthPanel({
   view: AuthView
   onViewChange: (view: AuthView) => void
   next: string
-  onAuthenticated: (destination: string) => void
+  onAuthenticated: (destination: string, options?: { clearStorage?: boolean }) => void
   onBusyChange?: (busy: boolean) => void
   showBrand?: boolean
   showHeading?: boolean
@@ -129,6 +130,7 @@ export function AuthPanel({
     event.preventDefault()
     setError(null)
     setBusy(true)
+    const hadSession = Boolean(useClientStore.getState().session)
     try {
       const result = await loginWithPassword(email, password)
       if (result?.sessionVerificationRequired) {
@@ -137,7 +139,7 @@ export function AuthPanel({
         setBusy(false)
         return
       }
-      onAuthenticated(next)
+      onAuthenticated(next, { clearStorage: hadSession })
     } catch (err) {
       setError(humanizeAuthError(err))
       setBusy(false)
@@ -148,9 +150,10 @@ export function AuthPanel({
     event.preventDefault()
     setError(null)
     setBusy(true)
+    const hadSession = Boolean(useClientStore.getState().session)
     try {
       await verifySessionCode(sessionCode.trim())
-      onAuthenticated(next)
+      onAuthenticated(next, { clearStorage: hadSession })
     } catch (err) {
       setError(humanizeAuthError(err))
       setBusy(false)
@@ -193,6 +196,7 @@ export function AuthPanel({
       return
     }
     setBusy(true)
+    const hadSession = Boolean(useClientStore.getState().session)
     try {
       const result = await registerWithPassword({
         name,
@@ -205,7 +209,7 @@ export function AuthPanel({
           `You joined through ${result.referrerName ? `${result.referrerName}'s` : "a friend's"} referral link — ${result.referralBonus!.toLocaleString()} bonus credits added.`,
         )
       }
-      onAuthenticated(next)
+      onAuthenticated(next, { clearStorage: hadSession })
     } catch (err) {
       setError(humanizeAuthError(err))
       setBusy(false)
@@ -514,7 +518,6 @@ export function AuthPageAdapter({
   next?: string
   initialError?: string
 }) {
-  const router = useRouter()
   const [view, setView] = useState<AuthView>(initialView)
   const destination = sanitizeNext(next)
 
@@ -531,9 +534,8 @@ export function AuthPageAdapter({
         next={destination}
         showBrand={false}
         showHeading={false}
-        onAuthenticated={(href) => {
-          router.push(href)
-          router.refresh()
+        onAuthenticated={(href, options) => {
+          void finishSignIn(href, options)
         }}
       />
     </div>

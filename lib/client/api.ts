@@ -107,7 +107,7 @@ function unwrap<T>(body: unknown, status: number): T {
 }
 
 export async function jsonFetcher<T>(url: string): Promise<T> {
-  const res = await fetch(url, { headers: { accept: "application/json" }, credentials: "include" })
+  const res = await fetch(url, { headers: { accept: "application/json" }, credentials: "include", cache: "no-store" })
   const body = await res.json().catch(() => null)
   return unwrap<T>(body, res.status)
 }
@@ -279,12 +279,19 @@ export function useSession() {
     const onVisible = () => {
       if (document.visibilityState !== "visible") return
       const { sessionFetchedAt, sessionLoading } = useClientStore.getState()
-      if (!sessionLoading && (!sessionFetchedAt || Date.now() - sessionFetchedAt > 300_000)) {
+      // Focus/visibility is the first chance this tab gets to notice that the
+      // shared cookie was changed by another tab. Re-read after a short floor
+      // so normal tab switching cannot hammer /api/me.
+      if (!sessionLoading && (!sessionFetchedAt || Date.now() - sessionFetchedAt > 30_000)) {
         void useClientStore.getState().fetchSession()
       }
     }
     document.addEventListener("visibilitychange", onVisible)
-    return () => document.removeEventListener("visibilitychange", onVisible)
+    window.addEventListener("focus", onVisible)
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible)
+      window.removeEventListener("focus", onVisible)
+    }
   }, [])
 
   return {

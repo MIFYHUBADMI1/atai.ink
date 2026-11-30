@@ -1,6 +1,6 @@
 "use client"
 
-import { useRouter } from "next/navigation"
+import { useRef } from "react"
 import {
   Dialog,
   DialogContent,
@@ -12,6 +12,7 @@ import { AuthPanel } from "@/components/auth/auth-panel"
 import { useAuthModal } from "@/components/auth/auth-context"
 import { takePendingStart } from "@/lib/auth/client-intent"
 import { useClientStore } from "@/lib/store/client-store"
+import { finishSignIn } from "@/lib/auth/session-reset"
 
 function focusComposer() {
   const el = document.querySelector<HTMLTextAreaElement>(".lp-composer textarea")
@@ -19,8 +20,8 @@ function focusComposer() {
 }
 
 export function AuthModal() {
-  const router = useRouter()
   const { isOpen, view, next, busy, closeAuth, setView, setBusy } = useAuthModal()
+  const signingIn = useRef(false)
 
   return (
     <Dialog
@@ -31,9 +32,9 @@ export function AuthModal() {
           window.setTimeout(focusComposer, 0)
           // A modal dismissed without signing in must not leave the start
           // intent armed: the pending start would otherwise auto-run on the
-          // next /start visit. After a successful sign-in the session is
-          // already set here, so the continuation stays intact.
-          if (!useClientStore.getState().session) takePendingStart()
+          // next /start visit. A successful sign-in keeps it for the full
+          // navigation that `finishSignIn` is about to perform.
+          if (!signingIn.current && !useClientStore.getState().session) takePendingStart()
         }
       }}
     >
@@ -53,10 +54,10 @@ export function AuthModal() {
           next={next}
           isOpen={isOpen}
           onBusyChange={setBusy}
-          onAuthenticated={(destination) => {
+          onAuthenticated={(destination, options) => {
+            signingIn.current = true
             closeAuth(true)
-            router.push(destination)
-            router.refresh()
+            void finishSignIn(destination, options)
           }}
         />
       </DialogContent>

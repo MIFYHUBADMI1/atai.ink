@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
-import { mutate } from "swr"
+import { useSWRConfig } from "swr"
 import { toast } from "sonner"
 import { CreditGateDialog } from "@/components/billing/credit-gate-dialog"
 import { postJson } from "@/lib/client/api"
@@ -25,6 +25,7 @@ export function canResumeCreditAction(pending: CreditShortfall, available: numbe
 }
 
 export function CreditGateProvider({ children }: { children: ReactNode }) {
+  const { mutate } = useSWRConfig()
   const router = useRouter()
   const session = useClientStore(selectSession)
   const [shortfall, setShortfall] = useState<CreditShortfall | null>(null)
@@ -108,7 +109,7 @@ export function CreditGateProvider({ children }: { children: ReactNode }) {
     } finally {
       running.current = false
     }
-  }, [router])
+  }, [router, mutate])
 
   useEffect(() => {
     if (!session || returnedFor.current === session.userId || !hasPaymentHandoff()) return

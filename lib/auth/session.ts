@@ -153,29 +153,54 @@ export async function evictOldestSessions(userId: string, keep: number): Promise
   return result.deletedCount ?? 0
 }
 
+/**
+ * Delete both possible shapes of the session cookie.
+ *
+ * A host-only cookie and a `.atai.ink` cookie are different cookies even when
+ * they share a name. If a legacy host-only cookie survives next to the current
+ * domain cookie, the browser sends both and `cookies().get()` may return the
+ * old account's token — the session then appears to switch between accounts.
+ * Always delete the host-only variant and the request's domain variant before
+ * writing or clearing the session.
+ */
+async function deleteSessionCookieVariants(
+  jar: Awaited<ReturnType<typeof cookies>>,
+  domain: string | undefined,
+): Promise<void> {
+  jar.delete({ name: COOKIE, path: "/" })
+  if (domain) jar.delete({ name: COOKIE, path: "/", domain })
+}
+
 export async function setSessionCookie(token: string): Promise<void> {
   const jar = await cookies()
+  const domain = await sessionCookieDomain()
+  await deleteSessionCookieVariants(jar, domain)
   jar.set(COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: await isSecureOrigin(),
     path: "/",
-    domain: await sessionCookieDomain(),
+    domain,
     maxAge: SESSION_TTL_MS / 1000,
   })
 }
 
 export async function clearSessionCookie(): Promise<void> {
   const jar = await cookies()
-  // Deletion only removes a cookie whose name+path+DOMAIN match. A session set
-  // on `.atai.ink` therefore has to be deleted with that same attribute, or
-  // logout would leave the old cookie live in the browser.
-  jar.delete({ name: COOKIE, path: "/", domain: await sessionCookieDomain() })
+  await deleteSessionCookieVariants(jar, await sessionCookieDomain())
+}
+
+async function getSessionTokens(): Promise<string[]> {
+  const jar = await cookies()
+  const all = typeof jar.getAll === "function" ? jar.getAll(COOKIE) : []
+  const tokens = all.map((cookie) => cookie.value).filter(Boolean)
+  if (tokens.length > 0) return tokens
+  const single = jar.get(COOKIE)?.value
+  return single ? [single] : []
 }
 
 async function getSessionToken(): Promise<string | null> {
-  const jar = await cookies()
-  return jar.get(COOKIE)?.value ?? null
+  return (await getSessionTokens())[0] ?? null
 }
 
 interface CurrentPrincipal {
@@ -268,10 +293,13 @@ export async function requireAdmin(): Promise<UserDoc> {
 }
 
 export async function destroyCurrentSession(): Promise<void> {
-  const token = await getSessionToken()
-  if (token) {
+  const tokens = await getSessionTokens()
+  if (tokens.length > 0) {
     const col = await sessionsCol()
-    await col.deleteOne({ tokenHash: hashToken(token) })
+    // If a legacy host-only cookie survived beside the domain cookie, the
+    // browser sent both. Logout must revoke every one it sent, not just the
+    // first one `cookies().get()` happened to return.
+    await col.deleteMany({ tokenHash: { $in: tokens.map(hashToken) } })
   }
   await clearSessionCookie()
 }

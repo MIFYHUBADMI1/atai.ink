@@ -9,7 +9,7 @@ export async function POST() {
     // from being served after the session cookie has been destroyed.
     return ok({ success: true }, {
       headers: {
-        "Clear-Site-Data": '"cache", "cookies"',
+        "Clear-Site-Data": '"cache", "cookies", "storage"',
         "Cache-Control": "no-store",
       },
     })

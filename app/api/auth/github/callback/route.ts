@@ -158,7 +158,7 @@ export async function GET(req: Request) {
     const token = await createSession(user.id)
     await setSessionCookie(token)
 
-    return NextResponse.redirect(`${appUrl}${safePath}`)
+    return NextResponse.redirect(`${appUrl}${withQuery(safePath, "auth", "oauth")}`)
   } catch (e) {
     logger.error("api.auth.github.callback", "OAuth callback failed", {
       stage,
