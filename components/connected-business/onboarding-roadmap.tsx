@@ -1,0 +1,412 @@
+"use client"
+
+import { useState, type ReactNode } from "react"
+import { useRouter } from "next/navigation"
+import { toast } from "sonner"
+import {
+  Bot,
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  Circle,
+  Copy,
+  Loader2,
+  Users,
+} from "lucide-react"
+
+import { AnalyticsKeyCard } from "@/components/connected-business/analytics-key-card"
+import { SdkSetupCard } from "@/components/connected-business/sdk-setup-card"
+import { Chip } from "@/components/connected-business/page-ui"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { postJson } from "@/lib/client/api"
+import type { OnboardingRoadmap, RoadmapStep } from "@/lib/connected-business/onboarding-roadmap"
+import { cn } from "@/lib/utils"
+
+type SetupPath = "agent" | "manual"
+
+/**
+ * The ten-step "Getting started" roadmap.
+ *
+ * Progress is shown, not hidden: a founder can see how far they have come and
+ * what is next. Step 2 is the only interactive step today — it opens the
+ * analytics setup that used to live in Settings — and completion is re-read
+ * from the server after a key is created, a brief is downloaded or the founder
+ * marks it done by hand.
+ */
+export function OnboardingRoadmapView({
+  businessId,
+  roadmap,
+  apiBaseUrl,
+}: {
+  businessId: string
+  roadmap: OnboardingRoadmap
+  /** Public Atai origin, for the manual curl examples. */
+  apiBaseUrl: string
+}) {
+  const router = useRouter()
+  const [analyticsOpen, setAnalyticsOpen] = useState(false)
+  const percent = roadmap.total > 0 ? Math.round((roadmap.completed / roadmap.total) * 100) : 0
+  const analyticsCompleted = roadmap.steps.find((step) => step.id === "analytics")?.state === "completed"
+
+  return (
+    <div className="flex flex-col gap-6">
+      <section className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Your progress</p>
+            <p className="mt-1 text-sm font-medium">
+              {roadmap.completed} of {roadmap.total} steps complete
+            </p>
+          </div>
+          <Chip tone={roadmap.completed === roadmap.total ? "success" : "primary"}>{percent}%</Chip>
+        </div>
+        <div
+          className="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted"
+          role="progressbar"
+          aria-valuenow={percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Onboarding progress"
+        >
+          <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${percent}%` }} />
+        </div>
+      </section>
+
+      <ol className="flex flex-col gap-3">
+        {roadmap.steps.map((step) => (
+          <StepRow key={step.id} step={step} onOpenAnalytics={() => setAnalyticsOpen(true)} />
+        ))}
+      </ol>
+
+      <AnalyticsDialog
+        businessId={businessId}
+        apiBaseUrl={apiBaseUrl}
+        open={analyticsOpen}
+        onOpenChange={setAnalyticsOpen}
+        completed={analyticsCompleted}
+        onCompleted={() => router.refresh()}
+      />
+    </div>
+  )
+}
+
+function StepRow({ step, onOpenAnalytics }: { step: RoadmapStep; onOpenAnalytics: () => void }) {
+  const isCompleted = step.state === "completed"
+  const isCurrent = step.state === "current"
+
+  return (
+    <li
+      className={cn(
+        "rounded-2xl border p-4 sm:p-5",
+        isCurrent ? "border-primary/40 bg-primary/5" : "border-border/80 bg-card",
+      )}
+    >
+      <div className="flex items-start gap-3">
+        <span
+          className={cn(
+            "mt-0.5 grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold",
+            isCompleted
+              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+              : isCurrent
+                ? "bg-primary text-primary-foreground"
+                : "bg-muted text-muted-foreground",
+          )}
+          aria-hidden
+        >
+          {isCompleted ? <CheckCircle2 className="size-4" /> : step.number}
+        </span>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-semibold tracking-tight">{step.title}</p>
+            <StatusChip state={step.state} placeholder={step.placeholder} />
+          </div>
+          <p className="mt-1 text-sm leading-6 text-muted-foreground">{step.description}</p>
+
+          {step.action === "analytics" ? (
+            <Button
+              type="button"
+              size="sm"
+              variant={isCompleted ? "outline" : "default"}
+              className="mt-3 w-full sm:w-auto"
+              onClick={onOpenAnalytics}
+            >
+              {isCompleted ? "Review setup" : "Open setup"}
+              <ChevronRight className="ml-1 size-4" aria-hidden />
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    </li>
+  )
+}
+
+function StatusChip({ state, placeholder }: { state: RoadmapStep["state"]; placeholder?: boolean }) {
+  if (state === "completed") return <Chip tone="success">Completed</Chip>
+  if (state === "current") return <Chip tone="primary">Current step</Chip>
+  return (
+    <Chip tone="muted">
+      <Circle className="size-2.5" aria-hidden />
+      {placeholder ? "Coming soon" : "Upcoming"}
+    </Chip>
+  )
+}
+
+function AnalyticsDialog({
+  businessId,
+  apiBaseUrl,
+  open,
+  onOpenChange,
+  completed,
+  onCompleted,
+}: {
+  businessId: string
+  apiBaseUrl: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  completed: boolean
+  onCompleted: () => void
+}) {
+  const [path, setPath] = useState<SetupPath>("agent")
+  const [marking, setMarking] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function markComplete() {
+    setMarking(true)
+    setError(null)
+    try {
+      await postJson(`/api/businesses/${businessId}/onboarding`, { stepId: "analytics" })
+      toast.success("Step marked complete.")
+      onOpenChange(false)
+      onCompleted()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not mark this step complete. Please try again.")
+    } finally {
+      setMarking(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="w-[calc(100vw-1rem)] max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 sm:max-w-3xl">
+        <div className="flex max-h-[92svh] flex-col">
+          <div className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
+            <DialogHeader className="pr-8">
+              <DialogTitle className="text-lg sm:text-xl">Onboard Atai Analytics</DialogTitle>
+              <DialogDescription>
+                Install the browser snippet and send the events Atai needs to advise you. Use your AI coding agent or
+                do it yourself — both end in the same place.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="mt-4 flex flex-col gap-4">
+              <AnalyticsKeyCard businessId={businessId} onChanged={onCompleted} />
+
+              <div className="flex flex-col gap-2">
+                <p className="text-sm font-medium">How do you want to finish this?</p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="tablist" aria-label="Setup path">
+                  <PathButton
+                    active={path === "agent"}
+                    icon={<Bot className="size-4" aria-hidden />}
+                    title="With your AI agent"
+                    hint="Hand the brief to your coding agent"
+                    onClick={() => setPath("agent")}
+                  />
+                  <PathButton
+                    active={path === "manual"}
+                    icon={<Users className="size-4" aria-hidden />}
+                    title="Manually or with your team"
+                    hint="Follow the steps yourself, no agent"
+                    onClick={() => setPath("manual")}
+                  />
+                </div>
+              </div>
+
+              {path === "agent" ? (
+                <div className="flex flex-col gap-3">
+                  <SdkSetupCard businessId={businessId} onChanged={onCompleted} />
+                  <Callout title="What to do next">
+                    Download the brief, hand it to your coding agent, and say <em>“follow this brief”</em>. The agent
+                    installs the SDK, adds the browser snippet and sends the events. When it reports the health check
+                    succeeded, visits and conversions appear on Growth within a minute.
+                  </Callout>
+                </div>
+              ) : (
+                <ManualAnalyticsGuide apiBaseUrl={apiBaseUrl} />
+              )}
+
+              {error ? <p className="text-sm text-destructive">{error}</p> : null}
+            </div>
+          </div>
+
+          <DialogFooter className="mx-0 mb-0">
+            <Button
+              type="button"
+              onClick={markComplete}
+              disabled={marking || completed}
+              className="w-full sm:w-auto"
+            >
+              {marking ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}
+              {completed ? "Step complete" : marking ? "Marking…" : "Mark step complete"}
+            </Button>
+            <DialogClose render={<Button type="button" variant="outline" className="w-full sm:w-auto" />}>
+              Close
+            </DialogClose>
+          </DialogFooter>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function PathButton({
+  active,
+  icon,
+  title,
+  hint,
+  onClick,
+}: {
+  active: boolean
+  icon: ReactNode
+  title: string
+  hint: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={cn(
+        "flex min-w-0 items-start gap-3 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        active
+          ? "border-primary/50 bg-primary/5 ring-1 ring-primary/20"
+          : "border-border bg-card hover:bg-accent/60",
+      )}
+    >
+      <span
+        className={cn(
+          "grid size-8 shrink-0 place-items-center rounded-lg",
+          active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
+        )}
+        aria-hidden
+      >
+        {icon}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-sm font-medium">{title}</span>
+        <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">{hint}</span>
+      </span>
+    </button>
+  )
+}
+
+function ManualAnalyticsGuide({ apiBaseUrl }: { apiBaseUrl: string }) {
+  const origin = apiBaseUrl.replace(/\/+$/, "")
+  const curl = `curl -s ${origin}/api/runtime/v1 \\\n  -H "Authorization: Bearer $ATAI_API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"capability":"analytics","operation":"track","input":{"events":[{"name":"signup","kind":"conversion"}]}}'`
+
+  return (
+    <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4">
+      <div className="min-w-0">
+        <p className="text-sm font-semibold">Do it yourself, or hand it to your team</p>
+        <p className="mt-1 text-sm leading-6 text-muted-foreground">
+          Nothing here needs an AI agent. Step 1 alone starts recording visits; the rest is optional.
+        </p>
+      </div>
+
+      <ManualStep index={1} title="Add the browser snippet">
+        <p className="text-sm leading-6 text-muted-foreground">
+          Create a browser key in <strong>Measure your site</strong> above, then paste the snippet into the{" "}
+          <code>&lt;head&gt;</code> of every page. One layout or template file is usually enough. This records page
+          views, route changes, clicks, time on page and where visitors came from — no other code.
+        </p>
+      </ManualStep>
+
+      <ManualStep index={2} title="Send conversions from your server (optional)">
+        <p className="text-sm leading-6 text-muted-foreground">
+          Conversions such as signup or purchase need a server call. Install the SDK, keep the runtime key in a server
+          environment variable, and call <code>atai.analytics.track</code>.
+        </p>
+        <CopyLine text="npm install @atai-group/sdk@^1.1.0" />
+        <CopyLine text={curl} />
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">
+          The runtime key is in the downloadable brief (the AI-agent tab). Keep it on the server only — never in the
+          browser. The plain HTTP example above works without the SDK.
+        </p>
+      </ManualStep>
+
+      <ManualStep index={3} title="Check it arrived, then mark it done">
+        <p className="text-sm leading-6 text-muted-foreground">
+          Open your site and click around. Visits appear on Growth within a minute. When you can see them — or when
+          your team confirms the change is live — press <strong>Mark step complete</strong> below.
+        </p>
+      </ManualStep>
+    </div>
+  )
+}
+
+function ManualStep({ index, title, children }: { index: number; title: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 gap-3 border-t border-border/70 pt-4 first:border-t-0 first:pt-0">
+      <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold">
+        {index}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium">{title}</p>
+        <div className="mt-1 flex flex-col gap-2">{children}</div>
+      </div>
+    </div>
+  )
+}
+
+function CopyLine({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+      toast.success("Copied.")
+    } catch {
+      toast.error("Could not copy — select the text and copy it manually.")
+    }
+  }
+
+  return (
+    <div className="relative min-w-0">
+      <pre className="min-w-0 overflow-x-auto rounded-lg border border-border bg-background p-3 pr-12 text-xs">
+        <code className="break-all whitespace-pre-wrap">{text}</code>
+      </pre>
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        onClick={copy}
+        className="absolute right-2 top-2"
+        aria-label="Copy"
+      >
+        {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
+      </Button>
+    </div>
+  )
+}
+
+function Callout({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="rounded-xl border border-primary/20 bg-primary/5 p-4">
+      <p className="text-sm font-medium">{title}</p>
+      <p className="mt-1 text-sm leading-6 text-muted-foreground">{children}</p>
+    </div>
+  )
+}

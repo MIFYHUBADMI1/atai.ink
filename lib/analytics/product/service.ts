@@ -52,6 +52,18 @@ export async function getProductAnalytics(
   return summariseProduct(events, { windowDays: days, since, sampled })
 }
 
+/**
+ * Has this project ever recorded an analytics event?
+ *
+ * A cheap existence check for onboarding: one indexed lookup, stopped after the
+ * first match, so a roadmap render never scans a project's event history.
+ */
+export async function hasAnalyticsEvents(projectId: string): Promise<boolean> {
+  const col = await analyticsEventsCol()
+  const count = await col.countDocuments({ projectId }, { limit: 1 })
+  return count > 0
+}
+
 /** How the snippet is installed, in one string a founder can paste. */
 export function collectorSnippet(publishableKey: string, origin = "https://atai.ink"): string {
   return `<script defer src="${origin}/atai-analytics.js" data-atai-key="${publishableKey}"></script>`

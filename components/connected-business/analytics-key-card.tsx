@@ -17,7 +17,14 @@ import { postJson } from "@/lib/client/api"
  * The key is shown once, with the snippet that uses it, because a founder who
  * has to hunt for the install line does not install it.
  */
-export function AnalyticsKeyCard({ businessId }: { businessId: string }) {
+export function AnalyticsKeyCard({
+  businessId,
+  onChanged,
+}: {
+  businessId: string
+  /** Fired once a key exists, so a parent roadmap can re-read its completion. */
+  onChanged?: () => void
+}) {
   const [secret, setSecret] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -35,6 +42,7 @@ export function AnalyticsKeyCard({ businessId }: { businessId: string }) {
       )
       setSecret(created.key.secret)
       toast.success("Browser key created — copy it now, it is shown once.")
+      onChanged?.()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not create the key")
     } finally {

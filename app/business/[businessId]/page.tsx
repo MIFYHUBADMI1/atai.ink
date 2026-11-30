@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Code2, Globe, ShieldQuestion } from "lucide-react"
+import { Code2, Globe, Rocket, ShieldQuestion } from "lucide-react"
 
 import { BusinessSummaryHeader } from "@/components/connected-business/business-summary-header"
 import { EmptyPanel, SectionCard } from "@/components/connected-business/page-ui"
@@ -78,6 +78,19 @@ export default async function BusinessOverviewPage({
         connectionHref={setupComplete ? `/business/${business.id}/connection` : undefined}
         askHref={`/cofounder?scope=business&scopeId=${encodeURIComponent(business.id)}`}
       />
+
+      {setupComplete ? (
+        <SectionCard
+          icon={Rocket}
+          title="Onboard your application or business"
+          description="Ten guided steps that take Atai from connected to genuinely useful — analytics, goals, campaigns and more. Your progress is saved as you go."
+          actions={
+            <Link href={`/business/${business.id}/onboarding`} className={buttonVariants()}>
+              Start onboarding
+            </Link>
+          }
+        />
+      ) : null}
 
       {setupComplete ? null : (
         <BusinessProfile

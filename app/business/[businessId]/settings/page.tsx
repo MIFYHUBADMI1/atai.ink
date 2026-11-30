@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation"
+import Link from "next/link"
+import { BarChart3 } from "lucide-react"
 
 import { AppError } from "@/lib/errors"
 
-import { PageHero } from "@/components/connected-business/page-ui"
-import { AnalyticsKeyCard } from "@/components/connected-business/analytics-key-card"
-import { SdkSetupCard } from "@/components/connected-business/sdk-setup-card"
+import { PageHero, SectionCard } from "@/components/connected-business/page-ui"
+import { buttonVariants } from "@/components/ui/button"
 import { BusinessWorkspace } from "@/components/connected-business/business-workspace"
 import { businessPageContext } from "@/lib/connected-business/page-context"
 import { businessSections } from "@/lib/connected-business/sections"
@@ -44,8 +45,16 @@ export default async function BusinessSettingsPage({
         showTabBar={false}
         showHeader={false}
       />
-      <AnalyticsKeyCard businessId={business.id} />
-      <SdkSetupCard businessId={business.id} />
+      <SectionCard
+        icon={BarChart3}
+        title="Analytics & SDK setup"
+        description="Measure your site and install the Atai SDK from the Getting started roadmap, where your setup progress is tracked and step 2 walks you through both."
+        actions={
+          <Link href={`/business/${business.id}/onboarding`} className={buttonVariants({ size: "sm" })}>
+            Open getting started
+          </Link>
+        }
+      />
     </div>
   )
 }

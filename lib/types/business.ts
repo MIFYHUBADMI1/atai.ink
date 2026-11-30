@@ -72,6 +72,23 @@ export interface BusinessDoc {
   archivedFrom?: BusinessStatus
   restoredBy?: string
   restoredAt?: number
+  /** Progress through the post-connection "Getting started" roadmap. Only
+   *  steps a founder marks complete by hand are stored here; evidence-based
+   *  completion (a key, a recorded event) is derived on read. */
+  onboarding?: BusinessOnboardingProgress
+}
+
+/** One roadmap step a founder marked complete. Evidence-derived steps are not
+ *  written here, so the record is always "someone said this is done". */
+export interface BusinessOnboardingStepRecord {
+  completedAt: number
+  completedBy?: string
+  source: "manual"
+}
+
+export interface BusinessOnboardingProgress {
+  steps?: Record<string, BusinessOnboardingStepRecord>
+  updatedAt?: number
 }
 
 export interface ConnectedApplicationDoc {
