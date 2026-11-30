@@ -102,6 +102,27 @@ describe("client store session isolation", () => {
     expect(useClientStore.getState().business).toBeNull()
   })
 
+  it("keeps the refresh timer alive until the last consumer unmounts", () => {
+    vi.useFakeTimers()
+    try {
+      const store = useClientStore.getState()
+      store.startSessionRefresh()
+      store.startSessionRefresh()
+      expect(useClientStore.getState()._sessionTimer).not.toBeNull()
+      expect(useClientStore.getState()._sessionTimerRefs).toBe(2)
+
+      store.stopSessionRefresh()
+      expect(useClientStore.getState()._sessionTimer).not.toBeNull()
+      expect(useClientStore.getState()._sessionTimerRefs).toBe(1)
+
+      store.stopSessionRefresh()
+      expect(useClientStore.getState()._sessionTimer).toBeNull()
+      expect(useClientStore.getState()._sessionTimerRefs).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("keeps the session when /api/me times out", async () => {
     useClientStore.setState({ session: session("account_a") })
     vi.stubGlobal("fetch", vi.fn(async () => {

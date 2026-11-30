@@ -3,6 +3,8 @@ import { cookies } from "next/headers"
 import { randomBytes } from "node:crypto"
 import { buildGoogleAuthUrl } from "@/lib/auth/google"
 import { handleRouteError } from "@/lib/api/respond"
+import { safeNextPath } from "@/lib/auth/safe-next"
+import { requestIsSecure } from "@/lib/auth/request-secure"
 
 const REFERRAL_COOKIE = "Atai_referral"
 const REFERRAL_CODE_RE = /^ATAI-[A-Z0-9](?:[A-Z0-9-]{1,28}[A-Z0-9])$/
@@ -15,12 +17,13 @@ export async function GET(req: Request) {
   try {
     const requestUrl = new URL(req.url)
     const requestedNext = requestUrl.searchParams.get("next")
-    const next = requestedNext && requestedNext.startsWith("/") && !requestedNext.startsWith("//") ? requestedNext : "/workspace"
+    const next = safeNextPath(requestedNext, "/workspace")
     const refCode = requestUrl.searchParams.get("ref")?.trim().toUpperCase()
     // `connect=1` marks an explicit "link Google to my signed-in account"
     // intent. The callback verifies the current session before linking — it
     // never creates a session or switches accounts in this mode.
     const connect = requestUrl.searchParams.get("connect") === "1"
+    const secure = requestIsSecure(req)
     const state = randomBytes(16).toString("hex")
     const url = buildGoogleAuthUrl(state)
     const encodedNext = Buffer.from(next).toString("base64url")
@@ -31,7 +34,7 @@ export async function GET(req: Request) {
     jar.set(STATE_COOKIE, stateWithNext, {
       httpOnly: true,
       sameSite: "lax",
-      secure: true,
+      secure,
       path: "/",
       maxAge: 60 * 10,
     })
@@ -39,7 +42,7 @@ export async function GET(req: Request) {
       jar.set(REFERRAL_COOKIE, refCode, {
         httpOnly: true,
         sameSite: "lax",
-        secure: true,
+        secure,
         path: "/",
         maxAge: 60 * 60 * 24 * 30,
       })

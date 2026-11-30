@@ -14,8 +14,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useSession, postJson } from "@/lib/client/api"
-import { resetClientSession } from "@/lib/auth/session-reset"
+import { useSession } from "@/lib/client/api"
+import { signOutClient } from "@/lib/auth/session-reset"
 import { toast } from "sonner"
 
 function initials(name: string): string {
@@ -41,12 +41,9 @@ export function AccountMenu() {
   async function handleSignOut() {
     setSigningOut(true)
     try {
-      await postJson("/api/auth/logout")
-      // Clear Zustand, SWR, localStorage/sessionStorage/IndexedDB/cache and
-      // tell other tabs. The full navigation then tears down component timers
-      // and Next's router cache.
-      await resetClientSession({ clearStorage: true, broadcast: "signed-out" })
-      window.location.replace("/login")
+      // Clears Zustand, SWR, localStorage/sessionStorage/IndexedDB/cache and
+      // tells other tabs, then performs a full navigation.
+      await signOutClient()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't sign out. Please try again.")
       setSigningOut(false)

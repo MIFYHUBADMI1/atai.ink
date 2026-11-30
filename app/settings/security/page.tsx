@@ -6,6 +6,7 @@ import useSWR from "swr"
 import { SettingsShell } from "@/components/settings/settings-shell"
 import { ChangeEmailDialog } from "@/components/settings/change-email-dialog"
 import { postJson, deleteJson, jsonFetcher, useSession } from "@/lib/client/api"
+import { leaveClientSession, signOutClient } from "@/lib/auth/session-reset"
 import { changeEmailFormError } from "@/lib/settings/change-email"
 import { emailChangeUiState, type EmailChangeState } from "@/lib/settings/email-change-ui"
 import { Button } from "@/components/ui/button"
@@ -220,7 +221,7 @@ export default function SecuritySettingsPage() {
         const target = confirmAction.session
         await deleteJson(`/api/auth/sessions?id=${encodeURIComponent(target.id)}`)
         if (target.isCurrent) {
-          window.location.href = "/login"
+          await leaveClientSession("/login")
           return
         }
         toast.success("Session revoked")
@@ -241,7 +242,7 @@ export default function SecuritySettingsPage() {
       await postJson("/api/me/delete-account", isPasswordUser
         ? { confirm: true, currentPassword: deletePassword }
         : { confirm: true, confirmEmail: deleteEmail })
-      window.location.href = "/"
+      await leaveClientSession("/")
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : "Failed to delete account")
       setDeleteLoading(false)
@@ -544,9 +545,9 @@ export default function SecuritySettingsPage() {
               variant="destructive"
               onClick={async () => {
                 try {
-                  await postJson("/api/auth/logout")
-                } finally {
-                  window.location.href = "/login"
+                  await signOutClient()
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Couldn't sign out. Please try again.")
                 }
               }}
             >

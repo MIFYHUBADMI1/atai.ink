@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import { EmailVerificationGateView, type EmailGateFeedback } from "@/components/auth/email-verification-gate-view"
 import { jsonFetcher, postJson, useSession, type SessionInfo } from "@/lib/client/api"
+import { signOutClient } from "@/lib/auth/session-reset"
 import type { VerificationResendState } from "@/lib/auth/verification-resend"
 
 type ResendResult = (
@@ -169,9 +170,9 @@ export function EmailVerificationGate({
 
   async function handleSignOut() {
     try {
-      await postJson("/api/auth/logout")
-    } finally {
-      router.replace("/login")
+      await signOutClient()
+    } catch {
+      setFeedback({ kind: "error", message: "We couldn't sign you out. Please try again." })
     }
   }
 

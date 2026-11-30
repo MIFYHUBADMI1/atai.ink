@@ -106,8 +106,14 @@ function unwrap<T>(body: unknown, status: number): T {
   throw new Error(`Request failed (${status})`)
 }
 
+const JSON_TIMEOUT_MS = 15_000
+
+function jsonSignal(): AbortSignal {
+  return AbortSignal.timeout(JSON_TIMEOUT_MS)
+}
+
 export async function jsonFetcher<T>(url: string): Promise<T> {
-  const res = await fetch(url, { headers: { accept: "application/json" }, credentials: "include", cache: "no-store" })
+  const res = await fetch(url, { headers: { accept: "application/json" }, credentials: "include", cache: "no-store", signal: jsonSignal() })
   const body = await res.json().catch(() => null)
   return unwrap<T>(body, res.status)
 }
@@ -118,6 +124,7 @@ export async function postJson<T>(url: string, payload?: unknown): Promise<T> {
     credentials: "include",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: payload === undefined ? undefined : JSON.stringify(payload),
+    signal: jsonSignal(),
   })
   const body = await res.json().catch(() => null)
   return unwrap<T>(body, res.status)
@@ -129,6 +136,7 @@ export async function putJson<T>(url: string, payload?: unknown): Promise<T> {
     credentials: "include",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: payload === undefined ? undefined : JSON.stringify(payload),
+    signal: jsonSignal(),
   })
   const body = await res.json().catch(() => null)
   return unwrap<T>(body, res.status)
@@ -137,8 +145,10 @@ export async function putJson<T>(url: string, payload?: unknown): Promise<T> {
 export async function patchJson<T>(url: string, payload?: unknown): Promise<T> {
   const res = await fetch(url, {
     method: "PATCH",
+    credentials: "include",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: payload === undefined ? undefined : JSON.stringify(payload),
+    signal: jsonSignal(),
   })
   const body = await res.json().catch(() => null)
   return unwrap<T>(body, res.status)
@@ -227,7 +237,9 @@ export async function postNdjson<T>(
 export async function deleteJson<T>(url: string): Promise<T> {
   const res = await fetch(url, {
     method: "DELETE",
+    credentials: "include",
     headers: { accept: "application/json" },
+    signal: jsonSignal(),
   })
   const body = await res.json().catch(() => null)
   return unwrap<T>(body, res.status)

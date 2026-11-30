@@ -95,6 +95,8 @@ interface SessionSlice {
   sessionFetchedAt: number | null
   /** Background refresh timer id */
   _sessionTimer: ReturnType<typeof setInterval> | null
+  /** Number of mounted consumers sharing the timer */
+  _sessionTimerRefs: number
 
   fetchSession: () => Promise<void>
   /** Immediately re-fetch session (e.g. after a build or top-up changes credits) */
@@ -198,6 +200,7 @@ export const useClientStore = create<ClientStore>((set, get) => ({
   sessionError: null,
   sessionFetchedAt: null,
   _sessionTimer: null,
+  _sessionTimerRefs: 0,
 
   fetchSession: () => {
     // In-flight dedup: N components calling fetchSession simultaneously share
@@ -259,6 +262,8 @@ export const useClientStore = create<ClientStore>((set, get) => ({
   },
 
   startSessionRefresh: () => {
+    const refs = get()._sessionTimerRefs + 1
+    set({ _sessionTimerRefs: refs })
     const existing = get()._sessionTimer
     if (existing) return // already running
     const timer = setInterval(() => {
@@ -272,6 +277,9 @@ export const useClientStore = create<ClientStore>((set, get) => ({
   },
 
   stopSessionRefresh: () => {
+    const refs = Math.max(0, get()._sessionTimerRefs - 1)
+    set({ _sessionTimerRefs: refs })
+    if (refs > 0) return
     const timer = get()._sessionTimer
     if (timer) {
       clearInterval(timer)
@@ -554,6 +562,7 @@ export const useClientStore = create<ClientStore>((set, get) => ({
       sessionError: null,
       sessionFetchedAt: null,
       _sessionTimer: null,
+      _sessionTimerRefs: 0,
       _businessTimer: null,
     })
   },

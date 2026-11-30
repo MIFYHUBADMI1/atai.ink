@@ -2,6 +2,7 @@ import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import { findUserByEmail, normalizeEmail, toPublicUser, touchLastLogin } from "@/lib/auth/users"
 import { verifyPassword, verifyPasswordWithoutUser } from "@/lib/auth/crypto"
 import { createSession, setSessionCookie, sessionLimitReached } from "@/lib/auth/session"
+import { applySessionCookieHeaders } from "@/lib/auth/session-cookie"
 import { issueSessionVerificationCode } from "@/lib/auth/session-verification"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { AppError } from "@/lib/errors"
@@ -64,9 +65,9 @@ export async function POST(req: Request) {
 
     await touchLastLogin(user.id)
     const token = await createSession(user.id)
-    await setSessionCookie(token)
+    const cookieHeaders = await setSessionCookie(token)
 
-    return ok({ user: toPublicUser(user) })
+    return applySessionCookieHeaders(ok({ user: toPublicUser(user) }), cookieHeaders)
   } catch (e) {
     return handleRouteError("api.auth.login", e)
   }

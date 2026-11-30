@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server"
 import { cookies } from "next/headers"
+import { randomBytes } from "node:crypto"
 import { exchangeGoogleCode } from "@/lib/auth/google"
 import { findUserByEmail, findUserByGoogleId, createGoogleUser, linkGoogleToUser, linkGoogleIdentity, touchLastLogin } from "@/lib/auth/users"
 import { createSession, setSessionCookie, sessionLimitReached, getCurrentUser } from "@/lib/auth/session"
+import { applySessionCookieHeaders } from "@/lib/auth/session-cookie"
+import { safeNextPath } from "@/lib/auth/safe-next"
+import { OAUTH_MARKER_COOKIE, withOAuthLanding } from "@/lib/auth/oauth-landing"
 import { issueSessionVerificationCode } from "@/lib/auth/session-verification"
 import { getAppUrl } from "@/lib/env"
 import { logger } from "@/lib/logging/logger"
@@ -17,13 +21,6 @@ function withReferralWelcome(path: string, bonus: number): string {
   const [base, hash] = path.split("#")
   const separator = base.includes("?") ? "&" : "?"
   return `${base}${separator}welcome=referral&bonus=${bonus}${hash ? `#${hash}` : ""}`
-}
-
-/** Lets the landing tab tell other tabs that the shared cookie changed. */
-function withOAuthLanding(path: string): string {
-  const [base, hash] = path.split("#")
-  const separator = base.includes("?") ? "&" : "?"
-  return `${base}${separator}auth=oauth${hash ? `#${hash}` : ""}`
 }
 
 /**
@@ -50,7 +47,7 @@ export async function GET(req: Request) {
     const [stateNonce, encodedNext, intent] = state?.split(".") ?? []
     const [expectedNonce] = expectedState?.split(".") ?? []
     const nextFromState = encodedNext ? Buffer.from(encodedNext, "base64url").toString("utf8") : "/workspace"
-    const safeNext = nextFromState.startsWith("/") && !nextFromState.startsWith("//") ? nextFromState : "/workspace"
+    const safeNext = safeNextPath(nextFromState, "/workspace")
     const isConnect = intent === "connect"
 
     if (!code || !stateNonce || !expectedNonce || stateNonce !== expectedNonce) {
@@ -60,6 +57,17 @@ export async function GET(req: Request) {
     stage = "exchange"
     const profile = await exchangeGoogleCode(code)
 
+    // A Google identity that Google itself has not verified cannot prove
+    // ownership of the address. Reject it before account lookup, linking or
+    // creation — including the new-user path, which previously skipped this.
+    if (!profile.emailVerified) {
+      return NextResponse.redirect(
+        isConnect
+          ? `${appUrl}${safeNext}?error=google_email_unverified`
+          : `${appUrl}/login?error=google_email_unverified`,
+      )
+    }
+
     // Explicit "Connect Google" flow: the visitor is already signed in and
     // asked to link this Google identity to THEIR account. We never resolve
     // by email or create/switch sessions here — just bind the googleId.
@@ -68,9 +76,6 @@ export async function GET(req: Request) {
       const current = await getCurrentUser()
       if (!current) {
         return NextResponse.redirect(`${appUrl}/login?error=google_connect_login_required`)
-      }
-      if (!profile.emailVerified) {
-        return NextResponse.redirect(`${appUrl}${safeNext}?error=google_email_unverified`)
       }
       const alreadyLinked = await findUserByGoogleId(profile.googleId)
       if (alreadyLinked && alreadyLinked.id !== current.id) {
@@ -93,12 +98,8 @@ export async function GET(req: Request) {
       stage = "find-email-user"
       const existingByEmail = await findUserByEmail(profile.email)
       if (existingByEmail) {
-        // Linking a Google identity onto an existing password account must
-        // require a verified Google email — otherwise anyone who can put an
-        // arbitrary unverified address on a Google profile could take over
-        // that account.
-        if (!profile.emailVerified) {
-          return NextResponse.redirect(`${appUrl}/login?error=google_email_unverified`)
+        if (existingByEmail.googleId && existingByEmail.googleId !== profile.googleId) {
+          return NextResponse.redirect(`${appUrl}/login?error=google_already_linked`)
         }
         await linkGoogleToUser(existingByEmail.id, profile.googleId, profile.imageUrl)
         user = { ...existingByEmail, googleId: profile.googleId }
@@ -132,10 +133,7 @@ export async function GET(req: Request) {
       return NextResponse.redirect(`${appUrl}/login?error=account_${reason}`)
     }
 
-    const next = withReferralWelcome(
-      nextFromState.startsWith("/") && !nextFromState.startsWith("//") ? nextFromState : "/workspace",
-      referralBonus,
-    )
+    const next = withReferralWelcome(safeNext, referralBonus)
 
     // Session cap: confirm via emailed code before evicting old sessions.
     // Without SMTP (local dev) we fall through to normal session creation.
@@ -155,9 +153,18 @@ export async function GET(req: Request) {
     await touchLastLogin(user.id)
     stage = "create-session"
     const token = await createSession(user.id)
-    await setSessionCookie(token)
+    const cookieHeaders = await setSessionCookie(token)
+    const nonce = randomBytes(16).toString("hex")
+    const response = NextResponse.redirect(`${appUrl}${withOAuthLanding(next, nonce)}`)
+    response.cookies.set(OAUTH_MARKER_COOKIE, nonce, {
+      httpOnly: false,
+      sameSite: "lax",
+      secure: appUrl.startsWith("https://"),
+      path: "/",
+      maxAge: 60,
+    })
 
-    return NextResponse.redirect(`${appUrl}${withOAuthLanding(next)}`)
+    return applySessionCookieHeaders(response, cookieHeaders)
   } catch (e) {
     logger.error("api.auth.google.callback", "OAuth callback failed", { stage, errorName: e instanceof Error ? e.name : "UnknownError", errorMessage: e instanceof Error ? e.message : String(e) })
     const params = new URLSearchParams({ error: "google_auth_failed", stage })

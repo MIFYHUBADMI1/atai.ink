@@ -7,6 +7,7 @@ import {
   clearPendingStartServer,
 } from "@/lib/start/pending-store"
 import type { PendingStart } from "@/lib/auth/client-intent"
+import { safeNextPath } from "@/lib/auth/safe-next"
 
 export async function GET() {
   try {
@@ -25,7 +26,7 @@ export async function POST(req: Request) {
     // its sessionStorage copy, which is what carries the OAuth/email handoff.
     const user = await requireUser()
     const body = (await req.json().catch(() => ({}))) as PendingStart
-    if (!body?.prompt?.trim() || !body.href?.startsWith("/") || body.href.startsWith("//")) {
+    if (!body?.prompt?.trim() || !safeNextPath(body.href, "")) {
       return fail("VALIDATION", "A valid pending start is required.", 422)
     }
     const forwardedProto = (await headers()).get("x-forwarded-proto")?.split(",")[0]?.trim()

@@ -11,6 +11,11 @@ const mocks = vi.hoisted(() => ({
   checkRateLimit: vi.fn(),
   ingress: vi.fn(),
   passwordPolicy: vi.fn(),
+  startSession: vi.fn(),
+  session: {
+    withTransaction: vi.fn(),
+    endSession: vi.fn(),
+  },
 }))
 
 vi.mock("@/lib/auth/session", () => ({
@@ -27,6 +32,7 @@ vi.mock("@/lib/auth/users", () => ({ setPasswordHash: mocks.setPasswordHash }))
 vi.mock("@/lib/auth/password-policy", () => ({ assertPasswordAcceptable: mocks.passwordPolicy }))
 vi.mock("@/lib/auth/rate-limit", () => ({ checkRateLimit: mocks.checkRateLimit }))
 vi.mock("@/lib/auth/request-limit", () => ({ checkAuthRequest: mocks.ingress }))
+vi.mock("@/lib/db/mongodb", () => ({ getMongoClient: async () => ({ startSession: mocks.startSession }) }))
 
 import { POST } from "./route"
 import { AppError } from "@/lib/errors"
@@ -57,6 +63,9 @@ beforeEach(() => {
   mocks.checkRateLimit.mockResolvedValue(undefined)
   mocks.ingress.mockResolvedValue(undefined)
   mocks.passwordPolicy.mockResolvedValue(undefined)
+  mocks.startSession.mockReturnValue(mocks.session)
+  mocks.session.withTransaction.mockImplementation(async (callback: () => Promise<void>) => callback())
+  mocks.session.endSession.mockResolvedValue(undefined)
 })
 
 describe("POST /api/auth/change-password", () => {
@@ -66,8 +75,13 @@ describe("POST /api/auth/change-password", () => {
     expect(response.status).toBe(200)
     expect(mocks.verifyPassword).toHaveBeenCalledWith("old password", "old-hash")
     expect(mocks.passwordPolicy).toHaveBeenCalledWith("new password 10")
-    expect(mocks.setPasswordHash).toHaveBeenCalledWith("u1", "new-hash")
-    expect(mocks.destroyAllSessions).toHaveBeenCalledWith("u1")
+    expect(mocks.setPasswordHash).toHaveBeenCalledWith("u1", "new-hash", mocks.session, "old-hash")
+    expect(mocks.destroyAllSessions).toHaveBeenCalledWith("u1", mocks.session)
+    expect(mocks.session.withTransaction).toHaveBeenCalledWith(expect.any(Function), {
+      readConcern: { level: "snapshot" },
+      writeConcern: { w: "majority" },
+      maxCommitTimeMS: 10_000,
+    })
     expect(mocks.setSessionCookie).toHaveBeenCalledWith("new-session")
   })
 
@@ -80,6 +94,27 @@ describe("POST /api/auth/change-password", () => {
     expect(mocks.checkRateLimit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "password_change_daily", limit: 5, windowMs: 24 * 60 * 60 * 1000 }),
     )
+  })
+
+  it("does not issue a session when the password write loses a race", async () => {
+    mocks.setPasswordHash.mockResolvedValue(false)
+
+    const response = await POST(request(validBody))
+
+    expect(response.status).toBe(409)
+    expect(mocks.destroyAllSessions).not.toHaveBeenCalled()
+    expect(mocks.createSession).not.toHaveBeenCalled()
+    expect(mocks.setSessionCookie).not.toHaveBeenCalled()
+  })
+
+  it("does not issue a session when the transaction fails", async () => {
+    mocks.session.withTransaction.mockRejectedValue(new Error("transaction aborted"))
+
+    const response = await POST(request(validBody))
+
+    expect(response.status).toBe(500)
+    expect(mocks.createSession).not.toHaveBeenCalled()
+    expect(mocks.session.endSession).toHaveBeenCalled()
   })
 
   it("refuses once the daily cap is reached", async () => {

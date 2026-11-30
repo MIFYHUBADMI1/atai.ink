@@ -4,6 +4,7 @@ import { sessionsCol } from "@/lib/db/collections"
 import { generateToken, hashToken } from "@/lib/auth/crypto"
 import { findUserById, type UserDoc } from "@/lib/auth/users"
 import { getMaxActiveSessionsForUser, DEFAULT_USER_MAX_ACTIVE_SESSIONS } from "@/lib/auth/session-policy"
+import { SESSION_COOKIE_NAME, sessionCookieHeaders } from "@/lib/auth/session-cookie"
 import type { SessionDoc } from "@/lib/types/db"
 import { AppError } from "@/lib/errors"
 import { assertEmailVerified } from "@/lib/auth/verification-policy"
@@ -15,7 +16,7 @@ import { assertEmailVerified } from "@/lib/auth/verification-policy"
  * server-side (TTL index) and can be revoked individually (logout) or in
  * bulk (logout-all-devices, account deletion).
  */
-const COOKIE = "Atai_session"
+const COOKIE = SESSION_COOKIE_NAME
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30 // 30 days
 /** Default live sessions per account, kept as the historical named constant.
  * The real caps are admin-configurable — see lib/auth/session-policy. */
@@ -74,7 +75,6 @@ function isLocalHost(host: string): boolean {
  * observe never gets a DOWNGRADED cookie.
  */
 async function isSecureOrigin(): Promise<boolean> {
-  if (process.env.NODE_ENV === "production") return true
   const canonicalHttps = (process.env.NEXT_PUBLIC_APP_URL || "").startsWith("https://")
   let proto: string | null = null
   try {
@@ -87,7 +87,7 @@ async function isSecureOrigin(): Promise<boolean> {
   if (proto === "http") return false
   const host = await requestHost()
   if (host && isLocalHost(host)) return false
-  return canonicalHttps
+  return canonicalHttps || process.env.NODE_ENV === "production"
 }
 
 export async function createSession(userId: string): Promise<string> {
@@ -154,53 +154,65 @@ export async function evictOldestSessions(userId: string, keep: number): Promise
 }
 
 /**
- * Delete both possible shapes of the session cookie.
+ * Replace both possible shapes of the session cookie.
  *
  * A host-only cookie and a `.atai.ink` cookie are different cookies even when
- * they share a name. If a legacy host-only cookie survives next to the current
- * domain cookie, the browser sends both and `cookies().get()` may return the
- * old account's token — the session then appears to switch between accounts.
- * Always delete the host-only variant and the request's domain variant before
- * writing or clearing the session.
+ * they share a name. Next's `cookies()` jar is keyed by name, so it cannot
+ * emit both deletions; this function returns raw `Set-Cookie` headers instead.
  */
-async function deleteSessionCookieVariants(
-  jar: Awaited<ReturnType<typeof cookies>>,
-  domain: string | undefined,
-): Promise<void> {
-  jar.delete({ name: COOKIE, path: "/" })
-  if (domain) jar.delete({ name: COOKIE, path: "/", domain })
-}
-
-export async function setSessionCookie(token: string): Promise<void> {
-  const jar = await cookies()
-  const domain = await sessionCookieDomain()
-  await deleteSessionCookieVariants(jar, domain)
-  jar.set(COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
+export async function setSessionCookie(token: string): Promise<string[]> {
+  return sessionCookieHeaders({
+    token,
+    domain: await sessionCookieDomain(),
+    maxAgeSeconds: SESSION_TTL_MS / 1000,
     secure: await isSecureOrigin(),
-    path: "/",
-    domain,
-    maxAge: SESSION_TTL_MS / 1000,
   })
 }
 
-export async function clearSessionCookie(): Promise<void> {
-  const jar = await cookies()
-  await deleteSessionCookieVariants(jar, await sessionCookieDomain())
+export async function clearSessionCookie(): Promise<string[]> {
+  return sessionCookieHeaders({
+    domain: await sessionCookieDomain(),
+    maxAgeSeconds: 0,
+    secure: await isSecureOrigin(),
+  })
 }
 
+/**
+ * Read every session token the browser actually sent.
+ *
+ * `RequestCookies` deduplicates by name, so `getAll(COOKIE)` can never expose
+ * a legacy host-only cookie beside a domain cookie. Parse the raw Cookie
+ * header first; the jar is only a fallback for request contexts without one.
+ */
 async function getSessionTokens(): Promise<string[]> {
+  try {
+    const raw = (await headers()).get("cookie")
+    if (raw) {
+      const tokens: string[] = []
+      for (const part of raw.split(";")) {
+        const separator = part.indexOf("=")
+        if (separator < 0) continue
+        if (part.slice(0, separator).trim() !== COOKIE) continue
+        const value = part.slice(separator + 1).trim().replace(/^"|"$/g, "")
+        if (!value) continue
+        try {
+          tokens.push(decodeURIComponent(value))
+        } catch {
+          tokens.push(value)
+        }
+      }
+      if (tokens.length > 0) return Array.from(new Set(tokens))
+    }
+  } catch {
+    /* Fall through to the request cookie jar. */
+  }
+
   const jar = await cookies()
   const all = typeof jar.getAll === "function" ? jar.getAll(COOKIE) : []
   const tokens = all.map((cookie) => cookie.value).filter(Boolean)
-  if (tokens.length > 0) return tokens
+  if (tokens.length > 0) return Array.from(new Set(tokens))
   const single = jar.get(COOKIE)?.value
   return single ? [single] : []
-}
-
-async function getSessionToken(): Promise<string | null> {
-  return (await getSessionTokens())[0] ?? null
 }
 
 interface CurrentPrincipal {
@@ -210,29 +222,44 @@ interface CurrentPrincipal {
 }
 
 async function resolveCurrentPrincipal(): Promise<CurrentPrincipal | null> {
-  const token = await getSessionToken()
-  if (!token) return null
-  const tokenHash = hashToken(token)
+  const tokens = await getSessionTokens()
+  if (tokens.length === 0) return null
 
   // Authoritative reads enforce revocations and account restrictions across instances.
   const col = await sessionsCol()
-  const session = await col.findOne({ tokenHash, expiresAt: { $gt: new Date() } })
-  if (!session) return null
-  const user = await findUserById(session.userId)
-  if (!user || user.banned || user.suspended) return null
+  const principals: CurrentPrincipal[] = []
+  for (const token of tokens) {
+    const tokenHash = hashToken(token)
+    const session = await col.findOne({ tokenHash, expiresAt: { $gt: new Date() } })
+    if (!session) continue
+    const user = await findUserById(session.userId)
+    if (!user || user.banned || user.suspended) continue
+    principals.push({ user, session, tokenHash })
+  }
+  if (principals.length === 0) return null
+
+  // Two live tokens for different accounts is the cookie-tossing case. Do not
+  // guess which account the request belongs to; force a fresh sign-in instead.
+  if (new Set(principals.map((principal) => principal.user.id)).size > 1) return null
+
+  const principal = principals.sort((a, b) => {
+    const aSeen = a.session.lastSeenAt ?? a.session.createdAt ?? 0
+    const bSeen = b.session.lastSeenAt ?? b.session.createdAt ?? 0
+    return bSeen - aSeen
+  })[0]
 
   const now = Date.now()
-  const lastSeen = typeof session.lastSeenAt === "number" ? session.lastSeenAt : 0
+  const lastSeen = typeof principal.session.lastSeenAt === "number" ? principal.session.lastSeenAt : 0
   if (now - lastSeen > SESSION_LAST_SEEN_INTERVAL_MS) {
     try {
-      await col.updateOne({ _id: session._id }, { $set: { lastSeenAt: now } })
-      session.lastSeenAt = now
+      await col.updateOne({ _id: principal.session._id }, { $set: { lastSeenAt: now } })
+      principal.session.lastSeenAt = now
     } catch {
       // Last-activity is advisory only; never fail an authenticated request.
     }
   }
 
-  return { user, session, tokenHash }
+  return principal
 }
 
 export async function getCurrentUser(): Promise<UserDoc | null> {
@@ -292,7 +319,7 @@ export async function requireAdmin(): Promise<UserDoc> {
   return user
 }
 
-export async function destroyCurrentSession(): Promise<void> {
+export async function destroyCurrentSession(): Promise<string[]> {
   const tokens = await getSessionTokens()
   if (tokens.length > 0) {
     const col = await sessionsCol()
@@ -301,7 +328,7 @@ export async function destroyCurrentSession(): Promise<void> {
     // first one `cookies().get()` happened to return.
     await col.deleteMany({ tokenHash: { $in: tokens.map(hashToken) } })
   }
-  await clearSessionCookie()
+  return clearSessionCookie()
 }
 
 /** Revoke every active session for a user — used on password change and

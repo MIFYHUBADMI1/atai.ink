@@ -4,6 +4,9 @@ import { hashPassword, verifyPassword } from "@/lib/auth/crypto"
 import { assertPasswordAcceptable } from "@/lib/auth/password-policy"
 import { setPasswordHash } from "@/lib/auth/users"
 import { createSession, setSessionCookie, destroyAllSessionsForUser } from "@/lib/auth/session"
+import { applySessionCookieHeaders } from "@/lib/auth/session-cookie"
+import { getMongoClient } from "@/lib/db/mongodb"
+import { AppError } from "@/lib/errors"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { checkAuthRequest } from "@/lib/auth/request-limit"
 import { readAuthBody } from "@/lib/api/request-body"
@@ -50,16 +53,34 @@ export async function POST(req: Request) {
       return fail("VALIDATION", "New password must be different from your current password.", 422)
     }
 
-    // Hash and save new password
+    // Hash before opening the transaction: bcrypt is deliberately slow and
+    // must not hold a database transaction open.
     const newHash = await hashPassword(body.newPassword)
-    await setPasswordHash(user.id, newHash)
 
-    // Revoke all other sessions for security, then create a fresh one
-    await destroyAllSessionsForUser(user.id)
+    // Password write and session revocation commit together. A failure
+    // between them would otherwise leave old sessions alive with the new
+    // password already active.
+    const client = await getMongoClient()
+    const session = client.startSession()
+    try {
+      await session.withTransaction(async () => {
+        const expectedHash = user.authProvider === "password" ? user.passwordHash : undefined
+        if (!await setPasswordHash(user.id, newHash, session, expectedHash)) {
+          throw new AppError("VALIDATION", "Your password changed in another request. Please try again.", 409)
+        }
+        await destroyAllSessionsForUser(user.id, session)
+      }, { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" }, maxCommitTimeMS: 10_000 })
+    } finally {
+      await session.endSession()
+    }
+
+    // The transaction revoked every session, including this one. Issue a
+    // fresh session only after the commit so a rollback cannot leave a
+    // usable cookie behind.
     const token = await createSession(user.id)
-    await setSessionCookie(token)
+    const cookieHeaders = await setSessionCookie(token)
 
-    return ok({ message: "Password changed successfully." })
+    return applySessionCookieHeaders(ok({ message: "Password changed successfully." }), cookieHeaders)
   } catch (e) {
     return handleRouteError("api.auth.change_password", e)
   }

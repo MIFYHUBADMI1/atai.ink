@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server"
 import { cookies } from "next/headers"
+import { randomBytes } from "node:crypto"
 import { exchangeGitHubCode, getGitHubProfile, getGitHubPrimaryEmail } from "@/lib/auth/github"
 import {
   findUserByGitHubId, findUserByEmail,
   createGitHubUser, linkGitHubToUser, linkGitHubIdentity, updateGitHubToken, touchLastLogin,
 } from "@/lib/auth/users"
 import { createSession, setSessionCookie, sessionLimitReached, getCurrentUser } from "@/lib/auth/session"
+import { applySessionCookieHeaders } from "@/lib/auth/session-cookie"
+import { safeNextPath } from "@/lib/auth/safe-next"
+import { OAUTH_MARKER_COOKIE, withOAuthLanding } from "@/lib/auth/oauth-landing"
 import { issueSessionVerificationCode } from "@/lib/auth/session-verification"
 import { getAppUrl } from "@/lib/env"
 import { logger } from "@/lib/logging/logger"
@@ -44,15 +48,15 @@ export async function GET(req: Request) {
     const expected = jar.get(STATE_COOKIE)?.value
     jar.delete(STATE_COOKIE)
 
-    const [nonce, encodedNext, intent] = state?.split(".") ?? []
+    const [stateNonce, encodedNext, intent] = state?.split(".") ?? []
     const [expectedNonce]     = expected?.split(".") ?? []
     const next = encodedNext
       ? Buffer.from(encodedNext, "base64url").toString("utf8")
       : "/dashboard"
-    const safeNext = next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard"
+    const safeNext = safeNextPath(next, "/dashboard")
     const isConnect = intent === "connect"
 
-    if (!code || !nonce || !expectedNonce || nonce !== expectedNonce) {
+    if (!code || !stateNonce || !expectedNonce || stateNonce !== expectedNonce) {
       return NextResponse.redirect(`${appUrl}/login?error=github_auth_failed`)
     }
 
@@ -83,11 +87,9 @@ export async function GET(req: Request) {
       return NextResponse.redirect(`${appUrl}${withQuery(safeNext, "github", "connected")}`)
     }
 
-    // Try to get a verified email — profile email may be null if user hides it
-    let email = profile.email
-    if (!email) {
-      email = await getGitHubPrimaryEmail(accessToken)
-    }
+    // The public `/user` email is not proof of ownership. Resolve the address
+    // from GitHub's email list and require GitHub to mark it verified.
+    const email = await getGitHubPrimaryEmail(accessToken)
     if (!email) {
       return NextResponse.redirect(`${appUrl}/login?error=github_no_email`)
     }
@@ -102,6 +104,9 @@ export async function GET(req: Request) {
     } else {
       const existingByEmail = await findUserByEmail(email)
       if (existingByEmail) {
+        if (existingByEmail.githubId && existingByEmail.githubId !== profile.githubId) {
+          return NextResponse.redirect(`${appUrl}/login?error=github_already_linked`)
+        }
         // Link GitHub to existing account
         await linkGitHubToUser(existingByEmail.id, profile.githubId, profile.login, accessToken, profile.imageUrl)
         user = { ...existingByEmail, githubId: profile.githubId, githubUsername: profile.login }
@@ -156,9 +161,18 @@ export async function GET(req: Request) {
     stage = "session"
     await touchLastLogin(user.id)
     const token = await createSession(user.id)
-    await setSessionCookie(token)
+    const cookieHeaders = await setSessionCookie(token)
+    const nonce = randomBytes(16).toString("hex")
+    const response = NextResponse.redirect(`${appUrl}${withOAuthLanding(safePath, nonce)}`)
+    response.cookies.set(OAUTH_MARKER_COOKIE, nonce, {
+      httpOnly: false,
+      sameSite: "lax",
+      secure: appUrl.startsWith("https://"),
+      path: "/",
+      maxAge: 60,
+    })
 
-    return NextResponse.redirect(`${appUrl}${withQuery(safePath, "auth", "oauth")}`)
+    return applySessionCookieHeaders(response, cookieHeaders)
   } catch (e) {
     logger.error("api.auth.github.callback", "OAuth callback failed", {
       stage,

@@ -1,5 +1,6 @@
 import { postJson } from "@/lib/client/api"
 import { useClientStore } from "@/lib/store/client-store"
+import { safeNextPath } from "@/lib/auth/safe-next"
 
 export const PENDING_START_KEY = "atai:pending-start"
 export const REFERRAL_KEY = "referral_code"
@@ -22,10 +23,24 @@ export type PendingStart = {
 }
 
 export function sanitizeNext(value?: string | null, fallback = "/dashboard"): string {
-  if (!value) return fallback
-  if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return fallback
-  if (value.includes("://")) return fallback
-  return value
+  return safeNextPath(value, fallback)
+}
+
+function readSessionValue(key: string): string | null {
+  try {
+    return sessionStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writeSessionValue(key: string, value: string | null): void {
+  try {
+    if (value === null) sessionStorage.removeItem(key)
+    else sessionStorage.setItem(key, value)
+  } catch {
+    /* Storage can be disabled; the in-memory store still works. */
+  }
 }
 
 function withIdempotency(data: PendingStart): PendingStart {
@@ -39,8 +54,8 @@ function withIdempotency(data: PendingStart): PendingStart {
 
 export function savePendingStart(data: PendingStart) {
   if (typeof window === "undefined") return
-  const next = withIdempotency(data)
-  sessionStorage.setItem(PENDING_START_KEY, JSON.stringify(next))
+  const next = withIdempotency({ ...data, href: sanitizeNext(data.href, "/start") })
+  writeSessionValue(PENDING_START_KEY, JSON.stringify(next))
   void persistPendingStart(next)
 }
 
@@ -68,8 +83,9 @@ export async function restorePendingStart(): Promise<PendingStart | null> {
     const body = (await res.json().catch(() => null)) as { ok?: boolean; data?: { pending?: PendingStart | null } } | null
     const pending = body?.ok ? body.data?.pending ?? null : null
     if (pending?.prompt) {
-      sessionStorage.setItem(PENDING_START_KEY, JSON.stringify(pending))
-      return pending
+      const safe = { ...pending, href: sanitizeNext(pending.href, "/start") }
+      writeSessionValue(PENDING_START_KEY, JSON.stringify(safe))
+      return safe
     }
   } catch {
     /* fall through */
@@ -80,11 +96,11 @@ export async function restorePendingStart(): Promise<PendingStart | null> {
 export function peekPendingStart(): PendingStart | null {
   if (typeof window === "undefined") return null
   try {
-    const raw = sessionStorage.getItem(PENDING_START_KEY)
+    const raw = readSessionValue(PENDING_START_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw) as PendingStart
     if (!parsed?.prompt || !parsed?.href) return null
-    return parsed
+    return { ...parsed, href: sanitizeNext(parsed.href, "/start") }
   } catch {
     return null
   }
@@ -92,7 +108,7 @@ export function peekPendingStart(): PendingStart | null {
 
 export function takePendingStart(): PendingStart | null {
   const pending = peekPendingStart()
-  if (typeof window !== "undefined") sessionStorage.removeItem(PENDING_START_KEY)
+  if (typeof window !== "undefined") writeSessionValue(PENDING_START_KEY, null)
   if (typeof window !== "undefined") {
     void fetch("/api/start/pending", { method: "DELETE", credentials: "include" }).catch(() => undefined)
   }
@@ -102,17 +118,17 @@ export function takePendingStart(): PendingStart | null {
 export function persistReferralCode(code?: string | null) {
   if (typeof window === "undefined") return
   const value = code?.trim()
-  if (value) sessionStorage.setItem(REFERRAL_KEY, value)
+  if (value) writeSessionValue(REFERRAL_KEY, value)
 }
 
 export function getReferralCode(): string | undefined {
   if (typeof window === "undefined") return undefined
-  return sessionStorage.getItem(REFERRAL_KEY) || undefined
+  return readSessionValue(REFERRAL_KEY) || undefined
 }
 
 export function clearReferralCode() {
   if (typeof window === "undefined") return
-  sessionStorage.removeItem(REFERRAL_KEY)
+  writeSessionValue(REFERRAL_KEY, null)
 }
 
 export function buildOAuthHref(

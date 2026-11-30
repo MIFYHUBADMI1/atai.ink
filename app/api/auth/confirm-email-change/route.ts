@@ -2,7 +2,8 @@ import { verificationTokensCol, usersCol } from "@/lib/db/collections"
 import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import { hashToken } from "@/lib/auth/crypto"
 import { markEmailVerified, normalizeEmail } from "@/lib/auth/users"
-import { destroyAllSessionsForUser } from "@/lib/auth/session"
+import { destroyAllSessionsForUser, clearSessionCookie } from "@/lib/auth/session"
+import { applySessionCookieHeaders } from "@/lib/auth/session-cookie"
 import { sendMail } from "@/lib/email/mailer"
 import { emailAddressChangedEmail } from "@/lib/email/templates"
 import { AppError } from "@/lib/errors"
@@ -67,6 +68,7 @@ export async function POST(req: Request) {
     // A change of address invalidates every existing session — a stolen
     // session must not survive the recovery step.
     await destroyAllSessionsForUser(record.userId)
+    const cookieHeaders = await clearSessionCookie()
 
     const now = Date.now()
     await tokenCol.updateMany(
@@ -92,10 +94,10 @@ export async function POST(req: Request) {
       newEmail: normalizedNew,
     })
 
-    return ok({
+    return applySessionCookieHeaders(ok({
       message: "Email updated. For security, you've been signed out — sign in again with your new address.",
       signedOut: true,
-    })
+    }), cookieHeaders)
   } catch (e) {
     return handleRouteError("api.auth.confirm_email_change", e)
   }

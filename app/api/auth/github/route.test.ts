@@ -40,6 +40,19 @@ describe("GitHub OAuth start", () => {
     expect(state.cookie?.value.endsWith(".connect")).toBe(true)
   })
 
+  it("stores a sanitized next path in the OAuth state", async () => {
+    const response = await GET(new Request("https://atai.ink/api/auth/github?next=https%3A%2F%2Fevil.example%2F"))
+    expect(response.status).toBe(307)
+    const encoded = state.cookie?.value.split(".")[1]
+    expect(Buffer.from(encoded!, "base64url").toString("utf8")).toBe("/dashboard")
+  })
+
+  it("rejects a newline trick before it reaches the callback", async () => {
+    await GET(new Request("https://atai.ink/api/auth/github?next=%2F%0A%2F%2Fevil.example%2F"))
+    const encoded = state.cookie?.value.split(".")[1]
+    expect(Buffer.from(encoded!, "base64url").toString("utf8")).toBe("/dashboard")
+  })
+
   it("sends a signed-out visitor to login rather than starting a connect flow", async () => {
     state.currentUser = null
 

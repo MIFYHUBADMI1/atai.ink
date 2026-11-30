@@ -13,7 +13,10 @@ export function LoginForm() {
   let initialError: string | undefined
   if (error === "google_auth_failed" || error === "github_auth_failed") initialError = OAUTH_ERROR_MESSAGE
   if (error === "github_no_email") {
-    initialError = "Your GitHub account has no public email. Please add a public email in GitHub settings and try again."
+    initialError = "Your GitHub account has no verified email. Please verify an email in GitHub settings and try again."
+  }
+  if (error === "github_already_linked") {
+    initialError = "That email is already linked to a different GitHub account. Sign in with your password instead."
   }
   if (error === "google_email_unverified") {
     initialError = "Google hasn't verified that email address, so we can't link it to an existing Atai account. Sign in with your password instead."

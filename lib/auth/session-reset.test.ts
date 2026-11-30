@@ -5,7 +5,7 @@ vi.mock("swr", () => ({ mutate }))
 
 import { useClientStore } from "@/lib/store/client-store"
 import { AUTH_EVENT_KEY } from "./session-storage"
-import { finishSignIn, resetClientSession } from "./session-reset"
+import { finishSignIn, resetClientSession, signOutClient } from "./session-reset"
 
 function memoryStorage() {
   const values = new Map<string, string>()
@@ -56,5 +56,53 @@ describe("client session reset", () => {
   it("uses a full document navigation after sign-in", async () => {
     await finishSignIn("/dashboard")
     expect(replace).toHaveBeenCalledWith("/dashboard")
+  })
+
+  it("always clears the previous account's storage on sign-in, even when the caller passes false", async () => {
+    local.setItem("draft", "old-account")
+    session.setItem("atai:pending-start", "old-account")
+
+    await finishSignIn("/dashboard", { clearStorage: false })
+
+    expect(local.values.size).toBe(1) // only the auth event remains
+    expect(session.values.size).toBe(0)
+  })
+
+  it("never navigates to a cross-origin destination after sign-in", async () => {
+    await finishSignIn("/\n//evil.example/")
+    expect(replace).toHaveBeenCalledWith("/dashboard")
+  })
+
+  it("does not pretend a failed logout succeeded", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: false, error: { message: "down" } }), { status: 500 }))
+    vi.stubGlobal("fetch", fetchMock)
+    local.setItem("draft", "keep-me")
+
+    await expect(signOutClient()).rejects.toThrow("down")
+    expect(local.values.get("draft")).toBe("keep-me")
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it("clears local state when the server says the session already expired", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: false, error: { code: "UNAUTHORIZED" } }), { status: 401 }))
+    vi.stubGlobal("fetch", fetchMock)
+    local.setItem("draft", "old-account")
+
+    await signOutClient()
+
+    expect(local.values.size).toBe(1)
+    expect(replace).toHaveBeenCalledWith("/login")
+  })
+
+  it("signs out through the server before clearing storage and navigating", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true, data: {} }), { status: 200 }))
+    vi.stubGlobal("fetch", fetchMock)
+    local.setItem("draft", "old-account")
+
+    await signOutClient()
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/logout", expect.objectContaining({ method: "POST" }))
+    expect(local.values.size).toBe(1)
+    expect(replace).toHaveBeenCalledWith("/login")
   })
 })

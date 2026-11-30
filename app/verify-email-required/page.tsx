@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 
 import { EmailVerificationGate } from "@/components/auth/email-verification-gate"
 import { getCurrentUser } from "@/lib/auth/session"
+import { safeNextPath } from "@/lib/auth/safe-next"
 
 export const dynamic = "force-dynamic"
 
@@ -10,12 +11,6 @@ export const metadata: Metadata = {
   title: "Verify your email — Atai",
   description: "Verify your email address to unlock your Atai workspace.",
   robots: { index: false, follow: false },
-}
-
-function safeNext(raw: string | string[] | undefined): string {
-  const value = Array.isArray(raw) ? raw[0] : raw
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/dashboard"
-  return value
 }
 
 /**
@@ -29,7 +24,7 @@ export default async function VerifyEmailRequiredPage({
   searchParams: Promise<{ next?: string | string[] }>
 }) {
   const params = await searchParams
-  const next = safeNext(params.next)
+  const next = safeNextPath(Array.isArray(params.next) ? params.next[0] : params.next, "/dashboard")
   const user = await getCurrentUser()
   if (!user) redirect(`/login?next=${encodeURIComponent(next)}`)
   if (user.emailVerified) redirect(next)

@@ -23,6 +23,7 @@ import type { ProjectChatMongoDoc } from "@/lib/types/collab-chat"
 import type { CreditLedgerEntry, BuildAuthorization, PaymentRecord, SubscriptionRecord, EntitlementVersionRecord, PlanCatalogVersionRecord } from "@/lib/billing/billing-types"
 import type { CommercialProductDoc, CommercialProductVersionDoc, DodoProductMappingDoc, CommercialCatalogVersionDoc } from "@/lib/billing/catalog/types"
 import { ensureCommercialCatalogIndexes } from "@/lib/billing/catalog/indexes"
+import { ensureOAuthIdentityIndexes, OAUTH_IDENTITY_INDEXES } from "@/lib/auth/oauth-identity-indexes"
 import type { ResourceDoc } from "@/lib/resources/admin-types"
 import type { LessonDoc } from "@/lib/lessons/admin-types"
 import type { GeneratedLessonDoc } from "@/lib/lessons/types"
@@ -486,9 +487,10 @@ let legacyIndexesDropped = false
 async function dropLegacyIndexes() {
   if (legacyIndexesDropped) return
   legacyIndexesDropped = true
-  const [projects, buildRuns, assets, usage, topups] = await Promise.all([
-    projectsCol(), buildRunsCol(), projectAssetsCol(), providerUsageCol(), topupsCol(),
+  const [users, projects, buildRuns, assets, usage, topups] = await Promise.all([
+    usersCol(), projectsCol(), buildRunsCol(), projectAssetsCol(), providerUsageCol(), topupsCol(),
   ])
+  await dropLegacyOAuthIdentityIndexes(users)
   await Promise.all([
     projects.dropIndex("id_1").catch(() => undefined),
     buildRuns.dropIndex("id_1").catch(() => undefined),
@@ -500,6 +502,24 @@ async function dropLegacyIndexes() {
     // no documents are deleted here.
     topups.dropIndex("expiresAt_1").catch(() => undefined),
   ])
+}
+
+/**
+ * Remove the old non-unique `googleId_1` / `githubId_1` indexes. A unique index
+ * cannot be created over the same key with different options, and the old
+ * index is the one that allowed two accounts to share an OAuth identity.
+ * New indexes carry explicit names, so this never drops the replacement.
+ */
+async function dropLegacyOAuthIdentityIndexes(users: Awaited<ReturnType<typeof usersCol>>): Promise<void> {
+  const indexes = await users.listIndexes().toArray().catch(() => [])
+  for (const index of indexes) {
+    const keys = Object.keys(index.key ?? {})
+    if (keys.length !== 1) continue
+    const field = keys[0]
+    if (field !== "googleId" && field !== "githubId") continue
+    if (index.name === OAUTH_IDENTITY_INDEXES[field] && index.unique) continue
+    await users.dropIndex(index.name ?? "").catch(() => undefined)
+  }
 }
 
 /**
@@ -559,8 +579,6 @@ async function runEnsureIndexes(): Promise<void> {
   // to avoid saturating the pool during startup.
   await batchedIndexCreation([
     users.createIndex({ email: 1 }, { unique: true }),
-    users.createIndex({ googleId: 1 }, { sparse: true }),
-    users.createIndex({ githubId: 1 }, { sparse: true }),
     users.createIndex({ referralCode: 1 }, { sparse: true }),
     // Supports findUserById: findOne({ id, deletedAt: { $exists: false } })
     // Without this compound index, every session resolution does a collection
@@ -598,6 +616,14 @@ async function runEnsureIndexes(): Promise<void> {
     usage.createIndex({ id: 1 }, { unique: true, sparse: true, name: "provider_usage_id_unique" }),
     usage.createIndex({ provider: 1, createdAt: -1 }),
   ])
+
+  // OAuth identities must be one-to-one. The preflight reports collisions
+  // instead of silently unlinking an account; unique partial indexes make the
+  // final check atomic when two callbacks race.
+  const oauthIndexes = await ensureOAuthIdentityIndexes(users)
+  if (oauthIndexes.error) {
+    if (!isShutdownError(oauthIndexes.error)) console.error("[v0] ensureIndexes: OAuth identity indexes failed", oauthIndexes.error)
+  }
 
   // Publish event indexes
   const publishEvents = await publishEventsCol()

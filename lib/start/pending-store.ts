@@ -2,6 +2,7 @@ import { cookies } from "next/headers"
 import { ObjectId } from "mongodb"
 import { getDb } from "@/lib/db/mongodb"
 import { generateToken } from "@/lib/auth/crypto"
+import { safeNextPath } from "@/lib/auth/safe-next"
 import type { PendingStart } from "@/lib/auth/client-intent"
 
 export const PENDING_TOKEN_COOKIE = "Atai_pending_start"
@@ -78,7 +79,7 @@ export async function savePendingStartServer(
         payload: {
           ...payload,
           prompt: payload.prompt.trim().slice(0, 8000),
-          href: payload.href.startsWith("/") ? payload.href : "/start",
+          href: safeNextPath(payload.href, "/start"),
           files: sanitizePendingFiles(payload.files),
         },
         ...(userId ? { userId } : {}),

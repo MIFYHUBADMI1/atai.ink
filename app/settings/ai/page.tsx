@@ -6,13 +6,12 @@ import { AiModelPicker } from "@/components/settings/ai-model-picker"
 import { getCurrentUser } from "@/lib/auth/session"
 import { listCofounderTiers } from "@/lib/cofounder/model-catalog"
 import { readCofounderModelTier } from "@/lib/cofounder/model"
+import { safeNextPath } from "@/lib/auth/safe-next"
 
 /** Only a same-site path is a return address; anything else is dropped. */
 function returnPath(value: string | string[] | undefined): string | null {
   const raw = Array.isArray(value) ? value[0] : value
-  if (!raw) return null
-  if (!raw.startsWith("/") || raw.startsWith("//") || raw.includes("://")) return null
-  return raw
+  return raw ? safeNextPath(raw, "") || null : null
 }
 
 /**

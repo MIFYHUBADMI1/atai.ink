@@ -1,5 +1,6 @@
 import { ObjectId } from "mongodb"
 import { requireUserWithSession, destroyCurrentSession } from "@/lib/auth/session"
+import { applySessionCookieHeaders } from "@/lib/auth/session-cookie"
 import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import { sessionsCol } from "@/lib/db/collections"
 
@@ -64,8 +65,8 @@ export async function DELETE(req: Request) {
       const target = await col.findOne({ _id: new ObjectId(targetId), userId: user.id })
       if (!target) return fail("NOT_FOUND", "Session not found.", 404)
       if (target._id.toString() === sessionId) {
-        await destroyCurrentSession()
-        return ok({ revoked: "current", message: "Current session signed out." })
+        const cookieHeaders = await destroyCurrentSession()
+        return applySessionCookieHeaders(ok({ revoked: "current", message: "Current session signed out." }), cookieHeaders)
       }
       await col.deleteOne({ _id: target._id, userId: user.id })
       return ok({ revoked: targetId, message: "Session revoked." })

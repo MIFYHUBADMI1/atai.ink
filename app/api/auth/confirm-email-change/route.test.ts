@@ -19,7 +19,10 @@ vi.mock("@/lib/auth/users", () => ({
   markEmailVerified: mocks.markVerified,
   normalizeEmail: (value: string) => value.trim().toLowerCase(),
 }))
-vi.mock("@/lib/auth/session", () => ({ destroyAllSessionsForUser: mocks.revoke }))
+vi.mock("@/lib/auth/session", () => ({
+  destroyAllSessionsForUser: mocks.revoke,
+  clearSessionCookie: async () => ["Atai_session=; Path=/; Max-Age=0"],
+}))
 vi.mock("@/lib/email/mailer", () => ({ sendMail: mocks.sendMail }))
 vi.mock("@/lib/auth/request-limit", () => ({ checkAuthRequest: mocks.ingress }))
 vi.mock("@/lib/logging/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }))

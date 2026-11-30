@@ -1,4 +1,5 @@
 import { requireUser, destroyAllSessionsForUser, clearSessionCookie } from "@/lib/auth/session"
+import { applySessionCookieHeaders } from "@/lib/auth/session-cookie"
 import { softDeleteUser } from "@/lib/auth/users"
 import { verifyPassword } from "@/lib/auth/crypto"
 import { checkAuthRequest } from "@/lib/auth/request-limit"
@@ -77,9 +78,9 @@ export async function POST(req: Request) {
 
     await softDeleteUser(user.id)
     await destroyAllSessionsForUser(user.id)
-    await clearSessionCookie()
+    const cookieHeaders = await clearSessionCookie()
 
-    return ok({ deleted: true })
+    return applySessionCookieHeaders(ok({ deleted: true }), cookieHeaders)
   } catch (e) {
     return handleRouteError("api.me.delete_account", e)
   }

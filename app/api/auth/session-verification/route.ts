@@ -4,6 +4,7 @@ import { clientIpBucket } from "@/lib/api/client-ip"
 import { readAuthBody } from "@/lib/api/request-body"
 import { AppError } from "@/lib/errors"
 import { setSessionCookie } from "@/lib/auth/session"
+import { applySessionCookieHeaders } from "@/lib/auth/session-cookie"
 import { completeSessionVerification, resendSessionVerificationCode } from "@/lib/auth/session-verification"
 import { toPublicUser } from "@/lib/auth/users"
 
@@ -26,8 +27,8 @@ export async function POST(req: Request) {
         throw new AppError("VALIDATION", "Enter the 6-digit code from your email.")
       }
       const { token, user } = await completeSessionVerification(code, clientIpBucket(req))
-      await setSessionCookie(token)
-      return ok({ user: toPublicUser(user) })
+      const cookieHeaders = await setSessionCookie(token)
+      return applySessionCookieHeaders(ok({ user: toPublicUser(user) }), cookieHeaders)
     }
 
     if (body.action === "resend") {

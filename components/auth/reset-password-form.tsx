@@ -6,6 +6,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { postJson, type ApiError } from "@/lib/client/api"
+import { resetClientSession } from "@/lib/auth/session-reset"
 
 type Status = "ready" | "missing" | "submitting" | "done" | "expired" | "invalid"
 
@@ -34,6 +35,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
       await postJson("/api/auth/reset-password", { token, password })
       setPassword("")
       setConfirm("")
+      void resetClientSession({ clearStorage: true, broadcast: "signed-out" })
       window.history.replaceState(null, "", "/reset-password")
       setStatus("done")
     } catch (err) {

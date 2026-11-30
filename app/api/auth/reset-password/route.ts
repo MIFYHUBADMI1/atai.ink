@@ -2,6 +2,8 @@ import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import { readAuthBody } from "@/lib/api/request-body"
 import { assertPasswordAcceptable } from "@/lib/auth/password-policy"
 import { resetPassword } from "@/lib/auth/password-reset"
+import { clearSessionCookie } from "@/lib/auth/session"
+import { applySessionCookieHeaders } from "@/lib/auth/session-cookie"
 import { checkAuthRequest } from "@/lib/auth/request-limit"
 import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logging/logger"
@@ -16,7 +18,8 @@ export async function POST(req: Request) {
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return fail("VERIFICATION_INVALID", "This reset link is invalid.", 400)
     await assertPasswordAcceptable(password)
     await resetPassword(token, password)
-    return ok({ reset: true }, { headers: { "Cache-Control": "no-store" } })
+    const cookieHeaders = await clearSessionCookie()
+    return applySessionCookieHeaders(ok({ reset: true }, { headers: { "Cache-Control": "no-store" } }), cookieHeaders)
   } catch (error) {
     if (error instanceof AppError) return handleRouteError("api.auth.reset_password", error)
     logger.error("api.auth.reset_password", "Password reset could not complete.")

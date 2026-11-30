@@ -54,12 +54,27 @@ export async function clearBrowserStorage(): Promise<void> {
   }
   try {
     if (typeof indexedDB !== "undefined") {
-      await new Promise<void>((resolve) => {
-        const request = indexedDB.deleteDatabase("atai-credit-requests")
-        request.onsuccess = () => resolve()
-        request.onerror = () => resolve()
-        request.onblocked = () => resolve()
-      })
+      const known = new Set<string>(["atai-credit-requests"])
+      if (typeof indexedDB.databases === "function") {
+        try {
+          for (const database of await indexedDB.databases()) {
+            if (database.name) known.add(database.name)
+          }
+        } catch {
+          /* databases() is not available in every browser. */
+        }
+      }
+      await Promise.all(
+        [...known].map(
+          (name) =>
+            new Promise<void>((resolve) => {
+              const request = indexedDB.deleteDatabase(name)
+              request.onsuccess = () => resolve()
+              request.onerror = () => resolve()
+              request.onblocked = () => resolve()
+            }),
+        ),
+      )
     }
   } catch {
     /* IndexedDB can be unavailable or blocked. */

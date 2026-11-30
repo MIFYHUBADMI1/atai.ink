@@ -3,6 +3,7 @@ import { findUserByEmail, createPasswordUser, normalizeEmail, toPublicUser } fro
 import { hashPassword } from "@/lib/auth/crypto"
 import { assertPasswordAcceptable } from "@/lib/auth/password-policy"
 import { createSession, setSessionCookie } from "@/lib/auth/session"
+import { applySessionCookieHeaders } from "@/lib/auth/session-cookie"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { issueAndSendVerificationEmail } from "@/lib/auth/verification"
 import { recordInitialVerificationSend } from "@/lib/auth/verification-resend-store"
@@ -101,14 +102,14 @@ export async function POST(req: Request) {
     }
 
     const token = await createSession(user.id)
-    await setSessionCookie(token)
+    const cookieHeaders = await setSessionCookie(token)
 
     const response = ok(
       { user: toPublicUser(user), verificationEmail: verification, referralCaptured, referralBonus, referrerName },
       { status: 201 },
     )
     if (referralCaptured) response.cookies.delete("Atai_referral")
-    return response
+    return applySessionCookieHeaders(response, cookieHeaders)
   } catch (e) {
     return handleRouteError("api.auth.register", e)
   }

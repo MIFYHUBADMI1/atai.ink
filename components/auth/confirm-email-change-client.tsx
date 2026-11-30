@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { buttonVariants } from "@/components/ui/button"
 import { postJson } from "@/lib/client/api"
+import { resetClientSession } from "@/lib/auth/session-reset"
 import { CheckCircle2, XCircle, Loader2 } from "lucide-react"
 
 type Status = "confirming" | "success" | "error" | "missing"
@@ -29,6 +30,8 @@ export function ConfirmEmailChangeClient({
         if (!cancelled) {
           setStatus("success")
           setMessage(result.message)
+          // The server ended every session; wipe this tab's copy too.
+          void resetClientSession({ clearStorage: true, broadcast: "signed-out" })
         }
       } catch (err) {
         if (!cancelled) {

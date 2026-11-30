@@ -243,10 +243,19 @@ export async function markEmailVerified(userId: string): Promise<void> {
   }
 }
 
-export async function setPasswordHash(userId: string, passwordHash: string, session?: ClientSession): Promise<boolean> {
+export async function setPasswordHash(
+  userId: string,
+  passwordHash: string,
+  session?: ClientSession,
+  expectedPasswordHash?: string,
+): Promise<boolean> {
   const col = await usersCol()
   const result = await col.updateOne(
-    { id: userId, deletedAt: { $exists: false } },
+    {
+      id: userId,
+      deletedAt: { $exists: false },
+      ...(expectedPasswordHash !== undefined ? { passwordHash: expectedPasswordHash } : {}),
+    },
     { $set: { passwordHash, updatedAt: Date.now() } },
     { session },
   )

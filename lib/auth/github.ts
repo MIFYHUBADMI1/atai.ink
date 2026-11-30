@@ -89,5 +89,6 @@ export async function getGitHubPrimaryEmail(accessToken: string): Promise<string
   if (!res.ok) return null
   const emails = await res.json() as Array<{ email: string; primary: boolean; verified: boolean }>
   const primary = emails.find(e => e.primary && e.verified)
-  return primary?.email ?? emails[0]?.email ?? null
+  if (primary) return primary.email
+  return emails.find(e => e.verified)?.email ?? null
 }

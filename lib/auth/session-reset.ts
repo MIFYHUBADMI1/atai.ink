@@ -2,7 +2,9 @@
 
 import { mutate } from "swr"
 import { useClientStore } from "@/lib/store/client-store"
+import { postJson } from "@/lib/client/api"
 import { broadcastAuthEvent, clearBrowserStorage } from "@/lib/auth/session-storage"
+import { safeNextPath } from "@/lib/auth/safe-next"
 
 /**
  * Tear down every client-side copy of the previous account.
@@ -28,6 +30,28 @@ export async function resetClientSession(options: {
 }
 
 /**
+ * Sign out through the one server route, then wipe every client copy before
+ * navigating. A failed logout must not look like a successful one.
+ */
+export async function signOutClient(): Promise<void> {
+  try {
+    await postJson("/api/auth/logout")
+  } catch (error) {
+    // An already-expired session is already signed out; anything else is a
+    // real failure and must not be presented as a successful sign-out.
+    if ((error as { status?: number }).status !== 401) throw error
+  }
+  await resetClientSession({ clearStorage: true, broadcast: "signed-out" })
+  window.location.replace("/login")
+}
+
+/** Leave a session that the server has already ended (delete/revoke/reset). */
+export async function leaveClientSession(destination = "/login"): Promise<void> {
+  await resetClientSession({ clearStorage: true, broadcast: "signed-out" })
+  window.location.replace(safeNextPath(destination, "/login"))
+}
+
+/**
  * Finish a sign-in with a full document navigation.
  *
  * `router.push` keeps Next's client router cache and mounted components alive,
@@ -39,9 +63,14 @@ export async function finishSignIn(
   destination: string,
   options: { clearStorage?: boolean } = {},
 ): Promise<void> {
+  // A sign-in can replace an account even when the in-memory session was null
+  // (expired tab, cleared store, OAuth round-trip). Always wipe the previous
+  // account's drafts, pending starts and caches; the option is kept for
+  // callers but must not weaken isolation.
+  void options
   await resetClientSession({
-    clearStorage: options.clearStorage === true,
+    clearStorage: true,
     broadcast: "signed-in",
   })
-  window.location.replace(destination)
+  window.location.replace(safeNextPath(destination, "/dashboard"))
 }

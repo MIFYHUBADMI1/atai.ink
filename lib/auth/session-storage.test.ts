@@ -56,6 +56,23 @@ describe("browser session storage isolation", () => {
     expect(session.values.size).toBe(0)
   })
 
+  it("deletes every IndexedDB database, not only the known one", async () => {
+    const deleted: string[] = []
+    vi.stubGlobal("indexedDB", {
+      databases: async () => [{ name: "atai-credit-requests" }, { name: "atai-drafts" }],
+      deleteDatabase: (name: string) => {
+        deleted.push(name)
+        const request: { onsuccess?: () => void; onerror?: () => void; onblocked?: () => void } = {}
+        queueMicrotask(() => request.onsuccess?.())
+        return request
+      },
+    })
+
+    await clearBrowserStorage()
+
+    expect(deleted.sort()).toEqual(["atai-credit-requests", "atai-drafts"])
+  })
+
   it("broadcasts an auth event to other tabs", () => {
     broadcastAuthEvent("signed-out")
     const raw = local.values.get(AUTH_EVENT_KEY)
