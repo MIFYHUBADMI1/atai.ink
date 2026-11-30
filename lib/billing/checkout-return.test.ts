@@ -22,6 +22,20 @@ describe("checkout return path", () => {
     expect(checkoutReturnPath("/projects")).toBe("/projects")
   })
 
+  it("returns a founder to the business page they were working on", () => {
+    expect(checkoutReturnPath("/business/biz_08629b46-80c0-41d3-a73b-7e264f8352c0")).toBe(
+      "/business/biz_08629b46-80c0-41d3-a73b-7e264f8352c0",
+    )
+    expect(checkoutReturnPath("/business/biz_1/growth")).toBe("/business/biz_1/growth")
+    expect(checkoutReturnPath("/business/biz_1/connection")).toBe("/business/biz_1/connection")
+  })
+
+  it("still refuses to smuggle anything through a business path", () => {
+    expect(checkoutReturnPath("/business/..")).toBe("/settings/billing")
+    expect(checkoutReturnPath("/business/biz_1/admin")).toBe("/settings/billing")
+    expect(checkoutReturnPath("/business/biz_1?next=//evil.example")).toBe("/business/biz_1")
+  })
+
   it("still refuses to smuggle anything through a project path", () => {
     expect(checkoutReturnPath("/project/..")).toBe("/settings/billing")
     expect(checkoutReturnPath("/project/flowmart/admin")).toBe("/settings/billing")

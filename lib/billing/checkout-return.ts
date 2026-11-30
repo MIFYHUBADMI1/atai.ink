@@ -16,6 +16,11 @@ const ALLOWED_RETURN_PATHS = new Set([
 const ALLOWED_PROJECT_RETURN =
   /^\/project\/[A-Za-z0-9][A-Za-z0-9_-]{0,119}(?:\/(?:collaborate|edit|plan|progress|studio|market|resources|finances|hosting|runtime|ads|campaigns|tasks|database|competition|intelligence|lessons|source|repo-code|readme|env|tree))?$/
 
+/** A business checkout starts from the business rail, so the return leg has to
+ *  land back there — never on billing, and never on an admin path. */
+const ALLOWED_BUSINESS_RETURN =
+  /^\/business\/[A-Za-z0-9][A-Za-z0-9_-]{0,119}(?:\/(?:applications|growth|growth\/studio|builder|plan|money|settings|connection))?$/
+
 export function checkoutReturnPath(value?: string | null): string {
   const fallback = "/settings/billing"
   if (!value) return fallback
@@ -25,7 +30,7 @@ export function checkoutReturnPath(value?: string | null): string {
   const path = value.split("?")[0]?.split("#")[0] ?? fallback
   if (path.includes("..")) return fallback
   if (ALLOWED_RETURN_PATHS.has(path)) return path
-  return ALLOWED_PROJECT_RETURN.test(path) ? path : fallback
+  return ALLOWED_PROJECT_RETURN.test(path) || ALLOWED_BUSINESS_RETURN.test(path) ? path : fallback
 }
 
 export function checkoutReturnUrl(value?: string | null): string {

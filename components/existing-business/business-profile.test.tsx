@@ -254,4 +254,14 @@ describe("BusinessProfile — a business held by another account", () => {
     expect(html).not.toContain("Add the tag, then check")
     expect(html).not.toContain("atai-verification")
   })
+  it("lets the host page own the summary header", () => {
+    const html = renderToStaticMarkup(
+      createElement(BusinessProfile, { projectId: "p1", initialView: view(), hideHeader: true }),
+    )
+
+    expect(html).not.toContain("Your first read is ready")
+    expect(html).not.toContain("All three steps are done")
+    expect(html).toContain("Step 2 of 3")
+  })
+
 })

@@ -7,6 +7,7 @@ describe("business workspace navigation", () => {
     expect(BUSINESS_NAV.map((item) => item.label)).toEqual([
       "Overview",
       "Applications",
+      "Co-founder reads",
       "Growth",
       "Builder",
       "Plan",

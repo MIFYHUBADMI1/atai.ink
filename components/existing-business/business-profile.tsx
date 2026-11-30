@@ -83,6 +83,7 @@ export function BusinessProfile({
   costUrl,
   engineSettingsNext,
   headingLevel = "h1",
+  hideHeader = false,
 }: {
   projectId: string
   initialView: IntakeView
@@ -102,6 +103,8 @@ export function BusinessProfile({
   engineSettingsNext?: string
   /** "h2" when the host page already owns the page title (one h1 per page). */
   headingLevel?: "h1" | "h2"
+  /** The host page already renders the business summary; keep only the step. */
+  hideHeader?: boolean
 }) {
   const routeBase = base ? workspaceBase(base) : projectBase(projectId)
   const api = apiBase ?? `/api/projects/${projectId}`
@@ -269,6 +272,7 @@ export function BusinessProfile({
 
   return (
     <div className="flex flex-col gap-6">
+      {hideHeader ? null : (
       <header className="flex flex-col gap-3" data-atai-tour="existing-business-status">
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-primary">
@@ -319,6 +323,7 @@ export function BusinessProfile({
           ) : null}
         </div>
       </header>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
         <div className="flex min-w-0 flex-col gap-5">

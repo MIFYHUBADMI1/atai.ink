@@ -38,6 +38,9 @@ interface PlanCardProps {
   billingCycle?: "monthly" | "annual"
   /** Welcome credits shown on the free plan; resolved from billing settings. */
   welcomeBonusCredits?: number
+  /** Where checkout should return; keeps an in-page purchase on the page that
+   *  opened it instead of dropping the founder on billing. */
+  returnPath?: string
 }
 
 const COMMERCIAL_PLAN_IDS = new Set<string>(["explorer", "starter", "growth", "scale", "enterprise"])
@@ -75,6 +78,7 @@ export function PlanCard({
   currentBusinesses,
   billingCycle = "monthly",
   welcomeBonusCredits,
+  returnPath,
 }: PlanCardProps) {
   const [selected, setSelected] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -322,6 +326,7 @@ export function PlanCard({
               type="subscription"
               productId={plan.id}
               billingCycle={effectiveCycle}
+              returnPath={returnPath}
               className={cn(
                 "mt-6 w-full",
                 (plan.popular || selected)
@@ -383,7 +388,7 @@ export function PlanCard({
         fetch("/api/billing/checkout", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ type: "subscription", productId: plan.id, billingCycle: effectiveCycle }),
+          body: JSON.stringify({ type: "subscription", productId: plan.id, billingCycle: effectiveCycle, returnPath }),
         })
           .then((r) => r.json())
           .then((json) => {

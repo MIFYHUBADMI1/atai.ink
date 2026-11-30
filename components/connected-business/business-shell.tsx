@@ -6,10 +6,9 @@ import { useEffect, useId, useState } from "react"
 import {
   AppWindow,
   ArrowLeft,
-  ArrowRight,
+  BookOpenCheck,
   Code2,
   Compass,
-  Crown,
   LayoutDashboard,
   Menu,
   MessagesSquare,
@@ -22,6 +21,8 @@ import {
 } from "lucide-react"
 
 import { AccountMenu } from "@/components/account-menu"
+import { BusinessBillingCard } from "@/components/connected-business/business-billing-card"
+import { BusinessCheckoutReturn } from "@/components/connected-business/business-checkout-return"
 import { BrandLogo } from "@/components/brand-logo"
 import { CreditMeter } from "@/components/credit-meter"
 import { DashboardNotifications } from "@/components/dashboard/dashboard-notifications"
@@ -45,6 +46,7 @@ import type { BusinessStatus } from "@/lib/types/business"
 export const BUSINESS_NAV = [
   { href: "", label: "Overview", icon: LayoutDashboard, tour: "nav-business-overview" },
   { href: "/applications", label: "Applications", icon: AppWindow, tour: "nav-business-applications" },
+  { href: "/reads", label: "Co-founder reads", icon: BookOpenCheck, tour: "nav-business-reads" },
   { href: "/growth", label: "Growth", icon: TrendingUp, tour: "nav-business-growth" },
   { href: "/builder", label: "Builder", icon: Code2, tour: "nav-business-builder" },
   { href: "/plan", label: "Plan", icon: MessagesSquare, tour: "nav-business-plan" },
@@ -163,20 +165,7 @@ function BusinessSidebarBody({
       </nav>
 
       <div className="shrink-0 space-y-3 border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <Link
-          href="/pricing"
-          onClick={onNavigate}
-          className="block rounded-2xl border border-primary/20 bg-primary/10 p-3.5 text-foreground transition-colors hover:bg-primary/15"
-        >
-          <div className="flex items-center gap-2">
-            <Crown className="size-4 text-primary" aria-hidden />
-            <p className="text-sm font-semibold">Upgrade your plan</p>
-          </div>
-          <p className="mt-1 text-[11px] leading-4 text-muted-foreground">Unlock more powerful features and higher limits.</p>
-          <span className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-primary">
-            Upgrade Now <ArrowRight className="size-3" aria-hidden />
-          </span>
-        </Link>
+        <BusinessBillingCard />
       </div>
     </div>
   )
@@ -218,6 +207,7 @@ export function BusinessShell({
 
   return (
     <div className="min-h-svh bg-background text-foreground">
+      <BusinessCheckoutReturn />
       <div className="flex min-h-svh">
         <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col overflow-hidden border-r border-border bg-card/40 md:flex">
           <BusinessSidebarBody
