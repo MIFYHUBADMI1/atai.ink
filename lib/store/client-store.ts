@@ -48,7 +48,7 @@ const STALE_THRESHOLD_MS = 300_000 // stale after 5 minutes
 let sessionFetchGeneration = 0
 let sessionInflight: Promise<void> | null = null
 let businessFetchGeneration = 0
-let businessInflight: { businessId: string; promise: Promise<void> } | null = null
+let businessInflight: { businessId: string; includeBuilder: boolean; includeView: boolean; promise: Promise<void> } | null = null
 
 class ApiClientError extends Error {
   status: number
@@ -147,12 +147,13 @@ interface BusinessSlice {
   businessRefreshing: boolean
   businessError: string | null
   businessFetchedAt: number | null
+  businessIncludeBuilder: boolean
   _businessTimer: ReturnType<typeof setInterval> | null
 
   /** Seed from a server page without another request. */
   hydrateBusiness: (businessId: string, snapshot: BusinessSnapshot) => void
   /** Shared read of the one snapshot endpoint; in-flight calls are deduped. */
-  fetchBusiness: (businessId: string, options?: { force?: boolean }) => Promise<void>
+  fetchBusiness: (businessId: string, options?: { force?: boolean; includeBuilder?: boolean; includeView?: boolean }) => Promise<void>
   /** Re-read the active business after a mutation. */
   refreshBusiness: () => Promise<void>
   /** Keep a builder response in the shared cache after a local action. */
@@ -164,7 +165,7 @@ interface BusinessSlice {
     archivedApplications: ConnectedApplicationDoc[],
   ) => void
   setBusinessMembers: (businessId: string, members: BusinessMemberDoc[]) => void
-  startBusinessRefresh: (businessId: string) => void
+  startBusinessRefresh: (businessId: string, includeBuilder?: boolean) => void
   stopBusinessRefresh: () => void
 }
 
@@ -306,17 +307,23 @@ export const useClientStore = create<ClientStore>((set, get) => ({
   businessRefreshing: false,
   businessError: null,
   businessFetchedAt: null,
+  businessIncludeBuilder: false,
   _businessTimer: null,
 
   hydrateBusiness: (businessId, snapshot) => {
+    const current = get()
+    const sameBusiness = current.businessId === businessId
     set({
       businessId,
       business: snapshot.business,
       businessApplications: snapshot.applications,
       businessArchivedApplications: snapshot.archivedApplications,
       businessMembers: snapshot.members,
-      businessBuilder: snapshot.builder,
-      businessView: snapshot.view,
+      // An omitted optional field means "this caller did not ask for it", not
+      // "the server has none". Keep the last builder/view rather than blanking
+      // a page that already loaded it.
+      businessBuilder: snapshot.builder === undefined ? (sameBusiness ? current.businessBuilder : null) : snapshot.builder,
+      businessView: snapshot.view === undefined ? (sameBusiness ? current.businessView : null) : snapshot.view,
       businessLoading: false,
       businessRefreshing: false,
       businessError: null,
@@ -325,9 +332,17 @@ export const useClientStore = create<ClientStore>((set, get) => ({
   },
 
   fetchBusiness: (businessId, options = {}) => {
+    const includeBuilder = options.includeBuilder === true
+    const includeView = options.includeView === true
     if (businessInflight?.businessId === businessId) {
-      const inFlight = businessInflight.promise
-      return options.force ? inFlight.then(() => get().fetchBusiness(businessId, { force: true })) : inFlight
+      const inFlight = businessInflight
+      const needsAnotherRead =
+        options.force ||
+        (includeBuilder && !inFlight.includeBuilder) ||
+        (includeView && !inFlight.includeView)
+      return needsAnotherRead
+        ? inFlight.promise.then(() => get().fetchBusiness(businessId, { force: true, includeBuilder, includeView }))
+        : inFlight.promise
     }
 
     const current = get()
@@ -339,6 +354,7 @@ export const useClientStore = create<ClientStore>((set, get) => ({
     const generation = ++businessFetchGeneration
     set({
       businessId,
+      businessIncludeBuilder: includeBuilder,
       businessLoading: !hasData,
       businessRefreshing: hasData,
       businessError: null,
@@ -346,7 +362,9 @@ export const useClientStore = create<ClientStore>((set, get) => ({
 
     const promise = (async () => {
       try {
-        const snapshot = await apiFetch<BusinessSnapshot>(`/api/businesses/${businessId}/snapshot`)
+        const include = [includeBuilder ? "builder" : null, includeView ? "view" : null].filter(Boolean)
+        const query = include.length > 0 ? `?include=${include.join(",")}` : ""
+        const snapshot = await apiFetch<BusinessSnapshot>(`/api/businesses/${businessId}/snapshot${query}`)
         if (generation !== businessFetchGeneration) return
         get().hydrateBusiness(businessId, snapshot)
       } catch (e) {
@@ -361,7 +379,7 @@ export const useClientStore = create<ClientStore>((set, get) => ({
         if (businessInflight?.businessId === businessId) businessInflight = null
       }
     })()
-    businessInflight = { businessId, promise }
+    businessInflight = { businessId, includeBuilder, includeView, promise }
     return promise
   },
 
@@ -382,16 +400,17 @@ export const useClientStore = create<ClientStore>((set, get) => ({
     if (get().businessId === businessId) set({ businessMembers: members })
   },
 
-  startBusinessRefresh: (businessId) => {
+  startBusinessRefresh: (businessId, includeBuilder = false) => {
     const current = get()
-    if (current._businessTimer && current.businessId === businessId) return
+    if (current._businessTimer && current.businessId === businessId && current.businessIncludeBuilder === includeBuilder) return
     if (current._businessTimer) clearInterval(current._businessTimer)
     const timer = setInterval(() => {
-      const id = get().businessId
+      const state = get()
+      const id = state.businessId
       if (!id) return
-      void get().fetchBusiness(id, { force: true })
+      void state.fetchBusiness(id, { force: true, includeBuilder: state.businessIncludeBuilder, includeView: true })
     }, BUSINESS_REFRESH_INTERVAL_MS)
-    set({ _businessTimer: timer, businessId })
+    set({ _businessTimer: timer, businessId, businessIncludeBuilder: includeBuilder })
   },
 
   stopBusinessRefresh: () => {
@@ -460,6 +479,7 @@ export const useClientStore = create<ClientStore>((set, get) => ({
       businessRefreshing: false,
       businessError: null,
       businessFetchedAt: null,
+      businessIncludeBuilder: false,
       _businessTimer: null,
       theme: null,
       themeFetched: false,

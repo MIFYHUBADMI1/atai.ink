@@ -60,14 +60,14 @@ describe("GET /api/businesses/[businessId]/snapshot", () => {
 
     expect(response.status).toBe(200)
     expect(body.data.business.id).toBe("biz_1")
-    expect(body.data.builder).toBeNull()
+    expect(body.data.builder).toBeUndefined()
     expect(builderDashboard).not.toHaveBeenCalled()
   })
 
   it("returns the builder for a member who can manage integrations", async () => {
     requireBusinessAccess.mockResolvedValue({ business, permissions: new Set(["business.read", "integrations.manage"]) })
 
-    const response = await GET(new Request("http://localhost"), params)
+    const response = await GET(new Request("http://localhost?include=builder"), params)
     const body = await response.json()
 
     expect(response.status).toBe(200)

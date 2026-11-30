@@ -81,6 +81,7 @@ export default async function BusinessOverviewPage({
 
       {setupComplete ? null : (
         <BusinessProfile
+          businessId={business.id}
           projectId={anchor.projectId}
           initialView={view}
           base={businessBaseRef(business.id)}

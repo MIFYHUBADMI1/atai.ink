@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
+import { usePathname } from "next/navigation"
 
 import { useClientStore } from "@/lib/store/client-store"
 import type { BusinessSnapshot } from "@/lib/connected-business/snapshot"
@@ -20,6 +21,8 @@ export function BusinessDataProvider({
   businessId: string
   initial?: BusinessSnapshot | null
 }) {
+  const pathname = usePathname() ?? ""
+  const includeBuilder = pathname.includes(`/business/${businessId}/builder`)
   const hydrateBusiness = useClientStore((s) => s.hydrateBusiness)
   const fetchBusiness = useClientStore((s) => s.fetchBusiness)
   const startBusinessRefresh = useClientStore((s) => s.startBusinessRefresh)
@@ -27,13 +30,13 @@ export function BusinessDataProvider({
 
   useEffect(() => {
     if (initial) hydrateBusiness(businessId, initial)
-    void fetchBusiness(businessId, { force: !initial })
-  }, [businessId, initial, hydrateBusiness, fetchBusiness])
+    void fetchBusiness(businessId, { force: !initial, includeBuilder, includeView: true })
+  }, [businessId, initial, includeBuilder, hydrateBusiness, fetchBusiness])
 
   useEffect(() => {
-    startBusinessRefresh(businessId)
+    startBusinessRefresh(businessId, includeBuilder)
     return () => stopBusinessRefresh()
-  }, [businessId, startBusinessRefresh, stopBusinessRefresh])
+  }, [businessId, includeBuilder, startBusinessRefresh, stopBusinessRefresh])
 
   return null
 }

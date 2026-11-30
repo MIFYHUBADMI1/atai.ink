@@ -10,8 +10,9 @@ export interface BusinessSnapshot {
   applications: ConnectedApplicationDoc[]
   archivedApplications: ConnectedApplicationDoc[]
   members: BusinessMemberDoc[]
-  builder: BuilderDashboard | null
-  view: IntakeView | null
+  /** Omitted when the caller did not ask for the builder dashboard. */
+  builder?: BuilderDashboard | null
+  view?: IntakeView | null
 }
 
 /** The one refresh cadence for the business workspace. */

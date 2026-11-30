@@ -22,12 +22,13 @@ export const dynamic = "force-dynamic"
  * it, and the three-minute loop re-reads it. Every field is still gated by the
  * member's permissions.
  */
-export async function GET(_req: Request, { params }: { params: Promise<{ businessId: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ businessId: string }> }) {
   try {
     const user = await requireUser()
     await requireWorkspace(user.id, "read")
 
     const { businessId } = await params
+    const include = new Set((new URL(req.url).searchParams.get("include") ?? "").split(",").filter(Boolean))
     const actor = userActor(user.id)
     const access = await requireBusinessAccess({ businessId, actor, permission: "business.read" })
     const business = withoutMongoId(access.business)
@@ -40,14 +41,16 @@ export async function GET(_req: Request, { params }: { params: Promise<{ busines
       anchor = null
     }
 
-    let builder: Awaited<ReturnType<typeof builderDashboard>> | null = null
-    let view: ReturnType<typeof buildIntakeView> | null = null
+    let builder: Awaited<ReturnType<typeof builderDashboard>> | null | undefined
+    let view: ReturnType<typeof buildIntakeView> | null | undefined
     if (anchor) {
       const project = await store.getProject(anchor.projectId)
       if (project) {
-        const domains = await listProjectDomains(anchor.projectId)
-        view = buildIntakeView(project, domains)
-        if (access.permissions.has("integrations.manage")) {
+        if (include.has("view")) {
+          const domains = await listProjectDomains(anchor.projectId)
+          view = buildIntakeView(project, domains)
+        }
+        if (include.has("builder") && access.permissions.has("integrations.manage")) {
           builder = await builderDashboard({ businessId, actor }).catch(() => null)
         }
       }

@@ -67,6 +67,17 @@ describe("client store business slice", () => {
     expect(useClientStore.getState().business).toBeNull()
   })
 
+  it("does not carry one business builder into another business", () => {
+    const builder = { businessId: "biz_1", priorities: [], connections: [], tasks: [] } as unknown as Parameters<
+      ReturnType<typeof useClientStore.getState>["setBusinessBuilder"]
+    >[1]
+    useClientStore.getState().hydrateBusiness("biz_1", { ...snapshot("biz_1"), builder })
+    useClientStore.getState().hydrateBusiness("biz_2", { ...snapshot("biz_2"), builder: undefined })
+
+    expect(useClientStore.getState().business?.id).toBe("biz_2")
+    expect(useClientStore.getState().businessBuilder).toBeNull()
+  })
+
   it("only lets the active business update its builder cache", () => {
     useClientStore.getState().hydrateBusiness("biz_1", snapshot("biz_1"))
     const builder = { businessId: "biz_1", priorities: [], connections: [], tasks: [] } as unknown as Parameters<
