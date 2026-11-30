@@ -22,7 +22,14 @@ interface GuideResponse {
  * brief's own order on purpose: a founder who follows the card and an agent who
  * follows the file must end up in the same place.
  */
-export function SdkSetupCard({ businessId }: { businessId: string }) {
+export function SdkSetupCard({
+  businessId,
+  onChanged,
+}: {
+  businessId: string
+  /** Fired after a brief is downloaded, so a parent roadmap can re-read state. */
+  onChanged?: () => void
+}) {
   const [busy, setBusy] = useState(false)
 
   async function download() {
@@ -37,6 +44,7 @@ export function SdkSetupCard({ businessId }: { businessId: string }) {
       link.click()
       URL.revokeObjectURL(url)
       toast.success("Brief downloaded — hand it to your coding agent.")
+      onChanged?.()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not build the brief. Please try again.")
     } finally {

@@ -33,6 +33,7 @@ export const TOUR_TARGETS = {
   "nav-cofounder": { label: "Co-founder", shell: "workspace", risk: "none" },
   "nav-businesses": { label: "Your businesses", shell: "workspace", risk: "none" },
   "nav-business-overview": { label: "Business overview", shell: "workspace", risk: "none" },
+  "nav-business-onboarding": { label: "Getting started", shell: "workspace", risk: "none" },
   "nav-business-applications": { label: "Applications", shell: "workspace", risk: "none" },
   "nav-business-reads": { label: "Co-founder reads", shell: "workspace", risk: "none" },
   "nav-business-growth": { label: "Growth", shell: "workspace", risk: "none" },

@@ -214,7 +214,7 @@ using the **publishable** key:
 <script defer src="${apiBase}/atai-analytics.js" data-atai-key="${PLACEHOLDER_BROWSER_KEY}"></script>
 \`\`\`
 
-Create the key in Atai → this business → Settings → **Measure your site**, then
+Create the key in Atai → this business → Getting started → **Onboard Atai Analytics**, then
 paste it in place of the placeholder. Add the line to the \`<head>\` of every
 page — one layout or template file is enough in most frameworks.
 
@@ -275,7 +275,7 @@ ${bullet([
 ${bullet([
   "`TypeError: atai.analytics is undefined` — the installed SDK is older than 1.1.0. Run `npm install @atai-group/sdk@^1.1.0`.",
   "`401` on the Runtime API — the runtime key is missing, mistyped, revoked or expired. Issue a new one and redeploy.",
-  "`401` from `/api/analytics/collect` — the snippet is using the runtime key. It needs the publishable key from Settings.",
+  "`401` from `/api/analytics/collect` — the snippet is using the runtime key. It needs the publishable key from Getting started → Onboard Atai Analytics.",
   "`403` on `analytics.summary` — the key is publishable. Reading needs the server-side runtime key; the public key can only record events.",
   "`403` — the key does not hold the capability scope you called.",
   "`429` — rate limit or concurrency cap. Retry with backoff; do not loop.",
@@ -309,7 +309,7 @@ capabilities (AI, search, email, payments and so on) exist, but they are not
 granted to this key. Issue a separate key with the scopes you need from your
 Atai workspace; this connection keeps working with its own key.
 
-The browser key from Settings is a different credential: it is publishable, it
+The browser key from Getting started is a different credential: it is publishable, it
 ships in the page, and it can only append analytics events. It cannot read a
 summary or call any provider.
 

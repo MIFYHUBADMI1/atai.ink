@@ -1,0 +1,81 @@
+import { redirect } from "next/navigation"
+import Link from "next/link"
+import { Rocket, ShieldQuestion } from "lucide-react"
+
+import { OnboardingRoadmapView } from "@/components/connected-business/onboarding-roadmap"
+import { Chip, EmptyPanel, PageHero } from "@/components/connected-business/page-ui"
+import { buttonVariants } from "@/components/ui/button"
+import { businessPageContext } from "@/lib/connected-business/page-context"
+import { buildOnboardingRoadmap } from "@/lib/connected-business/onboarding-roadmap"
+import { onboardingCompletedStepIds } from "@/lib/connected-business/onboarding"
+import { hasAnalyticsEvents } from "@/lib/analytics/product/service"
+import { listProjectDomains } from "@/lib/domain/service"
+import { businessSteps } from "@/lib/existing-business/steps"
+import { buildIntakeView } from "@/lib/existing-business/view"
+import { getAppUrl } from "@/lib/env"
+
+export const dynamic = "force-dynamic"
+
+/**
+ * The post-connection "Getting started" roadmap.
+ *
+ * It only exists once the three setup steps are done — a business that has not
+ * proved its domain or run the handshake belongs on the overview, where the
+ * stepper is. Completion is derived from real evidence: the connection for step
+ * 1, and a recorded analytics event (or an explicit mark) for step 2.
+ */
+export default async function BusinessOnboardingPage({
+  params,
+}: {
+  params: Promise<{ businessId: string }>
+}) {
+  const { businessId } = await params
+  const { business, anchor, project } = await businessPageContext(businessId, "business.read")
+
+  if (!anchor || !project) redirect(`/business/${business.id}`)
+
+  const domains = await listProjectDomains(anchor.projectId)
+  const view = buildIntakeView(project, domains)
+  const { current, steps } = businessSteps(view)
+
+  if (current !== -1) {
+    const nextStep = steps[current]
+    return (
+      <EmptyPanel
+        icon={ShieldQuestion}
+        title="Finish setup before onboarding"
+        description={`Getting started opens once the three setup steps are done. Next up: ${nextStep.title.toLowerCase()} — ${nextStep.requirement}`}
+        action={
+          <Link href={`/business/${business.id}`} className={buttonVariants()}>
+            Go to setup
+          </Link>
+        }
+      />
+    )
+  }
+
+  // Step 2 is done once Atai has actually recorded an analytics event, or the
+  // founder marked it complete by hand. A key alone is not evidence of a visit.
+  const analyticsReady = await hasAnalyticsEvents(project.id).catch(() => false)
+  const roadmap = buildOnboardingRoadmap({
+    analyticsReady,
+    completedStepIds: onboardingCompletedStepIds(business),
+  })
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHero
+        eyebrow="Getting started"
+        title="Onboard your application or business"
+        description="Ten guided steps that take Atai from connected to genuinely useful. Your progress is saved as you go — finish a step and the next one opens."
+        meta={
+          <Chip tone={roadmap.completed === roadmap.total ? "success" : "primary"}>
+            <Rocket className="size-3" aria-hidden />
+            {roadmap.completed} of {roadmap.total} complete
+          </Chip>
+        }
+      />
+      <OnboardingRoadmapView businessId={business.id} roadmap={roadmap} apiBaseUrl={getAppUrl()} />
+    </div>
+  )
+}

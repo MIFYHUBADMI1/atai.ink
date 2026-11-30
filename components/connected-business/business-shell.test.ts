@@ -6,6 +6,7 @@ describe("business workspace navigation", () => {
   it("keeps the connected-business destinations in product order", () => {
     expect(BUSINESS_NAV.map((item) => item.label)).toEqual([
       "Overview",
+      "Getting started",
       "Applications",
       "Co-founder reads",
       "Growth",

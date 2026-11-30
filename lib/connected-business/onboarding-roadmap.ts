@@ -1,0 +1,106 @@
+/**
+ * The post-connection "Getting started" roadmap.
+ *
+ * Connecting a business proves the site and the handshake. It does not make
+ * Atai useful on its own — analytics, goals and the work that follows are what
+ * turn a connection into a co-founder that can advise. This module is the pure
+ * model behind that journey: ten steps, their order, and which one is done.
+ *
+ * Completion is derived from evidence, never asserted. Step 1 is finished the
+ * moment the roadmap is reachable (the connection handshake is what unlocks
+ * it). Step 2 is finished when Atai has recorded an analytics event, or when
+ * the founder marks it complete by hand. The remaining steps are placeholders
+ * until each one is specified; they never mark themselves done.
+ */
+
+export type RoadmapStepState = "completed" | "current" | "upcoming"
+
+/** The interactive panel a step opens, when it has one. */
+export type RoadmapStepAction = "analytics"
+
+export interface RoadmapStep {
+  id: string
+  number: number
+  title: string
+  description: string
+  state: RoadmapStepState
+  /** Only step 2 has a working panel today. */
+  action?: RoadmapStepAction
+  /** A step whose logic has not been specified yet. Rendered, not clickable. */
+  placeholder?: boolean
+}
+
+export interface OnboardingRoadmap {
+  steps: RoadmapStep[]
+  completed: number
+  total: number
+  /** The step the founder should act on next, or null when nothing is left. */
+  currentId: string | null
+}
+
+// Placeholder titles for steps 3–10. Replaced as each step is specified.
+const PLACEHOLDER_STEPS: Array<{ id: string; title: string }> = [
+  { id: "data-sources", title: "Connect your first data source" },
+  { id: "goals", title: "Set your growth goals" },
+  { id: "plan", title: "Review your co-founder's plan" },
+  { id: "campaigns", title: "Launch your first campaign" },
+  { id: "money", title: "Connect your money view" },
+  { id: "team", title: "Invite your team" },
+  { id: "automations", title: "Automate a workflow" },
+  { id: "measure", title: "Measure and iterate" },
+]
+
+/** Every step id the roadmap knows. Writes validate against this so a request
+ *  can never invent a step key on the business document. */
+export const ROADMAP_STEP_IDS = ["agent", "analytics", ...PLACEHOLDER_STEPS.map((step) => step.id)] as const
+
+export function isRoadmapStepId(id: string): id is (typeof ROADMAP_STEP_IDS)[number] {
+  return (ROADMAP_STEP_IDS as readonly string[]).includes(id)
+}
+
+const PLACEHOLDER_DESCRIPTION = "Coming soon — this step opens once the one before it is finished."
+
+export function buildOnboardingRoadmap(input: {
+  analyticsReady: boolean
+  /** Steps a founder marked complete by hand, stored on the business. */
+  completedStepIds?: readonly string[]
+}): OnboardingRoadmap {
+  const marked = new Set(input.completedStepIds ?? [])
+  const steps: RoadmapStep[] = [
+    {
+      id: "agent",
+      number: 1,
+      title: "Onboard your AI agent",
+      description: "Your application is connected to Atai, so your co-founder can see the business it is advising.",
+      state: "completed",
+    },
+    {
+      id: "analytics",
+      number: 2,
+      title: "Onboard Atai Analytics",
+      description:
+        "Install the browser snippet and the SDK so Atai can see which pages people reach, where they stop and what they press.",
+      state: input.analyticsReady || marked.has("analytics") ? "completed" : "current",
+      action: "analytics",
+    },
+    ...PLACEHOLDER_STEPS.map((step, index) => ({
+      id: step.id,
+      number: index + 3,
+      title: step.title,
+      description: PLACEHOLDER_DESCRIPTION,
+      state: (marked.has(step.id) ? "completed" : "upcoming") as RoadmapStepState,
+      placeholder: true,
+    })),
+  ]
+
+  const completed = steps.filter((step) => step.state === "completed").length
+  const current = steps.find((step) => step.state === "current")
+
+  return {
+    steps,
+    completed,
+    total: steps.length,
+    currentId: current?.id ?? null,
+  }
+}
+
