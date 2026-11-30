@@ -205,7 +205,7 @@ export default function ProfileSettingsPage() {
                 </Badge>
               ) : (
                 <a
-                  href="/api/auth/github?next=/settings/profile"
+                  href="/api/auth/github?connect=1&next=/settings/profile"
                   className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-[#24292e] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#1a1e22]"
                 >
                   <LinkIcon className="size-3.5" /> Connect

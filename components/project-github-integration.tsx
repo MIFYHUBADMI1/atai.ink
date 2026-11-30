@@ -187,7 +187,7 @@ export function ProjectGitHubIntegration({ projectId }: Props) {
             </p>
           </div>
           <a
-            href={`/api/auth/github?next=/project/${projectId}`}
+            href={`/api/auth/github?connect=1&next=/project/${projectId}`}
             className="inline-flex w-fit items-center gap-2 rounded-lg bg-[#24292e] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#1a1e22]"
           >
             <GitHubIcon className="size-4" />

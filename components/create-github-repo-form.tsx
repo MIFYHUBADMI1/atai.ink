@@ -338,7 +338,7 @@ export function CreateGitHubRepoForm({ hasGitHub }: { hasGitHub: boolean }) {
             <p className="font-medium mb-1">Private repos require GitHub sign-in</p>
             <p className="text-muted-foreground">
               Public repos work without signing in. To access private repos,{" "}
-              <a href="/api/auth/github?next=/new/github" className="font-medium text-amber-600 dark:text-amber-400 underline underline-offset-2">
+              <a href="/api/auth/github?connect=1&next=/new/github" className="font-medium text-amber-600 dark:text-amber-400 underline underline-offset-2">
                 connect your GitHub account
               </a>{" "}
               first.
