@@ -1,7 +1,8 @@
 import Link from "next/link"
-import { BadgeCheck, Code2, Globe, ScanText, ShieldQuestion } from "lucide-react"
+import { BadgeCheck, Code2, Globe, PlugZap, ScanText, ShieldQuestion } from "lucide-react"
 
 import { Chip, EmptyPanel, PageHero, SectionCard } from "@/components/connected-business/page-ui"
+import { ConnectionSummary } from "@/components/connected-business/connection-summary"
 import { BusinessProfile } from "@/components/existing-business/business-profile"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { businessBaseRef } from "@/lib/connected-business/surface"
@@ -10,6 +11,7 @@ import { businessPageContext } from "@/lib/connected-business/page-context"
 import { userActor } from "@/lib/business/permissions"
 import { requireBusinessAccess } from "@/lib/business/access"
 import { listProjectDomains } from "@/lib/domain/service"
+import { businessSteps } from "@/lib/existing-business/steps"
 import { buildIntakeView } from "@/lib/existing-business/view"
 import { store } from "@/lib/store/store"
 
@@ -18,11 +20,12 @@ export const dynamic = "force-dynamic"
 /**
  * The connected business's home.
  *
- * It is the existing onboarding stepper — assessment, domain proof, connection
- * — rendered inside the business workspace. The verification logic is not
- * reimplemented here: `BusinessProfile` owns it and the same API routes run it.
- * What changes is the base its links point at, so the founder stays on the
- * business surface.
+ * While setup is unfinished it is the existing onboarding stepper — assessment,
+ * domain proof, connection — rendered inside the business workspace. Once all
+ * three steps are done the stepper moves to `/connection` and this page keeps
+ * only a compact connection summary, so the overview stays focused on the
+ * business itself. The verification logic is not reimplemented here:
+ * `BusinessProfile` owns it and the same API routes run it.
  */
 export default async function BusinessOverviewPage({
   params,
@@ -39,6 +42,8 @@ export default async function BusinessOverviewPage({
 
   const domains = await listProjectDomains(anchor.projectId)
   const view = buildIntakeView(project, domains)
+  const { current } = businessSteps(view)
+  const setupComplete = current === -1
   const pagesRead = project.intake?.website?.reading?.pages.length ?? 0
   const canManageBuilders = await requireBusinessAccess({
     businessId: business.id,
@@ -83,19 +88,34 @@ export default async function BusinessOverviewPage({
                 {pagesRead} page{pagesRead === 1 ? "" : "s"} read
               </Chip>
             ) : null}
+            {setupComplete ? (
+              <Chip tone="success">
+                <PlugZap className="size-3" aria-hidden />
+                Connected
+              </Chip>
+            ) : null}
           </>
         }
       />
 
-      <BusinessProfile
-        projectId={anchor.projectId}
-        initialView={view}
-        base={businessBaseRef(business.id)}
-        apiBase={`/api/businesses/${business.id}`}
-        costUrl={`/api/billing/business-connect?businessId=${business.id}`}
-        engineSettingsNext={`/business/${business.id}`}
-        headingLevel="h2"
-      />
+      {setupComplete ? (
+        <ConnectionSummary
+          businessId={business.id}
+          connection={view.connection}
+          hostname={view.domain.hostname ?? view.website.url}
+          domainVerified={view.domain.verified}
+        />
+      ) : (
+        <BusinessProfile
+          projectId={anchor.projectId}
+          initialView={view}
+          base={businessBaseRef(business.id)}
+          apiBase={`/api/businesses/${business.id}`}
+          costUrl={`/api/billing/business-connect?businessId=${business.id}`}
+          engineSettingsNext={`/business/${business.id}`}
+          headingLevel="h2"
+        />
+      )}
 
       {builderEligible ? (
         <SectionCard

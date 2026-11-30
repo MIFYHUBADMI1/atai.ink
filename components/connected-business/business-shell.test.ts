@@ -12,6 +12,7 @@ describe("business workspace navigation", () => {
       "Plan",
       "Money",
       "Settings",
+      "Connection",
     ])
   })
 

@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   Menu,
   MessagesSquare,
+  PlugZap,
   Settings,
   Sparkles,
   TrendingUp,
@@ -49,6 +50,7 @@ export const BUSINESS_NAV = [
   { href: "/plan", label: "Plan", icon: MessagesSquare, tour: "nav-business-plan" },
   { href: "/money", label: "Money", icon: Wallet, tour: "nav-business-money" },
   { href: "/settings", label: "Settings", icon: Settings, tour: "nav-business-settings" },
+  { href: "/connection", label: "Connection", icon: PlugZap, tour: "nav-business-connection" },
 ] as const
 
 const STATUS_LABEL: Record<BusinessStatus, string> = {
