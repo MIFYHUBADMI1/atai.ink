@@ -307,7 +307,7 @@ export function BusinessShell({
                   <Compass className="size-3.5" aria-hidden />
                   <span className="hidden lg:inline">Tours</span>
                 </Link>
-                <RefreshWorkspaceButton />
+                <RefreshWorkspaceButton businessId={businessId} />
                 <Link
                   href="/docs"
                   className="hidden min-h-9 items-center rounded-lg border border-border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex"

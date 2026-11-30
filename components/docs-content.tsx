@@ -1282,9 +1282,9 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
 
               <h3 className="text-lg font-semibold text-foreground">The three-minute cooldown</h3>
               <p>
-                After a successful update the button locks for three minutes and shows a countdown such as <span className="font-mono text-foreground">2:41</span>.
+                After you press Update the button locks for three minutes and shows a countdown such as <span className="font-mono text-foreground">2:41</span>.
                 The cooldown keeps a single founder from turning the button into a polling loop against the database. It is not a punishment:
-                the normal background refresh still runs, and anything that changes the data (creating, deleting, editing) refreshes it immediately.
+                the background refresh for your session and open business still runs, and anything that changes the data (creating, deleting, editing) refreshes it immediately.
               </p>
               <p>
                 The button only reads. It never spends credits, builds, deploys, publishes or changes your data. If the button is counting down,

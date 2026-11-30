@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { RefreshCw } from "lucide-react"
+import { mutate } from "swr"
 import { toast } from "sonner"
 
 import { useSession } from "@/lib/client/api"
@@ -24,7 +25,14 @@ import { cn } from "@/lib/utils"
  * current page again. It is rate-limited in the browser for three minutes so a
  * founder cannot turn it into a polling loop against the database.
  */
-export function RefreshWorkspaceButton({ className }: { className?: string }) {
+export function RefreshWorkspaceButton({
+  className,
+  businessId,
+}: {
+  className?: string
+  /** Exact business being viewed; avoids refreshing a stale store id. */
+  businessId?: string
+}) {
   const router = useRouter()
   const pathname = usePathname()
   const { session } = useSession()
@@ -79,8 +87,17 @@ export function RefreshWorkspaceButton({ className }: { className?: string }) {
         store.invalidateSession(),
         store.invalidateProjects(),
         store.invalidateBusinesses(),
+        store.invalidateBusinessAccess(),
+        // The dashboard also renders SWR-backed panels (activity, portfolio,
+        // rollout access). Revalidate the mounted keys so Update is not only
+        // a server refresh.
+        mutate(() => true),
       ]
-      if (pathname.startsWith("/business/") && store.businessId) tasks.push(store.refreshBusiness())
+      if (businessId) {
+        tasks.push(store.fetchBusiness(businessId, { force: true, includeBuilder: pathname.includes("/builder") }))
+      } else if (pathname.startsWith("/business/") && store.businessId) {
+        tasks.push(store.refreshBusiness())
+      }
 
       const results = await Promise.allSettled(tasks)
       router.refresh()

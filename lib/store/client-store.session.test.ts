@@ -41,6 +41,7 @@ describe("client store session isolation", () => {
     useClientStore.setState({
       session: session("account_a"),
       projects: [{ id: "project_a", name: "A" } as never],
+      businesses: [{ id: "biz_a", name: "A", status: "draft", createdAt: 1, updatedAt: 1 }],
       businessId: "biz_a",
       business: { id: "biz_a", name: "A" } as never,
     })
@@ -50,6 +51,7 @@ describe("client store session isolation", () => {
 
     expect(useClientStore.getState().session?.userId).toBe("account_b")
     expect(useClientStore.getState().projects).toEqual([])
+    expect(useClientStore.getState().businesses).toEqual([])
     expect(useClientStore.getState().business).toBeNull()
   })
 
@@ -90,6 +92,7 @@ describe("client store session isolation", () => {
     useClientStore.setState({
       session: session("account_a"),
       projects: [{ id: "project_a", name: "A" } as never],
+      businesses: [{ id: "biz_a", name: "A", status: "draft", createdAt: 1, updatedAt: 1 }],
       businessId: "biz_a",
       business: { id: "biz_a", name: "A" } as never,
     })
@@ -99,6 +102,7 @@ describe("client store session isolation", () => {
 
     expect(useClientStore.getState().session).toBeNull()
     expect(useClientStore.getState().projects).toEqual([])
+    expect(useClientStore.getState().businesses).toEqual([])
     expect(useClientStore.getState().business).toBeNull()
   })
 

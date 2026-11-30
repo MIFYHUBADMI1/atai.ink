@@ -27,6 +27,8 @@
  *   delete, or explicit refresh only.
  * - Businesses (/api/businesses): reused for three minutes, then read once on
  *   the next dashboard mount; the header Update button forces it immediately.
+ * - Business access (/api/business/access): a five-minute rollout check, so the
+ *   dashboard card does not re-ask on every route change.
  * - CreditCosts (/api/credit-costs): fetched once, never re-fetched
  *   (config only changes on deployments).
  * - Business (/api/businesses/[id]/snapshot): one shared snapshot per open
@@ -49,11 +51,14 @@ import { clearBrowserStorage, readLastUserId, writeLastUserId } from "@/lib/auth
 const SESSION_REFRESH_INTERVAL_MS = 300_000 // 5 minutes — shared-data revalidation policy
 const STALE_THRESHOLD_MS = 300_000 // stale after 5 minutes
 const BUSINESS_LIST_REFRESH_INTERVAL_MS = 180_000 // the dashboard list is not live data
+const BUSINESS_ACCESS_REFRESH_INTERVAL_MS = 300_000 // rollout access is not live data
 let sessionFetchGeneration = 0
 let sessionInflight: Promise<void> | null = null
 let projectsFetchGeneration = 0
 let businessesFetchGeneration = 0
 let businessesInflight: Promise<void> | null = null
+let businessAccessFetchGeneration = 0
+let businessAccessInflight: Promise<void> | null = null
 let creditCostsFetchGeneration = 0
 let themeFetchGeneration = 0
 let businessFetchGeneration = 0
@@ -137,6 +142,14 @@ interface BusinessesSlice {
   fetchBusinesses: (options?: { force?: boolean }) => Promise<void>
   /** Re-read after create/delete/archive, or from the manual update button. */
   invalidateBusinesses: () => Promise<void>
+
+  businessAccessEnabled: boolean | null
+  businessAccessLoading: boolean
+  businessAccessError: string | null
+  businessAccessFetchedAt: number | null
+  /** Shared read of /api/business/access; the rollout flag is cached. */
+  fetchBusinessAccess: (options?: { force?: boolean }) => Promise<void>
+  invalidateBusinessAccess: () => Promise<void>
 }
 
 // ─── CreditCosts slice ───────────────────────────────────────────────────────
@@ -371,14 +384,16 @@ export const useClientStore = create<ClientStore>((set, get) => ({
         const data = await apiFetch<{ businesses: BusinessSummary[] }>("/api/businesses")
         if (generation !== businessesFetchGeneration) return
         set({
-          businesses: data.businesses,
+          businesses: Array.isArray(data.businesses) ? data.businesses : [],
           businessesLoading: false,
           businessesError: null,
           businessesFetchedAt: Date.now(),
         })
       } catch (e) {
         if (generation !== businessesFetchGeneration) return
+        const status = (e as { status?: number } | null)?.status
         set({
+          businesses: status === 401 || status === 403 || status === 404 ? [] : get().businesses,
           businessesLoading: false,
           businessesError: e instanceof Error ? e.message : "Failed to load businesses",
           businessesFetchedAt: Date.now(),
@@ -393,7 +408,64 @@ export const useClientStore = create<ClientStore>((set, get) => ({
 
   invalidateBusinesses: async () => {
     set({ businessesFetchedAt: null })
+    // A list read that started before the mutation must finish before the
+    // forced read; otherwise the old request wins and the new row stays hidden.
+    if (businessesInflight) await businessesInflight
     await get().fetchBusinesses({ force: true })
+  },
+
+  businessAccessEnabled: null,
+  businessAccessLoading: false,
+  businessAccessError: null,
+  businessAccessFetchedAt: null,
+
+  fetchBusinessAccess: (options = {}) => {
+    if (businessAccessInflight) return businessAccessInflight
+    const current = get()
+    if (
+      !options.force &&
+      current.businessAccessFetchedAt &&
+      Date.now() - current.businessAccessFetchedAt < BUSINESS_ACCESS_REFRESH_INTERVAL_MS
+    ) {
+      return Promise.resolve()
+    }
+
+    const generation = ++businessAccessFetchGeneration
+    set({ businessAccessLoading: current.businessAccessEnabled === null, businessAccessError: null })
+
+    let promise: Promise<void> | null = null
+    promise = (async () => {
+      try {
+        const data = await apiFetch<{ enabled: boolean }>("/api/business/access")
+        if (generation !== businessAccessFetchGeneration) return
+        set({
+          businessAccessEnabled: data?.enabled === true,
+          businessAccessLoading: false,
+          businessAccessError: null,
+          businessAccessFetchedAt: Date.now(),
+        })
+      } catch (e) {
+        if (generation !== businessAccessFetchGeneration) return
+        const status = (e as { status?: number } | null)?.status
+        set({
+          businessAccessEnabled:
+            status === 401 || status === 403 || status === 404 ? false : get().businessAccessEnabled,
+          businessAccessLoading: false,
+          businessAccessError: e instanceof Error ? e.message : "Failed to load business access",
+          businessAccessFetchedAt: Date.now(),
+        })
+      } finally {
+        if (businessAccessInflight === promise) businessAccessInflight = null
+      }
+    })()
+    businessAccessInflight = promise
+    return promise
+  },
+
+  invalidateBusinessAccess: async () => {
+    set({ businessAccessFetchedAt: null })
+    if (businessAccessInflight) await businessAccessInflight
+    await get().fetchBusinessAccess({ force: true })
   },
 
   // ── CreditCosts ────────────────────────────────────────────────────────────
@@ -593,6 +665,8 @@ export const useClientStore = create<ClientStore>((set, get) => ({
     projectsFetchGeneration++
     businessesFetchGeneration++
     businessesInflight = null
+    businessAccessFetchGeneration++
+    businessAccessInflight = null
     creditCostsFetchGeneration++
     themeFetchGeneration++
     businessFetchGeneration++
@@ -609,6 +683,10 @@ export const useClientStore = create<ClientStore>((set, get) => ({
       businessesLoading: false,
       businessesError: null,
       businessesFetchedAt: null,
+      businessAccessEnabled: null,
+      businessAccessLoading: false,
+      businessAccessError: null,
+      businessAccessFetchedAt: null,
       creditCosts: null,
       creditCostsLoading: false,
       creditCostsFetchedAt: null,

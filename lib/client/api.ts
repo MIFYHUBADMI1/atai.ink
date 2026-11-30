@@ -572,16 +572,21 @@ export function usePortfolioOverview(days: PortfolioRange = 30, enabled = true) 
 
 // ─── Connected business ───────────────────────────────────────────────────────
 // The workspace sits behind an admin-controlled rollout, so every entry point
-// asks the server before rendering a link that would land on a 404. One SWR key
-// means the sidebar, the dashboard and the portfolio page all share one answer.
+// asks the server before rendering a link that would land on a 404. The store
+// caches that answer so the dashboard and portfolio do not re-ask on each mount.
 
 export function useBusinessAccess() {
-  const { data, isLoading } = useSWR<{ enabled: boolean }>("/api/business/access", jsonFetcher, {
-    revalidateOnFocus: false,
-    shouldRetryOnError: false,
-    dedupingInterval: 60_000,
-  })
-  return { enabled: data?.enabled === true, isLoading }
+  const enabled = useClientStore((s) => s.businessAccessEnabled)
+  const loading = useClientStore((s) => s.businessAccessLoading)
+  const fetchedAt = useClientStore((s) => s.businessAccessFetchedAt)
+  const fetchBusinessAccess = useClientStore((s) => s.fetchBusinessAccess)
+
+  useEffect(() => {
+    // The store skips the request when its five-minute cache is still fresh.
+    void fetchBusinessAccess()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  return { enabled: enabled === true, isLoading: loading && fetchedAt === null }
 }
 
 export function useBusinesses() {

@@ -203,7 +203,7 @@ const BUSINESS_STATUS_LABEL: Record<string, string> = {
  */
 export function ConnectedBusinessesCard() {
   const { enabled } = useBusinessAccess()
-  const { businesses, isLoading } = useBusinesses()
+  const { businesses, isLoading, error, refresh } = useBusinesses()
   if (!enabled) return null
 
   // "Open workspace" must open a workspace. With one business that is that
@@ -245,6 +245,20 @@ export function ConnectedBusinessesCard() {
         <div className="mt-4 grid gap-2 sm:grid-cols-2">
           <Skeleton className="h-14 rounded-xl" />
           <Skeleton className="h-14 rounded-xl" />
+        </div>
+      ) : error && businesses.length === 0 ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">We couldn't load your connected businesses.</p>
+            <p className="mt-0.5 truncate text-xs text-muted-foreground">{error.message}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0")}
+          >
+            Try again
+          </button>
         </div>
       ) : businesses.length === 0 ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border px-4 py-3">

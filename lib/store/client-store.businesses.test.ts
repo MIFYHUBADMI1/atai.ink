@@ -6,10 +6,10 @@ function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 }
 
-function businessesResponse() {
+function businessesResponse(id = "b1") {
   return jsonResponse({
     ok: true,
-    data: { businesses: [{ id: "b1", name: "One", status: "draft", createdAt: 1, updatedAt: 1 }] },
+    data: { businesses: [{ id, name: "One", status: "draft", createdAt: 1, updatedAt: 1 }] },
   })
 }
 
@@ -43,6 +43,36 @@ describe("client store businesses list", () => {
     await useClientStore.getState().invalidateBusinesses()
 
     expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it("waits for a pre-mutation read before forcing the fresh one", async () => {
+    let resolveFirst!: (response: Response) => void
+    const fetch = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<Response>((done) => { resolveFirst = done }))
+      .mockImplementationOnce(async () => businessesResponse("b2"))
+    vi.stubGlobal("fetch", fetch)
+
+    const first = useClientStore.getState().fetchBusinesses()
+    const invalidation = useClientStore.getState().invalidateBusinesses()
+    resolveFirst(businessesResponse("b1"))
+    await Promise.all([first, invalidation])
+
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(useClientStore.getState().businesses.map((b) => b.id)).toEqual(["b2"])
+  })
+
+  it("clears the list when the session is no longer authorised", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ ok: false, error: { code: "UNAUTHORIZED" } }, 401)))
+    useClientStore.setState({
+      businesses: [{ id: "b1", name: "One", status: "draft", createdAt: 1, updatedAt: 1 }],
+      businessesFetchedAt: Date.now(),
+    })
+
+    await useClientStore.getState().fetchBusinesses({ force: true })
+
+    expect(useClientStore.getState().businesses).toEqual([])
+    expect(useClientStore.getState().businessesError).toBeTruthy()
   })
 
   it("shares one request between simultaneous readers", async () => {

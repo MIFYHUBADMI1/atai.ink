@@ -377,7 +377,7 @@ export const PAGE_TOURS: TourDefinition[] = [
       text: "The Update button in the top bar re-reads your session, your business list and the open business, then asks the server to render this page again. Use it when a change happened somewhere else and you want it here now.",
       why: "It is the deliberate refresh: one click updates the shared data without turning every page visit into a database query.",
       target: "header-refresh",
-      instruction: "The button locks for three minutes after a successful update. While it counts down, automatic refresh continues in the background.",
+      instruction: "The button locks for three minutes after you press it. While it counts down, the background refresh for your session and open business continues.",
     },
     {
       id: "journey",

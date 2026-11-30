@@ -1,17 +1,23 @@
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 
 const state = vi.hoisted(() => ({
   enabled: false,
   isLoading: false,
+  error: null as Error | null,
   businesses: [] as Array<{ id: string; name: string; status: string; createdAt: number; updatedAt: number }>,
 }))
 
 vi.mock("@/lib/client/api", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useBusinessAccess: () => ({ enabled: state.enabled, isLoading: false }),
-  useBusinesses: () => ({ businesses: state.businesses, isLoading: state.isLoading, error: null }),
+  useBusinesses: () => ({
+    businesses: state.businesses,
+    isLoading: state.isLoading,
+    error: state.error,
+    refresh: vi.fn(),
+  }),
 }))
 
 const { ConnectedBusinessesCard } = await import("./command-center")
@@ -25,6 +31,10 @@ const business = (id: string, name: string, status = "active") => ({
 })
 
 describe("ConnectedBusinessesCard", () => {
+  beforeEach(() => {
+    state.error = null
+  })
+
   it("renders nothing while the rollout is closed for this account", () => {
     state.enabled = false
     state.isLoading = false
@@ -42,6 +52,27 @@ describe("ConnectedBusinessesCard", () => {
     // There is no workspace to open yet, so the card must not promise one.
     expect(html).not.toContain("Open workspace")
     expect(html).not.toContain('href="/business"')
+  })
+
+  it("shows an error instead of a false empty state", () => {
+    state.enabled = true
+    state.isLoading = false
+    state.businesses = []
+    state.error = new Error("Failed to load businesses")
+    const html = renderToStaticMarkup(createElement(ConnectedBusinessesCard))
+    expect(html).toContain("We couldn&#x27;t load your connected businesses")
+    expect(html).toContain("Try again")
+    expect(html).not.toContain("No connected businesses yet")
+  })
+
+  it("keeps a cached business visible when a refresh fails", () => {
+    state.enabled = true
+    state.isLoading = false
+    state.businesses = [business("biz_1", "Northwind")]
+    state.error = new Error("Failed to load businesses")
+    const html = renderToStaticMarkup(createElement(ConnectedBusinessesCard))
+    expect(html).toContain("Northwind")
+    expect(html).not.toContain("We couldn&#x27;t load your connected businesses")
   })
 
   it("opens the only workspace when there is one business", () => {
