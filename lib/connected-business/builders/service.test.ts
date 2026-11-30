@@ -54,7 +54,14 @@ vi.mock("@/lib/db/collections", () => {
       return { acknowledged: true, modifiedCount: 0 }
     },
     deleteOne: async () => ({ deletedCount: 1 }),
-    find: () => ({ sort: () => ({ toArray: async () => [...map.values()] }) }),
+    find: () => {
+      const rows = [...map.values()]
+      const afterSort = {
+        toArray: async () => rows,
+        limit: (count: number) => ({ toArray: async () => rows.slice(0, count) }),
+      }
+      return { sort: () => afterSort }
+    },
   })
   return {
     builderConnectionsCol: async () => collection(state.connections),
@@ -76,6 +83,11 @@ vi.mock("@/lib/billing/runtime-config", () => ({
 vi.mock("@/lib/billing/credit-service", () => ({
   consumeCredits: vi.fn(async () => ({ success: true, subscriptionConsumed: 0, permanentConsumed: 0 })),
   reverseCredits: vi.fn(async () => ({ success: true })),
+}))
+
+vi.mock("@/lib/integrations/github/client", () => ({
+  getRepo: vi.fn(async () => ({ owner: { login: "mira" }, default_branch: "main" })),
+  listUserRepos: vi.fn(async () => []),
 }))
 
 vi.mock("@/lib/business/access", () => ({
@@ -149,18 +161,22 @@ vi.mock("./providers", async (importOriginal) => {
   }
 })
 
+import { findUserById } from "@/lib/auth/users"
 import { requireBusinessAccess } from "@/lib/business/access"
 import { getBuilderCosts } from "@/lib/billing/runtime-config"
 import { consumeCredits } from "@/lib/billing/credit-service"
 import {
   approveImplementationTask,
+  builderDashboard,
   completeImplementationTask,
+  connectBuilder,
   createImplementationTask,
   dispatchImplementationTask,
   processBuilderDispatchJobs,
 } from "./service"
 
 beforeEach(() => {
+  vi.mocked(findUserById).mockResolvedValue({ id: "user_1", githubAccessToken: "gh-token", githubUsername: "mira" } as never)
   state.connections.clear()
   state.tasks.clear()
   state.events.length = 0
@@ -179,6 +195,73 @@ beforeEach(() => {
     connectedBy: "user_1",
     createdAt: 1,
     updatedAt: 1,
+  })
+})
+
+describe("GitHub readiness", () => {
+  it("uses the GitHub account that connected the business, not only the viewer's token", async () => {
+    vi.mocked(findUserById).mockImplementation(async (id) => (
+      id === "user_2"
+        ? { id, githubAccessToken: "gh-owner-token", githubUsername: "mira" } as never
+        : { id } as never
+    ))
+    state.connections.set("bld_owner", {
+      id: "bld_owner",
+      businessId: "biz_1",
+      provider: "github",
+      status: "connected",
+      connectionType: "github_oauth",
+      capabilities: ["task_handoff", "issue_handoff", "repository"],
+      repoOwner: "mira",
+      repoName: "cakes",
+      connectedBy: "user_2",
+      githubOwnerId: "user_2",
+      createdAt: 1,
+      updatedAt: 1,
+    })
+
+    const dashboard = await builderDashboard({
+      businessId: "biz_1",
+      actor: { kind: "user", id: "user_1" },
+    })
+
+    expect(dashboard.githubConnected).toBe(true)
+    expect(dashboard.githubUsername).toBe("mira")
+  })
+
+  it("connects a handoff provider with the GitHub account the business already has", async () => {
+    vi.mocked(findUserById).mockImplementation(async (id) => (
+      id === "user_2"
+        ? { id, githubAccessToken: "gh-owner-token", githubUsername: "mira" } as never
+        : { id } as never
+    ))
+    state.connections.set("bld_owner", {
+      id: "bld_owner",
+      businessId: "biz_1",
+      provider: "github",
+      status: "connected",
+      connectionType: "github_oauth",
+      capabilities: ["task_handoff", "issue_handoff", "repository"],
+      repoOwner: "mira",
+      repoName: "cakes",
+      connectedBy: "user_2",
+      githubOwnerId: "user_2",
+      createdAt: 1,
+      updatedAt: 1,
+    })
+
+    const connection = await connectBuilder({
+      businessId: "biz_1",
+      actor: { kind: "user", id: "user_1" },
+      provider: "replit",
+      repoOwner: "mira",
+      repoName: "cakes",
+      branch: "main",
+    })
+
+    expect(connection.provider).toBe("replit")
+    const stored = [...state.connections.values()].find((item) => item.provider === "replit")
+    expect(stored?.githubOwnerId).toBe("user_2")
   })
 })
 

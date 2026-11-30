@@ -85,6 +85,10 @@ export interface BuilderConnectionDoc {
   lovableClientSecret?: string
   /** The account that connected it. Credentials that belong to a person stay theirs. */
   connectedBy: string
+  /** The account whose GitHub token validates the repository and opens issues.
+   *  Usually the connector; set separately when a teammate uses the business
+   *  GitHub account that another member connected. */
+  githubOwnerId?: string
   createdAt: number
   updatedAt: number
   lastValidatedAt?: number

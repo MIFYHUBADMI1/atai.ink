@@ -1,7 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import Link from "next/link"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import {
   ArrowRight,
@@ -11,16 +10,20 @@ import {
   CircleDot,
   Clipboard,
   Clock,
+  GitBranch,
+  KeyRound,
   LayoutGrid,
   ListChecks,
   Loader2,
   RefreshCw,
   Send,
+  ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -66,8 +69,77 @@ const STATUS_TONE: Record<ImplementationTaskStatus, "muted" | "primary" | "succe
   cancelled: "muted",
 }
 
-function ProviderMark({ provider }: { provider: BuilderProvider }) {
-  return <ProviderLogo provider={provider} size="md" />
+const MODE_COPY = {
+  direct: { label: "Direct dispatch", detail: "Atai sends the brief to the provider and can read execution status." },
+  handoff: { label: "GitHub handoff", detail: "Atai opens a structured GitHub Issue; your agent picks it up from there." },
+  link: { label: "Prompt link", detail: "Atai prepares the prompt and a link you can open in the provider." },
+} as const
+
+const PROVIDER_SETUP: Record<BuilderProvider, { title: string; steps: readonly string[] }> = {
+  cursor: {
+    title: "Connect Cursor Cloud Agents",
+    steps: [
+      "Choose the GitHub repository Cursor should work in.",
+      "Paste a Cursor Cloud Agents API key for this connection.",
+      "Atai dispatches the brief and tracks the agent run.",
+    ],
+  },
+  github: {
+    title: "Open an issue in your repository",
+    steps: [
+      "Connect the GitHub account that can write to the repository.",
+      "Choose the repository Atai may open issues in.",
+      "Atai opens a structured issue for your agent or Copilot.",
+    ],
+  },
+  lovable: {
+    title: "Connect Lovable through MCP",
+    steps: [
+      "Create your own Lovable OAuth client in Workspace settings.",
+      "Add Atai's redirect URI and the requested scopes.",
+      "Authorize Lovable, then choose the project Atai may update.",
+    ],
+  },
+  replit: {
+    title: "Hand off through GitHub",
+    steps: [
+      "Connect the GitHub account that can write to the repository.",
+      "Choose the repository Replit is connected to.",
+      "Atai opens an issue; Replit picks it up from the repository.",
+    ],
+  },
+  bolt: {
+    title: "Hand off through GitHub",
+    steps: [
+      "Connect the GitHub account that can write to the repository.",
+      "Choose the repository behind your Bolt project.",
+      "Atai opens an issue; Bolt does not run from Atai.",
+    ],
+  },
+  v0: {
+    title: "Hand off through GitHub",
+    steps: [
+      "Connect the GitHub account that can write to the repository.",
+      "Choose the repository behind your v0 project.",
+      "Atai opens an issue for your agent to implement.",
+    ],
+  },
+  github_copilot: {
+    title: "Publish an issue for Copilot",
+    steps: [
+      "Connect the GitHub account that can write to the repository.",
+      "Choose the repository Copilot works in.",
+      "Atai opens an issue Copilot can work from.",
+    ],
+  },
+  windsurf: {
+    title: "Hand off through GitHub",
+    steps: [
+      "Connect the GitHub account that can write to the repository.",
+      "Choose the repository Windsurf works in.",
+      "Atai opens an issue; Windsurf picks it up from there.",
+    ],
+  },
 }
 
 function CapabilityChips({ provider, capabilities }: { provider: BuilderProvider; capabilities: ProviderCapability[] }) {
@@ -108,6 +180,41 @@ function CopyButton({ text, label = "Copy prompt" }: { text: string; label?: str
   )
 }
 
+function SetupSteps({ steps }: { steps: readonly string[] }) {
+  return (
+    <ol className="grid gap-2 sm:grid-cols-3">
+      {steps.map((step, index) => (
+        <li key={step} className="min-w-0 rounded-xl border border-border bg-background/60 p-3">
+          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
+            {String(index + 1).padStart(2, "0")}
+          </span>
+          <p className="mt-1 text-xs leading-5 text-foreground">{step}</p>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+function ModeBadge({ mode }: { mode: "direct" | "handoff" | "link" }) {
+  const copy = MODE_COPY[mode]
+  const Icon = mode === "handoff" ? GitBranch : mode === "direct" ? Send : ArrowUpRight
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-primary">
+      <Icon className="size-3" aria-hidden />
+      {copy.label}
+    </span>
+  )
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0 rounded-xl border border-border bg-background/60 px-3 py-2">
+      <dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 break-words text-xs font-medium text-foreground">{value}</dd>
+    </div>
+  )
+}
+
 export function LovableSetup({
   callbackUrl,
   scopes,
@@ -132,48 +239,34 @@ export function LovableSetup({
   error: string | null
 }) {
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-primary/20 bg-primary/5 p-3">
+    <div className="flex flex-col gap-5">
       <div>
-        <p className="text-sm font-semibold">Use your own Lovable workspace</p>
+        <p className="text-sm font-semibold text-foreground">Use your own Lovable workspace</p>
         <p className="mt-1 text-xs leading-5 text-muted-foreground">
           Atai does not ship a shared Lovable OAuth client. Create one in your workspace and paste its credentials here.
-          They are stored encrypted for this connection only.
         </p>
       </div>
-
-      <ol className="list-decimal space-y-1 pl-4 text-xs leading-5 text-muted-foreground">
-        <li>
-          Open Lovable → <span className="font-medium text-foreground">Workspace settings → API keys &amp; OAuth → OAuth clients</span>.
-        </li>
-        <li>
-          Click <span className="font-medium text-foreground">New OAuth client</span> and choose{" "}
-          <span className="font-medium text-foreground">Web server</span>.
-        </li>
-        <li>Add the exact redirect URI below.</li>
-        <li>Select the scopes below.</li>
-        <li>Register the client, then copy its Client ID and Client secret into this form.</li>
-      </ol>
-
-      <div className="rounded-lg border border-border bg-background p-2">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Redirect URI</p>
-        <div className="mt-1 flex flex-wrap items-center gap-2">
-          <code className="min-w-0 break-all rounded bg-muted px-2 py-1 text-[11px]">{callbackUrl}</code>
-          <CopyButton text={callbackUrl} label="Copy URL" />
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)]">
+        <div className="min-w-0 rounded-2xl border border-border bg-background/60 p-4">
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Redirect URI</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <code className="min-w-0 break-all rounded-lg bg-muted px-2 py-1 text-[11px]">{callbackUrl}</code>
+            <CopyButton text={callbackUrl} label="Copy URL" />
+          </div>
+        </div>
+        <div className="min-w-0 rounded-2xl border border-border bg-background/60 p-4">
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Scopes</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {scopes.map((scope) => (
+              <code key={scope} className="rounded border border-border bg-background px-1.5 py-0.5 text-[11px]">
+                {scope}
+              </code>
+            ))}
+          </div>
         </div>
       </div>
 
-      <div>
-        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Scopes</p>
-        <div className="mt-1 flex flex-wrap gap-1.5">
-          {scopes.map((scope) => (
-            <code key={scope} className="rounded border border-border bg-background px-1.5 py-0.5 text-[11px]">
-              {scope}
-            </code>
-          ))}
-        </div>
-      </div>
-
-      <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-2 text-xs leading-5 text-amber-700 dark:text-amber-400">
+      <div className="rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4 text-xs leading-5 text-amber-700 dark:text-amber-400">
         Only a Lovable workspace owner or admin can create the client. Project and workspace scopes require a Business
         or Enterprise Lovable workspace. If you do not see OAuth clients, ask a workspace owner or admin.
       </div>
@@ -211,13 +304,13 @@ export function LovableSetup({
           href="https://docs.lovable.dev/features/oauth-clients"
           target="_blank"
           rel="noreferrer"
-          className="font-medium underline underline-offset-4"
+          className="font-medium text-primary underline underline-offset-4"
         >
           Lovable OAuth client guide
         </a>
       </p>
 
-      {error ? <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-2 text-xs text-destructive">{error}</p> : null}
+      {error ? <p className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">{error}</p> : null}
 
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" onClick={onStart} disabled={saving || !clientId.trim()}>
@@ -230,7 +323,9 @@ export function LovableSetup({
   )
 }
 
-function ConnectionCard({
+function ProviderConnectionDialog({
+  open,
+  onOpenChange,
   businessId,
   provider,
   capabilities,
@@ -243,6 +338,8 @@ function ConnectionCard({
   onChanged,
   onCreateTask,
 }: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
   businessId: string
   provider: BuilderProvider
   capabilities: ProviderCapability[]
@@ -256,7 +353,8 @@ function ConnectionCard({
   onCreateTask: (connectionId: string) => Promise<void>
 }) {
   const meta = PROVIDER_META[provider]
-  const [open, setOpen] = useState(false)
+  const setup = PROVIDER_SETUP[provider]
+  const headerRef = useRef<HTMLDivElement>(null)
   const [repoOwner, setRepoOwner] = useState(connection?.repoOwner ?? "")
   const [repoName, setRepoName] = useState(connection?.repoName ?? "")
   const [branch, setBranch] = useState(connection?.branch ?? "")
@@ -271,10 +369,7 @@ function ConnectionCard({
   const [loadingLovable, setLoadingLovable] = useState(false)
 
   useEffect(() => {
-    if (provider === "lovable" && lovableError) {
-      setError(lovableError)
-      setOpen(true)
-    }
+    if (provider === "lovable" && lovableError) setError(lovableError)
   }, [provider, lovableError])
 
   async function connect() {
@@ -288,9 +383,9 @@ function ConnectionCard({
         ...(branch.trim() ? { branch: branch.trim() } : {}),
         ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
       })
-      setOpen(false)
       setApiKey("")
       await onChanged()
+      onOpenChange(false)
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not connect this builder.")
     } finally {
@@ -388,6 +483,7 @@ function ConnectionCard({
       const body = await response.json().catch(() => null)
       if (!response.ok) throw new Error(body?.error?.message ?? "Could not disconnect this builder.")
       await onChanged()
+      onOpenChange(false)
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not disconnect this builder.")
     } finally {
@@ -395,217 +491,300 @@ function ConnectionCard({
     }
   }
 
-  const lovableSetup = (
-    <LovableSetup
-      callbackUrl={lovableOAuth.callbackUrl}
-      scopes={lovableOAuth.scopes}
-      clientId={lovableClientId}
-      clientSecret={lovableClientSecret}
-      onClientIdChange={setLovableClientId}
-      onClientSecretChange={setLovableClientSecret}
-      onStart={() => void startLovable()}
-      onCancel={() => {
-        setOpen(false)
-        setError(null)
-      }}
-      saving={saving}
-      error={error}
-    />
-  )
-
   const needsGithub = meta.mode === "handoff" && !githubConnected
   const needsLovableProject = provider === "lovable" && Boolean(connection) && !connection?.lovableProjectId
+  const githubHref = `/api/auth/github?next=${encodeURIComponent(`/business/${businessId}/builder?connect=${provider}&github=connected`)}`
+  const canConnect = provider === "lovable"
+    ? false
+    : Boolean(repoOwner.trim() && repoName.trim()) && (provider !== "cursor" || Boolean(apiKey.trim()))
+  const mode = MODE_COPY[meta.mode]
 
-  return (
-    <div className="flex min-w-0 flex-col gap-4 rounded-2xl border border-border/80 bg-card p-4 sm:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <ProviderMark provider={provider} />
-          <div className="min-w-0">
-            <p className="font-medium">{meta.label}</p>
-            <p className="mt-1 text-sm leading-6 text-muted-foreground">{meta.blurb}</p>
-          </div>
+  const repoFields = (
+    <div className="rounded-2xl border border-border bg-background/60 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-foreground">Repository</p>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+            Atai needs the GitHub repository this provider should work in.
+          </p>
         </div>
-        {connection ? (
-          <Chip tone={connection.status === "connected" ? "success" : connection.status === "needs_attention" ? "warning" : "muted"}>
-            {connection.status === "connected" ? "Connected" : connection.status === "needs_attention" ? "Needs attention" : "Disconnected"}
-          </Chip>
-        ) : (
-          <Chip tone="muted">Not connected</Chip>
-        )}
+        {githubConnected ? (
+          <Button type="button" variant="outline" size="sm" onClick={() => void loadRepositories()} disabled={loadingRepos}>
+            {loadingRepos ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+            Load my repositories
+          </Button>
+        ) : null}
       </div>
 
-      {connection ? (
-        <div className="flex flex-col gap-3 border-t border-border/60 pt-3">
-          <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-            {connection.repoOwner && connection.repoName ? (
-              <span className="rounded-lg border border-border px-2 py-1 font-mono">
-                {connection.repoOwner}/{connection.repoName}
-                {connection.branch ? ` · ${connection.branch}` : ""}
-              </span>
-            ) : null}
-            {connection.projectUrl ? <span className="break-all rounded-lg border border-border px-2 py-1">{connection.projectUrl}</span> : null}
-            {connection.lovableProjectId ? (
-              <span className="rounded-lg border border-border px-2 py-1 font-mono">
-                {connection.lovableProjectName ?? connection.lovableProjectId}
-              </span>
-            ) : null}
-            {connection.accountLabel ? <span className="rounded-lg border border-border px-2 py-1">{connection.accountLabel}</span> : null}
-            {connection.isDefault ? <Chip tone="primary">Default target</Chip> : null}
-            {connection.autopilot ? <Chip tone="primary">Autopilot</Chip> : null}
-            <span className="rounded-lg border border-border px-2 py-1">
-              Connected {new Date(connection.connectedAt).toLocaleDateString()}
-            </span>
-            {connection.lastSyncedAt ? (
-              <span className="rounded-lg border border-border px-2 py-1">
-                Last sync {new Date(connection.lastSyncedAt).toLocaleDateString()}
-              </span>
-            ) : null}
-          </div>
-          <CapabilityChips provider={provider} capabilities={capabilities} />
-          {provider === "lovable" ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => void loadLovableProjects()} disabled={loadingLovable}>
-                {loadingLovable ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
-                {connection.lovableProjectId ? "Change Lovable project" : "Choose Lovable project"}
-              </Button>
-              {lovableProjects.length > 0 ? (
-                <select
-                  className="min-w-0 rounded-lg border border-border bg-background px-2 py-1.5 text-xs"
-                  value={connection.lovableProjectId ?? ""}
-                  onChange={(e) => void selectLovable(e.target.value)}
-                  disabled={saving}
-                >
-                  <option value="">Choose a project…</option>
-                  {lovableProjects.map((project) => (
-                    <option key={project.id} value={project.id}>{project.name}</option>
-                  ))}
-                </select>
-              ) : null}
-            </div>
-          ) : null}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void updateSetting({ isDefault: !connection.isDefault })}
-              disabled={saving}
-            >
-              {connection.isDefault ? "Default target" : "Make default"}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void updateSetting({ autopilot: !connection.autopilot })}
-              disabled={saving}
-            >
-              Autopilot {connection.autopilot ? "on" : "off"}
-            </Button>
-          </div>
-          {connection.lastError ? (
-            <p className="rounded-xl border border-destructive/30 bg-destructive/5 p-2 text-xs text-destructive">{connection.lastError}</p>
-          ) : null}
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" onClick={() => void onCreateTask(connection.id)} disabled={busy || needsLovableProject}>
-              {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
-              {needsLovableProject ? "Choose a Lovable project first" : "Create implementation task"}
-              {!needsLovableProject ? <span className="ml-1 font-mono text-[10px] opacity-70">{costs.promptCost} cr</span> : null}
-            </Button>
-            {provider === "lovable" ? (
-              <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)} disabled={saving}>
-                {saving ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
-                Reconnect Lovable
-              </Button>
-            ) : null}
-            <Button type="button" variant="outline" size="sm" onClick={() => void disconnect()} disabled={saving}>
-              {saving ? <Loader2 className="size-3.5 animate-spin" /> : <X className="size-3.5" />}
-              Disconnect
-            </Button>
-          </div>
-          {provider === "lovable" && open ? lovableSetup : null}
+      {repositories.length > 0 ? (
+        <div className="mt-3 flex flex-col gap-1.5">
+          <Label htmlFor={`${provider}-repo-picker`}>Choose a repository</Label>
+          <select
+            id={`${provider}-repo-picker`}
+            className="rounded-lg border border-border bg-background px-2.5 py-2 text-sm"
+            defaultValue=""
+            onChange={(e) => {
+              const repo = repositories.find((item) => item.fullName === e.target.value)
+              if (!repo) return
+              setRepoOwner(repo.owner)
+              setRepoName(repo.name)
+              setBranch(repo.defaultBranch)
+            }}
+          >
+            <option value="">Select a repository…</option>
+            {repositories.map((repo) => (
+              <option key={repo.fullName} value={repo.fullName}>{repo.fullName}</option>
+            ))}
+          </select>
         </div>
+      ) : githubConnected ? (
+        <p className="mt-3 text-xs leading-5 text-muted-foreground">
+          Load your repositories, or type the owner and name below.
+        </p>
       ) : (
-        <div className="flex flex-col gap-3 border-t border-border/60 pt-3">
-          <CapabilityChips provider={provider} capabilities={capabilities} />
-          {needsGithub ? (
-            <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 text-xs leading-5 text-amber-700 dark:text-amber-400">
-              Connect GitHub to this account first. Atai uses GitHub Issues as the handoff for {meta.label}.
-              <Link href={`/api/auth/github?next=/business/${businessId}/builder`} className="ml-1 font-medium underline underline-offset-4">
-                Connect GitHub
-              </Link>
+        <p className="mt-3 text-xs leading-5 text-muted-foreground">
+          Type the repository owner and name, or connect GitHub to load your repositories.
+        </p>
+      )}
+
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${provider}-owner`}>Repository owner</Label>
+          <Input id={`${provider}-owner`} value={repoOwner} onChange={(e) => setRepoOwner(e.target.value)} placeholder="acme" />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${provider}-repo`}>Repository</Label>
+          <Input id={`${provider}-repo`} value={repoName} onChange={(e) => setRepoName(e.target.value)} placeholder="storefront" />
+        </div>
+        <div className="flex flex-col gap-1.5 sm:col-span-2">
+          <Label htmlFor={`${provider}-branch`}>Branch <span className="font-normal text-muted-foreground">(optional)</span></Label>
+          <Input id={`${provider}-branch`} value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" />
+        </div>
+      </div>
+    </div>
+  )
+
+  const connectedBody = connection ? (
+    <div className="flex flex-col gap-5">
+      <div className="rounded-2xl border border-success/25 bg-success/5 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <CheckCircle2 className="size-4 text-success" aria-hidden />
+            {meta.label} is connected
+          </p>
+          <Chip tone="success">Connected</Chip>
+        </div>
+        <dl className="mt-3 grid gap-2 sm:grid-cols-2">
+          {connection.repoOwner && connection.repoName ? (
+            <Detail label="Repository" value={`${connection.repoOwner}/${connection.repoName}`} />
+          ) : null}
+          {connection.branch ? <Detail label="Branch" value={connection.branch} /> : null}
+          {connection.accountLabel ? <Detail label="Account" value={connection.accountLabel} /> : null}
+          {connection.projectUrl ? <Detail label="Project" value={connection.projectUrl} /> : null}
+          {connection.lovableProjectId ? (
+            <Detail label="Lovable project" value={connection.lovableProjectName ?? connection.lovableProjectId} />
+          ) : null}
+          <Detail label="Connected" value={new Date(connection.connectedAt).toLocaleDateString()} />
+        </dl>
+      </div>
+
+      {provider === "lovable" ? (
+        <div className="rounded-2xl border border-border bg-background/60 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-foreground">Lovable project</p>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                {connection.lovableProjectId
+                  ? `Atai sends work to ${connection.lovableProjectName ?? connection.lovableProjectId}.`
+                  : "Choose the project Atai may send implementation work to."}
+              </p>
+            </div>
+            <Button type="button" variant="outline" size="sm" onClick={() => void loadLovableProjects()} disabled={loadingLovable}>
+              {loadingLovable ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+              {connection.lovableProjectId ? "Change project" : "Choose project"}
+            </Button>
+          </div>
+          {lovableProjects.length > 0 ? (
+            <select
+              className="mt-3 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm"
+              value={connection.lovableProjectId ?? ""}
+              onChange={(e) => void selectLovable(e.target.value)}
+              disabled={saving}
+            >
+              <option value="">Choose a project…</option>
+              {lovableProjects.map((project) => (
+                <option key={project.id} value={project.id}>{project.name}</option>
+              ))}
+            </select>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={() => void updateSetting({ isDefault: !connection.isDefault })} disabled={saving}>
+          {connection.isDefault ? "Default target" : "Make default"}
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => void updateSetting({ autopilot: !connection.autopilot })} disabled={saving}>
+          Autopilot {connection.autopilot ? "on" : "off"}
+        </Button>
+      </div>
+
+      {connection.lastError ? (
+        <p className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-xs leading-5 text-destructive">{connection.lastError}</p>
+      ) : null}
+
+      <div className="rounded-2xl border border-border bg-background/60 p-4">
+        <p className="text-sm font-semibold text-foreground">Create the next implementation task</p>
+        <p className="mt-1 text-xs leading-5 text-muted-foreground">
+          Atai writes the brief first. You review and approve it before anything leaves Atai.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button type="button" size="sm" onClick={() => void onCreateTask(connection.id)} disabled={busy || needsLovableProject}>
+            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+            {needsLovableProject ? "Choose a Lovable project first" : "Create implementation task"}
+            {!needsLovableProject ? <span className="ml-1 font-mono text-[10px] opacity-70">{costs.promptCost} cr</span> : null}
+          </Button>
+          {provider === "lovable" ? (
+            <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)} disabled={saving}>
+              <RefreshCw className="size-3.5" />
+              Reconnect Lovable
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="flex justify-end">
+        <Button type="button" variant="outline" size="sm" onClick={() => void disconnect()} disabled={saving}>
+          {saving ? <Loader2 className="size-3.5 animate-spin" /> : <X className="size-3.5" />}
+          Disconnect {meta.label}
+        </Button>
+      </div>
+    </div>
+  ) : null
+
+  const githubGate = (
+    <div className="rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4">
+      <div className="flex items-start gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
+          <GitBranch className="size-4" aria-hidden />
+        </span>
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-foreground">Connect GitHub first</p>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+            Atai uses the connected GitHub account to validate the repository and open the issue for {meta.label}.
+          </p>
+        </div>
+      </div>
+      <a
+        href={githubHref}
+        className="mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+      >
+        Connect GitHub
+        <ArrowUpRight className="size-3.5" aria-hidden />
+      </a>
+      <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
+        You will return to this builder with {meta.label} open, ready to choose a repository.
+      </p>
+    </div>
+  )
+
+  const unconnectedBody = (
+    <div className="flex flex-col gap-5">
+      <div className="rounded-2xl border border-border bg-muted/30 p-4">
+        <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">How this connection works</p>
+        <p className="mt-1 text-sm font-semibold text-foreground">{setup.title}</p>
+        <p className="mt-1 text-xs leading-5 text-muted-foreground">{mode.detail}</p>
+        <div className="mt-3">
+          <SetupSteps steps={setup.steps} />
+        </div>
+      </div>
+
+      {provider === "lovable" ? (
+        <LovableSetup
+          callbackUrl={lovableOAuth.callbackUrl}
+          scopes={lovableOAuth.scopes}
+          clientId={lovableClientId}
+          clientSecret={lovableClientSecret}
+          onClientIdChange={setLovableClientId}
+          onClientSecretChange={setLovableClientSecret}
+          onStart={() => void startLovable()}
+          onCancel={() => onOpenChange(false)}
+          saving={saving}
+          error={error}
+        />
+      ) : needsGithub ? (
+        githubGate
+      ) : (
+        <div className="flex flex-col gap-4">
+          {repoFields}
+          {provider === "cursor" ? (
+            <div className="rounded-2xl border border-border bg-background/60 p-4">
+              <div className="flex items-center gap-2">
+                <KeyRound className="size-4 text-primary" aria-hidden />
+                <p className="text-sm font-semibold text-foreground">Cursor Cloud Agents API key</p>
+              </div>
+              <Input
+                className="mt-3"
+                id="cursor-key"
+                type="password"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                placeholder="Paste the key"
+                autoComplete="off"
+              />
+              <p className="mt-2 text-xs leading-5 text-muted-foreground">Stored encrypted. Atai never sends it to the browser again.</p>
             </div>
           ) : null}
-          {open ? (
-            provider === "lovable" ? lovableSetup : (
-              <div className="flex flex-col gap-3">
-                {repositories.length > 0 ? (
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor={`${provider}-repo-picker`}>Choose a repository</Label>
-                    <select
-                      id={`${provider}-repo-picker`}
-                      className="rounded-lg border border-border bg-background px-2.5 py-2 text-sm"
-                      defaultValue=""
-                      onChange={(e) => {
-                        const repo = repositories.find((item) => item.fullName === e.target.value)
-                        if (!repo) return
-                        setRepoOwner(repo.owner)
-                        setRepoName(repo.name)
-                        setBranch(repo.defaultBranch)
-                      }}
-                    >
-                      <option value="">Select a repository…</option>
-                      {repositories.map((repo) => (
-                        <option key={repo.fullName} value={repo.fullName}>{repo.fullName}</option>
-                      ))}
-                    </select>
-                  </div>
-                ) : (
-                  <Button type="button" variant="outline" size="sm" onClick={() => void loadRepositories()} disabled={loadingRepos}>
-                    {loadingRepos ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
-                    Load my repositories
-                  </Button>
-                )}
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor={`${provider}-owner`}>Repository owner</Label>
-                    <Input id={`${provider}-owner`} value={repoOwner} onChange={(e) => setRepoOwner(e.target.value)} placeholder="acme" />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor={`${provider}-repo`}>Repository</Label>
-                    <Input id={`${provider}-repo`} value={repoName} onChange={(e) => setRepoName(e.target.value)} placeholder="storefront" />
-                  </div>
-                  <div className="flex flex-col gap-1.5 sm:col-span-2">
-                    <Label htmlFor={`${provider}-branch`}>Branch <span className="font-normal text-muted-foreground">(optional)</span></Label>
-                    <Input id={`${provider}-branch`} value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" />
-                  </div>
-                </div>
-                {provider === "cursor" ? (
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="cursor-key">Cursor Cloud Agents API key</Label>
-                    <Input id="cursor-key" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="Paste the key" autoComplete="off" />
-                    <p className="text-xs leading-5 text-muted-foreground">Stored encrypted. Atai never sends it to the browser again.</p>
-                  </div>
-                ) : null}
-                {error ? <p className="text-xs text-destructive">{error}</p> : null}
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" onClick={() => void connect()} disabled={saving || needsGithub}>
-                    {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-                    Connect {meta.label}
-                  </Button>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>Cancel</Button>
-                </div>
-              </div>
-            )
-          ) : (
-            <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)} disabled={needsGithub}>
+          {error ? <p className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-xs leading-5 text-destructive">{error}</p> : null}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" onClick={() => void connect()} disabled={saving || !canConnect}>
+              {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
               Connect {meta.label}
             </Button>
-          )}
+            <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Cancel</Button>
+          </div>
         </div>
       )}
     </div>
+  )
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        initialFocus={headerRef}
+        className="flex max-h-[min(92svh,820px)] w-[calc(100%-1.5rem)] max-w-2xl flex-col gap-0 overflow-hidden border-border bg-card p-0 sm:max-w-2xl"
+      >
+        <div ref={headerRef} tabIndex={-1} className="shrink-0 border-b border-border bg-muted/30 p-5 pr-12 outline-none sm:p-6 sm:pr-14">
+          <div className="flex items-start gap-4">
+            <ProviderLogo provider={provider} size="lg" />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <DialogTitle className="text-lg font-semibold tracking-tight text-foreground">{meta.label}</DialogTitle>
+                <Chip tone={connection?.status === "connected" ? "success" : connection?.status === "needs_attention" ? "warning" : "muted"}>
+                  {connection?.status === "connected" ? "Connected" : connection?.status === "needs_attention" ? "Needs attention" : "Not connected"}
+                </Chip>
+              </div>
+              <DialogDescription className="mt-1 max-w-xl text-sm leading-6 text-muted-foreground">{meta.blurb}</DialogDescription>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <ModeBadge mode={meta.mode} />
+                <CapabilityChips provider={provider} capabilities={capabilities} />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
+          {connectedBody ?? unconnectedBody}
+        </div>
+
+        <div className="shrink-0 border-t border-border bg-muted/20 px-5 py-3 sm:px-6">
+          <p className="flex items-start gap-2 text-[11px] leading-5 text-muted-foreground">
+            <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />
+            Atai sends the implementation brief, not your source code. {mode.detail}
+          </p>
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -640,7 +819,15 @@ export function BuilderWorkspace({
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    if (params.get("lovable") === "connected") toast.success("Lovable connected through MCP.")
+    const connect = params.get("connect")
+    if (connect && Object.prototype.hasOwnProperty.call(PROVIDER_META, connect)) {
+      setSelectedProvider(connect as BuilderProvider)
+      if (params.get("github") === "connected") toast.success("GitHub connected. Choose a repository.")
+    }
+    if (params.get("lovable") === "connected") {
+      setSelectedProvider("lovable")
+      toast.success("Lovable connected through MCP.")
+    }
     if (params.get("lovable") === "error") {
       const message = params.get("message") ?? "Lovable authorization failed. Try connecting again."
       setError(message)
@@ -726,7 +913,6 @@ export function BuilderWorkspace({
 
   function openProvider(provider: BuilderProvider) {
     setSelectedProvider(provider)
-    scrollToId("provider-connection")
   }
 
   const firstUnconnected =
@@ -862,41 +1048,31 @@ export function BuilderWorkspace({
           </div>
         ) : null}
 
-        {selectedConfig ? (
-          <div id="provider-connection" className="mt-5 scroll-mt-24 border-t border-border pt-5">
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Connection details</p>
-                <p className="mt-0.5 truncate text-sm font-semibold text-foreground">
-                  {PROVIDER_META[selectedConfig.id].label}
-                </p>
-              </div>
-              <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedProvider(null)}>
-                <X className="size-3.5" aria-hidden />
-                Close
-              </Button>
-            </div>
-            <ConnectionCard
-              key={selectedConfig.id}
-              businessId={businessId}
-              provider={selectedConfig.id}
-              capabilities={selectedConfig.capabilities}
-              connection={selectedConnection}
-              githubConnected={data.githubConnected}
-              busy={Boolean(selectedConnection && busy === `create:${selectedConnection.id}`)}
-              costs={data.costs}
-              lovableOAuth={data.lovableOAuth}
-              lovableError={selectedConfig.id === "lovable" ? lovableError : null}
-              onChanged={refresh}
-              onCreateTask={createTask}
-            />
-          </div>
-        ) : (
-          <p className="mt-5 rounded-xl border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
-            Choose a platform above to connect it or manage an existing connection.
-          </p>
-        )}
+        <p className="mt-5 rounded-xl border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
+          Choose a platform above to connect it or manage an existing connection.
+        </p>
       </section>
+
+      {selectedConfig ? (
+        <ProviderConnectionDialog
+          key={selectedConfig.id}
+          open={Boolean(selectedProvider)}
+          onOpenChange={(next) => {
+            if (!next) setSelectedProvider(null)
+          }}
+          businessId={businessId}
+          provider={selectedConfig.id}
+          capabilities={selectedConfig.capabilities}
+          connection={selectedConnection}
+          githubConnected={data.githubConnected}
+          busy={Boolean(selectedConnection && busy === `create:${selectedConnection.id}`)}
+          costs={data.costs}
+          lovableOAuth={data.lovableOAuth}
+          lovableError={selectedConfig.id === "lovable" ? lovableError : null}
+          onChanged={refresh}
+          onCreateTask={createTask}
+        />
+      ) : null}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-stretch">
         <HowItWorks />

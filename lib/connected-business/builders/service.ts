@@ -117,6 +117,29 @@ export interface BuilderDashboard {
   }>
 }
 
+/**
+ * The GitHub account this business can use. The acting member's own token wins;
+ * otherwise fall back to the owner of a connected GitHub-backed builder, so a
+ * teammate does not see "connect GitHub" for an account the business already has.
+ */
+async function githubAccountForBusiness(businessId: string, actorId: string) {
+  const actor = await findUserById(actorId)
+  if (actor?.githubAccessToken) return actor
+  const connections = await (await builderConnectionsCol())
+    .find({
+      businessId,
+      status: { $ne: "disconnected" },
+      $or: [{ connectionType: "github_oauth" }, { provider: "github" }],
+    })
+    .sort({ createdAt: 1 })
+    .toArray()
+  for (const connection of connections) {
+    const owner = await findUserById(connection.githubOwnerId ?? connection.connectedBy)
+    if (owner?.githubAccessToken) return owner
+  }
+  return null
+}
+
 function viewOf(doc: BuilderConnectionDoc): BuilderConnectionView {
   return {
     id: doc.id,
@@ -204,7 +227,9 @@ export async function builderDashboard(input: {
     actor: input.actor,
     permission: "business.read",
   })
-  const user = input.actor.kind === "user" ? await findUserById(input.actor.id) : null
+  const githubAccount = input.actor.kind === "user"
+    ? await githubAccountForBusiness(input.businessId, input.actor.id)
+    : null
   const connections = await (await builderConnectionsCol())
     .find({ businessId: input.businessId, status: { $ne: "disconnected" } })
     .sort({ createdAt: 1 })
@@ -219,7 +244,7 @@ export async function builderDashboard(input: {
   if (input.includeRepositoryContext) {
     const connection = connections.find((item) => item.repoOwner && item.repoName)
     if (connection) {
-      const owner = await findUserById(connection.connectedBy)
+      const owner = await findUserById(connection.githubOwnerId ?? connection.connectedBy)
       repositoryContext = repositoryContextText(
         await readRepositoryContext({
           token: owner?.githubAccessToken,
@@ -246,8 +271,8 @@ export async function builderDashboard(input: {
     prompt: result.prompt,
     ...(result.prompt === null ? { promptUnavailableReason: result.reason } : {}),
     tasks: tasks.map(taskView),
-    githubConnected: Boolean(user?.githubAccessToken),
-    ...(user?.githubUsername ? { githubUsername: user.githubUsername } : {}),
+    githubConnected: Boolean(githubAccount?.githubAccessToken),
+    ...(githubAccount?.githubUsername ? { githubUsername: githubAccount.githubUsername } : {}),
     costs,
     lovableOAuth: {
       callbackUrl: lovableCallbackUrl(),
@@ -291,7 +316,7 @@ export async function connectBuilder(input: ConnectBuilderInput): Promise<Builde
   if (input.actor.kind !== "user") throw new AppError("BUSINESS_FORBIDDEN")
 
   const now = Date.now()
-  const user = await findUserById(input.actor.id)
+  const githubAccount = await githubAccountForBusiness(input.businessId, input.actor.id)
   const set: Record<string, unknown> = {
     status: "connected",
     connectedBy: input.actor.id,
@@ -324,24 +349,26 @@ export async function connectBuilder(input: ConnectBuilderInput): Promise<Builde
     else unset.branch = 1
     set.cursorApiKey = encryptBuilderSecret(apiKey)
     unset.projectUrl = 1
+    unset.githubOwnerId = 1
   } else {
     const { repoOwner, repoName } = requireRepo(input)
-    if (!user?.githubAccessToken) {
+    if (!githubAccount?.githubAccessToken) {
       throw new BuilderProviderError(
         "BUILDER_AUTH_MISSING",
         "Connect GitHub to this account before adding a repository.",
         403,
       )
     }
-    const repo = await getRepo(user.githubAccessToken, repoOwner, repoName).catch(() => null)
+    const repo = await getRepo(githubAccount.githubAccessToken, repoOwner, repoName).catch(() => null)
     if (!repo) {
       throw new BuilderProviderError("BUILDER_REPO_MISSING", "Atai could not open that repository. Check the name and your GitHub access.", 400)
     }
     set.connectionType = "github_oauth"
-    set.accountLabel = `@${user.githubUsername ?? repo.owner.login}`
+    set.githubOwnerId = githubAccount.id
+    set.accountLabel = `@${githubAccount.githubUsername ?? repo.owner.login}`
     set.repoOwner = repoOwner
     set.repoName = repoName
-    set.branch = clean(input.branch, 100) ?? repo.default_branch
+    set.branch = clean(input.branch, 100) || repo.default_branch
     unset.projectUrl = 1
     unset.cursorApiKey = 1
   }
@@ -372,6 +399,7 @@ export async function connectBuilder(input: ConnectBuilderInput): Promise<Builde
     ...(typeof set.branch === "string" ? { branch: set.branch } : {}),
     ...(typeof set.projectUrl === "string" ? { projectUrl: set.projectUrl } : {}),
     ...(typeof set.cursorApiKey === "string" ? { cursorApiKey: set.cursorApiKey } : {}),
+    ...(typeof set.githubOwnerId === "string" ? { githubOwnerId: set.githubOwnerId } : {}),
   }
   await col.insertOne(doc)
   return viewOf(doc)
@@ -466,11 +494,11 @@ export async function listBuilderRepositories(input: {
     permission: "integrations.manage",
   })
   if (input.actor.kind !== "user") throw new AppError("BUSINESS_FORBIDDEN")
-  const user = await findUserById(input.actor.id)
-  if (!user?.githubAccessToken) {
+  const githubAccount = await githubAccountForBusiness(input.businessId, input.actor.id)
+  if (!githubAccount?.githubAccessToken) {
     throw new BuilderProviderError("BUILDER_AUTH_MISSING", "Connect GitHub to this account first.", 403)
   }
-  const repos = await listUserRepos(user.githubAccessToken, 1)
+  const repos = await listUserRepos(githubAccount.githubAccessToken, 1)
   return repos
     .sort((a, b) => Number(b.permissions?.push ?? false) - Number(a.permissions?.push ?? false) || a.full_name.localeCompare(b.full_name))
     .map((repo) => ({
@@ -567,7 +595,7 @@ export async function createImplementationTask(input: {
     actor: input.actor,
     permission: "business.read",
   })
-  const owner = await findUserById(connection.connectedBy)
+  const owner = await findUserById(connection.githubOwnerId ?? connection.connectedBy)
   const repositoryContext = repositoryContextText(
     await readRepositoryContext({
       token: owner?.githubAccessToken,
@@ -674,7 +702,7 @@ async function dispatchClaimedTask(task: ImplementationTaskDoc, actorId: string)
   if (connection.provider === "lovable" && !connection.lovableProjectId) {
     throw new BuilderProviderError("BUILDER_REPO_MISSING", "Choose the Lovable project Atai may send work to.", 400)
   }
-  const owner = await findUserById(connection.connectedBy)
+  const owner = await findUserById(connection.githubOwnerId ?? connection.connectedBy)
   const githubToken = owner?.githubAccessToken ?? undefined
   const credential = connection.cursorApiKey ? decryptBuilderSecret(connection.cursorApiKey) : undefined
   const now = Date.now()
