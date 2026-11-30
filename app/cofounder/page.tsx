@@ -8,6 +8,7 @@ import { businessWorkspaceAccess } from "@/lib/business/flags"
 import { listBusinessesForUser } from "@/lib/business/service"
 import { userActor } from "@/lib/business/permissions"
 import { getLatestCofounderConversation } from "@/lib/cofounder/conversation"
+import { resolveCofounderScope } from "@/lib/connected-business/cofounder-scope"
 import { listCofounderTiers } from "@/lib/cofounder/model-catalog"
 import { readCofounderModelTier, resolveCofounderModel } from "@/lib/cofounder/model"
 import { COFOUNDER_ARCHETYPES } from "@/lib/cofounder/persona"
@@ -19,7 +20,7 @@ import {
   readCofounderSettings,
 } from "@/lib/cofounder/profile"
 import { listToolCatalog } from "@/lib/cofounder/tool-registry"
-import type { CofounderWorkspaceConfig, CofounderWorkspaceOption } from "@/lib/cofounder/workspace-types"
+import type { CofounderScope, CofounderWorkspaceConfig, CofounderWorkspaceOption } from "@/lib/cofounder/workspace-types"
 
 export const metadata: Metadata = {
   title: "Co-founder",
@@ -36,7 +37,12 @@ export const dynamic = "force-dynamic"
  * workspace rollout is open for this account, so a closed surface never leaks
  * their names into a picker.
  */
-export default async function CofounderPage() {
+export default async function CofounderPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ scope?: string; scopeId?: string }>
+}) {
+  const { scope: requestedScope, scopeId: requestedScopeId } = await searchParams
   const user = await getCurrentUser()
   if (!user) redirect("/login?next=%2Fcofounder")
   if (!user.emailVerified) redirect("/verify-email-required?next=%2Fcofounder")
@@ -74,7 +80,24 @@ export default async function CofounderPage() {
 
   // Only a global transcript opens on the global tab. A project or business
   // conversation is loaded when its scope is selected, never replayed here.
-  const initialConversation = latest && !latest.activeProjectId ? latest : null
+  let initialScope: CofounderScope = { kind: "none" }
+  let initialConversation = latest && !latest.activeProjectId ? latest : null
+
+  // The business header links here with its business id. Resolve that scope on
+  // the server so the first screen is already the business conversation, not a
+  // global tab the founder has to switch away from.
+  if (requestedScope === "business" && requestedScopeId && businesses.some((business) => business.id === requestedScopeId)) {
+    try {
+      const scoped = await resolveCofounderScope(
+        { id: user.id },
+        { scope: { kind: "business", id: requestedScopeId } },
+      )
+      initialScope = scoped.scope
+      initialConversation = scoped.conversation
+    } catch {
+      // Fall back to the global transcript; the workspace picker still works.
+    }
+  }
 
   const config: CofounderWorkspaceConfig = {
     settings,
@@ -90,7 +113,7 @@ export default async function CofounderPage() {
     storedTierId: storedTier ?? null,
     envTierId: process.env.COFOUNDER_MODEL_TIER?.trim() || null,
     workspaces,
-    initialScope: { kind: "none" },
+    initialScope,
     initialConversationId: initialConversation?.id ?? null,
     initialMessages: initialConversation?.messages ?? [],
     limits: {
