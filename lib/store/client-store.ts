@@ -26,11 +26,19 @@
  *   delete, or explicit refresh only.
  * - CreditCosts (/api/credit-costs): fetched once, never re-fetched
  *   (config only changes on deployments).
+ * - Business (/api/businesses/[id]/snapshot): one shared snapshot per open
+ *   workspace, refreshed every 3 minutes and after a mutation. The server
+ *   still authorises every read; this slice is a cache, not a permission.
  */
 
 import { create } from "zustand"
 import type { SessionInfo, CreditCostTable } from "@/lib/client/api"
 import type { ProjectSummary } from "@/lib/types/project"
+import type { BusinessDoc, BusinessMemberDoc, ConnectedApplicationDoc } from "@/lib/types/business"
+import type { BuilderDashboard } from "@/lib/connected-business/builders/service"
+import type { BusinessSnapshot } from "@/lib/connected-business/snapshot"
+import { BUSINESS_REFRESH_INTERVAL_MS } from "@/lib/connected-business/snapshot"
+import type { IntakeView } from "@/lib/existing-business/view"
 import type { Theme } from "@/components/theme-provider"
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -39,6 +47,8 @@ const SESSION_REFRESH_INTERVAL_MS = 300_000 // 5 minutes — shared-data revalid
 const STALE_THRESHOLD_MS = 300_000 // stale after 5 minutes
 let sessionFetchGeneration = 0
 let sessionInflight: Promise<void> | null = null
+let businessFetchGeneration = 0
+let businessInflight: { businessId: string; promise: Promise<void> } | null = null
 
 class ApiClientError extends Error {
   status: number
@@ -123,6 +133,41 @@ interface ThemeSlice {
   setTheme: (theme: Theme) => void
 }
 
+// ─── Business slice ──────────────────────────────────────────────────────────
+
+interface BusinessSlice {
+  businessId: string | null
+  business: BusinessDoc | null
+  businessApplications: ConnectedApplicationDoc[]
+  businessArchivedApplications: ConnectedApplicationDoc[]
+  businessMembers: BusinessMemberDoc[]
+  businessBuilder: BuilderDashboard | null
+  businessView: IntakeView | null
+  businessLoading: boolean
+  businessRefreshing: boolean
+  businessError: string | null
+  businessFetchedAt: number | null
+  _businessTimer: ReturnType<typeof setInterval> | null
+
+  /** Seed from a server page without another request. */
+  hydrateBusiness: (businessId: string, snapshot: BusinessSnapshot) => void
+  /** Shared read of the one snapshot endpoint; in-flight calls are deduped. */
+  fetchBusiness: (businessId: string, options?: { force?: boolean }) => Promise<void>
+  /** Re-read the active business after a mutation. */
+  refreshBusiness: () => Promise<void>
+  /** Keep a builder response in the shared cache after a local action. */
+  setBusinessBuilder: (businessId: string, builder: BuilderDashboard) => void
+  /** Keep an optimistic application/member change in the shared cache. */
+  setBusinessApplications: (
+    businessId: string,
+    applications: ConnectedApplicationDoc[],
+    archivedApplications: ConnectedApplicationDoc[],
+  ) => void
+  setBusinessMembers: (businessId: string, members: BusinessMemberDoc[]) => void
+  startBusinessRefresh: (businessId: string) => void
+  stopBusinessRefresh: () => void
+}
+
 // ─── Lifecycle slice ─────────────────────────────────────────────────────────
 
 interface LifecycleSlice {
@@ -132,7 +177,7 @@ interface LifecycleSlice {
 
 // ─── Combined store type ─────────────────────────────────────────────────────
 
-type ClientStore = SessionSlice & ProjectsSlice & CreditCostsSlice & ThemeSlice & LifecycleSlice
+type ClientStore = SessionSlice & ProjectsSlice & CreditCostsSlice & BusinessSlice & ThemeSlice & LifecycleSlice
 
 // ─── Store implementation ────────────────────────────────────────────────────
 
@@ -248,6 +293,113 @@ export const useClientStore = create<ClientStore>((set, get) => ({
     }
   },
 
+  // ── Business ───────────────────────────────────────────────────────────────
+
+  businessId: null,
+  business: null,
+  businessApplications: [],
+  businessArchivedApplications: [],
+  businessMembers: [],
+  businessBuilder: null,
+  businessView: null,
+  businessLoading: false,
+  businessRefreshing: false,
+  businessError: null,
+  businessFetchedAt: null,
+  _businessTimer: null,
+
+  hydrateBusiness: (businessId, snapshot) => {
+    set({
+      businessId,
+      business: snapshot.business,
+      businessApplications: snapshot.applications,
+      businessArchivedApplications: snapshot.archivedApplications,
+      businessMembers: snapshot.members,
+      businessBuilder: snapshot.builder,
+      businessView: snapshot.view,
+      businessLoading: false,
+      businessRefreshing: false,
+      businessError: null,
+      businessFetchedAt: Date.now(),
+    })
+  },
+
+  fetchBusiness: (businessId, options = {}) => {
+    if (businessInflight?.businessId === businessId) {
+      const inFlight = businessInflight.promise
+      return options.force ? inFlight.then(() => get().fetchBusiness(businessId, { force: true })) : inFlight
+    }
+
+    const current = get()
+    const hasData = current.businessId === businessId && current.business !== null
+    if (!options.force && hasData && current.businessFetchedAt && Date.now() - current.businessFetchedAt < BUSINESS_REFRESH_INTERVAL_MS) {
+      return Promise.resolve()
+    }
+
+    const generation = ++businessFetchGeneration
+    set({
+      businessId,
+      businessLoading: !hasData,
+      businessRefreshing: hasData,
+      businessError: null,
+    })
+
+    const promise = (async () => {
+      try {
+        const snapshot = await apiFetch<BusinessSnapshot>(`/api/businesses/${businessId}/snapshot`)
+        if (generation !== businessFetchGeneration) return
+        get().hydrateBusiness(businessId, snapshot)
+      } catch (e) {
+        if (generation !== businessFetchGeneration) return
+        set({
+          businessLoading: false,
+          businessRefreshing: false,
+          businessError: e instanceof Error ? e.message : "Failed to load this business",
+          businessFetchedAt: Date.now(),
+        })
+      } finally {
+        if (businessInflight?.businessId === businessId) businessInflight = null
+      }
+    })()
+    businessInflight = { businessId, promise }
+    return promise
+  },
+
+  refreshBusiness: async () => {
+    const businessId = get().businessId
+    if (businessId) await get().fetchBusiness(businessId, { force: true })
+  },
+
+  setBusinessBuilder: (businessId, builder) => {
+    if (get().businessId === businessId) set({ businessBuilder: builder })
+  },
+
+  setBusinessApplications: (businessId, applications, archivedApplications) => {
+    if (get().businessId === businessId) set({ businessApplications: applications, businessArchivedApplications: archivedApplications })
+  },
+
+  setBusinessMembers: (businessId, members) => {
+    if (get().businessId === businessId) set({ businessMembers: members })
+  },
+
+  startBusinessRefresh: (businessId) => {
+    const current = get()
+    if (current._businessTimer && current.businessId === businessId) return
+    if (current._businessTimer) clearInterval(current._businessTimer)
+    const timer = setInterval(() => {
+      const id = get().businessId
+      if (!id) return
+      void get().fetchBusiness(id, { force: true })
+    }, BUSINESS_REFRESH_INTERVAL_MS)
+    set({ _businessTimer: timer, businessId })
+  },
+
+  stopBusinessRefresh: () => {
+    const timer = get()._businessTimer
+    if (timer) clearInterval(timer)
+    set({ _businessTimer: null })
+  },
+
   // ── Theme ──────────────────────────────────────────────────────────────────
 
   theme: null,
@@ -280,6 +432,10 @@ export const useClientStore = create<ClientStore>((set, get) => ({
   clearAll: () => {
     const timer = get()._sessionTimer
     if (timer) clearInterval(timer)
+    const businessTimer = get()._businessTimer
+    if (businessTimer) clearInterval(businessTimer)
+    businessFetchGeneration++
+    businessInflight = null
     set({
       session: null,
       sessionLoading: false,
@@ -293,6 +449,18 @@ export const useClientStore = create<ClientStore>((set, get) => ({
       creditCosts: null,
       creditCostsLoading: false,
       creditCostsFetchedAt: null,
+      businessId: null,
+      business: null,
+      businessApplications: [],
+      businessArchivedApplications: [],
+      businessMembers: [],
+      businessBuilder: null,
+      businessView: null,
+      businessLoading: false,
+      businessRefreshing: false,
+      businessError: null,
+      businessFetchedAt: null,
+      _businessTimer: null,
       theme: null,
       themeFetched: false,
       themeLoading: false,
@@ -307,3 +475,8 @@ export const selectSessionLoading = (s: ClientStore) => s.sessionLoading
 export const selectProjects = (s: ClientStore) => s.projects
 export const selectProjectsLoading = (s: ClientStore) => s.projectsLoading
 export const selectCreditCosts = (s: ClientStore) => s.creditCosts
+
+export const selectBusiness = (s: ClientStore) => s.business
+export const selectBusinessApplications = (s: ClientStore) => s.businessApplications
+export const selectBusinessMembers = (s: ClientStore) => s.businessMembers
+export const selectBusinessBuilder = (s: ClientStore) => s.businessBuilder

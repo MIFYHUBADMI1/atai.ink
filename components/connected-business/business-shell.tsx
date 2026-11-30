@@ -21,8 +21,8 @@ import {
 } from "lucide-react"
 
 import { AccountMenu } from "@/components/account-menu"
-import { BusinessAutoRefresh } from "@/components/connected-business/business-auto-refresh"
 import { BusinessBillingCard } from "@/components/connected-business/business-billing-card"
+import { BusinessDataProvider } from "@/components/connected-business/business-data-provider"
 import { BusinessCheckoutReturn } from "@/components/connected-business/business-checkout-return"
 import { BrandLogo } from "@/components/brand-logo"
 import { CreditMeter } from "@/components/credit-meter"
@@ -208,7 +208,7 @@ export function BusinessShell({
 
   return (
     <div className="min-h-svh bg-background text-foreground">
-      <BusinessAutoRefresh />
+      <BusinessDataProvider businessId={businessId} />
       <BusinessCheckoutReturn />
       <div className="flex min-h-svh">
         <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col overflow-hidden border-r border-border bg-card/40 md:flex">

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Globe, Plus, RotateCcw, Trash2, Users } from "lucide-react"
 
@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { formatTimestamp } from "@/lib/client/format"
 import { sendJson } from "./api-client"
+import { useClientStore } from "@/lib/store/client-store"
 import {
   APPLICATION_KINDS,
   BUSINESS_ROLES,
@@ -61,22 +62,55 @@ export function BusinessWorkspace({
   const [archived, setArchived] = useState(initialArchived)
   const [members, setMembers] = useState(initialMembers)
   const [name, setName] = useState(business.name)
-  const [, startTransition] = useTransition()
 
-  const refresh = () => startTransition(() => router.refresh())
+  // The Zustand snapshot is the shared client copy. The props remain the
+  // first-paint fallback until the provider's first snapshot arrives.
+  const storeBusiness = useClientStore((s) => (s.businessId === business.id ? s.business : null))
+  const storeApplications = useClientStore((s) => (s.businessId === business.id ? s.businessApplications : null))
+  const storeArchived = useClientStore((s) => (s.businessId === business.id ? s.businessArchivedApplications : null))
+  const storeMembers = useClientStore((s) => (s.businessId === business.id ? s.businessMembers : null))
+  const storeError = useClientStore((s) => (s.businessId === business.id ? s.businessError : null))
+
+  const currentBusiness = storeBusiness ?? business
+  const currentApplications = storeApplications ?? applications
+  const currentArchived = storeArchived ?? archived
+  const currentMembers = storeMembers ?? members
+
+  useEffect(() => setName(currentBusiness.name), [currentBusiness.name])
+
+  const refresh = () => void useClientStore.getState().refreshBusiness()
+  const persistSections = (nextApplications: ConnectedApplicationDoc[], nextArchived: ConnectedApplicationDoc[]) => {
+    setApplications(nextApplications)
+    setArchived(nextArchived)
+    useClientStore.getState().setBusinessApplications(business.id, nextApplications, nextArchived)
+  }
+  const persistMembers = (nextMembers: BusinessMemberDoc[]) => {
+    setMembers(nextMembers)
+    useClientStore.getState().setBusinessMembers(business.id, nextMembers)
+  }
 
   return (
     <div className="space-y-6">
+      {storeError ? (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/5 px-4 py-3 text-sm">
+          <span className="text-muted-foreground">
+            Could not refresh this business. Showing the last data we have.
+          </span>
+          <Button type="button" size="sm" variant="outline" onClick={refresh}>
+            Retry
+          </Button>
+        </div>
+      ) : null}
       {showHeader ? (
         <header>
-          <h1 className="text-2xl font-semibold tracking-tight">{business.name}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{currentBusiness.name}</h1>
           <div className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
-            <Badge variant={business.status === "active" ? "default" : "secondary"}>{business.status}</Badge>
+            <Badge variant={currentBusiness.status === "active" ? "default" : "secondary"}>{currentBusiness.status}</Badge>
             <span>
-              {applications.length} application{applications.length === 1 ? "" : "s"}
+              {currentApplications.length} application{currentApplications.length === 1 ? "" : "s"}
             </span>
             <span aria-hidden>·</span>
-            <span>{members.filter((member) => member.status === "active").length} people</span>
+            <span>{currentMembers.filter((member) => member.status === "active").length} people</span>
           </div>
         </header>
       ) : null}
@@ -100,25 +134,29 @@ export function BusinessWorkspace({
       </nav>
       ) : null}
 
-      {tab === "Overview" ? <Overview business={business} applications={applications} members={members} /> : null}
+      {tab === "Overview" ? <Overview business={currentBusiness} applications={currentApplications} members={currentMembers} /> : null}
 
       {tab === "Applications" ? (
         <Applications
           businessId={business.id}
-          applications={applications}
-          archived={archived}
+          applications={currentApplications}
+          archived={currentArchived}
           onCreated={(application) => {
-            setApplications((current) => [...current, application])
+            persistSections([...currentApplications, application], currentArchived)
             refresh()
           }}
           onArchived={(application) => {
-            setApplications((current) => current.filter((item) => item.id !== application.id))
-            setArchived((current) => [...current, application])
+            persistSections(
+              currentApplications.filter((item) => item.id !== application.id),
+              [...currentArchived, application],
+            )
             refresh()
           }}
           onRestored={(application) => {
-            setArchived((current) => current.filter((item) => item.id !== application.id))
-            setApplications((current) => [...current, application])
+            persistSections(
+              [...currentApplications, application],
+              currentArchived.filter((item) => item.id !== application.id),
+            )
             refresh()
           }}
         />
@@ -127,15 +165,15 @@ export function BusinessWorkspace({
       {tab === "People" ? (
         <People
           businessId={business.id}
-          applications={applications}
-          members={members}
+          applications={currentApplications}
+          members={currentMembers}
           onAdded={(member) => {
-            setMembers((current) => [...current, member])
+            persistMembers([...currentMembers, member])
             refresh()
           }}
           onRemoved={(userId) => {
-            setMembers((current) =>
-              current.map((member) => (member.userId === userId ? { ...member, status: "removed" } : member)),
+            persistMembers(
+              currentMembers.map((member) => (member.userId === userId ? { ...member, status: "removed" } : member)),
             )
             refresh()
           }}
@@ -144,12 +182,12 @@ export function BusinessWorkspace({
 
       {tab === "Settings" ? (
         <Settings
-          business={business}
+          business={currentBusiness}
           name={name}
           onNameChange={setName}
           onRenamed={() => refresh()}
           onArchived={() => router.push("/projects")}
-          onRestored={() => router.refresh()}
+          onRestored={refresh}
         />
       ) : null}
     </div>

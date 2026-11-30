@@ -29,6 +29,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { jsonFetcher, patchJson, postJson } from "@/lib/client/api"
 import { cn } from "@/lib/utils"
+import { useClientStore } from "@/lib/store/client-store"
 import type {
   BuilderConnectionView,
   BuilderDashboard,
@@ -799,11 +800,18 @@ export function BuilderWorkspace({
   businessActive: boolean
   domainVerified: boolean
 }) {
-  const [data, setData] = useState(initial)
-  // The shell refreshes the server tree every three minutes. Adopt that fresh
-  // dashboard instead of leaving the first render's snapshot on screen.
+  const [localData, setLocalData] = useState(initial)
+  const storeBuilder = useClientStore((s) => (s.businessId === businessId ? s.businessBuilder : null))
+  const data = storeBuilder ?? localData
+  const setData = (next: BuilderDashboard) => {
+    setLocalData(next)
+    useClientStore.getState().setBusinessBuilder(businessId, next)
+  }
+  // A server refresh or the shared snapshot is adopted instead of leaving the
+  // first render's dashboard on screen.
   useEffect(() => {
     setData(initial)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- setData is stable enough for this prop sync
   }, [initial])
   const [selectedProvider, setSelectedProvider] = useState<BuilderProvider | null>(null)
   const [priorityIndex, setPriorityIndex] = useState(
