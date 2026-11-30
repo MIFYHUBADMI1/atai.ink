@@ -22,7 +22,6 @@ import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { jsonFetcher, postJson, type ApiError } from "@/lib/client/api"
 import { formatNumber, formatTimestamp } from "@/lib/client/format"
-import { useClientStore } from "@/lib/store/client-store"
 import { completeIntakeView, intakeApiFor } from "@/lib/existing-business/intake-view"
 import { BUSINESS_CLAIM_SUPPORT_HREF } from "@/lib/domain/claim-copy"
 import type { IntakeView } from "@/lib/existing-business/view"
@@ -78,7 +77,6 @@ const STEP_COPY: Record<BusinessStepId, { icon: IconType; purpose: string; whyTi
  */
 export function BusinessProfile({
   projectId,
-  businessId,
   initialView,
   base,
   apiBase,
@@ -88,9 +86,6 @@ export function BusinessProfile({
   hideHeader = false,
 }: {
   projectId: string
-  /** Set on the connected-business surface so the profile can adopt the shared
-   *  business snapshot instead of holding a second copy of the intake view. */
-  businessId?: string
   initialView: IntakeView
   /** Where this stepper's links point. Defaults to the project workspace; a
    *  connected business passes its own base so nothing leaks into /project.
@@ -115,14 +110,10 @@ export function BusinessProfile({
   const api = apiBase ?? `/api/projects/${projectId}`
   const intakeApi = intakeApiFor(projectId, apiBase)
   const [readingOpen, setReadingOpen] = useState(false)
-  const storeView = useClientStore((s) => (businessId && s.businessId === businessId ? s.businessView : null))
   // Every view this component holds goes through `completeIntakeView`: a poll
   // or start response must never replace a full view with a partial one and
   // crash the page on the next render.
-  const [view, setView] = useState<IntakeView>(() => completeIntakeView(storeView ?? initialView))
-  useEffect(() => {
-    if (storeView) setView(completeIntakeView(storeView))
-  }, [storeView])
+  const [view, setView] = useState<IntakeView>(() => completeIntakeView(initialView))
   const [busy, setBusy] = useState<"retry" | "reassess" | null>(null)
   // A refusal to start for want of credits carries its numbers; it is not a
   // red error line, it is a decision the founder can act on.

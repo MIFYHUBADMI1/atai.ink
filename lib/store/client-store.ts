@@ -38,7 +38,6 @@ import type { BusinessDoc, BusinessMemberDoc, ConnectedApplicationDoc } from "@/
 import type { BuilderDashboard } from "@/lib/connected-business/builders/service"
 import type { BusinessSnapshot } from "@/lib/connected-business/snapshot"
 import { BUSINESS_REFRESH_INTERVAL_MS } from "@/lib/connected-business/snapshot"
-import type { IntakeView } from "@/lib/existing-business/view"
 import type { Theme } from "@/components/theme-provider"
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -48,7 +47,7 @@ const STALE_THRESHOLD_MS = 300_000 // stale after 5 minutes
 let sessionFetchGeneration = 0
 let sessionInflight: Promise<void> | null = null
 let businessFetchGeneration = 0
-let businessInflight: { businessId: string; includeBuilder: boolean; includeView: boolean; promise: Promise<void> } | null = null
+let businessInflight: { businessId: string; includeBuilder: boolean; promise: Promise<void> } | null = null
 
 class ApiClientError extends Error {
   status: number
@@ -142,7 +141,6 @@ interface BusinessSlice {
   businessArchivedApplications: ConnectedApplicationDoc[]
   businessMembers: BusinessMemberDoc[]
   businessBuilder: BuilderDashboard | null
-  businessView: IntakeView | null
   businessLoading: boolean
   businessRefreshing: boolean
   businessError: string | null
@@ -153,7 +151,7 @@ interface BusinessSlice {
   /** Seed from a server page without another request. */
   hydrateBusiness: (businessId: string, snapshot: BusinessSnapshot) => void
   /** Shared read of the one snapshot endpoint; in-flight calls are deduped. */
-  fetchBusiness: (businessId: string, options?: { force?: boolean; includeBuilder?: boolean; includeView?: boolean }) => Promise<void>
+  fetchBusiness: (businessId: string, options?: { force?: boolean; includeBuilder?: boolean }) => Promise<void>
   /** Re-read the active business after a mutation. */
   refreshBusiness: () => Promise<void>
   /** Keep a builder response in the shared cache after a local action. */
@@ -302,7 +300,6 @@ export const useClientStore = create<ClientStore>((set, get) => ({
   businessArchivedApplications: [],
   businessMembers: [],
   businessBuilder: null,
-  businessView: null,
   businessLoading: false,
   businessRefreshing: false,
   businessError: null,
@@ -323,7 +320,6 @@ export const useClientStore = create<ClientStore>((set, get) => ({
       // "the server has none". Keep the last builder/view rather than blanking
       // a page that already loaded it.
       businessBuilder: snapshot.builder === undefined ? (sameBusiness ? current.businessBuilder : null) : snapshot.builder,
-      businessView: snapshot.view === undefined ? (sameBusiness ? current.businessView : null) : snapshot.view,
       businessLoading: false,
       businessRefreshing: false,
       businessError: null,
@@ -333,15 +329,11 @@ export const useClientStore = create<ClientStore>((set, get) => ({
 
   fetchBusiness: (businessId, options = {}) => {
     const includeBuilder = options.includeBuilder === true
-    const includeView = options.includeView === true
     if (businessInflight?.businessId === businessId) {
       const inFlight = businessInflight
-      const needsAnotherRead =
-        options.force ||
-        (includeBuilder && !inFlight.includeBuilder) ||
-        (includeView && !inFlight.includeView)
+      const needsAnotherRead = options.force || (includeBuilder && !inFlight.includeBuilder)
       return needsAnotherRead
-        ? inFlight.promise.then(() => get().fetchBusiness(businessId, { force: true, includeBuilder, includeView }))
+        ? inFlight.promise.then(() => get().fetchBusiness(businessId, { force: true, includeBuilder }))
         : inFlight.promise
     }
 
@@ -362,8 +354,7 @@ export const useClientStore = create<ClientStore>((set, get) => ({
 
     const promise = (async () => {
       try {
-        const include = [includeBuilder ? "builder" : null, includeView ? "view" : null].filter(Boolean)
-        const query = include.length > 0 ? `?include=${include.join(",")}` : ""
+        const query = includeBuilder ? "?include=builder" : ""
         const snapshot = await apiFetch<BusinessSnapshot>(`/api/businesses/${businessId}/snapshot${query}`)
         if (generation !== businessFetchGeneration) return
         get().hydrateBusiness(businessId, snapshot)
@@ -379,7 +370,7 @@ export const useClientStore = create<ClientStore>((set, get) => ({
         if (businessInflight?.businessId === businessId) businessInflight = null
       }
     })()
-    businessInflight = { businessId, includeBuilder, includeView, promise }
+    businessInflight = { businessId, includeBuilder, promise }
     return promise
   },
 
@@ -408,7 +399,7 @@ export const useClientStore = create<ClientStore>((set, get) => ({
       const state = get()
       const id = state.businessId
       if (!id) return
-      void state.fetchBusiness(id, { force: true, includeBuilder: state.businessIncludeBuilder, includeView: true })
+      void state.fetchBusiness(id, { force: true, includeBuilder: state.businessIncludeBuilder })
     }, BUSINESS_REFRESH_INTERVAL_MS)
     set({ _businessTimer: timer, businessId, businessIncludeBuilder: includeBuilder })
   },
@@ -474,7 +465,6 @@ export const useClientStore = create<ClientStore>((set, get) => ({
       businessArchivedApplications: [],
       businessMembers: [],
       businessBuilder: null,
-      businessView: null,
       businessLoading: false,
       businessRefreshing: false,
       businessError: null,

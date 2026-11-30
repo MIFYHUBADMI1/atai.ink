@@ -30,7 +30,7 @@ export function BusinessDataProvider({
 
   useEffect(() => {
     if (initial) hydrateBusiness(businessId, initial)
-    void fetchBusiness(businessId, { force: !initial, includeBuilder, includeView: true })
+    void fetchBusiness(businessId, { force: !initial, includeBuilder })
   }, [businessId, initial, includeBuilder, hydrateBusiness, fetchBusiness])
 
   useEffect(() => {

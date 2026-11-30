@@ -10,7 +10,6 @@ function snapshot(id: string): BusinessSnapshot {
     archivedApplications: [],
     members: [],
     builder: null,
-    view: null,
   }
 }
 
