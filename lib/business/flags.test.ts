@@ -202,6 +202,13 @@ describe("businessWorkspaceAccess — a connected founder is always inside", () 
     await expect(businessWorkspaceAccess("owner_1")).resolves.toEqual({ enabled: true, reason: "owner" })
   })
 
+  it("checks the exact business when the page names one", async () => {
+    fakes.members.docs.push({ id: "m1", businessId: "biz_1", userId: "owner_1", status: "active" })
+
+    await expect(businessWorkspaceAccess("owner_1", "biz_1")).resolves.toEqual({ enabled: true, reason: "owner" })
+    await expect(businessWorkspaceAccess("owner_1", "biz_2")).resolves.toEqual({ enabled: false, reason: "off" })
+  })
+
   it("does not admit a stranger on a closed deployment", async () => {
     await expect(businessWorkspaceAccess("stranger")).resolves.toEqual({ enabled: false, reason: "off" })
   })

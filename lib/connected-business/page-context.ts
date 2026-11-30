@@ -1,6 +1,7 @@
 import "server-only"
 
-import { notFound } from "next/navigation"
+import { cache } from "react"
+import { notFound, redirect } from "next/navigation"
 
 import { getCurrentUser } from "@/lib/auth/session"
 import { requireBusinessAccess } from "@/lib/business/access"
@@ -25,12 +26,12 @@ export interface BusinessPageContext {
   project: MirrorProject | null
 }
 
-export async function businessPageContext(
+export const businessPageContext = cache(async function businessPageContext(
   businessId: string,
   permission: Permission = "business.read",
 ): Promise<BusinessPageContext> {
   const user = await getCurrentUser()
-  if (!user) notFound()
+  if (!user) redirect("/login")
 
   const actor = userActor(user.id)
 
@@ -41,7 +42,12 @@ export async function businessPageContext(
     // Mongo `_id` is an ObjectId and cannot cross that boundary.
     business = withoutMongoId(access.business)
   } catch (error) {
-    if (error instanceof AppError) notFound()
+    if (error instanceof AppError && (error.code === "NOT_FOUND" || error.code === "BUSINESS_NOT_FOUND")) {
+      notFound()
+    }
+    // A member without this permission, or a suspended business, is not a
+    // missing page. Let the segment error boundary explain it instead of
+    // pretending the business does not exist.
     throw error
   }
 
@@ -58,4 +64,4 @@ export async function businessPageContext(
 
   const project = anchor ? await store.getProject(anchor.projectId) : null
   return { user, actor, business, anchor, project }
-}
+})

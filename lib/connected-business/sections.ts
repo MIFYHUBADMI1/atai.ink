@@ -13,15 +13,18 @@ import { withoutMongoId } from "./client-docs"
  * stripped here — the one place both pages get their data.
  */
 export async function businessSections(input: { businessId: string; actor: Actor }) {
-  const [applications, all, members] = await Promise.all([
-    listApplications({ businessId: input.businessId, actor: input.actor }),
+  const [all, members] = await Promise.all([
     listApplications({ businessId: input.businessId, actor: input.actor, includeArchived: true }),
     listMembers({ businessId: input.businessId, actor: input.actor }),
   ])
 
   return {
-    applications: applications.map(withoutMongoId),
-    archivedApplications: all.filter((application) => application.archivedAt !== null).map(withoutMongoId),
+    applications: all
+      .filter((application) => application.archivedAt === null || application.archivedAt === undefined)
+      .map(withoutMongoId),
+    archivedApplications: all
+      .filter((application) => application.archivedAt !== null && application.archivedAt !== undefined)
+      .map(withoutMongoId),
     members: members.map(withoutMongoId),
   }
 }

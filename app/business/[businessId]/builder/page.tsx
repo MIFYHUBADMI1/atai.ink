@@ -7,6 +7,7 @@ import { EmptyPanel } from "@/components/connected-business/page-ui"
 import { buttonVariants } from "@/components/ui/button"
 import { builderDashboard } from "@/lib/connected-business/builders/service"
 import { businessPageContext } from "@/lib/connected-business/page-context"
+import { requireBusinessAccess } from "@/lib/business/access"
 import { listProjectDomains } from "@/lib/domain/service"
 import { userActor } from "@/lib/business/permissions"
 
@@ -20,7 +21,29 @@ export const dynamic = "force-dynamic"
  */
 export default async function BusinessBuilderPage({ params }: { params: Promise<{ businessId: string }> }) {
   const { businessId } = await params
-  const { user, business, project } = await businessPageContext(businessId, "integrations.manage")
+  const { user, business, project } = await businessPageContext(businessId, "business.read")
+  const canManageIntegrations = await requireBusinessAccess({
+    businessId: business.id,
+    actor: userActor(user.id),
+    permission: "integrations.manage",
+  })
+    .then(() => true)
+    .catch(() => false)
+  if (!canManageIntegrations) {
+    return (
+      <EmptyPanel
+        icon={ShieldCheck}
+        title="Ask an owner to connect a coding agent"
+        description="Your role can read this business, but connecting a builder needs the integrations permission. An owner or admin can grant it in Settings."
+        action={
+          <Link href={`/business/${business.id}`} className={buttonVariants()}>
+            Back to Overview
+          </Link>
+        }
+      />
+    )
+  }
+
   const domains = project ? await listProjectDomains(project.id) : []
   const domainVerified = domains.some((domain) => domain.status === "verified")
   if (!domainVerified) {

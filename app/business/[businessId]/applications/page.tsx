@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation"
 
+import { AppError } from "@/lib/errors"
+
 import { PageHero } from "@/components/connected-business/page-ui"
 import { BusinessWorkspace } from "@/components/connected-business/business-workspace"
 import { businessPageContext } from "@/lib/connected-business/page-context"
@@ -14,8 +16,15 @@ export default async function BusinessApplicationsPage({
 }) {
   const { businessId } = await params
   const { actor, business } = await businessPageContext(businessId, "apps.read")
-  const sections = await businessSections({ businessId: business.id, actor }).catch(() => null)
-  if (!sections) notFound()
+  let sections
+  try {
+    sections = await businessSections({ businessId: business.id, actor })
+  } catch (error) {
+    if (error instanceof AppError && (error.code === "NOT_FOUND" || error.code === "BUSINESS_NOT_FOUND")) {
+      notFound()
+    }
+    throw error
+  }
 
   return (
     <div className="flex flex-col gap-6">

@@ -800,6 +800,11 @@ export function BuilderWorkspace({
   domainVerified: boolean
 }) {
   const [data, setData] = useState(initial)
+  // The shell refreshes the server tree every three minutes. Adopt that fresh
+  // dashboard instead of leaving the first render's snapshot on screen.
+  useEffect(() => {
+    setData(initial)
+  }, [initial])
   const [selectedProvider, setSelectedProvider] = useState<BuilderProvider | null>(null)
   const [priorityIndex, setPriorityIndex] = useState(
     () => initial.priorities.find((priority) => priority.priority === "immediate")?.index ?? 0,

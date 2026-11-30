@@ -147,7 +147,10 @@ export interface BusinessWorkspaceAccess {
  * whatever the cohort says. Only an admin-saved `off` closes the door on them,
  * because a broken surface has to be switchable off in an incident.
  */
-export async function businessWorkspaceAccess(userId: string): Promise<BusinessWorkspaceAccess> {
+export async function businessWorkspaceAccess(
+  userId: string,
+  businessId?: string,
+): Promise<BusinessWorkspaceAccess> {
   const rollout = await getBusinessRollout()
 
   // A deployment default is not a decision. An admin-saved `off` is.
@@ -155,11 +158,15 @@ export async function businessWorkspaceAccess(userId: string): Promise<BusinessW
     return { enabled: false, reason: "off" }
   }
 
-  const member = await (await businessMembersCol()).findOne(
-    { userId, status: "active" },
+  // When a page knows which business it is opening, check that membership
+  // directly. The old account-wide query answered "is this person a member of
+  // anything", which made a page depend on an unrelated business row and could
+  // turn a real membership into a 404 during a partial read.
+  const membership = await (await businessMembersCol()).findOne(
+    businessId ? { businessId, userId, status: "active" } : { userId, status: "active" },
     { projection: { _id: 1 } },
   )
-  if (member) return { enabled: true, reason: "owner" }
+  if (membership) return { enabled: true, reason: "owner" }
 
   if (rollout.mode === "all") return { enabled: true, reason: "all" }
   if (rollout.mode === "internal" && rollout.cohort.includes(userId)) {
