@@ -360,6 +360,25 @@ export const useClientStore = create<ClientStore>((set, get) => ({
         get().hydrateBusiness(businessId, snapshot)
       } catch (e) {
         if (generation !== businessFetchGeneration) return
+        const status = e instanceof ApiClientError ? e.status : 0
+        if (status === 401 || status === 403 || status === 404) {
+          // Access was revoked, the session expired, or the business is gone.
+          // Keeping the old snapshot would leave the previous workspace on
+          // screen after the server has already said no.
+          set({
+            businessId: null,
+            business: null,
+            businessApplications: [],
+            businessArchivedApplications: [],
+            businessMembers: [],
+            businessBuilder: null,
+            businessLoading: false,
+            businessRefreshing: false,
+            businessError: e instanceof Error ? e.message : "This business is no longer available.",
+            businessFetchedAt: Date.now(),
+          })
+          return
+        }
         set({
           businessLoading: false,
           businessRefreshing: false,

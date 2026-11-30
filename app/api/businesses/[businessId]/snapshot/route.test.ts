@@ -59,6 +59,7 @@ describe("GET /api/businesses/[businessId]/snapshot", () => {
     const body = await response.json()
 
     expect(response.status).toBe(200)
+    expect(response.headers.get("cache-control")).toBe("private, no-store")
     expect(body.data.business.id).toBe("biz_1")
     expect(body.data.builder).toBeUndefined()
     expect(builderDashboard).not.toHaveBeenCalled()

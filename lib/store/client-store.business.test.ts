@@ -54,6 +54,17 @@ describe("client store business slice", () => {
     expect(useClientStore.getState().businessError).toBeTruthy()
   })
 
+  it("clears cached business data when access is revoked", async () => {
+    useClientStore.getState().hydrateBusiness("biz_1", snapshot("biz_1"))
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 404 })))
+
+    await useClientStore.getState().fetchBusiness("biz_1", { force: true })
+
+    expect(useClientStore.getState().business).toBeNull()
+    expect(useClientStore.getState().businessApplications).toEqual([])
+    expect(useClientStore.getState().businessError).toBeTruthy()
+  })
+
   it("does not hydrate a business after the session is cleared", async () => {
     let resolve!: (response: Response) => void
     vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((done) => { resolve = done })))

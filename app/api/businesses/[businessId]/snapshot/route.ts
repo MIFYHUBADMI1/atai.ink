@@ -42,7 +42,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ business
       members: sections.members,
       builder,
     }
-    return ok(snapshot)
+    return ok(snapshot, { headers: { "Cache-Control": "private, no-store" } })
   } catch (error) {
     return handleRouteError("api.businesses.snapshot", error)
   }
