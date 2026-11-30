@@ -367,6 +367,24 @@ export async function linkGitHubToUser(
   )
 }
 
+/** Bind a GitHub identity onto the CURRENTLY AUTHENTICATED account (explicit
+ * "Connect GitHub" flow). Unlike linkGitHubToUser this never marks the account
+ * email as verified or resolves by email — the GitHub address may belong to a
+ * different person, so it proves nothing about the Atai account. */
+export async function linkGitHubIdentity(
+  userId: string,
+  githubId: string,
+  githubUsername: string,
+  githubAccessToken: string,
+  imageUrl?: string,
+): Promise<void> {
+  const col = await usersCol()
+  await col.updateOne(
+    { id: userId, deletedAt: { $exists: false } },
+    buildUpdate({ githubId, githubUsername, githubAccessToken, imageUrl, updatedAt: Date.now() }),
+  )
+}
+
 export async function updateGitHubToken(userId: string, githubAccessToken: string): Promise<void> {
   const col = await usersCol()
   await col.updateOne({ id: userId }, { $set: { githubAccessToken, updatedAt: Date.now() } })

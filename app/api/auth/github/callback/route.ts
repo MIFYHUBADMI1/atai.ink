@@ -3,9 +3,9 @@ import { cookies } from "next/headers"
 import { exchangeGitHubCode, getGitHubProfile, getGitHubPrimaryEmail } from "@/lib/auth/github"
 import {
   findUserByGitHubId, findUserByEmail,
-  createGitHubUser, linkGitHubToUser, updateGitHubToken, touchLastLogin,
+  createGitHubUser, linkGitHubToUser, linkGitHubIdentity, updateGitHubToken, touchLastLogin,
 } from "@/lib/auth/users"
-import { createSession, setSessionCookie, sessionLimitReached } from "@/lib/auth/session"
+import { createSession, setSessionCookie, sessionLimitReached, getCurrentUser } from "@/lib/auth/session"
 import { issueSessionVerificationCode } from "@/lib/auth/session-verification"
 import { getAppUrl } from "@/lib/env"
 import { logger } from "@/lib/logging/logger"
@@ -23,6 +23,14 @@ function withReferralWelcome(path: string, bonus: number): string {
   return `${base}${separator}welcome=referral&bonus=${bonus}${hash ? `#${hash}` : ""}`
 }
 
+/** Set one query parameter without losing the path's existing query string. */
+function withQuery(path: string, key: string, value: string): string {
+  const [base, hash] = path.split("#")
+  const url = new URL(base, "https://atai.invalid")
+  url.searchParams.set(key, value)
+  return `${url.pathname}${url.search}${hash ? `#${hash}` : ""}`
+}
+
 export async function GET(req: Request) {
   const appUrl = getAppUrl()
   let stage = "start"
@@ -36,11 +44,13 @@ export async function GET(req: Request) {
     const expected = jar.get(STATE_COOKIE)?.value
     jar.delete(STATE_COOKIE)
 
-    const [nonce, encodedNext] = state?.split(".") ?? []
+    const [nonce, encodedNext, intent] = state?.split(".") ?? []
     const [expectedNonce]     = expected?.split(".") ?? []
     const next = encodedNext
       ? Buffer.from(encodedNext, "base64url").toString("utf8")
       : "/dashboard"
+    const safeNext = next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard"
+    const isConnect = intent === "connect"
 
     if (!code || !nonce || !expectedNonce || nonce !== expectedNonce) {
       return NextResponse.redirect(`${appUrl}/login?error=github_auth_failed`)
@@ -51,6 +61,27 @@ export async function GET(req: Request) {
 
     stage = "profile-fetch"
     const profile = await getGitHubProfile(accessToken)
+
+    // Explicit "Connect GitHub" flow: the visitor is already signed in and
+    // asked to link this identity to THEIR account. Resolving by email or
+    // creating a session here would switch accounts and land the browser on a
+    // business the new account cannot open (a 404).
+    if (isConnect) {
+      stage = "connect-session"
+      const current = await getCurrentUser()
+      if (!current) {
+        return NextResponse.redirect(`${appUrl}/login?error=github_connect_login_required&next=${encodeURIComponent(safeNext)}`)
+      }
+      const alreadyLinked = await findUserByGitHubId(profile.githubId)
+      if (alreadyLinked && alreadyLinked.id !== current.id) {
+        return NextResponse.redirect(`${appUrl}${withQuery(safeNext, "github", "already_linked")}`)
+      }
+      if (current.githubId && current.githubId !== profile.githubId) {
+        return NextResponse.redirect(`${appUrl}${withQuery(safeNext, "github", "account_mismatch")}`)
+      }
+      await linkGitHubIdentity(current.id, profile.githubId, profile.login, accessToken, profile.imageUrl)
+      return NextResponse.redirect(`${appUrl}${withQuery(safeNext, "github", "connected")}`)
+    }
 
     // Try to get a verified email — profile email may be null if user hides it
     let email = profile.email
@@ -106,10 +137,7 @@ export async function GET(req: Request) {
       jar.delete(REFERRAL_COOKIE)
     }
 
-    const safePath = withReferralWelcome(
-      next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard",
-      referralBonus,
-    )
+    const safePath = withReferralWelcome(safeNext, referralBonus)
 
     // Session cap: confirm via emailed code before evicting old sessions.
     // Without SMTP (local dev) we fall through to normal session creation.

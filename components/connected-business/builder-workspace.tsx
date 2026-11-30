@@ -493,7 +493,7 @@ function ProviderConnectionDialog({
 
   const needsGithub = meta.mode === "handoff" && !githubConnected
   const needsLovableProject = provider === "lovable" && Boolean(connection) && !connection?.lovableProjectId
-  const githubHref = `/api/auth/github?next=${encodeURIComponent(`/business/${businessId}/builder?connect=${provider}&github=connected`)}`
+  const githubHref = `/api/auth/github?connect=1&next=${encodeURIComponent(`/business/${businessId}/builder?connect=${provider}&github=connected`)}`
   const canConnect = provider === "lovable"
     ? false
     : Boolean(repoOwner.trim() && repoName.trim()) && (provider !== "cursor" || Boolean(apiKey.trim()))
@@ -822,7 +822,16 @@ export function BuilderWorkspace({
     const connect = params.get("connect")
     if (connect && Object.prototype.hasOwnProperty.call(PROVIDER_META, connect)) {
       setSelectedProvider(connect as BuilderProvider)
-      if (params.get("github") === "connected") toast.success("GitHub connected. Choose a repository.")
+      const github = params.get("github")
+      if (github === "connected") {
+        toast.success("GitHub connected. Choose a repository.")
+      } else if (github === "already_linked") {
+        toast.error("That GitHub account is already connected to another Atai account.")
+      } else if (github === "account_mismatch") {
+        toast.error("This Atai account is already linked to a different GitHub account. Disconnect it first.")
+      } else if (github) {
+        toast.error("GitHub could not be connected. Try again.")
+      }
     }
     if (params.get("lovable") === "connected") {
       setSelectedProvider("lovable")
