@@ -47,10 +47,24 @@
 
   var queue = []
   var timer = null
+  var sessionIsNew = false
   var session = readSession()
   var pageEnteredAt = now()
+  var leaveSent = false
   var lastPath = location.pathname
-  var pendingReferrer = document.referrer || ""
+  var pendingReferrer = externalReferrer()
+
+  function externalReferrer() {
+    var ref = document.referrer || ""
+    if (!ref) return ""
+    try {
+      // A link from another page on this same site is not an acquisition
+      // source; counting it would make every internal click look like a referral.
+      return new URL(ref).origin === location.origin ? "" : ref
+    } catch (e) {
+      return ""
+    }
+  }
 
   function defaultEndpoint(src) {
     try {
@@ -108,6 +122,7 @@
     }
     var fresh = { id: randomId(), expiresAt: now() + SESSION_IDLE_MS }
     readStore(sessionStorage, "atai_sid", JSON.stringify(fresh))
+    sessionIsNew = true
     return fresh
   }
 
@@ -175,6 +190,8 @@
       referrer: pendingReferrer || undefined,
     })
     pendingReferrer = ""
+    pageEnteredAt = now()
+    leaveSent = false
   }
 
   function flush(useBeacon) {
@@ -210,6 +227,7 @@
     }
     lastPath = next
     pageEnteredAt = now()
+    leaveSent = false
     touchSession()
     pageView()
   }
@@ -249,17 +267,69 @@
   }
 
   function onHide() {
-    push({ name: "page_leave", kind: "page_leave", path: lastPath, durationMs: now() - pageEnteredAt })
+    if (leaveSent) return
+    leaveSent = true
+    var spent = Math.max(0, now() - pageEnteredAt)
+    push({ name: "page_leave", kind: "page_leave", path: lastPath, durationMs: spent })
     flush(true)
+  }
+
+  function onVisible() {
+    if (document.visibilityState !== "visible") return
+    if (session.expiresAt <= now()) {
+      session = readSession()
+      lastPath = location.pathname
+      pendingReferrer = ""
+      push({ name: "session_start", kind: "session_start", path: lastPath })
+      pageView()
+      return
+    }
+    pageEnteredAt = now()
+    leaveSent = false
+    touchSession()
+  }
+
+  /**
+   * Public hooks for the host app. `track` records a custom event,
+   * `conversion` records one the founder cares about (signup, purchase), and
+   * both accept the same bounded scalar properties as the SDK. A failure here
+   * must never break the page.
+   */
+  function trackEvent(name, properties, kind) {
+    if (!name) return
+    var event = { name: String(name).slice(0, 100), kind: kind, path: location.pathname }
+    if (properties && typeof properties === "object") event.properties = properties
+    push(event)
+  }
+
+  window.ataiAnalytics = {
+    version: 2,
+    track: function (name, properties) {
+      trackEvent(name, properties, "custom")
+    },
+    event: function (name, properties) {
+      trackEvent(name, properties, "custom")
+    },
+    conversion: function (name, properties) {
+      trackEvent(name, properties, "conversion")
+    },
+    pageview: pageView,
+    flush: function () {
+      flush(false)
+    },
   }
 
   try {
     visitorId()
+    if (sessionIsNew) {
+      push({ name: "session_start", kind: "session_start", path: lastPath })
+    }
     pageView()
     patchHistory()
     document.addEventListener("click", onClick, true)
     document.addEventListener("visibilitychange", function () {
       if (document.visibilityState === "hidden") onHide()
+      else onVisible()
     })
     window.addEventListener("pagehide", onHide)
   } catch (e) {

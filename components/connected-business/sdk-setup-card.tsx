@@ -59,8 +59,8 @@ export function SdkSetupCard({ businessId }: { businessId: string }) {
       <ol className="flex flex-col gap-4">
         <Step index={1} title="Install the package">
           <p className="text-sm leading-6 text-muted-foreground">
-            On your server, <code className="break-all">npm install @atai-group/sdk</code> — Node 18 or newer. Types
-            ship with the package.
+            On your server, <code className="break-all">npm install @atai-group/sdk@^1.1.0</code> — Node 18 or newer.
+            Types ship with the package; 1.1.0 is the first version with <code>atai.analytics</code>.
           </p>
         </Step>
         <Step index={2} title="Give the brief to your agent">
@@ -71,8 +71,9 @@ export function SdkSetupCard({ businessId }: { businessId: string }) {
         </Step>
         <Step index={3} title="Add the page measurement">
           <p className="text-sm leading-6 text-muted-foreground">
-            The browser snippet from <strong>Measure your site</strong> above covers page views, journeys and clicks.
-            The brief covers the events your server should send.
+            The browser snippet from <strong>Measure your site</strong> above covers page views, route changes, clicks,
+            time on page and referral vs direct traffic. The brief covers the events and conversions your server should
+            send.
           </p>
         </Step>
         <Step index={4} title="Check it arrived">

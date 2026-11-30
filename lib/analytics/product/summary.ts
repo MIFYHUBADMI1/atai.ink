@@ -50,6 +50,7 @@ export interface ProductClickStat {
 export interface ProductDayStat {
   date: string
   pageViews: number
+  events: number
   sessions: number
   visitors: number
 }
@@ -65,6 +66,8 @@ export interface ProductSummary {
   since: number
   /** True when the window held more events than the read cap; numbers are a floor. */
   sampled: boolean
+  /** Every usable event in the window, not only page views. */
+  totalEvents: number
   pageViews: number
   sessions: number
   visitors: number
@@ -82,8 +85,14 @@ export interface ProductSummary {
   daily: ProductDayStat[]
   devices: Array<{ device: string; sessions: number }>
   referrers: Array<{ host: string; sessions: number }>
+  /** Sessions that arrived with no external referrer (typed, bookmarked, app). */
+  directSessions: number
   journeys: ProductJourney[]
+  /** Every event name and its count, including page_view/click/page_leave. */
+  eventCounts: Array<{ name: string; count: number }>
   customEvents: Array<{ name: string; count: number }>
+  /** Events the app explicitly recorded as a conversion. */
+  conversions: Array<{ name: string; count: number }>
   /** Plain-language findings, strongest first. Empty when data is too thin. */
   signals: string[]
 }
@@ -135,16 +144,22 @@ export function summariseProduct(
   const sessions = new Map<string, ProductEvent[]>()
   const pageViewsByPath = new Map<string, { views: number; visitors: Set<string>; exits: number; durations: number[] }>()
   const clicks = new Map<string, ProductClickStat>()
-  const daily = new Map<string, { pageViews: number; sessions: Set<string>; visitors: Set<string> }>()
+  const daily = new Map<string, { pageViews: number; events: number; sessions: Set<string>; visitors: Set<string> }>()
   const devices = new Map<string, Set<string>>()
   const referrers = new Map<string, Set<string>>()
+  const referredSessions = new Set<string>()
+  const eventCounts = new Map<string, number>()
   const customEvents = new Map<string, number>()
+  const conversions = new Map<string, number>()
 
   let pageViews = 0
+  let totalEvents = 0
 
   for (const event of usable) {
     const sessionKey = event.sessionId || event.visitorId || "anonymous"
     const kind = kindOf(event)
+    totalEvents++
+    eventCounts.set(event.name, (eventCounts.get(event.name) ?? 0) + 1)
     if (event.visitorId) visitors.add(event.visitorId)
 
     if (!sessions.has(sessionKey)) sessions.set(sessionKey, [])
@@ -159,9 +174,16 @@ export function summariseProduct(
       const set = referrers.get(event.referrerHost) ?? new Set<string>()
       set.add(sessionKey)
       referrers.set(event.referrerHost, set)
+      referredSessions.add(sessionKey)
     }
 
-    const day = daily.get(dayKey(event.timestamp)) ?? { pageViews: 0, sessions: new Set<string>(), visitors: new Set<string>() }
+    const day = daily.get(dayKey(event.timestamp)) ?? {
+      pageViews: 0,
+      events: 0,
+      sessions: new Set<string>(),
+      visitors: new Set<string>(),
+    }
+    day.events++
     day.sessions.add(sessionKey)
     if (event.visitorId) day.visitors.add(event.visitorId)
 
@@ -188,7 +210,9 @@ export function summariseProduct(
     } else if (kind === "page_leave" && event.path && typeof event.durationMs === "number") {
       const stat = pageViewsByPath.get(event.path)
       if (stat) stat.durations.push(event.durationMs)
-    } else if (kind === "custom" || kind === "conversion") {
+    } else if (kind === "conversion") {
+      conversions.set(event.name, (conversions.get(event.name) ?? 0) + 1)
+    } else if (kind === "custom") {
       customEvents.set(event.name, (customEvents.get(event.name) ?? 0) + 1)
     }
 
@@ -254,6 +278,7 @@ export function summariseProduct(
     windowDays,
     since,
     sampled: options.sampled ?? false,
+    totalEvents,
     pageViews,
     sessions: sessionCount,
     visitors: visitors.size,
@@ -273,7 +298,13 @@ export function summariseProduct(
       .slice(0, MAX_TOP_PAGES),
     topClicks,
     daily: [...daily.entries()]
-      .map(([date, day]) => ({ date, pageViews: day.pageViews, sessions: day.sessions.size, visitors: day.visitors.size }))
+      .map(([date, day]) => ({
+        date,
+        pageViews: day.pageViews,
+        events: day.events,
+        sessions: day.sessions.size,
+        visitors: day.visitors.size,
+      }))
       .sort((a, b) => a.date.localeCompare(b.date)),
     devices: [...devices.entries()]
       .map(([device, set]) => ({ device, sessions: set.size }))
@@ -282,8 +313,17 @@ export function summariseProduct(
       .map(([host, set]) => ({ host, sessions: set.size }))
       .sort((a, b) => b.sessions - a.sessions)
       .slice(0, MAX_TOP_PAGES),
+    directSessions: Math.max(0, sessionCount - referredSessions.size),
     journeys: topJourneys,
+    eventCounts: [...eventCounts.entries()]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+      .slice(0, MAX_TOP_PAGES),
     customEvents: [...customEvents.entries()]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, MAX_TOP_PAGES),
+    conversions: [...conversions.entries()]
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count)
       .slice(0, MAX_TOP_PAGES),

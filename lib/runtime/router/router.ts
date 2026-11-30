@@ -1,6 +1,6 @@
 import "server-only"
 import { logger } from "@/lib/logging/logger"
-import { requireRuntimeScope } from "@/lib/runtime/auth/authorize"
+import { requireRuntimeScope, keyKindAllows, requireKeyKindAllows } from "@/lib/runtime/auth/authorize"
 import { runtimeError } from "@/runtime/contracts/errors"
 import { RuntimeRequestSchema } from "@/runtime/contracts/router"
 import type {
@@ -181,6 +181,15 @@ async function executeRuntimeRequest(
   // (requiredScopeFor returns the capability string; capability ID == scope ID
   // per the Phase 2 contract, so the cast is a safe narrowing, not a bypass.)
   requireRuntimeScope(authContext, requiredScopeFor(req.capability) as CapabilityScope)
+
+  // 4a. Credential class. A publishable key lives in page source, so it may
+  //     only append analytics events — never read a summary or call a provider.
+  //     Scope alone cannot express this: both analytics operations share the
+  //     `analytics` scope.
+  if (!keyKindAllows(authContext.kind, req.capability, req.operation)) {
+    logger.info("runtime.router", "routing rejected: publishable key used outside analytics.track", logBase)
+  }
+  requireKeyKindAllows(authContext, req.capability, req.operation)
 
   // 5. Provider resolution — deterministic, registry-driven, ORDERED: every
   //    adapter that serves the capability+operation, in registration order.

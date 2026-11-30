@@ -1,7 +1,7 @@
 {
   "name": "@atai-group/sdk",
-  "version": "1.0.0",
-  "description": "Official Atai Runtime SDK — the typed client for the Atai Runtime API. AI, voice, search, scraping, email, notifications, maps, calendar, vectors, database and payments behind one API key.",
+  "version": "1.1.0",
+  "description": "Official Atai Runtime SDK — the typed client for the Atai Runtime API. AI, voice, search, scraping, email, notifications, maps, calendar, vectors, database, payments and first-party product analytics behind one API key.",
   "license": "UNLICENSED",
   "author": {
     "name": "ATAI Enterprises",
@@ -34,7 +34,11 @@
     "payments",
     "checkout",
     "web-scraping",
-    "search"
+    "search",
+    "analytics",
+    "product-analytics",
+    "conversion-tracking",
+    "page-views"
   ],
   "type": "module",
   "sideEffects": false,

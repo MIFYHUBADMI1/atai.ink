@@ -125,6 +125,7 @@ export async function resolveProjectRuntimeIdentity(input: {
         projectId: input.projectId,
         environment: key.environment,
         scopes: key.scopes as CapabilityScope[],
+        kind: key.kind === "publishable" ? "publishable" : "secret",
       },
       keySource: "project_api_key",
       keyLabel: `${key.name} · ${key.keyPrefix}…`,
@@ -142,6 +143,7 @@ export async function resolveProjectRuntimeIdentity(input: {
       environment: "production",
       // Empty scopes = all capabilities (RuntimeAuthContext contract).
       scopes: [],
+      kind: "secret",
     },
     keySource: "workspace",
     keyLabel: "Workspace session (no project API key found)",

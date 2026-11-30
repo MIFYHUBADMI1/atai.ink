@@ -156,7 +156,7 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {[
                 { href: "/docs/onboarding", icon: BookOpen, label: "New User Onboarding Guide", desc: "Extended manual — every step, every fix", color: "text-primary", bg: "bg-primary/10" },
-                { href: "/docs/runtime-api", icon: KeyRound, label: "Runtime API, SDK & API Keys", desc: "Unified capability API, @atai-group/sdk, key create/rotate & endpoints", color: "text-cyan-600 dark:text-cyan-400", bg: "bg-cyan-500/10" },
+                { href: "/docs/runtime-api", icon: KeyRound, label: "Runtime API, SDK & API Keys", desc: "Unified capability API, @atai-group/sdk 1.1.0 (including analytics), key create/rotate & endpoints", color: "text-cyan-600 dark:text-cyan-400", bg: "bg-cyan-500/10" },
                 { href: "/docs/database-manager", icon: Database, label: "Database Manager Handbook", desc: "Modeling tables & records, field types, relations, and the REST API", color: "text-violet-600 dark:text-violet-400", bg: "bg-violet-500/10" },
                 { href: "/docs/growth-marketing", icon: Megaphone, label: "Growth & Marketing Playbook", desc: "Growth overview, Studio, SEO audit, ads, market research & referrals", color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-500/10" },
                 { href: "/new/existing", icon: Globe, label: "Connect an existing business", desc: "Keep a live app and connect it as it is", color: "text-teal-600 dark:text-teal-400", bg: "bg-teal-500/10" },
@@ -938,7 +938,7 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
                   { title: "What to fix first", body: "Your assessment's priorities, ordered by what holds the business back most, with a link to work on each one where Atai can actually carry it out." },
                   { title: "Your site reading", body: "The pages Atai actually read, page by page, so every piece of advice can be traced back to real evidence." },
                   { title: "SEO audit", body: "Audits the address Atai may audit — your proved domain or your deployed app — and returns a prioritized list of fixes. The price is quoted before it runs and refunded if it fails." },
-                  { title: "Product analytics", body: "Only once your app reports events. Install the snippet or publishable key and Atai can show sessions, pages, journeys and where people stop. No numbers are invented." },
+                  { title: "Product analytics", body: "Only once your app reports events. Install the snippet, use a publishable key, or call atai.analytics in @atai-group/sdk 1.1.0; Atai then shows sessions, pages, journeys, time on page, referrers, conversions and where people stop. No numbers are invented." },
                   { title: "Studio, ads and campaigns", body: "Draft content, plan campaigns, and prepare ad work. Atai drafts; you approve, publish, and pay on the ad platform yourself." },
                   { title: "Competitor research", body: "Live web research on the names you give, saved as a report with its evidence." },
                 ].map(({ title, body }) => (

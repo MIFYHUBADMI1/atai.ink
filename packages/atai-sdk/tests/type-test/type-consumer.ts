@@ -2,7 +2,7 @@
 // --noEmit (see package.json "typecheck" script); never executed at runtime.
 // Exercises the built declarations exactly as an external consumer would.
 import { Atai, AtaiError } from "../../dist/index.js"
-import type { AiChatInput, AiChatResult, AtaiConfig, AiUsage } from "../../dist/index.js"
+import type { AiChatInput, AiChatResult, AtaiConfig, AiUsage, AnalyticsSummaryResult } from "../../dist/index.js"
 
 const config: AtaiConfig = { apiKey: "atai_production_x", baseUrl: "https://runtime.test" }
 const client: Atai = new Atai(config)
@@ -32,4 +32,12 @@ function tokens(u: AiUsage | undefined): number | undefined {
   return u?.totalTokens
 }
 
-void ok; void withOptions; void handle; void tokens
+// Analytics summary exposes the product fields the Growth page shows.
+async function analytics(): Promise<AnalyticsSummaryResult> {
+  await client.analytics.track({
+    events: [{ name: "signup", kind: "conversion", visitorId: "v1", properties: { plan: "trial" } }],
+  })
+  return client.analytics.summary({ windowDays: 7 })
+}
+
+void ok; void withOptions; void handle; void tokens; void analytics

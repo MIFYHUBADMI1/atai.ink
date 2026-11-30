@@ -209,6 +209,7 @@ export async function authenticateRuntimeRequest(
     projectId: doc.projectId,
     environment: doc.environment,
     scopes: doc.scopes,
+    kind: doc.kind ?? "secret",
   }
 }
 

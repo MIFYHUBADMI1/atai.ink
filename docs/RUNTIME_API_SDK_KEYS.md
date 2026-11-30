@@ -71,8 +71,10 @@ You don't have to use it — the Runtime works over plain HTTP too. The SDK just
 ### Install
 
 ```bash
-npm install @atai-group/sdk
+npm install @atai-group/sdk@^1.1.0
 ```
+
+Analytics needs 1.1.0 or newer; 1.0.x does not ship `atai.analytics`.
 
 ### Initialize
 
@@ -118,6 +120,43 @@ If Atai generated your app, you don't need to do any of this — the connection 
 
 > **Why the server matters.** Anything in code that runs in a browser can be read by anyone who opens developer tools. A key placed there is effectively public the moment your site is live. The proxy pattern above means the browser only ever talks to *your* server, and your server holds the key.
 
+### Product analytics (SDK 1.1.0+)
+
+Atai has a first-party product-analytics capability, so a founder can see what
+visitors actually do without adding a third-party analytics account.
+
+```ts
+await atai.analytics.track({
+  events: [
+    { name: "signup", kind: "conversion", visitorId: userId, path: "/signup" },
+    { name: "purchase", kind: "conversion", visitorId: userId, path: "/checkout", properties: { value: 49, currency: "USD" } },
+    { name: "opened_pricing", kind: "custom", visitorId: userId, path: "/pricing" },
+  ],
+})
+
+const summary = await atai.analytics.summary({ windowDays: 7 })
+console.log(summary.sessions, summary.pageViews, summary.medianSessionMs)
+console.log(summary.topPages, summary.journeys, summary.topClicks)
+console.log(summary.referrers, summary.directSessions)
+console.log(summary.conversions, summary.customEvents)
+```
+
+Use `kind: "conversion"` for the outcomes the business is judged on (signup,
+purchase, booking, subscription) and `kind: "custom"` for everything else. The
+Growth page shows them separately.
+
+Page views, route changes, clicks, time on page and referral/direct attribution
+come from the browser snippet, which uses a **publishable** key:
+
+```html
+<script defer src="https://atai.ink/atai-analytics.js"
+        data-atai-key="atai_production_pk_..."></script>
+```
+
+The snippet also exposes `window.ataiAnalytics.conversion(name, properties)` and
+`window.ataiAnalytics.track(name, properties)`. A publishable key can only
+append events; reading a summary needs the server-side runtime key.
+
 ### Handling failures properly
 
 Network calls fail. The difference between a hobby project and a real app is what happens next.
@@ -148,6 +187,19 @@ An API key is like a password that lets your app talk to Atai on your behalf. It
 - **Keep it secret.** Never share it, post it publicly, or put it in code that runs in a browser.
 - **Use one per environment.** A separate key for testing and for your live app keeps problems contained.
 - **Scope it narrowly.** If a part of your app only needs one ability, give it a key that only has that ability.
+
+### Publishable keys
+
+There is one deliberate exception to "never put a key in the browser": the
+**publishable** analytics key. It looks like
+`atai_<environment>_pk_<secret>` and it is designed to ship in page source.
+
+- It can only append analytics events (`analytics`/`track`).
+- It cannot read a summary, call a provider or spend a credit.
+- It is still stored hashed and can be revoked like any other key.
+
+Use it for the `atai-analytics.js` snippet. Everything else — AI, search,
+payments, `analytics.summary` — uses a runtime key on your server.
 
 ### Why one key per environment
 

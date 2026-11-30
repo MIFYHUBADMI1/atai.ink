@@ -5,7 +5,7 @@ import { SdkDocsContent } from "@/components/sdk-docs-content"
 export const metadata: Metadata = {
   title: "Atai SDK & API Reference | @atai-group/sdk",
   description:
-    "Complete SDK and Runtime API reference for Atai. One API key for AI, payments, maps, messaging, auth, and 40+ infrastructure services that power the Atai business-building platform.",
+    "Complete SDK and Runtime API reference for Atai. One API key for AI, payments, maps, messaging, auth, product analytics, and 40+ infrastructure services that power the Atai business-building platform.",
   keywords: [
     "Atai SDK",
     "@atai-group/sdk",
@@ -15,6 +15,8 @@ export const metadata: Metadata = {
     "developer SDK",
     "infrastructure API",
     "TypeScript SDK",
+    "product analytics API",
+    "conversion tracking",
   ],
   alternates: { canonical: "/sdk" },
   openGraph: {

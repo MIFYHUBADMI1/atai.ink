@@ -50,6 +50,34 @@ describe("ProductAnalyticsPanel", () => {
     expect(html).toContain("What this means")
   })
 
+  it("shows time on the app, direct traffic, conversions and custom events", () => {
+    const events: ProductEvent[] = [
+      {
+        kind: "page_view",
+        name: "page_view",
+        path: "/",
+        sessionId: "s1",
+        visitorId: "v1",
+        referrerHost: "linkedin.com",
+        timestamp: NOW - 30_000,
+      },
+      { kind: "page_leave", name: "page_leave", path: "/", sessionId: "s1", visitorId: "v1", durationMs: 30_000, timestamp: NOW - 1_000 },
+      { kind: "page_view", name: "page_view", path: "/pricing", sessionId: "s2", visitorId: "v2", timestamp: NOW - 500 },
+      { kind: "conversion", name: "signup", sessionId: "s1", visitorId: "v1", timestamp: NOW - 400 },
+      { kind: "custom", name: "opened_pricing", sessionId: "s2", visitorId: "v2", timestamp: NOW - 300 },
+    ]
+    const summary = summariseProduct(events, { windowDays: 7, since: SINCE })
+    const html = renderToStaticMarkup(<ProductAnalyticsPanel summary={summary} />)
+
+    expect(html).toContain("Median visit")
+    expect(html).toContain("30s")
+    expect(html).toContain("direct · 1")
+    expect(html).toContain("linkedin.com · 1")
+    expect(html).toContain("Events &amp; conversions")
+    expect(html).toContain("signup · 1 conversion")
+    expect(html).toContain("opened_pricing · 1")
+  })
+
   it("says so when the read was capped, rather than presenting a floor as exact", () => {
     const summary = { ...measuredSummary(), sampled: true }
     const html = renderToStaticMarkup(<ProductAnalyticsPanel summary={summary} />)

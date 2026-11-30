@@ -1,21 +1,19 @@
 import "server-only"
+
 import { analyticsEventsCol } from "@/lib/db/collections"
 import type { AnalyticsEventDoc } from "@/lib/types/db"
-import type { AnalyticsDailyBucket, AnalyticsSummaryResultData, AnalyticsTopEvent } from "./mapper"
+import { getProductAnalytics } from "@/lib/analytics/product/service"
+import type { AnalyticsSummaryResultData } from "./mapper"
 
 /**
  * Atai Runtime — first-party analytics store (server-only).
  *
- * Persists tracked events and computes project-scoped retention summaries
- * directly from Atai's own MongoDB. No external analytics provider is involved:
- * the data never leaves atai.ink, and every read is filtered by the trusted
- * project id. Events auto-expire via the TTL index (see ANALYTICS_RETENTION_DAYS).
+ * Persists tracked events and reads the same product summary the Growth page
+ * renders. Both surfaces share one read model, so the SDK can never report a
+ * different number from the dashboard for the same window.
  *
  * @module lib/runtime/router/adapters/analytics/store
  */
-
-const DAY_MS = 24 * 60 * 60 * 1000
-const MAX_TOP_EVENTS = 10
 
 /** Persist a normalized batch of events; returns how many were inserted. */
 export async function recordEvents(events: AnalyticsEventDoc[]): Promise<number> {
@@ -26,81 +24,43 @@ export async function recordEvents(events: AnalyticsEventDoc[]): Promise<number>
 }
 
 /**
- * Compute a retention/activity summary for one project over a look-back window.
- * Returning visitors are those seen in the window who also appear in the
- * retained history before it — an honest measure bounded by the TTL retention.
+ * Compute the full product summary for one project over a look-back window:
+ * pages, journeys, clicks, devices, referrers, time on page, custom events and
+ * conversions. The read is capped and says `sampled: true` when it hits the
+ * cap, so a floor is never presented as an exact number.
  */
 export async function computeSummary(
   projectId: string,
   windowDays: number,
   now: number = Date.now(),
 ): Promise<AnalyticsSummaryResultData> {
-  const days = Math.max(1, Math.min(90, Math.floor(windowDays)))
-  const since = now - days * DAY_MS
-  const col = await analyticsEventsCol()
-  const windowMatch = { projectId, timestamp: { $gte: since, $lte: now } }
-
-  const [facetRows, dailyRows, inWindowVisitors, priorVisitors] = await Promise.all([
-    col
-      .aggregate<{ total: Array<{ count: number }>; top: AnalyticsTopEvent[] }>([
-        { $match: windowMatch },
-        {
-          $facet: {
-            total: [{ $count: "count" }],
-            top: [
-              { $group: { _id: "$name", count: { $sum: 1 } } },
-              { $sort: { count: -1, _id: 1 } },
-              { $limit: MAX_TOP_EVENTS },
-              { $project: { _id: 0, name: "$_id", count: 1 } },
-            ],
-          },
-        },
-      ])
-      .toArray(),
-    col
-      .aggregate<AnalyticsDailyBucket>([
-        { $match: windowMatch },
-        {
-          $group: {
-            _id: { $dateToString: { format: "%Y-%m-%d", date: { $toDate: "$timestamp" } } },
-            events: { $sum: 1 },
-            visitors: { $addToSet: "$visitorId" },
-          },
-        },
-        {
-          $project: {
-            _id: 0,
-            date: "$_id",
-            events: 1,
-            visitors: {
-              $size: {
-                $filter: { input: "$visitors", as: "v", cond: { $eq: [{ $type: "$$v" }, "string"] } },
-              },
-            },
-          },
-        },
-        { $sort: { date: 1 } },
-      ])
-      .toArray(),
-    col.distinct("visitorId", { ...windowMatch, visitorId: { $type: "string" } }),
-    col.distinct("visitorId", { projectId, timestamp: { $lt: since }, visitorId: { $type: "string" } }),
-  ])
-
-  const facet = facetRows[0]
-  const totalEvents = facet?.total[0]?.count ?? 0
-  const topEvents = facet?.top ?? []
-  const priorSet = new Set(priorVisitors)
-  const uniqueVisitors = inWindowVisitors.length
-  const returningVisitors = inWindowVisitors.filter((v) => priorSet.has(v)).length
-
+  const summary = await getProductAnalytics(projectId, windowDays, now)
   return {
-    windowDays: days,
-    since,
-    totalEvents,
-    uniqueVisitors,
-    returningVisitors,
-    newVisitors: Math.max(0, uniqueVisitors - returningVisitors),
-    topEvents,
-    daily: dailyRows,
+    windowDays: summary.windowDays,
+    since: summary.since,
+    sampled: summary.sampled,
+    totalEvents: summary.totalEvents,
+    pageViews: summary.pageViews,
+    sessions: summary.sessions,
+    uniqueVisitors: summary.visitors,
+    returningVisitors: summary.returningVisitors,
+    newVisitors: summary.newVisitors,
+    pagesPerSession: summary.pagesPerSession,
+    bounceRate: summary.bounceRate,
+    ...(summary.medianSessionMs !== undefined ? { medianSessionMs: summary.medianSessionMs } : {}),
+    topEvents: summary.eventCounts,
+    topPages: summary.topPages,
+    entryPages: summary.entryPages,
+    exitPages: summary.exitPages,
+    topClicks: summary.topClicks,
+    daily: summary.daily,
+    devices: summary.devices,
+    referrers: summary.referrers,
+    directSessions: summary.directSessions,
+    journeys: summary.journeys,
+    eventCounts: summary.eventCounts,
+    customEvents: summary.customEvents,
+    conversions: summary.conversions,
+    signals: summary.signals,
   }
 }

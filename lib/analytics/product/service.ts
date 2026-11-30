@@ -34,14 +34,14 @@ const PROJECTION = {
 export async function getProductAnalytics(
   projectId: string,
   windowDays: number = DEFAULT_WINDOW_DAYS,
+  now: number = Date.now(),
 ): Promise<ProductSummary> {
   const days = Math.max(1, Math.min(90, Math.floor(windowDays)))
-  const now = Date.now()
   const since = now - days * DAY_MS
 
   const col = await analyticsEventsCol()
   const docs = await col
-    .find({ projectId, timestamp: { $gte: since } }, { projection: PROJECTION })
+    .find({ projectId, timestamp: { $gte: since, $lte: now } }, { projection: PROJECTION })
     .sort({ timestamp: -1 })
     .limit(MAX_EVENTS + 1)
     .toArray()

@@ -71,6 +71,7 @@ function auth(overrides: Partial<RuntimeAuthContext> = {}): RuntimeAuthContext &
     projectId: "proj_bound",
     environment: "production",
     scopes: [],
+    kind: "secret",
     requestId: "rtreq_fixed",
     ...overrides,
   }

@@ -17,7 +17,7 @@ describe("the SDK brief", () => {
   it("tells the agent how to install the package, not just that one exists", () => {
     const text = guide()
 
-    expect(text).toContain("npm install @atai-group/sdk")
+    expect(text).toContain("npm install @atai-group/sdk@^1.1.0")
     expect(text).toContain("Node 18 or newer")
     expect(text).toContain('import { Atai } from "@atai-group/sdk"')
     expect(text).toContain("atai.health.check()")
@@ -36,9 +36,24 @@ describe("the SDK brief", () => {
   it("quotes the summary fields the SDK actually returns", () => {
     const text = guide()
 
-    expect(text).toContain("summary.totalEvents")
-    expect(text).toContain("summary.uniqueVisitors")
+    expect(text).toContain("summary.sessions")
+    expect(text).toContain("summary.pageViews")
+    expect(text).toContain("summary.medianSessionMs")
+    expect(text).toContain("summary.topPages")
+    expect(text).toContain("summary.journeys")
+    expect(text).toContain("summary.referrers")
+    expect(text).toContain("summary.directSessions")
+    expect(text).toContain("summary.conversions")
     expect(text).not.toContain("summary.totals")
+  })
+
+  it("records conversions and the browser-side events that make them visible", () => {
+    const text = guide()
+
+    expect(text).toContain('kind: "conversion"')
+    expect(text).toContain("window.ataiAnalytics.conversion")
+    expect(text).toContain("time on each page")
+    expect(text).toContain("direct")
   })
 
   it("carries the real key only in the downloadable copy", () => {

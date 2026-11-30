@@ -92,8 +92,14 @@ function assertSummaryResult(payload) {
         typeof p.uniqueVisitors === "number" &&
         typeof p.returningVisitors === "number" &&
         typeof p.newVisitors === "number" &&
+        typeof p.pageViews === "number" &&
+        typeof p.sessions === "number" &&
+        typeof p.bounceRate === "number" &&
         Array.isArray(p.topEvents) &&
-        Array.isArray(p.daily);
+        Array.isArray(p.topPages) &&
+        Array.isArray(p.daily) &&
+        Array.isArray(p.journeys) &&
+        Array.isArray(p.conversions);
     if (!valid) {
         throw new AtaiError("atai_invalid_response", "The Atai Runtime API returned an unexpected response shape.");
     }

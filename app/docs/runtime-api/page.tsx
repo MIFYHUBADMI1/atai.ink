@@ -79,10 +79,10 @@ export default function RuntimeApiPage() {
     mainEntityOfPage: { "@type": "WebPage", "@id": canonical },
     headline: "Runtime API, SDK & API Keys",
     description:
-      "Everything about the Atai Runtime in plain language: the unified capability API behind every Atai business, the @atai-group/sdk client, keeping API keys safe, security, and usage.",
+      "Everything about the Atai Runtime in plain language: the unified capability API behind every Atai business, the @atai-group/sdk client (including product analytics), keeping API keys safe, security, and usage.",
     image: [`${SITE_URL}/og-image.png`],
     datePublished: "2026-11-14",
-    dateModified: "2026-11-14",
+    dateModified: "2026-11-30",
     author: { "@type": "Organization", name: "Atai", url: SITE_URL },
     publisher: {
       "@type": "Organization",

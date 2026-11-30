@@ -10,8 +10,11 @@ and storage are Atai infrastructure concerns and never appear in the SDK.
 ## Installation
 
 ```bash
-npm install @atai-group/sdk
+npm install @atai-group/sdk@^1.1.0
 ```
+
+Analytics requires **1.1.0 or newer**. Older 1.0.x packages do not ship
+`atai.analytics`.
 
 ## Initialization
 
@@ -45,16 +48,16 @@ it is *not* a user session and there is no refresh flow. Create keys, set
 scopes, rotate, and revoke them in the Atai dashboard; the SDK simply uses
 an existing key.
 
-> **Server-side secret.** Atai runtime keys are secret credentials — there is
-> no browser-safe/public key type. If a generated application runs entirely in
-> a public browser, the API key can be seen by end users. For production use,
-> call the SDK from your server (or a serverless function) and proxy results
-> to the browser. Never compensate by embedding any provider key in the
-> client — the SDK has no fields for them and never will.
+> **Two kinds of key.** A **runtime key** (`atai_<environment>_<secret>`) is a
+> server-side secret: it can call every capability its scopes allow. A
+> **publishable key** (`atai_<environment>_pk_<secret>`) is meant to ship in a
+> page: it can only append analytics events and cannot read a summary or call a
+> provider. Never put the runtime key in a browser bundle, and never use the
+> publishable key on the server.
 >
-> Treat your key like a password: keep it private, never commit it to Git, and
-> rotate or revoke it from the Atai dashboard (Workspace → Runtime → API keys)
-> if it leaks.
+> Treat the runtime key like a password: keep it private, never commit it to
+> Git, and rotate or revoke it from the Atai dashboard (Workspace → Runtime →
+> API keys) if it leaks.
 
 ## AI usage
 
@@ -98,6 +101,45 @@ The health check is Bearer-authenticated with your runtime key and shares the
 invocation path's authentication, so a successful check proves the key is
 active and unexpired. It never exposes the key, any hash, or provider details.
 An invalid/revoked/expired key throws a normalized `AtaiError` (401) instead.
+
+## Product analytics
+
+`atai.analytics` records what visitors and customers do, and reads the same
+summary the Atai Growth page shows. Events are scoped to the project behind
+the key; no third-party analytics account is involved.
+
+```ts
+await atai.analytics.track({
+  events: [
+    // Conversions are counted separately from ordinary events.
+    { name: "signup", kind: "conversion", visitorId: userId, path: "/signup" },
+    { name: "purchase", kind: "conversion", visitorId: userId, path: "/checkout", properties: { value: 49, currency: "USD" } },
+    { name: "opened_pricing", kind: "custom", visitorId: userId, path: "/pricing" },
+  ],
+})
+
+const summary = await atai.analytics.summary({ windowDays: 7 })
+
+console.log(summary.sessions, summary.pageViews, summary.bounceRate)
+console.log(summary.medianSessionMs)          // time on the app
+console.log(summary.topPages, summary.journeys, summary.topClicks)
+console.log(summary.referrers, summary.directSessions)
+console.log(summary.conversions, summary.customEvents)
+```
+
+For page views, route changes, clicks, time on page and referral/direct
+attribution without extra code, install the browser snippet with a
+**publishable** key:
+
+```html
+<script defer src="https://atai.ink/atai-analytics.js"
+        data-atai-key="atai_production_pk_..."></script>
+```
+
+The snippet also exposes `window.ataiAnalytics.conversion(name, properties)`
+and `window.ataiAnalytics.track(name, properties)` for browser-side
+conversions and custom events. The publishable key is write-only: reading a
+summary needs the server-side runtime key.
 
 ## Errors
 

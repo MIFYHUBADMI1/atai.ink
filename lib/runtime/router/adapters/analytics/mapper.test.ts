@@ -233,7 +233,33 @@ describe("parseSummaryWindow", () => {
 describe("result envelopes", () => {
   it("tags results as the first-party atai provider", () => {
     expect(toTrackResult(2)).toEqual({ provider: "atai", data: { accepted: 2 } })
-    const summary = { windowDays: 7, since: NOW, totalEvents: 0, uniqueVisitors: 0, returningVisitors: 0, newVisitors: 0, topEvents: [], daily: [] }
+    const summary = {
+      windowDays: 7,
+      since: NOW,
+      sampled: false,
+      totalEvents: 0,
+      pageViews: 0,
+      sessions: 0,
+      uniqueVisitors: 0,
+      returningVisitors: 0,
+      newVisitors: 0,
+      pagesPerSession: 0,
+      bounceRate: 0,
+      topEvents: [],
+      topPages: [],
+      entryPages: [],
+      exitPages: [],
+      topClicks: [],
+      daily: [],
+      devices: [],
+      referrers: [],
+      directSessions: 0,
+      journeys: [],
+      eventCounts: [],
+      customEvents: [],
+      conversions: [],
+      signals: [],
+    }
     expect(toSummaryResult(summary)).toEqual({ provider: "atai", data: summary })
   })
 })

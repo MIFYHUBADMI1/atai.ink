@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.94",
-    "@atai-group/sdk": "^1.0.0",
+    "@atai-group/sdk": "^1.1.0",
     "@base-ui/react": "^1.5.0",
     "@fontsource-variable/geist-mono": "^5.3.0",
     "@fontsource-variable/plus-jakarta-sans": "^5.3.0",

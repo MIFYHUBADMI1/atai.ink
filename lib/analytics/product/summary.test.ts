@@ -139,16 +139,54 @@ describe("summariseProduct", () => {
     expect(summary.sessions).toBe(1)
   })
 
-  it("counts custom events by the name the app gave them", () => {
+  it("counts conversions separately from custom events", () => {
     const events: ProductEvent[] = [
       view("s1", "/", NOW - DAY),
       { kind: "conversion", name: "signup", sessionId: "s1", timestamp: NOW - DAY + 5 },
       { kind: "conversion", name: "signup", sessionId: "s1", timestamp: NOW - DAY + 6 },
+      { kind: "custom", name: "opened_pricing", sessionId: "s1", timestamp: NOW - DAY + 7 },
     ]
 
     const summary = summariseProduct(events, { windowDays: 7, since: SINCE })
 
-    expect(summary.customEvents).toEqual([{ name: "signup", count: 2 }])
+    expect(summary.conversions).toEqual([{ name: "signup", count: 2 }])
+    expect(summary.customEvents).toEqual([{ name: "opened_pricing", count: 1 }])
+    expect(summary.eventCounts).toEqual(
+      expect.arrayContaining([
+        { name: "page_view", count: 1 },
+        { name: "signup", count: 2 },
+        { name: "opened_pricing", count: 1 },
+      ]),
+    )
+    expect(summary.totalEvents).toBe(4)
+  })
+
+  it("separates an external referral from a direct visit", () => {
+    const events: ProductEvent[] = [
+      { ...view("s1", "/", NOW - DAY), referrerHost: "linkedin.com" },
+      view("s2", "/", NOW - DAY + 1_000),
+      view("s3", "/", NOW - DAY + 2_000),
+    ]
+
+    const summary = summariseProduct(events, { windowDays: 7, since: SINCE })
+
+    expect(summary.referrers).toEqual([{ host: "linkedin.com", sessions: 1 }])
+    expect(summary.directSessions).toBe(2)
+  })
+
+  it("adds page-leave durations into a session time without inventing one", () => {
+    const events = [
+      view("s1", "/", NOW - DAY),
+      leave("s1", "/", 20_000, NOW - DAY + 20_000),
+      view("s1", "/pricing", NOW - DAY + 20_000),
+      leave("s1", "/pricing", 40_000, NOW - DAY + 60_000),
+    ]
+
+    const summary = summariseProduct(events, { windowDays: 7, since: SINCE })
+
+    expect(summary.medianSessionMs).toBe(60_000)
+    expect(summary.topPages.find((page) => page.path === "/")?.medianMs).toBe(20_000)
+    expect(summary.topPages.find((page) => page.path === "/pricing")?.medianMs).toBe(40_000)
   })
 
   it("marks a capped read as sampled so the number is not read as exact", () => {

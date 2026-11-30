@@ -569,19 +569,71 @@ export interface AnalyticsTopEvent {
 export interface AnalyticsDailyBucket {
   /** UTC calendar day (YYYY-MM-DD). */
   date: string
+  /** Page views that day. */
+  pageViews: number
+  /** Every event that day, not only page views. */
   events: number
+  sessions: number
   visitors: number
 }
 
-/** Normalized retention/activity summary for the project behind the API key. */
+export interface AnalyticsPageStat {
+  path: string
+  views: number
+  visitors: number
+  /** Sessions that ended on this page. */
+  exits: number
+  /** Median time spent on the page, when page-leave events reported it. */
+  medianMs?: number
+}
+
+export interface AnalyticsClickStat {
+  label: string
+  role?: string
+  path: string
+  count: number
+}
+
+export interface AnalyticsJourney {
+  /** Up to three consecutive pages, in order. */
+  steps: string[]
+  sessions: number
+}
+
+/** Normalized product summary for the project behind the API key. */
 export interface AnalyticsSummaryResult {
   windowDays: number
   /** Start of the window (epoch ms). */
   since: number
+  /** True when the read hit its event cap; numbers are a floor. */
+  sampled: boolean
+  /** Every usable event in the window. */
   totalEvents: number
+  pageViews: number
+  sessions: number
   uniqueVisitors: number
   returningVisitors: number
   newVisitors: number
+  pagesPerSession: number
+  /** Share of sessions that ended after a single page view (0–1). */
+  bounceRate: number
+  /** Median active time in a session, when page-leave events reported it. */
+  medianSessionMs?: number
   topEvents: AnalyticsTopEvent[]
+  topPages: AnalyticsPageStat[]
+  entryPages: Array<{ path: string; sessions: number }>
+  exitPages: Array<{ path: string; sessions: number }>
+  topClicks: AnalyticsClickStat[]
   daily: AnalyticsDailyBucket[]
+  devices: Array<{ device: string; sessions: number }>
+  referrers: Array<{ host: string; sessions: number }>
+  /** Sessions that arrived with no external referrer (typed, bookmarked, app). */
+  directSessions: number
+  journeys: AnalyticsJourney[]
+  /** Every event name and its count, including page_view/click/page_leave. */
+  eventCounts: AnalyticsTopEvent[]
+  customEvents: AnalyticsTopEvent[]
+  /** Events the app recorded with `kind: "conversion"`. */
+  conversions: AnalyticsTopEvent[]
+  signals: string[]
 }

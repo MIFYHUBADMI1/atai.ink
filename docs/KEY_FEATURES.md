@@ -331,7 +331,12 @@ At any point → [build_failed] (with error message)
 
 **Configured**: `VERCEL_WEB_ANALYTICS_ID` in `.env.local`
 
-**Note**: This is basic analytics. For user behavior tracking (who clicked what, funnel analysis), you'll need PostHog or Mixpanel (not yet implemented — see `NEXT_STEPS.md`).
+**Note**: This is page-performance analytics for Atai itself. Product behaviour
+analytics (page views, journeys, clicks, referrers, conversions) is first-party:
+the browser snippet in `public/atai-analytics.js` or the SDK
+(`@atai-group/sdk` 1.1.0, `atai.analytics.track()` / `summary()`) reports into
+`analytics_events`, and `components/marketing/product-analytics.tsx` renders the
+read. No PostHog or Mixpanel key is required.
 
 ---
 
@@ -354,7 +359,7 @@ At any point → [build_failed] (with error message)
 | Atai hosting | Vercel | Hosts the Atai product and daily crons |
 | Generated apps | Totalum | Build and production hosting for founder apps |
 | CDN | ImageKit | Image storage + optimization |
-| Analytics | Vercel Analytics | Built-in performance |
+| Analytics | Vercel Analytics + first-party `analytics_events` | Page performance for Atai; product analytics for founder apps |
 
 ---
 

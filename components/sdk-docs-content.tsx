@@ -5,6 +5,7 @@ import Link from "next/link"
 import {
   ArrowLeft,
   ArrowRight,
+  BarChart3,
   BookOpen,
   Boxes,
   Braces,
@@ -58,7 +59,7 @@ const sectionMeta = [
   { id: "installation", label: "Installation", icon: Terminal, keywords: ["install", "npm", "setup", "requirements", "node", "environments", "browser", "edge"] },
   { id: "api-keys", label: "API Keys", icon: KeyRound, keywords: ["api key", "atai_api_key", "secret", "format", "create", "rotate", "revoke", "scopes", "environments", "provisioning", "security"] },
   { id: "quickstart", label: "Quickstart", icon: Rocket, keywords: ["quickstart", "first call", "example", "hello world", "initialize", "client", "atai"] },
-  { id: "capabilities", label: "Capabilities", icon: Boxes, keywords: ["capabilities", "ai", "voice", "search", "scrape", "email", "notifications", "maps", "calendar", "vectors", "database", "payments", "list"] },
+  { id: "capabilities", label: "Capabilities", icon: Boxes, keywords: ["capabilities", "ai", "voice", "search", "scrape", "email", "notifications", "maps", "calendar", "vectors", "database", "payments", "analytics", "track", "conversion", "visitors", "list"] },
   { id: "rest-endpoints", label: "REST API Reference", icon: Server, keywords: ["rest", "endpoints", "http", "curl", "post", "get", "request", "response", "envelope", "json", "api"] },
   { id: "errors", label: "Errors & Retries", icon: Shield, keywords: ["errors", "ataierror", "codes", "retry", "429", "timeout", "aborted", "status", "handling"] },
   { id: "limits", label: "Limits & Quotas", icon: Gauge, keywords: ["limits", "rate limit", "quota", "payload", "256 kb", "300 requests", "concurrency", "size"] },
@@ -301,15 +302,15 @@ export function SdkDocsContent() {
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <BrandMark size={32} />
             <p className="font-mono text-xs uppercase tracking-[0.2em] text-primary">SDK &amp; API Reference</p>
-            <span className="rounded-full border border-primary/20 bg-primary/5 px-2.5 py-0.5 font-mono text-[10px] font-medium text-primary">v1.0.0</span>
+            <span className="rounded-full border border-primary/20 bg-primary/5 px-2.5 py-0.5 font-mono text-[10px] font-medium text-primary">v1.1.0</span>
           </div>
           <h1 className="text-balance text-4xl font-semibold tracking-tight sm:text-5xl">
             The @atai-group/sdk and the Atai Runtime API
           </h1>
           <p className="mt-5 max-w-2xl text-lg leading-8 text-muted-foreground">
             One typed client, one API key, and every capability your application needs — AI, messaging,
-            payments, search, maps and more. Everything a generated (or any) application can do with Atai,
-            documented end to end.
+            payments, search, maps, product analytics and more. Everything a generated (or any) application
+            can do with Atai, documented end to end.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link href="/sdk#quickstart" className={buttonVariants({ size: "sm" })}>
@@ -345,7 +346,8 @@ export function SdkDocsContent() {
               <p>
                 The <strong className="text-foreground">Atai Runtime API</strong> is the single service boundary between
                 your application and everything Atai operates: AI generation, voice, web search and scraping, email,
-                realtime notifications, maps, scheduling, vector storage, the app database, and checkout.
+                realtime notifications, maps, scheduling, vector storage, the app database, checkout, and product
+                analytics.
                 The <strong className="text-foreground">@atai-group/sdk</strong> is its official typed client.
               </p>
 
@@ -623,6 +625,7 @@ try {
                 <CapabilityCard icon={Boxes} name="Vectors" sdk="atai.vectors" operations={["upsert", "search", "delete"]} description="Store embeddings and search them — semantic search, recommendations, RAG." />
                 <CapabilityCard icon={Database} name="Database" sdk="atai.db" operations={["query", "create", "edit", "delete"]} description="The app's runtime database: filter, sort, paginate, and mutate records." />
                 <CapabilityCard icon={CreditCard} name="Payments" sdk="atai.payments" operations={["createCheckout", "createSubscription", "listPayments", "listPayouts"]} description="Checkout sessions, recurring subscriptions, the payment feed, and account-level payout records." />
+                <CapabilityCard icon={BarChart3} name="Product analytics" sdk="atai.analytics" operations={["track", "summary"]} description="Record page views, clicks, conversions and custom events; read sessions, journeys, time on page, referrers, devices and conversion counts." />
               </div>
 
               <h3 className="mt-8 text-lg font-semibold text-foreground">ai — text generation</h3>
@@ -699,6 +702,41 @@ await atai.db.delete({ tableName: "orders", recordId: created.id! })`}
   currency: "USD",
 })
 // → { checkoutId, checkoutUrl, status } — redirect the customer to checkoutUrl`}
+              />
+
+              <h3 className="text-lg font-semibold text-foreground">analytics — product analytics</h3>
+              <p>
+                Record what visitors and customers do, then read the same summary the Growth page shows.
+                Requires <code className="rounded bg-muted px-1 font-mono text-xs">@atai-group/sdk@^1.1.0</code>.
+                A <strong className="text-foreground">publishable</strong> key may only call{" "}
+                <code className="rounded bg-muted px-1 font-mono text-xs">track</code>; reading a summary
+                needs a server-side runtime key.
+              </p>
+              <CodeBlock
+                lang="ts"
+                code={`await atai.analytics.track({
+  events: [
+    { name: "signup", kind: "conversion", visitorId: userId, path: "/signup" },
+    { name: "purchase", kind: "conversion", visitorId: userId, path: "/checkout", properties: { value: 49, currency: "USD" } },
+    { name: "opened_pricing", kind: "custom", visitorId: userId, path: "/pricing" },
+  ],
+})
+
+const summary = await atai.analytics.summary({ windowDays: 7 })
+// → { sessions, pageViews, bounceRate, medianSessionMs,
+//     topPages, journeys, topClicks, devices, referrers, directSessions,
+//     conversions, customEvents, signals, sampled, ... }`}
+              />
+              <ParamTable
+                rows={[
+                  { name: "events", type: "AnalyticsEventInput[]", required: true, description: "1–100 events. Each needs a name; kind is page_view, click, page_leave, session_start, conversion or custom." },
+                  { name: "events[].kind", type: "string", description: "Use conversion for signup, purchase or booking; custom for everything else." },
+                  { name: "events[].visitorId / sessionId", type: "string", description: "Stable anonymous ids so pages group into visits and returning visitors are counted." },
+                  { name: "events[].path / referrer", type: "string", description: "Route or URL (grouped server-side) and the referring page; only the referrer host is kept." },
+                  { name: "events[].durationMs", type: "number", description: "Time spent, used with page_leave to compute time on page and in a visit." },
+                  { name: "events[].properties", type: "Record<string, string | number | boolean>", description: "Bounded scalar app data. Credential-like keys and nested objects are dropped." },
+                  { name: "windowDays", type: "number", description: "Summary look-back, 1–90 days. Defaults to 7." },
+                ]}
               />
 
               <h3 className="text-lg font-semibold text-foreground">Multimodal — images, video, speech, transcription, vision</h3>

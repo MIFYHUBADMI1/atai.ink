@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Product analytics, end to end
+
+- **SDK `1.1.0`** adds `atai.analytics.track()` and `atai.analytics.summary()`, with conversion vs custom events, page/click/journey detail, time on page, devices, referrers and direct traffic.
+- **Publishable keys are write-only.** `RuntimeAuthContext` carries the key `kind`; the runtime allows a publishable key to call only `analytics`/`track` and refuses every other operation with `runtime_capability_not_allowed` (403), whatever its scopes.
+- **One analytics read model.** The SDK summary and the Growth panel both use `summariseProduct`, so sessions, page views, bounce rate, median visit, journeys, clicks, referrers and conversions cannot disagree.
+- **The browser snippet reports more, without extra code:** same-origin referrers count as direct, active time is sent once per page (not duplicated by `pagehide`), and `window.ataiAnalytics.conversion()` / `.track()` record browser-side events.
+- **The Growth panel shows median visit, direct traffic, conversions and custom events**, alongside the existing pages, journeys, clicks and devices.
+- **The SDK brief and public docs** document the analytics capability, the two key types, the conversion event shape and the 1.1.0 install requirement.
+
 ### Added — Verified claims stay true, and support can release one
 
 - **Daily re-verification** (`lib/domain/recheck.ts`, `GET /api/admin/domains/recheck`): verified businesses are re-checked oldest-first, at most once per 20h, 25 per run. A failed check raises attention; only three consecutive failures expire the claim, and the sweep never releases a claim by itself.

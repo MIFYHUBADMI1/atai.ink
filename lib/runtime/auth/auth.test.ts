@@ -296,6 +296,7 @@ describe("authenticateRuntimeRequest", () => {
     expect(Object.keys(ctx).sort()).toEqual([
       "apiKeyId",
       "environment",
+      "kind",
       "projectId",
       "requestId",
       "scopes",

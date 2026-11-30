@@ -2,6 +2,12 @@ import "server-only"
 import { z } from "zod"
 import type { ProviderExecutionResponse } from "@/runtime/contracts/router"
 import type { AnalyticsEventDoc } from "@/lib/types/db"
+import type {
+  ProductClickStat,
+  ProductDayStat,
+  ProductJourney,
+  ProductPageStat,
+} from "@/lib/analytics/product/summary"
 import { ProviderExecutionError } from "@/lib/runtime/router/adapter"
 import {
   MAX_LABEL_CHARS,
@@ -107,12 +113,37 @@ export interface AnalyticsSummaryResultData {
   windowDays: number
   /** Start of the window (epoch ms). */
   since: number
+  /** True when the read hit its event cap; numbers are a floor. */
+  sampled: boolean
+  /** Every usable event in the window. */
   totalEvents: number
+  pageViews: number
+  sessions: number
   uniqueVisitors: number
   returningVisitors: number
   newVisitors: number
+  pagesPerSession: number
+  /** Share of sessions that ended after a single page view (0–1). */
+  bounceRate: number
+  /** Median active time in a session, when page-leave events reported it. */
+  medianSessionMs?: number
   topEvents: AnalyticsTopEvent[]
-  daily: AnalyticsDailyBucket[]
+  topPages: ProductPageStat[]
+  entryPages: Array<{ path: string; sessions: number }>
+  exitPages: Array<{ path: string; sessions: number }>
+  topClicks: ProductClickStat[]
+  daily: ProductDayStat[]
+  devices: Array<{ device: string; sessions: number }>
+  referrers: Array<{ host: string; sessions: number }>
+  /** Sessions that arrived with no external referrer. */
+  directSessions: number
+  journeys: ProductJourney[]
+  /** Every event name and its count, including page_view/click/page_leave. */
+  eventCounts: AnalyticsTopEvent[]
+  customEvents: AnalyticsTopEvent[]
+  /** Events the app recorded with `kind: "conversion"`. */
+  conversions: AnalyticsTopEvent[]
+  signals: string[]
 }
 
 function invalidInput(message: string): ProviderExecutionError {

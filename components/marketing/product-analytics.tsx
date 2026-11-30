@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { BarChart3, MousePointerClick, Route, Sparkles } from "lucide-react"
+import { BarChart3, Clock, MousePointerClick, Route, Sparkles } from "lucide-react"
 
 import { Chip, EmptyPanel, SectionCard, StatTile } from "@/components/connected-business/page-ui"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
@@ -152,14 +152,21 @@ export function ProductAnalyticsPanel({
         />
       ) : (
         <div className="flex flex-col gap-6">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
             <StatTile label="Visitors" value={summary.visitors} hint={`${summary.returningVisitors} came back`} />
             <StatTile label="Visits" value={summary.sessions} hint={`${summary.pagesPerSession} pages each`} />
             <StatTile label="Page views" value={summary.pageViews} />
             <StatTile
               label="Leave after one page"
               value={`${Math.round(summary.bounceRate * 100)}%`}
-              hint={summary.medianSessionMs ? `median visit ${duration(summary.medianSessionMs)}` : undefined}
+              hint={`${summary.totalEvents} events recorded`}
+            />
+            <StatTile
+              label="Median visit"
+              value={duration(summary.medianSessionMs) ?? "—"}
+              hint="time on the app"
+              icon={Clock}
+              tone="primary"
             />
           </div>
 
@@ -200,18 +207,38 @@ export function ProductAnalyticsPanel({
             <div className="min-w-0">
               <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Arrived from</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {summary.referrers.length > 0 ? (
-                  summary.referrers.map((referrer) => (
-                    <Chip key={referrer.host}>
-                      {referrer.host} · {referrer.sessions}
-                    </Chip>
-                  ))
-                ) : (
-                  <span className="text-xs text-muted-foreground">Direct visits only.</span>
-                )}
+                {summary.directSessions > 0 ? <Chip>direct · {summary.directSessions}</Chip> : null}
+                {summary.referrers.map((referrer) => (
+                  <Chip key={referrer.host}>
+                    {referrer.host} · {referrer.sessions}
+                  </Chip>
+                ))}
+                {summary.directSessions === 0 && summary.referrers.length === 0 ? (
+                  <span className="text-xs text-muted-foreground">No referral data yet.</span>
+                ) : null}
               </div>
             </div>
           </div>
+
+          {summary.conversions.length > 0 || summary.customEvents.length > 0 ? (
+            <div className="border-t border-border/70 pt-5">
+              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+                Events &amp; conversions
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {summary.conversions.map((event) => (
+                  <Chip key={`conversion-${event.name}`} tone="success">
+                    {event.name} · {event.count} conversion{event.count === 1 ? "" : "s"}
+                  </Chip>
+                ))}
+                {summary.customEvents.map((event) => (
+                  <Chip key={`event-${event.name}`}>
+                    {event.name} · {event.count}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           {summary.journeys.length > 0 ? (
             <div className="border-t border-border/70 pt-5">

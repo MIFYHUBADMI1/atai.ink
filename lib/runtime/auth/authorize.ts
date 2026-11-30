@@ -42,6 +42,32 @@ export function hasRuntimeScope(
 }
 
 /**
+ * A publishable key is embedded in page source. It may append analytics events
+ * and nothing else — reading a summary, calling a provider or spending a credit
+ * from a key anyone can copy is not a permission a public credential can hold.
+ * Pure so the rule can be tested without a router or a database.
+ */
+export function keyKindAllows(
+  kind: "secret" | "publishable" | undefined,
+  capability: string,
+  operation: string,
+): boolean {
+  if (kind !== "publishable") return true
+  return capability === "analytics" && operation === "track"
+}
+
+/** Throwing form of `keyKindAllows`, used by the runtime router. */
+export function requireKeyKindAllows(
+  context: { kind: "secret" | "publishable" },
+  capability: string,
+  operation: string,
+): void {
+  if (!keyKindAllows(context.kind, capability, operation)) {
+    throw runtimeError("runtime_capability_not_allowed")
+  }
+}
+
+/**
  * Authorization primitive for runtime handlers (Phase 4 §16). Throws
  * runtime_capability_not_allowed (403) when the authenticated key's scopes
  * do not cover the requested capability.

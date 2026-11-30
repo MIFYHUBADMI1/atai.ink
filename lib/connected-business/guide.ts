@@ -109,7 +109,7 @@ ${input.appUrl ? `Application: ${input.appUrl}\n` : ""}
 ## What you get
 
 ${bullet([
-  "Product analytics for this business — page views, journeys, clicks and the events you send — stored in Atai and scoped to this project.",
+  "Product analytics for this business — page views, journeys, clicks, time on page, referral vs direct traffic, the events you send and the conversions you record — stored in Atai and scoped to this project.",
   "A connection Atai can prove: the first authenticated call from your application is recorded as the handshake.",
   "No third-party analytics account and no provider credentials in your code: Atai handles providers behind its runtime.",
 ])}
@@ -136,10 +136,14 @@ only ever writes analytics events for this one project.
 ## Step 1 — Install the SDK (server side)
 
 \`\`\`bash
-npm install @atai-group/sdk
-# pnpm add @atai-group/sdk
-# yarn add @atai-group/sdk
+npm install @atai-group/sdk@^1.1.0
+# pnpm add @atai-group/sdk@^1.1.0
+# yarn add @atai-group/sdk@^1.1.0
 \`\`\`
+
+Analytics needs **1.1.0 or newer**. Older 1.0.x packages do not ship
+\`atai.analytics\`; if you see \`atai.analytics is undefined\`, upgrade the
+package before changing any application code.
 
 Node 18 or newer. TypeScript types ship with the package — no \`@types\` package.
 If your application is not Node/TypeScript, skip to "Plain HTTP" in the
@@ -181,11 +185,20 @@ ${plan.map((event) => `- \`${event.name}\` — ${event.when}`).join("\n")}
 \`\`\`ts
 await atai.analytics.track({
   events: [
-    { name: "signup", visitorId: userId, path: "/signup" },
-    { name: "purchase", visitorId: userId, properties: { value: 49, currency: "USD" } },
+    // A conversion is a thing the business wants to happen. It is counted
+    // separately from ordinary events on the Growth page.
+    { name: "signup", kind: "conversion", visitorId: userId, path: "/signup", properties: { plan: "trial" } },
+    { name: "purchase", kind: "conversion", visitorId: userId, path: "/checkout", properties: { value: 49, currency: "USD" } },
+    // A custom event is useful context, not a conversion.
+    { name: "opened_pricing", kind: "custom", visitorId: userId, path: "/pricing" },
   ],
 })
 \`\`\`
+
+Use \`kind: "conversion"\` for signup, purchase, booking, subscription — the
+outcomes the business is judged on. Use \`kind: "custom"\` (or omit it) for
+everything else. Both appear on the Growth page; conversions get their own
+line so a founder can see them without reading a list of every event.
 
 Rules Atai enforces: 1–100 events per call · name ≤ 100 characters · ≤ 20
 properties per event · ≤ 500 characters per value · ≤ 8 KB per event · scalar
@@ -205,20 +218,42 @@ Create the key in Atai → this business → Settings → **Measure your site**,
 paste it in place of the placeholder. Add the line to the \`<head>\` of every
 page — one layout or template file is enough in most frameworks.
 
-What it records: page views (including single-page-app route changes), clicks
-with a readable label, and time on page. What it does not do: cookies for
-cross-site tracking, anything with personal data, or any call that could cost
-you credits.
+It records, without extra code:
+
+- every page view, including single-page-app route changes;
+- every click on a link, button or field, with a readable label;
+- time on each page, and the total active time in a visit;
+- where the visit arrived from: an external referrer host, or **direct** when
+  the visitor typed the address, used a bookmark, or opened a link with no
+  referrer.
+
+For a conversion that happens in the browser (after a form submit, a plan
+click, a completed signup), call the same script:
+
+\`\`\`html
+<script>
+  window.ataiAnalytics && window.ataiAnalytics.conversion("signup", { plan: "trial" })
+  // or, for a non-conversion event:
+  window.ataiAnalytics && window.ataiAnalytics.track("opened_pricing")
+</script>
+\`\`\`
+
+The publishable key only appends events. It cannot read a summary, call a
+provider or spend a credit — the server-side runtime key does the reading.
 
 ## Step 7 — Check it arrived
 
 \`\`\`ts
 const summary = await atai.analytics.summary({ windowDays: 7 })
-console.log(summary.totalEvents, summary.uniqueVisitors, summary.topEvents)
+console.log(summary.sessions, summary.pageViews, summary.medianSessionMs)
+console.log(summary.topPages, summary.journeys, summary.topClicks)
+console.log(summary.referrers, summary.directSessions)
+console.log(summary.conversions, summary.customEvents)
 \`\`\`
 
 The same numbers appear in this business's Atai workspace (Growth → Product
-analytics) once events land — usually within a minute.
+analytics) once events land — usually within a minute. Both read the same
+summary, so the SDK and the dashboard cannot disagree for the same window.
 
 ## Working with your coding agent
 
@@ -226,8 +261,11 @@ ${bullet([
   "Add one server-side module that creates the Atai client from `ATAI_API_KEY` (Step 3).",
   "Call `atai.health.check()` once at startup or in the deploy health check (Step 4).",
   "Send the events in Step 5 from code paths you already have — do not add new tracking infrastructure.",
+  "Mark the outcomes the business cares about with `kind: \"conversion\"` (signup, purchase, booking); leave everything else as `custom`.",
   "Add the browser snippet from Step 6 to the page layout, with the publishable key.",
+  "Call `window.ataiAnalytics.conversion(...)` where a conversion happens in the browser; the snippet already records page views, route changes, clicks, time on page and the referrer.",
   "Keep the runtime key in server configuration. Do not add it to client bundles, and do not expose a proxy that forwards arbitrary capability calls.",
+  "Never put the runtime key in the browser snippet, and never use the publishable key for `analytics.summary` — it is write-only by design.",
   "Do not restructure the application, migrate the database, or change hosting for this integration.",
   "Do not import the repository into Atai and do not create a second project for this application.",
 ])}
@@ -235,8 +273,10 @@ ${bullet([
 ## Troubleshooting
 
 ${bullet([
+  "`TypeError: atai.analytics is undefined` — the installed SDK is older than 1.1.0. Run `npm install @atai-group/sdk@^1.1.0`.",
   "`401` on the Runtime API — the runtime key is missing, mistyped, revoked or expired. Issue a new one and redeploy.",
   "`401` from `/api/analytics/collect` — the snippet is using the runtime key. It needs the publishable key from Settings.",
+  "`403` on `analytics.summary` — the key is publishable. Reading needs the server-side runtime key; the public key can only record events.",
   "`403` — the key does not hold the capability scope you called.",
   "`429` — rate limit or concurrency cap. Retry with backoff; do not loop.",
   "The business page still says “Waiting for your app” — the health check has not reached Atai. Confirm outbound HTTPS from your server and that you are calling the origin above.",
@@ -254,7 +294,12 @@ ${bullet([
 curl -s ${apiBase}/api/runtime/v1 \\
   -H "Authorization: Bearer $ATAI_API_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{"capability":"analytics","operation":"track","input":{"events":[{"name":"signup","visitorId":"visitor-123"}]}}'
+  -d '{"capability":"analytics","operation":"track","input":{"events":[{"name":"signup","kind":"conversion","visitorId":"visitor-123"}]}}'
+
+curl -s ${apiBase}/api/runtime/v1 \\
+  -H "Authorization: Bearer $ATAI_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"capability":"analytics","operation":"summary","input":{"windowDays":7}}'
 \`\`\`
 
 ## What this key can do
@@ -263,6 +308,10 @@ This connection key is scoped to **${CONNECTION_KEY_SCOPES.join(", ")}**. Other 
 capabilities (AI, search, email, payments and so on) exist, but they are not
 granted to this key. Issue a separate key with the scopes you need from your
 Atai workspace; this connection keeps working with its own key.
+
+The browser key from Settings is a different credential: it is publishable, it
+ships in the page, and it can only append analytics events. It cannot read a
+summary or call any provider.
 
 ## What Atai will never ask for
 

@@ -7,7 +7,7 @@ import { describe, it, expect, vi } from "vitest"
 // Repo runs Vitest outside the Next server bundle — mock the marker package.
 vi.mock("server-only", () => ({}))
 
-import { scopeCovers, hasRuntimeScope, requireRuntimeScope } from "./authorize"
+import { scopeCovers, hasRuntimeScope, requireRuntimeScope, keyKindAllows, requireKeyKindAllows } from "./authorize"
 import type { CapabilityScope } from "@/runtime/contracts/capabilities"
 
 describe("scopeCovers / hasRuntimeScope", () => {
@@ -54,5 +54,40 @@ describe("requireRuntimeScope", () => {
       expect((e as { code?: string }).code).toBe("runtime_capability_not_allowed")
       expect((e as { status?: number }).status).toBe(403)
     }
+  })
+})
+
+describe("keyKindAllows / requireKeyKindAllows", () => {
+  it("lets a secret key do anything its scope allows", () => {
+    expect(keyKindAllows("secret", "analytics", "summary")).toBe(true)
+    expect(keyKindAllows("secret", "ai.text", "chat")).toBe(true)
+  })
+
+  it("lets a publishable key append analytics events only", () => {
+    expect(keyKindAllows("publishable", "analytics", "track")).toBe(true)
+  })
+
+  it("refuses a publishable key reading a summary or calling a provider", () => {
+    expect(keyKindAllows("publishable", "analytics", "summary")).toBe(false)
+    expect(keyKindAllows("publishable", "ai.text", "chat")).toBe(false)
+    expect(keyKindAllows("publishable", "payments", "createCheckout")).toBe(false)
+  })
+
+  it("treats a missing kind as a secret (keys issued before the field existed)", () => {
+    expect(keyKindAllows(undefined, "analytics", "summary")).toBe(true)
+  })
+
+  it("throws runtime_capability_not_allowed (403) for a publishable summary", () => {
+    try {
+      requireKeyKindAllows({ kind: "publishable" }, "analytics", "summary")
+      expect.unreachable("should have thrown")
+    } catch (e) {
+      expect((e as { code?: string }).code).toBe("runtime_capability_not_allowed")
+      expect((e as { status?: number }).status).toBe(403)
+    }
+  })
+
+  it("does not throw for a publishable track", () => {
+    expect(() => requireKeyKindAllows({ kind: "publishable" }, "analytics", "track")).not.toThrow()
   })
 })

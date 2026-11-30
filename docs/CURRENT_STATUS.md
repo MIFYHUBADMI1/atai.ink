@@ -158,8 +158,12 @@ The build surface and the connected-business surface are intentionally isolated:
   (external site). A site Atai does not host runs **no** metric query and shows an
   install step, never zeroes.
 - Product analytics: dependency-free browser snippet plus key-authenticated
-  server/SDK events, one normaliser, publishable keys forced to analytics scope,
-  pure summary with a 20,000-event cap and `sampled` flag.
+  server/SDK events, one normaliser, publishable keys forced to analytics scope
+  **and refused at the runtime for every operation except `analytics.track`**,
+  pure summary with a 20,000-event cap and `sampled` flag. The SDK `1.1.0`
+  exposes `analytics.track()` / `analytics.summary()`; the panel reports page
+  views, sessions, bounce, median visit, journeys, clicks, devices, referrers,
+  direct traffic, custom events and conversions.
 - SEO audit is a real paid crawl: 100 credits by default, charged before the
   crawl, refunded exactly on failure, and only against a proved/deployed address.
 - Studio, ads, campaigns, competition research, resources, and lessons exist and
@@ -196,7 +200,8 @@ The build surface and the connected-business surface are intentionally isolated:
 - `llms.txt` / `llms-full.txt` provide machine-readable documentation.
 
 ### Other shipped surfaces
-- Runtime API + `@atai-group/sdk` (capability router, keys, usage, health).
+- Runtime API + `@atai-group/sdk` (capability router, keys, usage, health,
+  first-party analytics).
 - Database Manager, blog/content, lessons and learning paths, resources,
   feature requests, feedback with attachments, notifications, finances,
   referrals, explore/fork, competitions.

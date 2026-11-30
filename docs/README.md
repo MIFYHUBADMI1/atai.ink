@@ -66,6 +66,7 @@ co-founder. This file is the index; `AGENTS.md` is the detail.
 | [`GROWTH_MARKETING_PLAYBOOK.md`](GROWTH_MARKETING_PLAYBOOK.md) | User-facing growth playbook (renders `/docs/growth-marketing`) |
 | [`DATABASE_MANAGER.md`](DATABASE_MANAGER.md) | User-facing Database Manager handbook (renders `/docs/database-manager`) |
 | [`RUNTIME_API_SDK_KEYS.md`](RUNTIME_API_SDK_KEYS.md) | User-facing Runtime API, SDK, and API keys (renders `/docs/runtime-api`) |
+| [`implementation/atai-product-analytics.md`](implementation/atai-product-analytics.md) | Product analytics: browser snippet, collector, SDK 1.1.0, read model and Growth panel |
 | [`DEVELOPER_PORTAL_SETUP.md`](DEVELOPER_PORTAL_SETUP.md) | Developer portal and API key setup |
 | [`runbooks/connected-business-migration.md`](runbooks/connected-business-migration.md) | Preflight → dry-run → apply → verify → rollback procedure |
 

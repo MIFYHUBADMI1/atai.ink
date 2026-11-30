@@ -8,6 +8,7 @@ import { getProvisioningStatus } from "@/lib/runtime/provisioning"
 import { getBalance } from "@/lib/billing/credit-service"
 import { listCapabilities } from "@/lib/runtime/router/capability-registry"
 import { getRuntimeMaxInFlight } from "@/lib/runtime/concurrency"
+import sdkPackage from "@/packages/atai-sdk/package.json"
 import {
   PLATFORM_RUNTIME_REQUESTS_PER_MINUTE,
 } from "@/lib/runtime/platform-limits"
@@ -62,7 +63,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         requestsPerMinute: PLATFORM_RUNTIME_REQUESTS_PER_MINUTE,
         maxInFlightPerProcess: getRuntimeMaxInFlight(),
         defaultModel: process.env.OPENROUTER_DEFAULT_MODEL || null,
-        sdkVersion: "1.0.0",
+        sdkVersion: sdkPackage.version,
         catalog: visibleModelCatalog(process.env.OPENROUTER_DEFAULT_MODEL),
         capabilities: listCapabilities(),
       },

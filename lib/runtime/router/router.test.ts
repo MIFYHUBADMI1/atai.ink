@@ -62,6 +62,7 @@ function authContext(
     projectId: "proj_bound",
     environment: "production",
     scopes: [] as CapabilityScope[],
+    kind: "secret",
     requestId: "rtreq_test123",
     ...overrides,
   }
@@ -312,6 +313,23 @@ describe("routeRuntimeRequest", () => {
       { capability: "test", operation: "echo", input: { message: "ok" } },
     )
     expect(res.data).toEqual({ message: "ok" })
+  })
+
+  it("KEY KIND: a publishable key cannot read an analytics summary, even with the analytics scope", async () => {
+    clearProviderAdapters()
+    const leak = vi.fn(async () => ({ provider: "would-leak", data: { totalEvents: 999 } }))
+    registerProviderAdapter({
+      provider: "would-leak",
+      supports: (capability, operation) => capability === "analytics" && operation === "summary",
+      execute: leak,
+    })
+
+    const ctx = authContext({ scopes: ["analytics"], kind: "publishable" })
+    await expect(
+      routeRuntimeRequest(ctx, { capability: "analytics", operation: "summary", input: { windowDays: 7 } }),
+    ).rejects.toMatchObject({ code: "runtime_capability_not_allowed", status: 403 })
+
+    expect(leak).not.toHaveBeenCalled()
   })
 
   it("NO ADAPTER → graceful 501 capability_unavailable", async () => {

@@ -56,6 +56,13 @@ export interface RuntimeAuthContext {
   environment: RuntimeEnvironment
   /** Capability scopes granted to this key (empty array = all capabilities). */
   scopes: CapabilityScope[]
+  /**
+   * The credential class. A `publishable` key ships in page source, so it may
+   * only append analytics events (`analytics`/`track`) and must never read a
+   * summary or call a provider. Keys issued before this field existed are
+   * secrets.
+   */
+  kind: "secret" | "publishable"
 }
 
 /**

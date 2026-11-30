@@ -47,7 +47,7 @@ function element(tagName: string, label?: string, role?: string) {
   }
 }
 
-function run(options: { doNotTrack?: string; pathname?: string } = {}) {
+function run(options: { doNotTrack?: string; pathname?: string; referrer?: string } = {}) {
   const sent: Sent[] = []
   const listeners: Record<string, Array<(event: unknown) => void>> = {}
   const timers: Array<() => void> = []
@@ -59,7 +59,7 @@ function run(options: { doNotTrack?: string; pathname?: string } = {}) {
 
   const document = {
     currentScript: scriptTag,
-    referrer: "https://www.google.com/search?q=shoes",
+    referrer: options.referrer ?? "https://www.google.com/search?q=shoes",
     visibilityState: "visible",
     addEventListener: (type: string, fn: (event: unknown) => void) => {
       ;(listeners[type] ||= []).push(fn)
@@ -70,6 +70,7 @@ function run(options: { doNotTrack?: string; pathname?: string } = {}) {
   const location = {
     pathname: options.pathname ?? "/pricing",
     href: `https://shop.example${options.pathname ?? "/pricing"}`,
+    origin: "https://shop.example",
   }
 
   const history = { pushState: () => undefined, replaceState: () => undefined }
@@ -123,7 +124,21 @@ function run(options: { doNotTrack?: string; pathname?: string } = {}) {
     for (const fn of listeners[type] ?? []) fn(event)
   }
 
-  return { sent, fire, flushTimers, listeners, location, history, document }
+  return {
+    sent,
+    fire,
+    flushTimers,
+    listeners,
+    location,
+    history,
+    document,
+    window: sandbox.window as {
+      ataiAnalytics?: {
+        track: (name: string, properties?: Record<string, unknown>) => void
+        conversion: (name: string, properties?: Record<string, unknown>) => void
+      }
+    },
+  }
 }
 
 describe("atai-analytics.js", () => {
@@ -135,13 +150,36 @@ describe("atai-analytics.js", () => {
     expect(sent[0].url).toBe("https://atai.ink/api/analytics/collect")
     expect(sent[0].body.key).toBe(KEY)
 
-    const [view] = sent[0].body.events
-    expect(view.kind).toBe("page_view")
-    expect(view.path).toBe("/pricing")
-    expect(view.referrer).toBe("https://www.google.com/search?q=shoes")
-    expect(view.device).toBe("desktop")
-    expect(typeof view.visitorId).toBe("string")
-    expect(typeof view.sessionId).toBe("string")
+    const view = sent[0].body.events.find((event) => event.kind === "page_view")
+    expect(view?.kind).toBe("page_view")
+    expect(view?.path).toBe("/pricing")
+    expect(view?.referrer).toBe("https://www.google.com/search?q=shoes")
+    expect(view?.device).toBe("desktop")
+    expect(typeof view?.visitorId).toBe("string")
+    expect(typeof view?.sessionId).toBe("string")
+  })
+
+  it("treats a same-origin referrer as a direct visit, not an acquisition", () => {
+    const { sent, flushTimers } = run({ referrer: "https://shop.example/pricing" })
+    flushTimers()
+
+    const view = sent[0].body.events.find((event) => event.kind === "page_view")
+    expect(view?.referrer).toBeUndefined()
+  })
+
+  it("exposes track and conversion for browser-side events", () => {
+    const { window, sent, flushTimers } = run()
+
+    window.ataiAnalytics?.track("opened_pricing")
+    window.ataiAnalytics?.conversion("signup", { plan: "trial" })
+    flushTimers()
+
+    const events = sent.flatMap((batch) => batch.body.events)
+    expect(events.find((event) => event.name === "opened_pricing")).toMatchObject({ kind: "custom" })
+    expect(events.find((event) => event.name === "signup")).toMatchObject({
+      kind: "conversion",
+      properties: { plan: "trial" },
+    })
   })
 
   it("reports a click with the label a person would use, never input values", () => {
