@@ -623,14 +623,20 @@ function Settings({
     const result = await sendJson(`/api/businesses/${business.id}`, "PATCH", { name })
     setBusy(false)
     if (!result.ok) setError(result.message ?? "Could not rename the business.")
-    else onRenamed()
+    else {
+      onRenamed()
+      void useClientStore.getState().invalidateBusinesses()
+    }
   }
 
   async function archive() {
     setError(null)
     const result = await sendJson(`/api/businesses/${business.id}`, "DELETE")
     if (!result.ok) setError(result.message ?? "Could not archive the business.")
-    else onArchived()
+    else {
+      onArchived()
+      void useClientStore.getState().invalidateBusinesses()
+    }
   }
 
   async function restore() {
@@ -639,7 +645,10 @@ function Settings({
     const result = await sendJson(`/api/businesses/${business.id}/restore`, "POST")
     setBusy(false)
     if (!result.ok) setError(result.message ?? "Could not restore the business.")
-    else onRestored()
+    else {
+      onRestored()
+      void useClientStore.getState().invalidateBusinesses()
+    }
   }
 
   return (

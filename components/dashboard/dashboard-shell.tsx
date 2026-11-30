@@ -32,6 +32,7 @@ import { VerifyEmailBanner } from "@/components/verify-email-banner"
 import { DashboardNotifications } from "@/components/dashboard/dashboard-notifications"
 import { CofounderPanel, useCofounderPanel } from "@/components/cofounder/cofounder-panel"
 import { PageTourLauncher } from "@/components/tour/page-tour-launcher"
+import { RefreshWorkspaceButton } from "@/components/workspace/refresh-workspace-button"
 import { workspaceGrowNav, workspaceIntelligenceNav, workspaceProjectNav, type AtaiNavItem } from "@/components/workspace/atai-nav"
 import { useProjects } from "@/lib/client/api"
 import { AuthGate } from "@/components/auth/auth-gate"
@@ -238,6 +239,7 @@ export function DashboardShell({
                   <span className="hidden sm:inline">Tours</span>
                   <span className="sr-only sm:hidden">Guided tours</span>
                 </Link>
+                <RefreshWorkspaceButton />
                 <Link
                   href="/docs"
                   data-atai-tour="nav-help"

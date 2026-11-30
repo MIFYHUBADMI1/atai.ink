@@ -115,6 +115,15 @@ export const navigationTour: TourDefinition = {
       instruction: "On a phone this counter is not in the bar; the same balance is on Settings, and on the Credits and plan page, which also shows what each action costs.",
     },
     {
+      id: "refresh",
+      kind: "info",
+      title: "Update — the deliberate refresh",
+      text: "This button re-reads your session, businesses and the open business, then refreshes the page. It is for the moment you know something changed and do not want to wait for the background refresh.",
+      why: "A manual refresh is cheaper and clearer than reloading the whole page, and the three-minute cooldown stops it becoming a polling loop.",
+      target: "header-refresh",
+      instruction: "After it updates, the button shows a countdown. Wait for it to return before using it again.",
+    },
+    {
       id: "account",
       kind: "info",
       title: "Your face in the corner — the account menu",

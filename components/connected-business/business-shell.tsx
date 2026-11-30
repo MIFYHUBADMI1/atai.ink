@@ -28,6 +28,7 @@ import { BrandLogo } from "@/components/brand-logo"
 import { CreditMeter } from "@/components/credit-meter"
 import { DashboardNotifications } from "@/components/dashboard/dashboard-notifications"
 import { ThemeToggle } from "@/components/theme-toggle"
+import { RefreshWorkspaceButton } from "@/components/workspace/refresh-workspace-button"
 import { cn } from "@/lib/utils"
 import type { BusinessStatus } from "@/lib/types/business"
 
@@ -306,6 +307,7 @@ export function BusinessShell({
                   <Compass className="size-3.5" aria-hidden />
                   <span className="hidden lg:inline">Tours</span>
                 </Link>
+                <RefreshWorkspaceButton />
                 <Link
                   href="/docs"
                   className="hidden min-h-9 items-center rounded-lg border border-border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex"

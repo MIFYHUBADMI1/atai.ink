@@ -123,6 +123,34 @@ describe("client store session isolation", () => {
     }
   })
 
+  it("does not flash the loading state during a background session refresh", async () => {
+    useClientStore.setState({ session: session("account_a"), sessionFetchedAt: Date.now() })
+    let resolve!: (response: Response) => void
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((done) => { resolve = done })))
+
+    const pending = useClientStore.getState().fetchSession()
+    expect(useClientStore.getState().sessionLoading).toBe(false)
+
+    resolve(okSession("account_a"))
+    await pending
+
+    expect(useClientStore.getState().sessionLoading).toBe(false)
+    expect(useClientStore.getState().session?.userId).toBe("account_a")
+  })
+
+  it("shows loading for the first session fetch", async () => {
+    let resolve!: (response: Response) => void
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((done) => { resolve = done })))
+
+    const pending = useClientStore.getState().fetchSession()
+    expect(useClientStore.getState().sessionLoading).toBe(true)
+
+    resolve(okSession("account_a"))
+    await pending
+
+    expect(useClientStore.getState().sessionLoading).toBe(false)
+  })
+
   it("keeps the session when /api/me times out", async () => {
     useClientStore.setState({ session: session("account_a") })
     vi.stubGlobal("fetch", vi.fn(async () => {

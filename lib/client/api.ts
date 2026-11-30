@@ -587,14 +587,26 @@ export function useBusinessAccess() {
 export function useBusinesses() {
   // The list is no longer gated on the rollout: an account with no business
   // simply gets an empty array, and the server decides what the caller may see.
-  const { data, error, isLoading } = useSWR<{ businesses: BusinessSummary[] }>("/api/businesses", jsonFetcher, {
-    revalidateOnFocus: false,
-    keepPreviousData: true,
-  })
+  // It lives in the shared store so opening the dashboard again does not re-read
+  // the database. A mutation or the header's Update button forces a fresh read.
+  const businesses = useClientStore((s) => s.businesses)
+  const businessesLoading = useClientStore((s) => s.businessesLoading)
+  const businessesError = useClientStore((s) => s.businessesError)
+  const businessesFetchedAt = useClientStore((s) => s.businessesFetchedAt)
+  const fetchBusinesses = useClientStore((s) => s.fetchBusinesses)
+  const invalidateBusinesses = useClientStore((s) => s.invalidateBusinesses)
+
+  useEffect(() => {
+    // The store skips the request when its three-minute cache is still fresh.
+    void fetchBusinesses()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   return {
-    businesses: data?.businesses ?? [],
-    error,
-    isLoading,
+    businesses,
+    error: businessesError ? new Error(businessesError) : null,
+    isLoading: businessesLoading && businesses.length === 0,
+    hasLoaded: businessesFetchedAt !== null || Boolean(businessesError),
+    refresh: invalidateBusinesses,
   }
 }
 

@@ -50,6 +50,7 @@ export const TOUR_TARGETS = {
   "nav-settings": { label: "Settings", shell: "workspace", risk: "none" },
   "nav-ask": { label: "Ask Atai", shell: "workspace", risk: "none" },
   "header-credits": { label: "Your credit balance", shell: "workspace", risk: "none" },
+  "header-refresh": { label: "Update this page", shell: "workspace", risk: "none" },
   "header-inbox": { label: "Notification inbox", shell: "workspace", risk: "none" },
   "header-account": { label: "Your account menu", shell: "workspace", risk: "none" },
   "projects-new": { label: "New business", shell: "workspace", risk: "none" },

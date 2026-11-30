@@ -27,6 +27,7 @@ import {
   LifeBuoy,
   Megaphone,
   BookOpen,
+  RefreshCw,
   Shield,
   Users,
   ExternalLink,
@@ -68,6 +69,7 @@ const sectionMeta = [
   { id: "account", label: "Account & Settings", icon: Settings, keywords: ["account", "profile", "password", "security", "settings", "referral", "refer", "earn"] },
   { id: "github", label: "GitHub Integration", icon: GitCompare, keywords: ["github", "git", "repo", "repository", "push", "auto-push", "build from", "source control", "version control", "connect", "oauth"] },
   { id: "tours", label: "Guided Tours", icon: BookOpen, keywords: ["tour", "tours", "walkthrough", "onboarding", "guide", "tutorial", "spotlight", "help"] },
+  { id: "refresh", label: "Updating the Workspace", icon: RefreshCw, keywords: ["refresh", "update", "reload", "stale", "cooldown", "three minutes", "sync", "workspace"] },
   { id: "faq", label: "Frequently Asked Questions", icon: HelpCircle, keywords: ["faq", "question", "answer", "help", "support", "problem", "issue", "export", "mobile", "secure"] },
 ]
 
@@ -1259,6 +1261,43 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
               </p>
             </div>
             <SectionFeedbackInline sectionId="tours" />
+          </section>
+
+          {/* ─── REFRESH ─── */}
+          <section id="refresh" style={{ opacity: isVisible("refresh") ? 1 : 0.25, transition: "opacity 0.2s" }}>
+            <SectionHeader icon={RefreshCw} title="Updating the Workspace" />
+            <div className="space-y-6 text-muted-foreground leading-7">
+              <p>
+                The <strong className="text-foreground">Update</strong> button sits in the top bar next to Tours and Help. It is a deliberate
+                refresh: it asks Atai to re-read the data this workspace shares and then render the current page again.
+              </p>
+
+              <h3 className="text-lg font-semibold text-foreground">What it refreshes</h3>
+              <ul className="space-y-2">
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Your session, including the current credit balance.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Your project list and the connected-business list on the dashboard.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> The open business&apos;s snapshot, when you are inside a connected business.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> The server-rendered page itself, so server-side data is read again.</li>
+              </ul>
+
+              <h3 className="text-lg font-semibold text-foreground">The three-minute cooldown</h3>
+              <p>
+                After a successful update the button locks for three minutes and shows a countdown such as <span className="font-mono text-foreground">2:41</span>.
+                The cooldown keeps a single founder from turning the button into a polling loop against the database. It is not a punishment:
+                the normal background refresh still runs, and anything that changes the data (creating, deleting, editing) refreshes it immediately.
+              </p>
+              <p>
+                The button only reads. It never spends credits, builds, deploys, publishes or changes your data. If the button is counting down,
+                wait for it to return before pressing it again.
+              </p>
+
+              <h3 className="text-lg font-semibold text-foreground">When to use it</h3>
+              <p>
+                Use it after a change made in another tab or on another device, after a teammate updates a business, or when a list looks stale.
+                Build progress has its own automatic polling, so you do not need to press Update while something is building.
+              </p>
+            </div>
+            <SectionFeedbackInline sectionId="refresh" />
           </section>
 
           {/* ─── FAQ ─── */}

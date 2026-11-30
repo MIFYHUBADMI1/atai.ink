@@ -7,7 +7,8 @@
  * SWR is ideal for data that can change server-side without user action
  * (project build state, live activity, etc.). But for data that only
  * changes as a direct result of user actions — session info, project list,
- * credit cost table — polling the DB every 30s per browser tab is wasteful.
+ * business list, credit cost table — polling the DB every 30s per browser tab
+ * is wasteful.
  *
  * This store:
  * 1. Fetches once on first access and serves from memory for the rest of
@@ -24,6 +25,8 @@
  *   PATCHed on change. Never re-polled.
  * - Projects (/api/projects): no background polling; invalidated on create,
  *   delete, or explicit refresh only.
+ * - Businesses (/api/businesses): reused for three minutes, then read once on
+ *   the next dashboard mount; the header Update button forces it immediately.
  * - CreditCosts (/api/credit-costs): fetched once, never re-fetched
  *   (config only changes on deployments).
  * - Business (/api/businesses/[id]/snapshot): one shared snapshot per open
@@ -32,7 +35,7 @@
  */
 
 import { create } from "zustand"
-import type { SessionInfo, CreditCostTable } from "@/lib/client/api"
+import type { SessionInfo, CreditCostTable, BusinessSummary } from "@/lib/client/api"
 import type { ProjectSummary } from "@/lib/types/project"
 import type { BusinessDoc, BusinessMemberDoc, ConnectedApplicationDoc } from "@/lib/types/business"
 import type { BuilderDashboard } from "@/lib/connected-business/builders/service"
@@ -45,9 +48,12 @@ import { clearBrowserStorage, readLastUserId, writeLastUserId } from "@/lib/auth
 
 const SESSION_REFRESH_INTERVAL_MS = 300_000 // 5 minutes — shared-data revalidation policy
 const STALE_THRESHOLD_MS = 300_000 // stale after 5 minutes
+const BUSINESS_LIST_REFRESH_INTERVAL_MS = 180_000 // the dashboard list is not live data
 let sessionFetchGeneration = 0
 let sessionInflight: Promise<void> | null = null
 let projectsFetchGeneration = 0
+let businessesFetchGeneration = 0
+let businessesInflight: Promise<void> | null = null
 let creditCostsFetchGeneration = 0
 let themeFetchGeneration = 0
 let businessFetchGeneration = 0
@@ -119,6 +125,20 @@ interface ProjectsSlice {
   invalidateProjects: () => Promise<void>
 }
 
+// ─── Businesses list slice ──────────────────────────────────────────────────
+
+interface BusinessesSlice {
+  businesses: BusinessSummary[]
+  businessesLoading: boolean
+  businessesError: string | null
+  businessesFetchedAt: number | null
+
+  /** Shared read of /api/businesses. Fresh data is reused instead of re-read. */
+  fetchBusinesses: (options?: { force?: boolean }) => Promise<void>
+  /** Re-read after create/delete/archive, or from the manual update button. */
+  invalidateBusinesses: () => Promise<void>
+}
+
 // ─── CreditCosts slice ───────────────────────────────────────────────────────
 
 interface CreditCostsSlice {
@@ -186,7 +206,7 @@ interface LifecycleSlice {
 
 // ─── Combined store type ─────────────────────────────────────────────────────
 
-type ClientStore = SessionSlice & ProjectsSlice & CreditCostsSlice & BusinessSlice & ThemeSlice & LifecycleSlice
+type ClientStore = SessionSlice & ProjectsSlice & BusinessesSlice & CreditCostsSlice & BusinessSlice & ThemeSlice & LifecycleSlice
 
 // ─── Store implementation ────────────────────────────────────────────────────
 
@@ -207,7 +227,11 @@ export const useClientStore = create<ClientStore>((set, get) => ({
     // ONE /api/me request instead of N.
     if (sessionInflight) return sessionInflight
     const generation = ++sessionFetchGeneration
-    set({ sessionLoading: true, sessionError: null })
+    // Loading is for the first answer only. A background refresh keeps the
+    // current session on screen; flipping this flag made the header and credit
+    // meter replace themselves with skeletons every refresh.
+    const state = get()
+    set({ sessionLoading: !state.session && state.sessionFetchedAt === null, sessionError: null })
     let promise: Promise<void> | null = null
     promise = (async () => {
       try {
@@ -318,6 +342,58 @@ export const useClientStore = create<ClientStore>((set, get) => ({
   invalidateProjects: async () => {
     set({ projectsFetchedAt: null })
     await get().fetchProjects()
+  },
+
+  // ── Businesses list ────────────────────────────────────────────────────────
+
+  businesses: [],
+  businessesLoading: false,
+  businessesError: null,
+  businessesFetchedAt: null,
+
+  fetchBusinesses: (options = {}) => {
+    if (businessesInflight) return businessesInflight
+    const current = get()
+    if (
+      !options.force &&
+      current.businessesFetchedAt &&
+      Date.now() - current.businessesFetchedAt < BUSINESS_LIST_REFRESH_INTERVAL_MS
+    ) {
+      return Promise.resolve()
+    }
+
+    const generation = ++businessesFetchGeneration
+    set({ businessesLoading: current.businesses.length === 0, businessesError: null })
+
+    let promise: Promise<void> | null = null
+    promise = (async () => {
+      try {
+        const data = await apiFetch<{ businesses: BusinessSummary[] }>("/api/businesses")
+        if (generation !== businessesFetchGeneration) return
+        set({
+          businesses: data.businesses,
+          businessesLoading: false,
+          businessesError: null,
+          businessesFetchedAt: Date.now(),
+        })
+      } catch (e) {
+        if (generation !== businessesFetchGeneration) return
+        set({
+          businessesLoading: false,
+          businessesError: e instanceof Error ? e.message : "Failed to load businesses",
+          businessesFetchedAt: Date.now(),
+        })
+      } finally {
+        if (businessesInflight === promise) businessesInflight = null
+      }
+    })()
+    businessesInflight = promise
+    return promise
+  },
+
+  invalidateBusinesses: async () => {
+    set({ businessesFetchedAt: null })
+    await get().fetchBusinesses({ force: true })
   },
 
   // ── CreditCosts ────────────────────────────────────────────────────────────
@@ -515,6 +591,8 @@ export const useClientStore = create<ClientStore>((set, get) => ({
     // account. A response that lands after this point is ignored instead of
     // repopulating the store under the new session.
     projectsFetchGeneration++
+    businessesFetchGeneration++
+    businessesInflight = null
     creditCostsFetchGeneration++
     themeFetchGeneration++
     businessFetchGeneration++
@@ -527,6 +605,10 @@ export const useClientStore = create<ClientStore>((set, get) => ({
       projectsLoading: false,
       projectsError: null,
       projectsFetchedAt: null,
+      businesses: [],
+      businessesLoading: false,
+      businessesError: null,
+      businessesFetchedAt: null,
       creditCosts: null,
       creditCostsLoading: false,
       creditCostsFetchedAt: null,
@@ -576,6 +658,7 @@ export const selectSession = (s: ClientStore) => s.session
 export const selectSessionLoading = (s: ClientStore) => s.sessionLoading
 export const selectProjects = (s: ClientStore) => s.projects
 export const selectProjectsLoading = (s: ClientStore) => s.projectsLoading
+export const selectBusinesses = (s: ClientStore) => s.businesses
 export const selectCreditCosts = (s: ClientStore) => s.creditCosts
 
 export const selectBusiness = (s: ClientStore) => s.business
