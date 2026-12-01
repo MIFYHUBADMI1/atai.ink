@@ -149,6 +149,12 @@ as exact.
   `?retention=day:7|week:6`, `?timeline=12` and `?scope=visitor` tune the rest.
 - `/project/<id>/runtime/keys` — "Create browser key" issues the publishable key
   and shows the snippet.
+- `lib/connected-business/guide.ts` — the downloaded brief (v1.3) is written
+  for a coding agent. It maps every analytics method (`track`, `identify`,
+  `summary`, `funnel`, `retention`, `timeline`, `query`, `health.check`) and
+  every browser call (`track`, `conversion`, `identify`, `pageview`, `flush`,
+  `optOut`, `optIn`), says what each is for, and tells the agent to build the
+  read side behind the server key rather than stopping at page views.
 - `/business/<id>/onboarding` — `SetupKeysCard` does the same for a connected
   business through `POST /api/businesses/[businessId]/analytics-key`
   (`runtime.keys.manage`), because the operate surface has no project settings

@@ -64,12 +64,35 @@ describe("the SDK brief", () => {
     expect(text).toContain('kind: "conversion"')
     expect(text).toContain("window.ataiAnalytics.conversion")
     expect(text).toContain("window.ataiAnalytics.identify")
+    expect(text).toContain("window.ataiAnalytics.pageview")
+    expect(text).toContain("window.ataiAnalytics.flush")
+    expect(text).toContain("window.ataiAnalytics.optOut")
     expect(text).toContain("window.ataiAnalytics.q.push")
     expect(text).toContain("time on each page")
     expect(text).toContain("direct")
     expect(text).toContain("revenue:")
     expect(text).toContain("scroll")
     expect(text).toContain("beforeSend(event)")
+  })
+
+  it("maps every analytics capability and tells the agent to use the read side", () => {
+    const text = guide()
+
+    expect(text).toContain("Use every analytics capability")
+    for (const call of [
+      "atai.analytics.track",
+      "atai.analytics.identify",
+      "atai.analytics.summary",
+      "atai.analytics.funnel",
+      "atai.analytics.retention",
+      "atai.analytics.timeline",
+      "atai.analytics.query",
+    ]) {
+      expect(text).toContain(call)
+    }
+    expect(text).toContain("The funnel, retention, timeline and query reads accept the same `filters`")
+    expect(text).toContain("`sampled: true` is a floor")
+    expect(text).toContain("Build the read side behind the server key")
   })
 
   it("teaches correlation, idempotency and retry-safe usage", () => {

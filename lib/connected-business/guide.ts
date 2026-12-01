@@ -14,7 +14,7 @@
 
 import type { BusinessObjectiveId } from "@/lib/types/business-intake"
 
-export const INTEGRATION_GUIDE_VERSION = "1.2"
+export const INTEGRATION_GUIDE_VERSION = "1.3"
 
 export const CONNECTION_KEY_SCOPES = ["analytics"] as const
 
@@ -338,6 +338,18 @@ It records, without extra code:
   the visitor typed the address, used a bookmark, or opened a link with no
   referrer.
 
+The browser API has one call for each job:
+
+| Browser call | Use it for |
+| --- | --- |
+| \`window.ataiAnalytics.track(name, properties)\` | a custom event that is not a conversion |
+| \`window.ataiAnalytics.event(name, properties)\` | the same call under its older name |
+| \`window.ataiAnalytics.conversion(name, properties, revenue)\` | a conversion that happens in the browser |
+| \`window.ataiAnalytics.identify(userId)\` | after login, to join later events to the user |
+| \`window.ataiAnalytics.pageview()\` | re-record the current URL after a virtual route change |
+| \`window.ataiAnalytics.flush()\` | send queued events before a navigation |
+| \`window.ataiAnalytics.optOut()\` / \`optIn()\` | record or withdraw consent |
+
 For a conversion that happens in the browser (after a form submit, a plan
 click, a completed signup), call the script — no \`&&\` guard is needed now that
 early calls are queued:
@@ -364,29 +376,57 @@ Supply chain: keep the script on the Atai origin, add
 \`script-src https://atai.ink\` and \`connect-src https://atai.ink\`. When you
 vendor a pinned build, add an \`integrity\` hash and update it deliberately.
 
-## Step 7 — Check it arrived
+## Step 7 — Use every analytics capability
+
+The integration is not finished at page views. These are all the analytics
+calls the runtime key can make. Use each one that fits the product, behind
+your server — never from the browser.
+
+| Capability | Call | What it is for |
+| --- | --- | --- |
+| Record server events | \`atai.analytics.track({ events })\` | signup, purchase, booking, refund, job or any custom event |
+| Link a visitor to a user | \`atai.analytics.identify({ userId, visitorId })\` | after login, so later conversions join earlier page views |
+| Overview | \`atai.analytics.summary({ windowDays })\` | sessions, visitors, page views, pages, clicks, devices, referrers, channels, campaigns, geo, revenue, forms, scroll, friction, intent and signals |
+| Drop-off | \`atai.analytics.funnel({ windowDays, steps, scope })\` | how many reach each step of a flow and where they leave |
+| Retention | \`atai.analytics.retention({ windowDays, unit, periods })\` | whether a cohort comes back on later days or weeks |
+| Session replay | \`atai.analytics.timeline({ windowDays, limit })\` | recent visits, event by event, with channel and intent |
+| Raw export | \`atai.analytics.query({ windowDays, limit, filters })\` | normalized rows for CSV, a warehouse or custom analysis |
+| Connection proof | \`atai.health.check()\` | the first authenticated call and the key's status |
+
+The funnel, retention, timeline and query reads accept the same \`filters\`
+object: \`path\`, \`event\`, \`device\`, \`channel\`, \`country\`, \`referrerHost\`,
+\`userId\`, \`visitorId\` and \`sessionId\`. \`windowDays\` is 1–90; funnel steps are
+\`{ type: "page" | "event", value }\` and need at least two; retention uses
+\`unit: "day" | "week"\`; \`timeline\` and \`query\` take a \`limit\`. A result with
+\`sampled: true\` is a floor, not an exact count.
 
 \`\`\`ts
-const summary = await atai.analytics.summary({ windowDays: 7 })
-console.log(summary.sessions, summary.pageViews, summary.medianSessionMs)
-console.log(summary.channels, summary.campaigns, summary.revenue)
-console.log(summary.topPages, summary.journeys, summary.topClicks)
-console.log(summary.referrers, summary.directSessions, summary.geo.countries)
-console.log(summary.forms, summary.engagement, summary.intent)
-console.log(summary.conversions, summary.customEvents)
-
+// one server module or admin route — never call these from the browser
+const summary = await atai.analytics.summary({ windowDays: 30 })
 const funnel = await atai.analytics.funnel({
-  windowDays: 7,
+  windowDays: 30,
   steps: [{ type: "page", value: "/" }, { type: "page", value: "/pricing" }, { type: "event", value: "signup" }],
+  scope: "session",
 })
 const retention = await atai.analytics.retention({ windowDays: 30, unit: "week", periods: 6 })
 const timeline = await atai.analytics.timeline({ windowDays: 7, limit: 25 })
-const raw = await atai.analytics.query({ windowDays: 7, limit: 500 })
+const raw = await atai.analytics.query({ windowDays: 7, limit: 500, filters: { channel: "paid" } })
 \`\`\`
 
-The same numbers appear in this business's Atai workspace (Growth → Product
-analytics) once events land — usually within a minute. Both read the same
-summary, so the SDK and the dashboard cannot disagree for the same window.
+Read the fields the founder needs, not only \`sessions\`: \`summary.sessions\`,
+\`summary.pageViews\`, \`summary.medianSessionMs\`, \`summary.topPages\`,
+\`summary.entryPages\`, \`summary.exitPages\`, \`summary.topClicks\`,
+\`summary.journeys\`, \`summary.devices\`, \`summary.referrers\`,
+\`summary.directSessions\`, \`summary.channels\`, \`summary.firstTouchChannels\`,
+\`summary.campaigns\`, \`summary.referrerUrls\`, \`summary.geo.countries\`,
+\`summary.geo.regions\`, \`summary.geo.cities\`, \`summary.revenue.byCurrency\`,
+\`summary.conversionStats\`, \`summary.scroll\`, \`summary.forms\`,
+\`summary.engagement\`, \`summary.heatmap\`, \`summary.intent\`,
+\`summary.conversions\`, \`summary.customEvents\` and \`summary.signals\`. The same
+numbers appear in this business's Atai
+workspace (Growth → Product analytics) once events land — usually within a
+minute. Both read the same summary, so the SDK and the dashboard cannot
+disagree for the same window.
 
 ## Reliability: timeouts, retries and hot paths
 
@@ -438,6 +478,8 @@ ${bullet([
   "Send both `visitorId` and `userId` on server events, and call `window.ataiAnalytics.identify(user.id)` after login (Step 5).",
   "Add the queue bootstrap and the browser snippet from Step 6 to the page layout, with the publishable key.",
   "Call `window.ataiAnalytics.conversion(name, properties, revenue)` where a conversion happens in the browser; the snippet already records page views, route changes, clicks, time on page, scroll, forms, UTM/first-touch attribution and the referrer.",
+  "Build the read side behind the server key: use `summary` for the overview, `funnel` for drop-off, `retention` for cohorts, `timeline` for sessions and `query` for exports. Do not expose those reads through the publishable key or a public browser proxy.",
+  "Use the shared `filters` on funnel, retention, timeline and query reads (`path`, `event`, `device`, `channel`, `country`, `referrerHost`, `userId`, `visitorId`, `sessionId`) so the founder can drill into a segment, and treat `sampled: true` as a floor, not an exact count.",
   "Keep the runtime key in server configuration. Do not add it to client bundles, and do not expose a proxy that forwards arbitrary capability calls.",
   "Never put the runtime key in the browser snippet, and never use the publishable key for `analytics.summary`, `funnel`, `retention`, `timeline` or `query` — it is write-only by design.",
   "Do not restructure the application, migrate the database, or change hosting for this integration.",
