@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type 
 import { AppWindow, Camera, Crosshair, Flame, Loader2, Monitor, Smartphone } from "lucide-react"
 
 import type { ProductHeatmapCell } from "@/lib/analytics/product/summary"
+import { clearPreviewShot, previewCacheKey, readPreviewShot, writePreviewShot } from "@/lib/client/preview-cache"
 import { cn } from "@/lib/utils"
 
 import {
@@ -108,6 +109,17 @@ export function ClickHeatmap({
 
   useEffect(() => {
     if (view !== "shot" || !screenshotHref || !activePath || shotPath) return
+    const key = previewCacheKey(screenshotHref, activePath)
+    // Returning to the screenshot must show the capture already taken. Only an
+    // explicit retry after a failure asks for a new one.
+    if (shotAttempt === 0) {
+      const stored = readPreviewShot(key)
+      if (stored) {
+        setShot({ path: activePath, imageUrl: stored })
+        setShotState("ready")
+        return
+      }
+    }
     let cancelled = false
     const params = new URLSearchParams({ path: activePath })
     if (shotAttempt > 0) params.set("refresh", "1")
@@ -119,6 +131,7 @@ export function ClickHeatmap({
           | null
         if (cancelled) return
         if (!response.ok || !body?.ok || !body.data?.imageUrl) throw new Error("capture failed")
+        writePreviewShot(key, body.data.imageUrl)
         setShot({ path: activePath, imageUrl: body.data.imageUrl })
         setShotState("ready")
         setShotAttempt(0)
@@ -158,6 +171,7 @@ export function ClickHeatmap({
       return
     }
     if (shotState === "failed") {
+      if (screenshotHref && activePath) clearPreviewShot(previewCacheKey(screenshotHref, activePath))
       setShot(null)
       setShotAttempt((current) => current + 1)
     }
@@ -345,7 +359,10 @@ export function ClickHeatmap({
                     alt={`Captured page ${active.path}`}
                     className="absolute inset-0 h-full w-full bg-white object-cover object-top"
                     decoding="async"
-                    onError={() => setShotState("failed")}
+                    onError={() => {
+                      if (screenshotHref) clearPreviewShot(previewCacheKey(screenshotHref, active.path))
+                      setShotState("failed")
+                    }}
                   />
                   <HeatLayer
                     cells={active.cells}

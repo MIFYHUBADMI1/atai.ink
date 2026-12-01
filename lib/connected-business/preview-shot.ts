@@ -55,6 +55,7 @@ export async function previewScreenshotFor(input: {
     try {
       const cached = await col.findOne({ key })
       if (cached && cached.expiresAt > now) {
+        logger.info("preview.shot", "cache hit", { businessId: input.businessId })
         return { imageUrl: cached.imageUrl, capturedAt: cached.capturedAt, cached: true }
       }
     } catch (e) {
