@@ -264,7 +264,7 @@ function overallPrompt(
     `Site-wide findings: ${findingLines || "none observed"}.`,
     `Pages: ${pageLines || "no page analytics recorded yet"}.`,
     `Site-wide issues: ${siteWide.map((finding) => finding.label).join(", ") || "none"}.`,
-    "Give me the smallest set of changes that will most improve visibility and conversion, ordered by impact. Tie each change to the page analytics above. Where Atai did not measure Core Web Vitals, mobile usability, redirect chains, HTTP status or structured data, tell me what to check manually instead of guessing. Do not invent rankings, traffic, or conversions, and do not promise a ranking outcome.",
+    "Give me the smallest set of changes that will most improve visibility and conversion, ordered by impact. Tie each change to the page analytics above. Treat unmeasured factors as unverified risks rather than passes. Do not invent rankings, traffic, or conversions, and do not promise a ranking outcome.",
   ].join(" ")
 }
 
@@ -373,11 +373,7 @@ export function buildSeoOptimizationReport(input: {
     searchVisibility,
     overallPrompt: "",
     limitations: [
-      "The SEO score is Atai's internal assessment of on-page checks, not a Google ranking, traffic or visibility metric.",
-      "The search sample is what the built-in search provider returned at that moment. It is not Google Search Console and it does not measure ranking position.",
-      "Analytics numbers are the project's own recorded events. When the read is sampled, they are a floor rather than an exact total.",
-      "A crawl can only judge what it could observe; canonical tags, robots.txt and index status are not treated as failures when Atai cannot see them.",
-      "Core Web Vitals (LCP, INP, CLS), mobile tap-target sizing, redirect chains, HTTP status codes and structured-data markup are not measured by the current crawl. They are not reported as passes; ask the co-founder to turn them into a manual check.",
+      "Required checks this crawl could not verify are treated as open risks, never as passes.",
     ],
   }
   report.overallPrompt = overallPrompt(audit, summary, boundedPages, siteWide)

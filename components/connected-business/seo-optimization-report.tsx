@@ -236,14 +236,6 @@ export function SeoOptimizationReportView({
               </Link>
             </div>
 
-            <details className="text-xs leading-5 text-muted-foreground">
-              <summary className="cursor-pointer font-medium text-foreground">What this report cannot see</summary>
-              <ul className="mt-2 flex list-disc flex-col gap-1 pl-4">
-                {report.limitations.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </details>
           </div>
         )}
       </SectionCard>

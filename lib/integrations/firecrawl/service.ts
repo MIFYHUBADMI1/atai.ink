@@ -331,8 +331,8 @@ export async function crawlWebsite(inputUrl: string, options: FirecrawlOptions =
   const deadline = Date.now() + budgetMs
   const remaining = () => Math.max(5_000, deadline - Date.now())
 
-  // Check database cache
-  const cached = await getCachedEvidence(root, "smart")
+  // Check database cache unless the caller explicitly asked for a fresh read.
+  const cached = opts.fresh ? null : await getCachedEvidence(root, "smart")
   if (cached) {
     console.log("[v0] firecrawl.crawl: cache hit", { root })
     return { ...cached, usage: { ...cached.usage, cached: true } }
@@ -360,7 +360,7 @@ export async function crawlWebsite(inputUrl: string, options: FirecrawlOptions =
   console.log("[v0] firecrawl.crawl: step 2/3 discovering subpages via mapUrl", { finalRoot })
   let discovered: string[] = []
   try {
-    const mapRes = await mapUrl(finalRoot, 40, Math.min(opts.timeoutMs, 20_000, remaining()))
+    const mapRes = await mapUrl(finalRoot, 60, Math.min(opts.timeoutMs, 20_000, remaining()))
     discovered = (mapRes.links ?? []).map((l) => (typeof l === "string" ? l : l.url)).filter(Boolean)
     console.log("[v0] firecrawl.crawl: step 2/3 mapUrl discovered links", { root, count: discovered.length })
   } catch (e) {

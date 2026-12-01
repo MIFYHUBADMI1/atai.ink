@@ -118,6 +118,8 @@ export async function searchMultiSource(
     categories?: readonly string[]
     limit?: number
     scrapeWeb?: boolean
+    /** Restrict the provider to these domains. */
+    includeDomains?: readonly string[]
     /** Time filter for web results, e.g. "qdr:y" for the past year. */
     tbs?: string
     timeoutMs?: number
@@ -130,6 +132,7 @@ export async function searchMultiSource(
     limit: options.limit ?? 5,
   }
   if (options.categories?.length) body.categories = options.categories
+  if (options.includeDomains?.length) body.includeDomains = [...options.includeDomains]
   if (options.tbs) body.tbs = options.tbs
   if (options.scrapeWeb) body.scrapeOptions = { formats: ["markdown"] }
 

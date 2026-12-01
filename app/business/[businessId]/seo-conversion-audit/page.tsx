@@ -109,6 +109,7 @@ export default async function BusinessSeoConversionAuditPage({
     auditStatus: seoLatest?.status ?? null,
     auditCreatedAt: seoLatest?.createdAt ?? null,
     report: seoReport,
+    analysis: seoLatest?.analysis ?? null,
     analytics: analytics.summary,
     auditEnabled: seoEnabled,
     auditReady: Boolean(site),

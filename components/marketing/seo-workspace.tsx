@@ -546,8 +546,8 @@ function ScoreCard({
             {value != null ? `${value}/100` : "Not available"}
           </p>
           <p className="mt-1 max-w-xl text-xs leading-5 text-muted-foreground">
-            An internal assessment of the on-page checks completed for this audit. It is not a Google ranking,
-            traffic, or visibility metric.
+            The score reflects only what this crawl could verify. Required checks it could not verify reduce the
+            score instead of being ignored.
           </p>
         </div>
         <div className="flex flex-col items-end gap-1 text-xs text-muted-foreground">

@@ -4,6 +4,7 @@ import { failInsufficientCredits, handleRouteError, ok } from "@/lib/api/respond
 import { scopedIntentKey } from "@/lib/billing/operation-identity"
 import { chargeSeoAuditCredits, getSeoAuditAffordability, refundSeoAuditCredits } from "./credits"
 import { markSeoAuditRefund, runSeoAudit } from "./service"
+import type { SeoAnalysisContext } from "./recommendations"
 
 /**
  * One charged SEO audit request: price → charge → crawl → refund on failure.
@@ -19,6 +20,7 @@ export async function runSeoAuditRequest(input: {
   /** Already authorised: the project's deployment URL or the proved hostname. */
   url: string
   requestId?: string
+  analysisContext?: SeoAnalysisContext
   logTag: string
 }): Promise<Response> {
   const { userId, projectId } = input
@@ -57,6 +59,7 @@ export async function runSeoAuditRequest(input: {
       url: input.url,
       creditsCharged: cost,
       projectName: input.projectName,
+      ...(input.analysisContext ? { analysisContext: input.analysisContext } : {}),
       onFailedAuditPersisted: (auditId) => {
         failedAuditId = auditId
       },
@@ -71,6 +74,7 @@ export async function runSeoAuditRequest(input: {
       findings: outcome.findings,
       recommendations: outcome.recommendations,
       recommendationsMeta: outcome.recommendationsMeta,
+      analysis: outcome.analysis ?? null,
       searchVisibility: outcome.searchVisibility,
       completedAt: outcome.completedAt,
       creditsCharged: cost,

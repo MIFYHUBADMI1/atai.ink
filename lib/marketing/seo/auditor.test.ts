@@ -60,9 +60,9 @@ describe("auditWebsiteEvidence", () => {
     expect(find(findings, "title")!.status).toBe("fail")
     expect(find(findings, "meta_description")!.status).toBe("fail")
     expect(find(findings, "indexable_content")!.status).toBe("fail")
-    // Headings/links with no evidence are NOT observed, not failures.
-    expect(find(findings, "headings")!.status).toBe("not_observed")
-    expect(find(findings, "internal_links")!.status).toBe("not_observed")
+    // A missing structure or link graph is a problem, not a neutral unknown.
+    expect(find(findings, "headings")!.status).toBe("fail")
+    expect(find(findings, "internal_links")!.status).toBe("fail")
   })
 
   it("flags an over-long title as a failure", () => {
@@ -76,12 +76,13 @@ describe("auditWebsiteEvidence", () => {
     expect(find(auditWebsiteEvidence(e).findings, "https")!.status).toBe("fail")
   })
 
-  it("NEVER claims rankings, traffic or conversions, and keeps uncapturable signals not_observed", () => {
-    const { findings, score } = auditWebsiteEvidence(evidenceFixture())
-    // Canonical + robots/sitemap are never observed from markdown-only evidence.
-    expect(find(findings, "canonical")!.status).toBe("not_observed")
-    expect(find(findings, "robots")!.status).toBe("not_observed")
-    expect(score.notObserved).toBeGreaterThanOrEqual(2)
+  it("NEVER claims rankings, traffic or conversions, and treats unverified required signals as failures", () => {
+    const { findings } = auditWebsiteEvidence(evidenceFixture())
+    // Canonical + robots/sitemap are not read by this crawl, so they are open
+    // risks rather than neutral unknowns.
+    expect(find(findings, "canonical")!.status).toBe("fail")
+    expect(find(findings, "robots")!.status).toBe("fail")
+    expect(find(findings, "canonical")!.note).toMatch(/not verified|manually/i)
     // No finding references a ranking/traffic number.
     const serialized = JSON.stringify(findings).toLowerCase()
     expect(serialized).not.toMatch(/rank|traffic|page ?one|visitors/)
@@ -101,13 +102,30 @@ describe("auditWebsiteEvidence", () => {
     }
   })
 
-  it("scores 100 when every observed check passes, and excludes not_observed checks", () => {
+  it("caps the score at 30 when fewer than five public pages were crawled", () => {
     const { auditScore, score } = auditWebsiteEvidence(evidenceFixture())
-    expect(auditScore.value).toBe(100)
-    // Canonical + robots are never observed, so they are excluded, not failed.
-    expect(auditScore.notApplicable).toBeGreaterThanOrEqual(2)
+    expect(auditScore.value).toBe(30)
+    expect(auditScore.failedWeight).toBeGreaterThan(0)
+    expect(score.fail).toBeGreaterThan(0)
     expect(auditScore.notApplicable).toBe(score.notObserved)
-    expect(auditScore.failedWeight).toBe(0)
+  })
+
+  it("passes breadth at five pages but never awards 100 while required checks are unverified", () => {
+    const e = evidenceFixture()
+    e.pages = [
+      { ...e.pages[0], url: "https://acme.example.com", title: "Home", description: "Home description" },
+      { ...e.pages[0], url: "https://acme.example.com/pricing", title: "Pricing", description: "Pricing description" },
+      { ...e.pages[0], url: "https://acme.example.com/docs", title: "Docs", description: "Docs description" },
+      { ...e.pages[0], url: "https://acme.example.com/about", title: "About", description: "About description" },
+      { ...e.pages[0], url: "https://acme.example.com/contact", title: "Contact", description: "Contact description" },
+    ]
+    e.usage = { pagesCrawled: 5, creditsEstimated: 5, cached: false }
+
+    const { findings, auditScore } = auditWebsiteEvidence(e)
+    expect(find(findings, "site_breadth")!.status).toBe("pass")
+    expect(find(findings, "duplicate_titles")!.status).toBe("pass")
+    expect(auditScore.value).not.toBeNull()
+    expect(auditScore.value!).toBeLessThan(100)
   })
 
   it("inspects every crawled page, not just the entry page", () => {
@@ -164,10 +182,24 @@ describe("auditWebsiteEvidence", () => {
     expect(find(auditWebsiteEvidence(e).findings, "duplicate_descriptions")!.status).toBe("fail")
   })
 
-  it("reports repeats as not_observed when only one page was inspected", () => {
+  it("treats one-page uniqueness as an open failure, not a neutral unknown", () => {
     const { findings } = auditWebsiteEvidence(evidenceFixture())
-    expect(find(findings, "duplicate_titles")!.status).toBe("not_observed")
-    expect(find(findings, "duplicate_descriptions")!.status).toBe("not_observed")
+    expect(find(findings, "duplicate_titles")!.status).toBe("fail")
+    expect(find(findings, "duplicate_titles")!.note).toMatch(/uniqueness cannot be verified/i)
+    expect(find(findings, "duplicate_descriptions")!.status).toBe("fail")
+  })
+
+  it("fails search visibility when the site-restricted sample is empty", () => {
+    const { findings } = auditWebsiteEvidence(evidenceFixture(), {
+      searchVisibility: {
+        status: "observed",
+        query: "site:acme.example.com",
+        results: [],
+        note: "No page returned.",
+        checkedAt: 1,
+      },
+    })
+    expect(find(findings, "search_visibility")!.status).toBe("fail")
   })
 
   it("passes duplicate checks when pages are genuinely unique", () => {
@@ -214,8 +246,9 @@ describe("deriveRecommendations", () => {
     const recs = deriveRecommendations(findings)
     const ids = recs.map((r) => r.findingId)
     expect(ids).toContain("meta_description")
-    // A not_observed check (canonical) must never generate a recommendation.
-    expect(ids).not.toContain("canonical")
+    expect(ids).toContain("canonical")
+    // A genuinely not_observed check (images) must never generate a recommendation.
+    expect(ids).not.toContain("images")
     expect(recs.every((r) => r.basis === "observed_failures")).toBe(true)
   })
 

@@ -5,6 +5,8 @@ import { z } from "zod"
 import { withAiProtection } from "@/lib/api/ai-protection"
 import { fail, handleRouteError, ok } from "@/lib/api/respond"
 import { requireUser } from "@/lib/auth/session"
+import { getProductAnalyticsReport } from "@/lib/analytics/product/service"
+import { objectiveLabel } from "@/lib/existing-business/objectives"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { actorOf, requireWorkspace } from "@/lib/business/http"
 import { resolveBusinessAnchor } from "@/lib/connected-business/anchor"
@@ -40,6 +42,7 @@ function auditView(latest: Awaited<ReturnType<typeof getLatestSeoAudit>>) {
     findings: latest.findings,
     recommendations: latest.recommendations ?? [],
     recommendationsMeta: latest.recommendationsMeta ?? null,
+    analysis: latest.analysis ?? null,
     searchVisibility: latest.searchVisibility ?? null,
     refund: latest.refund ?? null,
     error: latest.error ?? null,
@@ -109,11 +112,58 @@ async function post(req: Request, context: { params: Promise<{ businessId: strin
     const parsed = BodySchema.safeParse(await req.json().catch(() => ({})))
     if (!parsed.success) return fail("VALIDATION", "Invalid request.", 422)
 
+    const intake = project.intake
+    const assessment = intake?.assessment?.result ?? null
+    const analytics = await getProductAnalyticsReport(anchor.projectId, 30).catch(() => null)
+    const analysisContext = {
+      business: {
+        name: intake?.displayName ?? project.name,
+        ...(intake?.description ? { description: intake.description } : {}),
+        ...(intake?.targetCustomers ? { targetCustomers: intake.targetCustomers } : {}),
+        ...(intake?.additionalContext ? { additionalContext: intake.additionalContext } : {}),
+        ...(intake?.objectives?.length ? { objectives: intake.objectives.map(objectiveLabel) } : {}),
+        ...(assessment
+          ? {
+              assessment: {
+                understanding: assessment.understanding,
+                currentPosition: assessment.currentPosition,
+                priorities: assessment.priorities.slice(0, 8).map((item) => item.title),
+                challenges: assessment.challenges.slice(0, 8).map((item) => item.title),
+                growthOpportunities: assessment.growthOpportunities.slice(0, 8).map((item) => item.title),
+                actionPlan: assessment.actionPlan.flatMap((group) => group.items).slice(0, 10),
+                openQuestions: assessment.openQuestions.slice(0, 8),
+              },
+            }
+          : {}),
+      },
+      ...(analytics
+        ? {
+            analytics: {
+              windowDays: analytics.summary.windowDays,
+              sessions: analytics.summary.sessions,
+              pageViews: analytics.summary.pageViews,
+              visitors: analytics.summary.visitors,
+              conversionRate: analytics.summary.conversionRate,
+              sampled: analytics.summary.sampled,
+              pages: analytics.pages.slice(0, 12).map((page) => ({
+                path: page.path,
+                views: page.views,
+                visitors: page.visitors,
+                exits: page.exits,
+                exitRate: page.exitRate,
+                conversionRate: page.conversionRate,
+              })),
+            },
+          }
+        : {}),
+    }
+
     return await runSeoAuditRequest({
       userId: user.id,
       projectId: anchor.projectId,
       projectName: project.name,
       url: site.url,
+      analysisContext,
       ...(parsed.data.requestId ? { requestId: parsed.data.requestId } : {}),
       logTag: "api.businesses.seoAudit.post",
     })

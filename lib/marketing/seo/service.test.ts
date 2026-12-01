@@ -206,13 +206,35 @@ describe("runSeoAudit failure handling", () => {
     expect(insertedDoc().searchVisibility).toMatchObject({ status: "observed" })
   })
 
-  it("skips the model entirely when no check failed", async () => {
+  it("runs the strict analysis when required checks could not be verified", async () => {
     crawlMock.mockResolvedValue({ evidence: evidenceFixture(), fromCache: true })
+    recMock.mockResolvedValue({
+      model: "test-model",
+      recommendations: [],
+      analysis: {
+        headline: "The site is not SEO-ready yet",
+        verdict: "Required checks are unverified.",
+        scoreExplanation: "The score is capped because only one page was crawled.",
+        mostCriticalFinding: {
+          title: "Too few public pages",
+          whyItMatters: "Search engines cannot judge a one-page site.",
+          evidence: "1 page crawled.",
+          action: "Publish at least five useful pages.",
+          findingIds: ["site_breadth"],
+        },
+        issues: [],
+        risks: ["The site remains unverified."],
+        whereToWork: [],
+        nextSteps: ["Add pages.", "Re-run the audit."],
+      },
+    })
 
     const outcome = await runSeoAudit({ userId: "u1", projectId: "p1", url: "https://acme.example.com" })
 
-    expect(recMock).not.toHaveBeenCalled()
-    expect(outcome.recommendationsMeta).toEqual({ status: "no_findings" })
+    expect(recMock).toHaveBeenCalledTimes(1)
+    expect(outcome.recommendationsMeta.status).toBe("generated")
+    expect(outcome.analysis?.headline).toBe("The site is not SEO-ready yet")
+    expect(insertedDoc().analysis).toMatchObject({ headline: "The site is not SEO-ready yet" })
     // Provenance is recorded on the stored document.
     expect(insertedDoc().fromCache).toBe(true)
   })

@@ -122,7 +122,7 @@ describe("SEO & conversion report", () => {
     const pricing = report?.pages.find((row) => row.path === "/pricing")
     expect(pricing?.search).toBe("not_seen")
     expect(pricing?.rootCause).toContain("not an index-status check")
-    expect(report?.limitations.join(" ")).toContain("not Google Search Console")
+    expect(report?.limitations.join(" ")).toContain("open risks")
   })
 
   it("returns no report until a completed audit exists", () => {

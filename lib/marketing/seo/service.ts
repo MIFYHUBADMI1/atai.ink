@@ -27,13 +27,18 @@ import "server-only"
 import { ObjectId } from "mongodb"
 import { isFirecrawlConfigured, crawlUrlToEvidence } from "./crawl"
 import { auditWebsiteEvidence } from "./auditor"
-import { generateSeoRecommendations, isSeoRecommendationConfigured } from "./recommendations"
+import {
+  generateSeoRecommendations,
+  isSeoRecommendationConfigured,
+  type SeoAnalysisContext,
+} from "./recommendations"
 import { checkSearchVisibility } from "./search-visibility"
 import { seoAuditsCol } from "@/lib/db/collections"
 import { cryptoId } from "@/lib/store/store"
 import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logging/logger"
 import type {
+  SeoAnalysisReport,
   SeoAuditDoc,
   SeoAuditScore,
   SeoFinding,
@@ -57,6 +62,8 @@ export interface RunSeoAuditInput {
   creditsCharged?: number
   /** Project name, used only to ground AI recommendations. */
   projectName?: string
+  /** Founder business context, live analytics and search sample for the strict analysis. */
+  analysisContext?: SeoAnalysisContext
   /**
    * Called after a failed audit has been written, with its id, so the caller
    * can record the refund outcome against the stored history row.
@@ -72,6 +79,7 @@ export interface RunSeoAuditOutcome {
   findings: SeoFinding[]
   recommendations: SeoRecommendation[]
   recommendationsMeta: SeoRecommendationsMeta
+  analysis?: SeoAnalysisReport
   searchVisibility: SeoSearchVisibility
   pagesCrawled: number
   url: string
@@ -120,6 +128,7 @@ export async function runSeoAudit({
   url,
   creditsCharged = 0,
   projectName,
+  analysisContext,
   onFailedAuditPersisted,
 }: RunSeoAuditInput): Promise<RunSeoAuditOutcome> {
   const startedAt = Date.now()
@@ -127,14 +136,23 @@ export async function runSeoAudit({
 
   // 1. Crawl (guarded) + 2. deterministic audit. Any failure here is recorded
   //    as a failed audit, then rethrown so the caller refunds.
-  let prepared: { evidenceUrl: string; fromCache: boolean; result: ReturnType<typeof auditWebsiteEvidence> }
+  let prepared: {
+    evidenceUrl: string
+    fromCache: boolean
+    result: ReturnType<typeof auditWebsiteEvidence>
+    searchVisibility: SeoSearchVisibility
+  }
   try {
     if (!isFirecrawlConfigured()) throw new AppError("FIRECRAWL_UNAVAILABLE")
     const { evidence, fromCache } = await crawlUrlToEvidence(url)
+    // A preview URL may redirect to the real site. The search sample must ask
+    // about the host the site actually serves, not the address that was typed.
+    const searchVisibility = await checkSearchVisibility(evidence.finalUrl || evidence.sourceUrl || url)
     prepared = {
       evidenceUrl: evidence.sourceUrl || url,
       fromCache,
-      result: auditWebsiteEvidence(evidence),
+      result: auditWebsiteEvidence(evidence, { searchVisibility }),
+      searchVisibility,
     }
   } catch (e) {
     const code = e instanceof AppError ? e.code : undefined
@@ -161,16 +179,22 @@ export async function runSeoAudit({
     throw e
   }
 
-  // 3. AI recommendations and the live search sample are independent and
-  //    best-effort. Neither can discard the deterministic crawl.
-  const [{ recommendations, recommendationsMeta }, searchVisibility] = await Promise.all([
-    buildRecommendations({
-      projectName: projectName ?? prepared.evidenceUrl,
-      url: prepared.evidenceUrl,
-      findings: prepared.result.findings,
-    }),
-    checkSearchVisibility(prepared.evidenceUrl),
-  ])
+  // 3. AI recommendations and analysis are best-effort and cannot discard the
+  //    deterministic crawl. The live search sample is part of the evidence.
+  const { recommendations, recommendationsMeta, analysis } = await buildRecommendations({
+    projectName: projectName ?? prepared.evidenceUrl,
+    url: prepared.evidenceUrl,
+    findings: prepared.result.findings,
+    context: {
+      ...(analysisContext ?? {}),
+      searchVisibility: prepared.searchVisibility,
+      score: {
+        value: prepared.result.auditScore.value,
+        ...prepared.result.score,
+      },
+    },
+  })
+  const searchVisibility = prepared.searchVisibility
 
   const completedAt = Date.now()
   const doc: SeoAuditDoc = {
@@ -185,6 +209,7 @@ export async function runSeoAudit({
     auditScore: prepared.result.auditScore,
     ...(recommendations.length > 0 ? { recommendations } : {}),
     recommendationsMeta,
+    ...(analysis ? { analysis } : {}),
     searchVisibility,
     pagesCrawled: prepared.result.pagesCrawled,
     creditsCharged,
@@ -228,6 +253,7 @@ export async function runSeoAudit({
     findings: prepared.result.findings,
     recommendations,
     recommendationsMeta,
+    ...(analysis ? { analysis } : {}),
     searchVisibility,
     pagesCrawled: prepared.result.pagesCrawled,
     url: doc.url,
@@ -244,7 +270,12 @@ async function buildRecommendations(input: {
   projectName: string
   url: string
   findings: SeoFinding[]
-}): Promise<{ recommendations: SeoRecommendation[]; recommendationsMeta: SeoRecommendationsMeta }> {
+  context?: SeoAnalysisContext
+}): Promise<{
+  recommendations: SeoRecommendation[]
+  recommendationsMeta: SeoRecommendationsMeta
+  analysis?: SeoAnalysisReport
+}> {
   const failing = input.findings.filter((f) => f.status === "fail")
   if (failing.length === 0) {
     return { recommendations: [], recommendationsMeta: { status: "no_findings" } }
@@ -254,11 +285,12 @@ async function buildRecommendations(input: {
   }
   try {
     const generated = await generateSeoRecommendations(input)
-    if (generated.recommendations.length === 0) {
+    if (generated.recommendations.length === 0 && !generated.analysis) {
       return { recommendations: [], recommendationsMeta: { status: "unavailable" } }
     }
     return {
       recommendations: generated.recommendations,
+      ...(generated.analysis ? { analysis: generated.analysis } : {}),
       recommendationsMeta: { status: "generated", model: generated.model, generatedAt: Date.now() },
     }
   } catch (e) {

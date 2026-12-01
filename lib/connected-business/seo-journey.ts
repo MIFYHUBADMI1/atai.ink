@@ -5,7 +5,7 @@ import type {
   IntakeStageStatus,
   IntakeWebsiteReading,
 } from "@/lib/types/business-intake"
-import type { SeoFinding, SeoSearchVisibility } from "@/lib/types/db"
+import type { SeoAnalysisReport, SeoFinding, SeoSearchVisibility } from "@/lib/types/db"
 import type {
   SeoOptimizationPage,
   SeoOptimizationReport,
@@ -203,6 +203,7 @@ export interface SeoJourneyDiagnosis {
 
 export interface SeoJourneyView {
   businessId: string
+  analysis: SeoAnalysisReport | null
   hostname: string | null
   verified: boolean
   stages: SeoJourneyStage[]
@@ -226,6 +227,7 @@ export interface SeoJourneyInput {
   auditStatus: "completed" | "failed" | null
   auditCreatedAt?: number | null
   report: SeoOptimizationReport | null
+  analysis?: SeoAnalysisReport | null
   analytics: ProductSummary
   auditEnabled: boolean
   auditReady: boolean
@@ -315,7 +317,7 @@ function evidenceSources(input: SeoJourneyInput): SeoEvidenceSource[] {
         : !input.auditReady
           ? "Prove the domain first"
           : report
-            ? `Score ${report.health.score ?? "not available"}/100 · ${counted(report.health.pagesCrawled, "page")}`
+            ? `${counted(report.health.pagesCrawled, "page")} crawled`
             : input.auditStatus === "failed"
               ? "The last crawl failed"
               : "No completed crawl yet",
@@ -324,7 +326,7 @@ function evidenceSources(input: SeoJourneyInput): SeoEvidenceSource[] {
         : !input.auditReady
           ? "The audit reads only an address you have proved you own. Finish the domain step, then run the crawl."
           : report
-            ? `${counted(report.health.pass, "check")} passed, ${counted(report.health.fail, "check")} need attention and ${counted(report.health.notObserved, "check")} were not observed.`
+            ? "The crawl is complete. Its findings and the strict analysis are in Understand the Business."
             : "Run the bounded crawl against the address you proved. It charges the configured audit price and refunds a failed crawl.",
       ...(input.auditCreatedAt ? { observedAt: input.auditCreatedAt } : {}),
     },
@@ -592,7 +594,7 @@ function diagnosisPage(page: SeoOptimizationPage, reading: IntakeWebsiteReading 
     observed,
     possibleExplanation: page.rootCause,
     needsInvestigation:
-      "Check anything this crawl did not measure: Core Web Vitals, mobile usability, redirect chains, HTTP status and structured data. A technical finding is not proof that it caused a conversion change.",
+      "Treat this as a real problem until the fix is verified. Check the page again after the change.",
     fix: page.fix,
   }
 }
@@ -742,7 +744,7 @@ function stageSummary(
   opportunityItems: SeoOpportunity[],
 ): string {
   if (id === "discover") {
-    return `${counted(summary.pagesRead, "page")} read · ${summary.pagesCrawled === null ? "no crawl" : `${counted(summary.pagesCrawled, "page")} crawled`} · ${summary.seoScore === null ? "score not available" : `score ${summary.seoScore}/100`}`
+    return `${counted(summary.pagesRead, "page")} read · ${summary.pagesCrawled === null ? "no crawl" : `${counted(summary.pagesCrawled, "page")} crawled`} · ${summary.completedSources} of ${summary.totalSources} sources ready`
   }
   if (id === "understand") {
     return understandingView.available
@@ -804,6 +806,7 @@ export function buildSeoJourney(input: SeoJourneyInput): SeoJourneyView {
   const opportunityItems = opportunities(input)
   return {
     businessId: input.businessId,
+    analysis: input.analysis ?? null,
     hostname: input.hostname,
     verified: input.verified,
     stages: stages(input, summary, understandingView, diagnosisView, opportunityItems),

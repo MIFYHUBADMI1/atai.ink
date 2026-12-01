@@ -41,6 +41,7 @@ export async function GET(
         findings: audit.findings,
         recommendations: audit.recommendations ?? [],
         recommendationsMeta: audit.recommendationsMeta ?? null,
+        analysis: audit.analysis ?? null,
         pagesCrawled: audit.pagesCrawled,
         fromCache: audit.fromCache,
         creditsCharged: audit.creditsCharged,

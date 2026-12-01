@@ -9,19 +9,24 @@ import "server-only"
  * same evidence yields the same findings (the roadmap's "audit
  * reproducibility" acceptance criterion).
  *
- * Trust rules (carried over from the Phase 2 metric-trust policy):
- *  - A check is only `pass`/`fail` when the evidence actually shows the field.
- *  - When the evidence does not carry a signal (e.g. canonical, robots.txt),
- *    the finding is `not_observed` with a note — it is NEVER guessed or shown
- *    as a failure. This surface does not claim search rankings or traffic.
- *  - `not_observed` findings are also excluded from the score, so unavailable
- *    evidence can never lower a site's score.
+ * Strict rules:
+ *  - A check is `pass` only when the evidence actually shows the field.
+ *  - A required signal this crawl cannot verify (canonical, robots.txt,
+ *    unique titles/descriptions on a one-page crawl) is recorded as a failure
+ *    with an explicit "not verified" note. Treating an unverified foundation
+ *    as neutral let a one-page crawl score 100, which is not honest.
+ *  - A site with fewer than five public, crawlable pages is not considered
+ *    SEO-ready, and its score is capped accordingly.
+ *  - The audit looks for problems first. It does not hand out praise or claim
+ *    search rankings, traffic or conversions.
  *
  * v1.2: every inspected page is analysed (not just the entry page), and titles
  * / meta descriptions repeated across pages produce duplicate findings.
+ * v1.3: strict scoring, five-page minimum and site-restricted search result.
  */
 
 import type { WebsiteEvidence, FirecrawlPageEvidence } from "@/lib/integrations/firecrawl/types"
+import type { SeoSearchVisibility } from "@/lib/types/db"
 import type {
   SeoAuditScore,
   SeoFinding,
@@ -115,11 +120,11 @@ function duplicateFinding(
 ): SeoFinding {
   const withValue = observed.filter((o) => o.value)
   if (totalPages < 2 || withValue.length < 2) {
-    return finding(id, label, "not_observed", severity, "metadata", {
+    return finding(id, label, "fail", severity, "metadata", {
       note:
         totalPages < 2
-          ? "Only one page was inspected, so repeats cannot be compared across pages."
-          : "Too few pages carried this field to compare across pages.",
+          ? "Only one page was inspected, so uniqueness cannot be verified. Treat this as an open SEO risk."
+          : "Too few pages carried this field to compare across pages. Treat this as an open SEO risk.",
     })
   }
 
@@ -146,7 +151,10 @@ function duplicateFinding(
  * pages. Each finding records the concrete observed value so the UI can show
  * WHY it passed/failed, and never implies a measurement Atai did not make.
  */
-export function auditWebsiteEvidence(evidence: WebsiteEvidence): SeoAuditResult {
+export function auditWebsiteEvidence(
+  evidence: WebsiteEvidence,
+  options: { searchVisibility?: SeoSearchVisibility | null } = {},
+): SeoAuditResult {
   const pages = evidence.pages ?? []
   const pageCount = pages.length
   const findings: SeoFinding[] = []
@@ -229,12 +237,12 @@ export function auditWebsiteEvidence(evidence: WebsiteEvidence): SeoAuditResult 
     finding(
       "headings",
       "Headings present",
-      headingPages.length > 0 ? "pass" : "not_observed",
-      "low",
+      headingPages.length > 0 ? "pass" : "fail",
+      "medium",
       "structure",
       {
-        observed: headingPages.length > 0 ? `${headingPages.length} of ${pageCount} pages expose headings` : undefined,
-        note: headingPages.length > 0 ? undefined : "The crawler could not read heading structure.",
+        observed: headingPages.length > 0 ? `${headingPages.length} of ${pageCount} pages expose headings` : "No heading structure was observed.",
+        note: headingPages.length > 0 ? undefined : "Add a clear H1 and section headings so search engines and visitors can understand each page.",
       },
     ),
   )
@@ -245,12 +253,12 @@ export function auditWebsiteEvidence(evidence: WebsiteEvidence): SeoAuditResult 
     finding(
       "internal_links",
       "Internal links",
-      linkPages.length > 0 ? "pass" : "not_observed",
-      "low",
+      linkPages.length > 0 ? "pass" : "fail",
+      "medium",
       "links",
       {
-        observed: linkPages.length > 0 ? `Links detected on ${linkPages.length} of ${pageCount} pages` : undefined,
-        note: linkPages.length > 0 ? undefined : "No internal links were detected on the inspected pages.",
+        observed: linkPages.length > 0 ? `Links detected on ${linkPages.length} of ${pageCount} pages` : "No internal links were detected.",
+        note: linkPages.length > 0 ? undefined : "Add crawlable links between the pages so search engines can discover the site's content.",
       },
     ),
   )
@@ -279,18 +287,23 @@ export function auditWebsiteEvidence(evidence: WebsiteEvidence): SeoAuditResult 
     ),
   )
 
-  // 7. Site breadth
+  // 7. Site breadth. Five public, crawlable pages is the minimum this audit
+  // treats as an SEO-ready site. A one-page site cannot demonstrate a content
+  // architecture, unique page metadata or internal discovery.
   const pagesCrawled = evidence.usage?.pagesCrawled ?? pageCount
   findings.push(
     finding(
       "site_breadth",
-      "Multiple pages reachable",
-      pagesCrawled > 1 ? "pass" : "not_observed",
-      "info",
+      "At least five public pages reachable",
+      pagesCrawled >= 5 ? "pass" : "fail",
+      "critical",
       "crawlability",
       {
         observed: `${pagesCrawled} page${pagesCrawled === 1 ? "" : "s"} crawled`,
-        note: pagesCrawled > 1 ? undefined : "Only the entry page was reachable during this bounded crawl.",
+        note:
+          pagesCrawled >= 5
+            ? undefined
+            : "A site needs at least five public, crawlable pages before it can be considered SEO-ready. Add the pages that answer a visitor's real questions.",
       },
     ),
   )
@@ -319,17 +332,60 @@ export function auditWebsiteEvidence(evidence: WebsiteEvidence): SeoAuditResult 
     duplicateFinding("duplicate_descriptions", "Unique meta descriptions", "low", descriptions, pageCount),
   )
 
-  // 11/12. Signals the crawler does NOT capture — explicitly not_observed,
-  // never fabricated. (Rankings, robots.txt, sitemap, canonical, social tags.)
+  // 11/12. Required signals this crawl does not capture. They are risks, not
+  // neutral unknowns: the audit must not imply they were checked.
   findings.push(
-    finding("canonical", "Canonical URL", "not_observed", "info", "metadata", { note: "The crawler does not read the <link rel=canonical> tag." }),
-    finding("robots", "robots.txt / sitemap", "not_observed", "info", "crawlability", { note: "Indexing directives are not fetched in this bounded, read-only audit." }),
+    finding("canonical", "Canonical URL", "fail", "high", "metadata", {
+      observed: "Not verified by this crawl.",
+      note: "The current crawl cannot read the <link rel=canonical> tag. Check it manually before treating this site as SEO-ready.",
+    }),
+    finding("robots", "robots.txt / sitemap", "fail", "high", "crawlability", {
+      observed: "Not verified by this crawl.",
+      note: "The current crawl does not fetch robots.txt or the sitemap. Check that search engines are allowed to crawl and that a sitemap is published.",
+    }),
   )
 
+  // 13. Site-restricted search sample. No result is a visibility problem, not
+  // a neutral unknown. A provider outage is recorded separately as not
+  // observed so a broken search provider cannot be blamed on the site.
+  const search = options.searchVisibility
+  findings.push(
+    finding(
+      "search_visibility",
+      "Site appears in a site-restricted search sample",
+      !search || search.status === "unavailable"
+        ? "not_observed"
+        : search.results.length > 0
+          ? "pass"
+          : "fail",
+      "high",
+      "crawlability",
+      {
+        observed:
+          !search || search.status === "unavailable"
+            ? "The search sample could not be checked."
+            : search.results.length > 0
+              ? `${search.results.length} page${search.results.length === 1 ? "" : "s"} returned for ${search.query}.`
+              : `No page was returned for ${search.query}.`,
+        note:
+          !search || search.status === "unavailable"
+            ? "The search provider was unavailable. This is not counted against the site, but visibility remains unverified."
+            : search.results.length > 0
+              ? undefined
+              : "The site did not appear in a site-restricted search sample. Treat this as a serious visibility gap until the pages are indexed and discoverable.",
+      },
+    ),
+  )
+
+  const auditScore = calculateSeoScore(findings)
+  const cap = pagesCrawled < 5 ? 30 : 99
   return {
     findings,
     score: summarize(findings),
-    auditScore: calculateSeoScore(findings),
+    auditScore: {
+      ...auditScore,
+      value: auditScore.value === null ? null : Math.min(auditScore.value, cap),
+    },
     pagesCrawled,
   }
 }

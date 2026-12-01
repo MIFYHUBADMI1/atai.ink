@@ -27,8 +27,8 @@ import { toast } from "sonner"
 
 import { AssessmentReport } from "@/components/existing-business/assessment-report"
 import { Chip, SectionCard } from "@/components/connected-business/page-ui"
-import { SeoAuditResults, type SeoAuditView, type SeoPanelState } from "@/components/marketing/seo-audit-panel"
-import { SiteReadingResult } from "@/components/connected-business/site-reading-card"
+import { type SeoPanelState } from "@/components/marketing/seo-audit-panel"
+import { SeoAnalysisPanel } from "@/components/connected-business/seo-analysis-panel"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { formatTimestamp } from "@/lib/client/format"
 import { cn } from "@/lib/utils"
@@ -582,7 +582,7 @@ export function SeoConversionJourney({
   assessment: BusinessAssessment | null
   auditPanel: SeoPanelState
 }) {
-  const [active, setActive] = useState<SeoJourneyStageId>("discover")
+  const [active, setActive] = useState<SeoJourneyStageId>(() => (journey.analysis ? "understand" : "discover"))
   const [completed, setCompleted] = useState<Set<SeoJourneyStageId>>(new Set())
   const [suggestions, setSuggestions] = useState<SeoSuggestionSummary[]>([])
   const [suggestionsError, setSuggestionsError] = useState<string | null>(null)
@@ -598,16 +598,7 @@ export function SeoConversionJourney({
     message?: string
   }>({ stage: "idle" })
   const [deepBusy, setDeepBusy] = useState(false)
-  const [deepAudit, setDeepAudit] = useState<SeoAuditView | null>(auditPanel.latest)
-  const [deepReading, setDeepReading] = useState<IntakeWebsiteReading | null>(reading)
   const auditIntentRef = useRef<string | null>(null)
-
-  useEffect(() => {
-    setDeepAudit(auditPanel.latest)
-  }, [auditPanel.latest])
-  useEffect(() => {
-    setDeepReading(reading)
-  }, [reading])
 
   const stageById = useMemo(() => new Map(journey.stages.map((stage) => [stage.id, stage])), [journey.stages])
   const activeStage = stageById.get(active) ?? journey.stages[0]
@@ -617,7 +608,7 @@ export function SeoConversionJourney({
   }
 
   const siteName = journey.hostname ?? "your site"
-  const shownReading = deepReading ?? reading
+  const understandAvailable = Boolean(journey.stages.find((stage) => stage.id === "understand")?.available)
   const deepShortfall = Math.max(0, auditPanel.cost - auditPanel.available)
   const deepDisabled = !auditPanel.enabled || !auditPanel.ready || deepShortfall > 0 || deepBusy
   const readingDone =
@@ -627,6 +618,12 @@ export function SeoConversionJourney({
   const auditDone = deepRun.stage === "done"
   const auditActive = deepRun.stage === "auditing"
   const auditFailed = deepRun.stage === "failed" && deepRun.failedAt === "auditing"
+
+  useEffect(() => {
+    if (deepRun.stage !== "done" || !understandAvailable) return
+    setActive("understand")
+    requestAnimationFrame(() => document.getElementById("seo-journey")?.scrollIntoView({ block: "start" }))
+  }, [deepRun.stage, understandAvailable])
 
   async function requestData<T>(url: string, init?: RequestInit): Promise<T> {
     const response = await fetch(url, {
@@ -643,7 +640,7 @@ export function SeoConversionJourney({
     return body.data
   }
 
-  async function waitForReading(baselineCapturedAt: number): Promise<IntakeWebsiteReading | null> {
+  async function waitForReading(baselineCapturedAt: number): Promise<void> {
     const deadline = Date.now() + 180_000
     while (Date.now() < deadline) {
       const [view, latest] = await Promise.all([
@@ -658,7 +655,7 @@ export function SeoConversionJourney({
         throw new Error(view.website.error?.message ?? "The website reading failed. Try again in a moment.")
       }
       const capturedAt = Math.max(latest.reading?.capturedAt ?? 0, latest.completedAt ?? 0)
-      if (capturedAt > baselineCapturedAt) return (latest.reading as IntakeWebsiteReading | null) ?? null
+      if (capturedAt > baselineCapturedAt) return
       if (!view.website.submitted) throw new Error("This business has no website address to read.")
       await new Promise((resolve) => setTimeout(resolve, 2_500))
     }
@@ -683,39 +680,21 @@ export function SeoConversionJourney({
         body: JSON.stringify({ action: "reassess" }),
       })
       if (!started.started) toast.message("A read is already running — waiting for it to finish.")
-      const freshReading = await waitForReading(shownReading?.capturedAt ?? 0)
-      if (freshReading) setDeepReading(freshReading)
+      await waitForReading(reading?.capturedAt ?? 0)
       router.refresh()
 
       phase = "auditing"
       setDeepRun({ stage: "auditing", message: `Crawling ${siteName} and checking on-page fundamentals…` })
       if (!auditIntentRef.current) auditIntentRef.current = newAuditIntent()
       const data = await requestData<{
-        url: string
-        score: SeoAuditView["score"]
-        auditScore?: SeoAuditView["auditScore"]
-        pagesCrawled: number
-        findings: SeoAuditView["findings"]
-        searchVisibility?: SeoAuditView["searchVisibility"]
-        completedAt: number
+        score: { pass: number; fail: number }
       }>(`/api/businesses/${businessId}/seo-audit`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ requestId: auditIntentRef.current }),
       })
       auditIntentRef.current = null
-      setDeepAudit({
-        url: data.url,
-        status: "completed",
-        score: data.score,
-        auditScore: data.auditScore ?? null,
-        pagesCrawled: data.pagesCrawled,
-        findings: data.findings,
-        searchVisibility: data.searchVisibility ?? null,
-        fromCache: false,
-        createdAt: data.completedAt,
-      })
-      setDeepRun({ stage: "done", message: "Both steps finished. The reading and audit results are below." })
+      setDeepRun({ stage: "done", message: "Both steps finished. Opening the strict analysis…" })
       toast.success(`Deep audit complete — ${data.score.pass} passed, ${data.score.fail} to improve.`)
       router.refresh()
     } catch (error) {
@@ -894,7 +873,7 @@ export function SeoConversionJourney({
                   onClick={() => void runDeepAudit()}
                   disabled={deepDisabled}
                   className="w-full sm:w-auto"
-                  aria-label={`${deepAudit ? "Re-run" : "Run"} deep SEO audit and reading of ${siteName}`}
+                  aria-label={`${auditPanel.latest ? "Re-run" : "Run"} deep SEO audit and reading of ${siteName}`}
                   title={
                     !auditPanel.enabled
                       ? "SEO audits are switched off."
@@ -914,7 +893,7 @@ export function SeoConversionJourney({
                     ? deepRun.stage === "auditing"
                       ? "Auditing…"
                       : "Reading site…"
-                    : deepAudit
+                    : auditPanel.latest
                       ? "Re-run deep audit"
                       : "Run deep audit"}
                   {auditPanel.cost > 0 ? <span className="ml-1 opacity-80">· {auditPanel.cost} credits</span> : null}
@@ -953,11 +932,9 @@ export function SeoConversionJourney({
                 <EvidenceCard key={source.id} source={source} />
               ))}
             </div>
-            <div className="mt-5 grid grid-cols-2 gap-2 border-t border-border/70 pt-4 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="mt-5 grid grid-cols-2 gap-2 border-t border-border/70 pt-4 sm:grid-cols-4">
               <MiniStat label="Pages read" value={n(journey.evidence.summary.pagesRead)} />
               <MiniStat label="Pages crawled" value={journey.evidence.summary.pagesCrawled === null ? "—" : n(journey.evidence.summary.pagesCrawled)} />
-              <MiniStat label="SEO score" value={journey.evidence.summary.seoScore === null ? "—" : `${journey.evidence.summary.seoScore}/100`} />
-              <MiniStat label="To improve" value={journey.evidence.summary.failedChecks === null ? "—" : n(journey.evidence.summary.failedChecks)} />
               <MiniStat label="Sessions" value={n(journey.evidence.summary.analyticsSessions)} />
               <MiniStat label="Exits" value={n(journey.evidence.summary.analyticsExits)} />
             </div>
@@ -1020,35 +997,6 @@ export function SeoConversionJourney({
               </div>
             ) : null}
 
-            {shownReading ? (
-              <section className="mt-5 border-t border-border/70 pt-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold">Reading results</h3>
-                  <Chip>
-                    {shownReading.pages.length} page{shownReading.pages.length === 1 ? "" : "s"}
-                  </Chip>
-                </div>
-                <div className="mt-3">
-                  <SiteReadingResult reading={shownReading} hostname={journey.hostname} />
-                </div>
-              </section>
-            ) : null}
-
-            {deepAudit ? (
-              <section className="mt-5 border-t border-border/70 pt-4">
-                <h3 className="text-sm font-semibold">Deep SEO audit results</h3>
-                <div className="mt-3">
-                  <SeoAuditResults latest={deepAudit} />
-                </div>
-              </section>
-            ) : null}
-
-            {!shownReading && !deepAudit && !deepBusy ? (
-              <p className="mt-4 text-sm leading-6 text-muted-foreground">
-                No reading or audit results yet. Run the deep audit to collect both in order.
-              </p>
-            ) : null}
-
             <div className="mt-4">
               <StageFooter
                 next={nextStageFor("discover")}
@@ -1067,8 +1015,8 @@ export function SeoConversionJourney({
       {active === "understand" ? (
         <SectionCard
           icon={BookOpenCheck}
-          title="What the business looks like today"
-          description="The stored assessment is shown as history. Fresh website evidence decides what is still current."
+          title="The strict assessment and the business behind it"
+          description="The crawl, search sample and live analytics are checked against the stored business context. Problems come first."
         >
           {!journey.understanding.available ? (
             <StageEmpty
@@ -1083,6 +1031,25 @@ export function SeoConversionJourney({
             />
           ) : (
             <div className="flex flex-col gap-5">
+              {journey.analysis ? (
+                <SeoAnalysisPanel
+                  analysis={journey.analysis}
+                  score={journey.evidence.summary.seoScore}
+                  pagesCrawled={journey.evidence.summary.pagesCrawled ?? 0}
+                />
+              ) : auditPanel.latest ? (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
+                  <p className="text-sm font-medium">This audit predates the strict analysis.</p>
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                    Re-run the deep audit in Discover &amp; Scan so the findings, analytics and business context can be
+                    assessed together.
+                  </p>
+                  <Button type="button" size="sm" className="mt-2" onClick={() => goTo("discover")}>
+                    Open Discover &amp; Scan
+                  </Button>
+                </div>
+              ) : null}
+
               <FreshnessBanner understanding={journey.understanding} />
 
               {journey.understanding.previousUnderstanding ? (
@@ -1254,19 +1221,6 @@ export function SeoConversionJourney({
                     ))}
                   </ul>
                 </section>
-              ) : null}
-
-              {journey.diagnosis.limitations.length ? (
-                <details className="border-t border-border/70 pt-4">
-                  <summary className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">
-                    What this report cannot see
-                  </summary>
-                  <ul className="mt-2 flex list-disc flex-col gap-1 pl-4 text-xs leading-5 text-muted-foreground">
-                    {journey.diagnosis.limitations.map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
-                  </ul>
-                </details>
               ) : null}
 
               <StageFooter

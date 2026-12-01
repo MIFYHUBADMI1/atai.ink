@@ -12,6 +12,7 @@ import { SeoConversionJourney } from "./seo-journey"
 import { buildSeoJourney } from "@/lib/connected-business/seo-journey"
 import { emptyProductSummary } from "@/lib/analytics/product/summary"
 import type { BusinessAssessment, IntakeWebsiteReading } from "@/lib/types/business-intake"
+import type { SeoAnalysisReport } from "@/lib/types/db"
 
 const reading: IntakeWebsiteReading = {
   capturedAt: 2_000_000,
@@ -34,6 +35,34 @@ const assessment: BusinessAssessment = {
   actionPlan: [],
   openQuestions: [],
   evidence: { websiteAnalysed: true, pagesCrawled: 1, ownerDescription: true, domainVerified: true },
+}
+
+const analysis: SeoAnalysisReport = {
+  headline: "The site is not SEO-ready yet",
+  verdict: "The crawl found a missing page title and could not verify every required signal.",
+  scoreExplanation: "Only one page was crawled, so the score is capped.",
+  mostCriticalFinding: {
+    title: "Only one public page",
+    whyItMatters: "A one-page site cannot demonstrate a content architecture.",
+    evidence: "1 page crawled.",
+    action: "Publish at least five useful pages.",
+    findingIds: ["site_breadth"],
+  },
+  issues: [
+    {
+      title: "Too few public pages",
+      severity: "critical",
+      evidence: "1 page crawled.",
+      whyItMatters: "Search engines have almost nothing to rank.",
+      action: "Publish the pages that answer customer questions.",
+      findingIds: ["site_breadth"],
+    },
+  ],
+  risks: ["The site remains hard to discover."],
+  whereToWork: [
+    { area: "Site breadth", why: "There is almost no content.", action: "Add five useful pages.", findingIds: ["site_breadth"] },
+  ],
+  nextSteps: ["Publish the missing pages.", "Re-run the audit."],
 }
 
 describe("SeoConversionJourney", () => {
@@ -71,15 +100,16 @@ describe("SeoConversionJourney", () => {
     expect(html).toContain("Fresh evidence, collected in order")
     expect(html).toContain("Run deep audit")
     expect(html).toContain("Reading + audit · example.com")
-    expect(html).toContain("Reading results")
     expect(html).toContain("Continue to Understand the Business")
+    expect(html).not.toContain("Reading results")
+    expect(html).not.toContain("Deep SEO audit results")
     expect(html).not.toContain("No audit yet")
     expect(html).not.toContain("Read again")
     expect(html).not.toContain("Now that the evidence is in")
     expect(html).not.toContain("Suggestion files")
   })
 
-  it("shows stored reading and audit results without the empty audit card", () => {
+  it("opens Understand on the strict analysis when one exists", () => {
     const analytics = emptyProductSummary(30)
     const journey = buildSeoJourney({
       businessId: "biz_1",
@@ -89,6 +119,7 @@ describe("SeoConversionJourney", () => {
       assessment,
       auditStatus: "completed",
       report: null,
+      analysis,
       analytics,
       auditEnabled: true,
       auditReady: true,
@@ -118,10 +149,11 @@ describe("SeoConversionJourney", () => {
       />,
     )
 
-    expect(html).toContain("Reading results")
-    expect(html).toContain("Deep SEO audit results")
-    expect(html).toContain("Title tag")
-    expect(html).toContain("1 to improve")
+    expect(html).toContain("Strict SEO assessment")
+    expect(html).toContain("Most critical finding")
+    expect(html).toContain("Issues found")
+    expect(html).toContain("What to do next")
+    expect(html).not.toContain("Reading results")
     expect(html).not.toContain("No audit yet")
   })
 })

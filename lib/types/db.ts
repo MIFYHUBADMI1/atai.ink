@@ -696,6 +696,53 @@ export interface SeoRecommendation {
   origin: "ai_generated_from_observed_findings"
 }
 
+export type SeoAnalysisSeverity = "critical" | "high" | "medium" | "low"
+
+/** One problem the strict SEO analysis is prepared to name. */
+export interface SeoAnalysisIssue {
+  title: string
+  severity: SeoAnalysisSeverity
+  /** The observed finding or analytics fact this issue rests on. */
+  evidence: string
+  whyItMatters: string
+  action: string
+  findingIds: string[]
+  pages?: string[]
+}
+
+/** A place to work next, tied back to the checks that justify it. */
+export interface SeoAnalysisPriority {
+  area: string
+  why: string
+  action: string
+  findingIds: string[]
+}
+
+export interface SeoAnalysisMostCritical {
+  title: string
+  whyItMatters: string
+  evidence: string
+  action: string
+  findingIds: string[]
+}
+
+/**
+ * Strict, founder-facing SEO assessment generated from the deterministic
+ * findings, the live analytics read and the founder's own business context.
+ * It is guidance, not a ranking or traffic measurement, and it is never shown
+ * as a perfect score when the crawl could not verify every required signal.
+ */
+export interface SeoAnalysisReport {
+  headline: string
+  verdict: string
+  scoreExplanation: string
+  mostCriticalFinding: SeoAnalysisMostCritical
+  issues: SeoAnalysisIssue[]
+  risks: string[]
+  whereToWork: SeoAnalysisPriority[]
+  nextSteps: string[]
+}
+
 /**
  * Refund state for a charged run that did not complete. `pending` means the
  * failed audit is stored but the reversal has not been confirmed yet — the
@@ -761,6 +808,8 @@ export interface SeoAuditDoc {
   recommendations?: SeoRecommendation[]
   /** Why recommendations are present/absent — never inferred by the UI. */
   recommendationsMeta?: SeoRecommendationsMeta
+  /** Strict analysis generated from the findings, analytics and business context. */
+  analysis?: SeoAnalysisReport
   /** What the built-in search provider returned for this site, when checked. */
   searchVisibility?: SeoSearchVisibility
   /** Pages the crawl actually covered (breadth). */

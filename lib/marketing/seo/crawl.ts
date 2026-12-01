@@ -42,7 +42,9 @@ export async function crawlUrlToEvidence(url: string): Promise<CrawlResult> {
 
   try {
     // Bounded single-site smart crawl; no screenshots to keep cost/size small.
-    const evidence = await crawlWebsite(safe.toString(), { includeScreenshots: false, maxPages: 8 })
+    // Twelve pages is enough to judge breadth honestly without turning one
+    // audit into an unbounded site mirror.
+    const evidence = await crawlWebsite(safe.toString(), { includeScreenshots: false, maxPages: 12, fresh: true })
     return { evidence, fromCache: evidence.usage?.cached === true }
   } catch (e) {
     logger.warn("marketing.seo.crawl", "crawl failed", {

@@ -53,13 +53,14 @@ export async function checkSearchVisibility(url: string): Promise<SeoSearchVisib
     return unavailable(query, "Search visibility is not connected right now. The crawl findings are still valid.")
   }
 
-  try {
+  async function search(query: string, includeDomains?: string[]): Promise<SeoSearchVisibilityResult[]> {
     const response = await searchMultiSource(query, {
       sources: ["web"],
       limit: SEARCH_LIMIT,
       timeoutMs: SEARCH_TIMEOUT_MS,
+      ...(includeDomains ? { includeDomains } : {}),
     })
-    const results: SeoSearchVisibilityResult[] = (response.data.web ?? [])
+    return (response.data.web ?? [])
       .filter((result) => result.url && belongsToSite(result.url, siteHost))
       .slice(0, SEARCH_LIMIT)
       .map((result) => ({
@@ -69,22 +70,52 @@ export async function checkSearchVisibility(url: string): Promise<SeoSearchVisib
           ? { description: result.description.trim().slice(0, MAX_DESCRIPTION) }
           : {}),
       }))
+  }
 
-    return {
-      status: "observed",
-      query,
-      results,
-      note:
-        results.length > 0
-          ? `A sample of what the built-in search provider returned for ${query} at this moment. It is not Google Search Console and it does not measure ranking position.`
-          : `The built-in search provider returned no pages for ${query} in this sample. That is not proof the site is missing from search.`,
-      checkedAt: Date.now(),
-    }
+  let results: SeoSearchVisibilityResult[] = []
+  let providerAnswered = false
+  let restrictedRetry = false
+
+  try {
+    results = await search(query)
+    providerAnswered = true
   } catch (error) {
-    logger.warn("marketing.seo.searchVisibility", "search visibility check failed", {
+    logger.warn("marketing.seo.searchVisibility", "site: search failed", {
       host: siteHost,
       message: error instanceof Error ? error.message : String(error),
     })
+  }
+
+  // A site: query can come back empty even when the site is discoverable.
+  // Retry once with the provider's domain restriction, which is the second
+  // documented way to keep the sample on this website.
+  if (results.length === 0) {
+    try {
+      results = await search(siteHost, [siteHost])
+      providerAnswered = true
+      restrictedRetry = true
+    } catch (error) {
+      logger.warn("marketing.seo.searchVisibility", "domain-restricted search failed", {
+        host: siteHost,
+        message: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+
+  if (!providerAnswered) {
     return unavailable(query, "Search visibility could not be checked right now. The crawl findings are still valid.")
+  }
+
+  return {
+    status: "observed",
+    query,
+    results,
+    note:
+      results.length > 0
+        ? restrictedRetry
+          ? `The site: search returned nothing, but a domain-restricted search found ${results.length} page${results.length === 1 ? "" : "s"} on ${siteHost}. This is a sample, not a ranking position.`
+          : `A sample of what the built-in search provider returned for ${query} at this moment. It is not Google Search Console and it does not measure ranking position.`
+        : `No page from ${siteHost} was returned by the site: search or the domain-restricted retry. Treat this as a serious visibility gap until the pages are indexed and discoverable.`,
+    checkedAt: Date.now(),
   }
 }

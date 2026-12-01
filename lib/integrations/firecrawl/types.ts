@@ -45,4 +45,7 @@ export interface FirecrawlOptions {
    * because the SEO auditor wants the whole document; the business read turns
    * it on so the founder (and the model) get the page's actual content. */
   mainContentOnly?: boolean
+  /** Ignore the stored 7-day read and crawl the site again. Used by an explicit
+   * audit run, where a stale snapshot would hide pages added since the read. */
+  fresh?: boolean
 }

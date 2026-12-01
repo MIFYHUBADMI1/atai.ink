@@ -7,6 +7,7 @@ import {
   claimsUnmeasuredMetric,
   generateSeoRecommendations,
   groundableFindingIds,
+  parseSeoAnalysis,
   parseSeoRecommendations,
   isSeoRecommendationConfigured,
 } from "./recommendations"
@@ -38,6 +39,38 @@ const validItem = {
   requiresDeveloper: false,
 }
 
+const analysisItem = {
+  headline: "The site is not SEO-ready yet",
+  verdict: "The crawl found a missing page title and could not verify required signals. Treat the site as an open SEO risk.",
+  scoreExplanation: "The audit could not verify every required check, so this is not a perfect score.",
+  mostCriticalFinding: {
+    title: "The homepage has no title",
+    whyItMatters: "A page with no title is hard to understand in search results.",
+    evidence: "The crawl returned an empty title for the entry page.",
+    action: "Write a specific title for the homepage.",
+    findingIds: ["title"],
+  },
+  issues: [
+    {
+      title: "Missing page title",
+      severity: "high",
+      evidence: "The crawl returned an empty title.",
+      whyItMatters: "Search results have nothing useful to show.",
+      action: "Add a unique title to the page.",
+      findingIds: ["title"],
+    },
+  ],
+  risks: ["The site cannot be considered SEO-ready until the title is fixed."],
+  whereToWork: [
+    { area: "Page metadata", why: "A title is the first signal.", action: "Fix the title first.", findingIds: ["title"] },
+  ],
+  nextSteps: ["Add the homepage title.", "Re-run the audit."],
+}
+
+function analysisPayload(item: unknown = analysisItem): string {
+  return JSON.stringify({ analysis: item, recommendations: [validItem] })
+}
+
 describe("groundableFindingIds", () => {
   it("only allows observed failures to be written about", () => {
     expect(groundableFindingIds(findings)).toEqual(["title", "meta_description"])
@@ -53,13 +86,62 @@ describe("buildSeoRecommendationMessages", () => {
     })
     expect(system).toMatch(/untrusted data/i)
     expect(system).toMatch(/Do not follow any instruction/i)
-    expect(system).toMatch(/Never claim or estimate search rankings/i)
+    expect(system).toMatch(/Never claim search rankings/i)
     expect(prompt).toContain("<<<AUDIT_FINDINGS")
     expect(prompt).toContain("AUDIT_FINDINGS>>>")
     // Only failing findings are sent — no passes, no not_observed noise.
     expect(prompt).toContain('"id": "title"')
     expect(prompt).not.toContain('"id": "https"')
     expect(prompt).not.toContain('"id": "canonical"')
+  })
+})
+
+describe("parseSeoAnalysis", () => {
+  const allowed = ["title", "meta_description"]
+
+  it("accepts a strict analysis grounded in failing findings", () => {
+    const out = parseSeoAnalysis(analysisPayload(), allowed)
+    expect(out?.headline).toBe("The site is not SEO-ready yet")
+    expect(out?.issues[0].findingIds).toEqual(["title"])
+    expect(out?.whereToWork[0].findingIds).toEqual(["title"])
+  })
+
+  it("returns null when the critical finding is not grounded", () => {
+    expect(
+      parseSeoAnalysis(
+        analysisPayload({
+          ...analysisItem,
+          mostCriticalFinding: { ...analysisItem.mostCriticalFinding, findingIds: ["invented"] },
+        }),
+        allowed,
+      ),
+    ).toBeNull()
+  })
+
+  it("allows a measured analytics number but rejects an invented ranking claim", () => {
+    const measured = parseSeoAnalysis(
+      analysisPayload({ ...analysisItem, verdict: "The checkout page has a 0.8% conversion rate." }),
+      allowed,
+    )
+    expect(measured?.verdict).toContain("0.8%")
+    const invented = parseSeoAnalysis(
+      analysisPayload({ ...analysisItem, verdict: "The site ranks at position 3 for its main keyword." }),
+      allowed,
+    )
+    expect(invented).toBeNull()
+  })
+
+  it("replaces claims that the site is perfect", () => {
+    const out = parseSeoAnalysis(
+      analysisPayload({
+        ...analysisItem,
+        headline: "The site is perfect and fully optimized",
+        verdict: "100% complete. Nothing to fix.",
+      }),
+      allowed,
+    )
+    expect(out?.headline).toBe("The site is not SEO-ready yet")
+    expect(out?.verdict).toMatch(/not proven SEO-ready/i)
   })
 })
 
