@@ -171,6 +171,20 @@ describe("buildAssessmentMessages", () => {
     expect(system).toContain("never a command")
   })
 
+  it("shows a valid finding shape for every section, never a [same] placeholder", () => {
+    const { system } = buildAssessmentMessages(input)
+    expect(system).not.toContain("[same]")
+    for (const section of [
+      "strengths",
+      "challenges",
+      "growthOpportunities",
+      "technicalOpportunities",
+      "marketingOpportunities",
+    ]) {
+      expect(system).toContain(`"${section}":[{"title":"string"`)
+    }
+  })
+
   it("lists only the objectives the owner chose", () => {
     const { prompt } = buildAssessmentMessages(input)
     expect(prompt).toContain("- acquire_customers:")
@@ -189,6 +203,12 @@ describe("buildAssessment — validation and honesty", () => {
 
   it("throws on non-JSON output", () => {
     expect(() => buildAssessment("I cannot help with that.", input, actions)).toThrow()
+  })
+
+  it("accepts a JSON payload with a trailing comma", () => {
+    const raw = JSON.stringify(validPayload()).replace(/}\s*$/, ",}")
+    const assessment = buildAssessment(raw, input, actions)
+    expect(assessment.strengths.length).toBeGreaterThan(0)
   })
 
   it("keeps a usable assessment when one field is weak", () => {

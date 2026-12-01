@@ -54,6 +54,8 @@ const TIMEOUT_MS = 90_000
 const MAX_PRIORITIES = 6
 const MAX_FINDINGS_PER_SECTION = 6
 const MAX_PLAN_ITEMS = 5
+const FINDING_SHAPE =
+  '{"title":"string","detail":"string","basis":"observed|inferred|owner_stated|assumption","evidence":"optional source"}'
 
 /**
  * The model is asked for one JSON object, and models do not always comply: keys
@@ -377,8 +379,11 @@ export function buildAssessmentMessages(input: AssessmentInput): { system: strin
     "",
     "OUTPUT: one raw JSON object, no prose, no markdown fences, exactly this shape:",
     '{"understanding":"string","currentPosition":"string",',
-    '"strengths":[{"title":"string","detail":"string","basis":"observed|inferred|owner_stated|assumption","evidence":"optional source"}],',
-    '"challenges":[same],"growthOpportunities":[same],"technicalOpportunities":[same],"marketingOpportunities":[same],',
+    `"strengths":[${FINDING_SHAPE}],`,
+    `"challenges":[${FINDING_SHAPE}],`,
+    `"growthOpportunities":[${FINDING_SHAPE}],`,
+    `"technicalOpportunities":[${FINDING_SHAPE}],`,
+    `"marketingOpportunities":[${FINDING_SHAPE}],`,
     '"priorities":[{"title":"string","explanation":"string","whyItMatters":"string","expectedOutcome":"string",',
     '"priority":"immediate|short_term|later","objective":"one of the declared objective ids"}],',
     '"actionPlan":{"immediate":["string"],"shortTerm":["string"],"later":["string"]},',
@@ -431,10 +436,19 @@ function extractJsonObject(raw: string): unknown {
   const start = text.indexOf("{")
   const end = text.lastIndexOf("}")
   if (start === -1 || end <= start) throw new AssessmentFormatError("no JSON object in model output")
+  const candidate = text.slice(start, end + 1)
   try {
-    return JSON.parse(text.slice(start, end + 1))
-  } catch (error) {
-    throw new AssessmentFormatError(`model output was not valid JSON (${error instanceof Error ? error.message : "parse error"})`)
+    return JSON.parse(candidate)
+  } catch (firstError) {
+    // Weak models often leave a trailing comma. That is a formatting slip, not
+    // a reason to make the founder pay for another run.
+    try {
+      return JSON.parse(candidate.replace(/,\s*([}\]])/g, "$1"))
+    } catch {
+      throw new AssessmentFormatError(
+        `model output was not valid JSON (${firstError instanceof Error ? firstError.message : "parse error"})`,
+      )
+    }
   }
 }
 
