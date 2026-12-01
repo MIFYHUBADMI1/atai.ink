@@ -107,6 +107,10 @@ export interface ProductComparison {
   conversions: ProductComparisonMetric
   conversionRate: ProductComparisonMetric
   revenueMinor: ProductComparisonMetric
+  /** False when the two windows do not share exactly one currency. */
+  revenueComparable: boolean
+  /** Present only when `revenueComparable` is true. */
+  revenueCurrency?: string
 }
 
 function matchesFilter(event: ProductEvent, filter: ProductQueryFilter): boolean {
@@ -301,8 +305,11 @@ function metric(current: number, previous: number): ProductComparisonMetric {
 }
 
 export function compareSummaries(current: ProductSummary, previous: ProductSummary): ProductComparison {
-  const currentRevenue = current.revenue.byCurrency.reduce((total, row) => total + row.totalMinor, 0)
-  const previousRevenue = previous.revenue.byCurrency.reduce((total, row) => total + row.totalMinor, 0)
+  const currentRevenue = current.revenue.byCurrency.length === 1 ? current.revenue.byCurrency[0] : undefined
+  const previousRevenue = previous.revenue.byCurrency.length === 1 ? previous.revenue.byCurrency[0] : undefined
+  const revenueComparable = Boolean(
+    currentRevenue && previousRevenue && currentRevenue.currency === previousRevenue.currency,
+  )
   return {
     currentWindowDays: current.windowDays,
     previousWindowDays: previous.windowDays,
@@ -311,6 +318,11 @@ export function compareSummaries(current: ProductSummary, previous: ProductSumma
     pageViews: metric(current.pageViews, previous.pageViews),
     conversions: metric(current.uniqueConverters, previous.uniqueConverters),
     conversionRate: metric(current.conversionRate, previous.conversionRate),
-    revenueMinor: metric(currentRevenue, previousRevenue),
+    revenueMinor: metric(
+      revenueComparable ? currentRevenue!.totalMinor : 0,
+      revenueComparable ? previousRevenue!.totalMinor : 0,
+    ),
+    revenueComparable,
+    ...(revenueComparable ? { revenueCurrency: currentRevenue!.currency } : {}),
   }
 }

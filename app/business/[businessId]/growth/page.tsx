@@ -203,6 +203,7 @@ export default async function BusinessGrowthPage({
         summary={product}
         keysHref={`/business/${business.id}/settings`}
         exportHref={`/api/businesses/${business.id}/analytics?format=csv&windowDays=${product.windowDays}`}
+        detailsHref={`/business/${business.id}/analytics?windowDays=${product.windowDays}`}
       />
 
       <SectionCard

@@ -137,9 +137,16 @@ as exact.
 
 ### The surfaces
 
-- `components/marketing/product-analytics.tsx` — one panel, rendered on
+- `components/marketing/product-analytics.tsx` — the summary panel, rendered on
   `/business/<id>/growth` and on `/project/<id>/market`. With no sessions it
   shows how to install the collector, not a grid of zeroes.
+- `/business/<id>/analytics` — the dedicated operate analytics workspace. It
+  leads with the previous-window comparison, the plain-language signals, the
+  funnel and cohort retention, then the full summary panel, entry/exit pages,
+  referrer addresses, recent session timelines and the CSV export. The funnel
+  follows the busiest entry page and the most common conversion until a
+  `?funnel=page:/,event:signup` override is supplied; `?windowDays=7|30|90`,
+  `?retention=day:7|week:6`, `?timeline=12` and `?scope=visitor` tune the rest.
 - `/project/<id>/runtime/keys` — "Create browser key" issues the publishable key
   and shows the snippet.
 - `/business/<id>/settings` — `AnalyticsKeyCard` does the same for a connected

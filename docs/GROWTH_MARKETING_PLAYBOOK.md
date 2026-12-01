@@ -431,7 +431,7 @@ Five numbers is enough. Look at them weekly, not hourly — daily numbers bounce
 
 ### Product analytics: what happens inside the app
 
-Atai can show you sessions, page views, entry and exit pages, journeys, time on page, clicks, devices, referrers, direct traffic, UTM/first-touch channels, campaigns, geography, revenue, forms, scroll depth, rage/dead clicks, funnels, retention, custom events, conversions and where people stop — but only once your app reports events. Install the analytics snippet or create a publishable browser key first. Server code can report through `@atai-group/sdk` 1.1.1 (`atai.analytics.track`) and read the same numbers (`summary`, `funnel`, `retention`, `timeline`, `query`), and the owner-scoped API can export raw CSV.
+Atai can show you sessions, page views, entry and exit pages, journeys, time on page, clicks, devices, referrers, direct traffic, UTM/first-touch channels, campaigns, geography, revenue, forms, scroll depth, rage/dead clicks, funnels, retention, custom events, conversions and where people stop — but only once your app reports events. A connected business has a dedicated **Analytics** page (`/business/<id>/analytics`) that puts the comparison, funnel, retention, entry/exit pages, referrer addresses and recent sessions above the full summary, with 7/30/90-day windows. Install the analytics snippet or create a publishable browser key first. Server code can report through `@atai-group/sdk` 1.1.1 (`atai.analytics.track`) and read the same numbers (`summary`, `funnel`, `retention`, `timeline`, `query`), and the owner-scoped API can export raw CSV.
 
 Two honesty rules matter here:
 

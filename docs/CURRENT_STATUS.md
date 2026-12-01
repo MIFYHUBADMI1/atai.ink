@@ -165,7 +165,9 @@ The build surface and the connected-business surface are intentionally isolated:
   `timeline()` and `query()`; the panel reports page views, sessions, bounce,
   median visit, journeys, clicks, devices, referrers, direct traffic, channels,
   campaigns, geography, revenue, forms, scroll, friction, intent, funnels,
-  retention, custom events and conversions, with a raw CSV export.
+  retention, custom events and conversions, with a raw CSV export. The
+  dedicated `/business/<id>/analytics` workspace leads with the previous-window
+  comparison, funnel, retention and recent sessions, then the full summary.
 - SEO audit is a real paid crawl: 100 credits by default, charged before the
   crawl, refunded exactly on failure, and only against a proved/deployed address.
 - Studio, ads, campaigns, competition research, resources, and lessons exist and

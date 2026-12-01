@@ -1,0 +1,159 @@
+import Link from "next/link"
+import { BarChart3, Download, KeyRound, TrendingUp } from "lucide-react"
+
+import { BusinessAnalyticsView } from "@/components/connected-business/business-analytics"
+import { NotConnected } from "@/components/connected-business/not-connected"
+import { Chip, PageHero } from "@/components/connected-business/page-ui"
+import { buttonVariants } from "@/components/ui/button"
+import { verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
+import { businessPageContext } from "@/lib/connected-business/page-context"
+import { getProductAnalytics, getProductComparison, getProductFunnel, getProductRetention, getProductTimeline } from "@/lib/analytics/product/service"
+import { parseFunnelSteps } from "@/lib/analytics/product/http"
+import { emptyProductSummary, type ProductSummary } from "@/lib/analytics/product/summary"
+import type {
+  ProductFunnel,
+  ProductFunnelStep,
+  ProductRetention,
+  ProductTimelineSession,
+} from "@/lib/analytics/product/insights"
+
+export const dynamic = "force-dynamic"
+
+function hostnameOf(url?: string | null): string | null {
+  if (!url) return null
+  try {
+    return new URL(url).hostname
+  } catch {
+    return null
+  }
+}
+
+function parseWindow(raw?: string): number {
+  const value = Number(raw ?? 30)
+  return Number.isFinite(value) ? Math.max(1, Math.min(90, Math.floor(value))) : 30
+}
+
+function parseRetention(raw?: string): { unit: "day" | "week"; periods: number } {
+  const [unit, periods] = (raw ?? "week:6").split(":")
+  const parsed = Number(periods ?? 6)
+  return {
+    unit: unit === "day" ? "day" : "week",
+    periods: Number.isFinite(parsed) ? Math.max(1, Math.min(12, Math.floor(parsed))) : 6,
+  }
+}
+
+function defaultFunnel(summary: ProductSummary): ProductFunnelStep[] {
+  const start = summary.entryPages[0]?.path ?? summary.topPages[0]?.path ?? "/"
+  const conversionNames = summary.conversions.slice(0, 2).map((conversion) => conversion.name)
+  const events = conversionNames.length > 0 ? conversionNames : [summary.customEvents[0]?.name ?? "signup"]
+  return [{ type: "page", value: start }, ...events.map((value) => ({ type: "event" as const, value }))]
+}
+
+export default async function BusinessAnalyticsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ businessId: string }>
+  searchParams: Promise<{ windowDays?: string; funnel?: string; retention?: string; timeline?: string; scope?: string }>
+}) {
+  const [{ businessId }, query] = await Promise.all([params, searchParams])
+  const { business, project } = await businessPageContext(businessId, "growth.read")
+
+  if (!project) return <NotConnected businessId={business.id} what="analytics" />
+
+  const windowDays = parseWindow(query.windowDays)
+  const comparison = await getProductComparison(project.id, windowDays).catch(() => null)
+  const summary = comparison?.current ?? (await getProductAnalytics(project.id, windowDays).catch(() => emptyProductSummary(windowDays)))
+
+  const steps = parseFunnelSteps(query.funnel ?? null) ?? defaultFunnel(summary)
+  const retentionOptions = parseRetention(query.retention)
+  const timelineLimit = Math.max(1, Math.min(25, Number(query.timeline ?? 12) || 12))
+  const scope = query.scope === "visitor" ? "visitor" : "session"
+
+  let funnel: ProductFunnel = { steps: [], overallConversionRate: 0, scope, sampled: false }
+  let retention: ProductRetention = { unit: retentionOptions.unit, periods: retentionOptions.periods, cohorts: [], sampled: false }
+  let timeline: ProductTimelineSession[] = []
+
+  if (summary.sessions > 0) {
+    const [funnelResult, retentionResult, timelineResult] = await Promise.all([
+      getProductFunnel(project.id, steps, { windowDays, scope }).catch(() => funnel),
+      getProductRetention(project.id, { windowDays, ...retentionOptions }).catch(() => retention),
+      getProductTimeline(project.id, { windowDays, limit: timelineLimit }).catch(() => timeline),
+    ])
+    funnel = funnelResult
+    retention = retentionResult
+    timeline = timelineResult
+  }
+
+  const verifiedHost = await verifiedHostnameForBusiness(business.id)
+  const hostname = verifiedHost ?? hostnameOf(project.intake?.website?.url ?? project.sourceUrl ?? null)
+  const keysHref = `/business/${business.id}/settings`
+  const exportHref = `/api/businesses/${business.id}/analytics?format=csv&windowDays=${windowDays}`
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHero
+        eyebrow="Analytics"
+        title={`What visitors do on ${hostname ?? business.name}`}
+        description="The whole journey in one place: acquisition, pages, clicks, revenue, funnels, retention and the sessions behind every number. Measured by the snippet or the SDK — never inferred from a third party."
+        meta={
+          <>
+            <Chip tone={summary.sessions > 0 ? "success" : "warning"}>
+              <BarChart3 className="size-3" aria-hidden />
+              {summary.sessions > 0 ? "Reporting" : "Not reporting yet"}
+            </Chip>
+            <Chip>Last {summary.windowDays} days</Chip>
+            {hostname ? <Chip tone="primary">{hostname}</Chip> : null}
+            {summary.sampled ? <Chip tone="warning">Sampled read</Chip> : null}
+          </>
+        }
+        actions={
+          <>
+            <Link href={`/business/${business.id}/growth`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              <TrendingUp className="size-3.5" aria-hidden />
+              Growth
+            </Link>
+            <Link href={keysHref} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              <KeyRound className="size-3.5" aria-hidden />
+              Browser key
+            </Link>
+            {summary.sessions > 0 ? (
+              <Link href={exportHref} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                <Download className="size-3.5" aria-hidden />
+                Export CSV
+              </Link>
+            ) : null}
+          </>
+        }
+      />
+
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Window</span>
+        {[7, 30, 90].map((days) => (
+          <Link
+            key={days}
+            href={`/business/${business.id}/analytics?windowDays=${days}`}
+            aria-current={days === windowDays ? "page" : undefined}
+            className={
+              days === windowDays
+                ? "rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground"
+                : "rounded-full border border-border px-3 py-1 text-xs text-muted-foreground hover:text-foreground"
+            }
+          >
+            {days} days
+          </Link>
+        ))}
+      </div>
+
+      <BusinessAnalyticsView
+        summary={summary}
+        comparison={comparison?.comparison ?? null}
+        funnel={funnel}
+        retention={retention}
+        timeline={timeline}
+        keysHref={keysHref}
+        exportHref={exportHref}
+      />
+    </div>
+  )
+}

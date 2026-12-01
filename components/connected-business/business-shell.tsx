@@ -6,6 +6,7 @@ import { useEffect, useId, useState } from "react"
 import {
   AppWindow,
   ArrowLeft,
+  BarChart3,
   BookOpenCheck,
   Code2,
   Compass,
@@ -52,6 +53,7 @@ export const BUSINESS_NAV = [
   { href: "/applications", label: "Applications", icon: AppWindow, tour: "nav-business-applications" },
   { href: "/reads", label: "Co-founder reads", icon: BookOpenCheck, tour: "nav-business-reads" },
   { href: "/growth", label: "Growth", icon: TrendingUp, tour: "nav-business-growth" },
+  { href: "/analytics", label: "Analytics", icon: BarChart3, tour: "nav-business-analytics" },
   { href: "/builder", label: "Builder", icon: Code2, tour: "nav-business-builder" },
   { href: "/plan", label: "Plan", icon: MessagesSquare, tour: "nav-business-plan" },
   { href: "/money", label: "Money", icon: Wallet, tour: "nav-business-money" },

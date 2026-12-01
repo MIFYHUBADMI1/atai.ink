@@ -98,4 +98,28 @@ describe("filters and comparison", () => {
     expect(comparison.sessions.current).toBe(1)
     expect(comparison.sessions.changePct).toBeNull()
   })
+
+  it("never adds different currencies into one revenue comparison", () => {
+    const conversion = (currency: string) =>
+      view("s1", "/thanks", NOW - 1_000, { kind: "conversion", name: "purchase", revenueMinor: 2500, currency })
+    const current = summariseProduct([conversion("USD")], { windowDays: 7, since: NOW - 7 * DAY })
+    const previous = summariseProduct([conversion("EUR")], { windowDays: 7, since: SINCE })
+    const comparison = compareSummaries(current, previous)
+
+    expect(comparison.revenueComparable).toBe(false)
+    expect(comparison.revenueMinor.current).toBe(0)
+    expect(comparison.revenueCurrency).toBeUndefined()
+  })
+
+  it("compares revenue when both windows share one currency", () => {
+    const conversion = (currency: string) =>
+      view("s1", "/thanks", NOW - 1_000, { kind: "conversion", name: "purchase", revenueMinor: 2500, currency })
+    const current = summariseProduct([conversion("USD")], { windowDays: 7, since: NOW - 7 * DAY })
+    const previous = summariseProduct([conversion("USD")], { windowDays: 7, since: SINCE })
+    const comparison = compareSummaries(current, previous)
+
+    expect(comparison.revenueComparable).toBe(true)
+    expect(comparison.revenueCurrency).toBe("USD")
+    expect(comparison.revenueMinor.current).toBe(2500)
+  })
 })

@@ -115,12 +115,15 @@ export function ProductAnalyticsPanel({
   summary,
   keysHref,
   exportHref,
+  detailsHref,
 }: {
   summary: ProductSummary
   /** Where the founder creates the browser key the snippet needs. */
   keysHref?: string
   /** Raw CSV export for this project/business. */
   exportHref?: string
+  /** The full analytics workspace, when this panel is a summary. */
+  detailsHref?: string
 }) {
   const hasData = summary.sessions > 0
 
@@ -130,11 +133,18 @@ export function ProductAnalyticsPanel({
       title="What visitors do"
       description="Pages they reach, where they stop, what they press — measured by the snippet you install, never by a third party."
       actions={
-        hasData ? (
-          <Chip tone={summary.sampled ? "warning" : "muted"}>
-            {summary.sampled ? "sampled" : `last ${summary.windowDays} days`}
-          </Chip>
-        ) : undefined
+        <>
+          {hasData ? (
+            <Chip tone={summary.sampled ? "warning" : "muted"}>
+              {summary.sampled ? "sampled" : `last ${summary.windowDays} days`}
+            </Chip>
+          ) : null}
+          {detailsHref ? (
+            <Link href={detailsHref} className="text-xs font-medium text-primary hover:underline">
+              Full analytics →
+            </Link>
+          ) : null}
+        </>
       }
     >
       {!hasData ? (
@@ -275,6 +285,9 @@ export function ProductAnalyticsPanel({
                   <Chip key={country.name}>
                     {country.name} · {country.sessions}
                   </Chip>
+                ))}
+                {summary.geo.regions.slice(0, 5).map((region) => (
+                  <Chip key={`region-${region.name}`}>{region.name} · {region.sessions}</Chip>
                 ))}
                 {summary.geo.cities.slice(0, 5).map((city) => (
                   <Chip key={`city-${city.name}`}>{city.name} · {city.sessions}</Chip>

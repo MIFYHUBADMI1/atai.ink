@@ -1,0 +1,154 @@
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+
+import { emptyProductSummary } from "@/lib/analytics/product/summary"
+import type { ProductComparison, ProductFunnel, ProductRetention, ProductTimelineSession } from "@/lib/analytics/product/insights"
+
+import { BusinessAnalyticsView } from "./business-analytics"
+
+const summary = {
+  ...emptyProductSummary(30),
+  sessions: 4,
+  visitors: 3,
+  pageViews: 10,
+  totalEvents: 30,
+  bounceRate: 0.25,
+  pagesPerSession: 2.5,
+  medianSessionMs: 62_000,
+  newVisitors: 2,
+  returningVisitors: 1,
+  uniqueConverters: 1,
+  conversionRate: 0.33,
+  signals: ["Pricing is where most visits stop."],
+  entryPages: [{ path: "/", sessions: 4 }],
+  exitPages: [{ path: "/pricing", sessions: 2 }],
+  referrerUrls: [{ host: "google.com", url: "https://google.com/search?q=atai", sessions: 2, visitors: 2 }],
+  topPages: [{ path: "/", views: 5, visitors: 3, exits: 1 }],
+  conversions: [{ name: "purchase", count: 1 }],
+  scroll: {
+    samples: 3,
+    averageDepth: 60,
+    p50Depth: 58,
+    p90Depth: 90,
+    byPage: [{ path: "/", samples: 3, averageDepth: 60 }],
+  },
+  forms: [{ id: "checkout", started: 2, submitted: 1, abandoned: 1, errors: 0, completionRate: 0.5 }],
+  engagement: {
+    rageClicks: 2,
+    deadClicks: 1,
+    topRageTargets: [{ label: "Pay now", path: "/checkout", count: 2 }],
+    topDeadTargets: [{ label: "div", path: "/", count: 1 }],
+  },
+  heatmap: [{ path: "/checkout", xPct: 40, yPct: 60, count: 2 }],
+  intent: { averageScore: 70, high: 1, medium: 2, low: 1 },
+  revenue: {
+    totalMinor: 1999,
+    currency: "USD",
+    byCurrency: [{ currency: "USD", totalMinor: 1999, conversions: 1 }],
+    averageOrderValueMinor: 1999,
+  },
+}
+
+const comparison: ProductComparison = {
+  currentWindowDays: 30,
+  previousWindowDays: 30,
+  sessions: { current: 4, previous: 2, changePct: 100 },
+  visitors: { current: 3, previous: 2, changePct: 50 },
+  pageViews: { current: 10, previous: 5, changePct: 100 },
+  conversions: { current: 1, previous: 0, changePct: null },
+  conversionRate: { current: 0.33, previous: 0, changePct: null },
+  revenueMinor: { current: 1999, previous: 0, changePct: null },
+  revenueComparable: true,
+  revenueCurrency: "USD",
+}
+
+const funnel: ProductFunnel = {
+  steps: [
+    { index: 0, label: "/", reached: 4, conversionRate: 1, dropped: 0, dropOffRate: 0 },
+    { index: 1, label: "purchase", reached: 2, conversionRate: 0.5, dropped: 2, dropOffRate: 0.5 },
+  ],
+  overallConversionRate: 0.5,
+  scope: "session",
+  sampled: false,
+}
+
+const retention: ProductRetention = {
+  unit: "week",
+  periods: 3,
+  cohorts: [{ cohort: "2026-W20", users: 4, retained: [4, 2, 1] }],
+  sampled: false,
+}
+
+const timeline: ProductTimelineSession[] = [
+  {
+    sessionId: "s1",
+    visitorId: "v1",
+    startedAt: Date.UTC(2026, 10, 20, 10, 0),
+    endedAt: Date.UTC(2026, 10, 20, 10, 5),
+    channel: "paid",
+    intentScore: 70,
+    events: [
+      { name: "page_view", kind: "page_view", path: "/", timestamp: Date.UTC(2026, 10, 20, 10, 0) },
+      {
+        name: "purchase",
+        kind: "conversion",
+        path: "/thanks",
+        timestamp: Date.UTC(2026, 10, 20, 10, 4),
+        revenueMinor: 1999,
+        currency: "USD",
+      },
+    ],
+  },
+]
+
+function render(overrides: Partial<Parameters<typeof BusinessAnalyticsView>[0]> = {}) {
+  return renderToStaticMarkup(
+    <BusinessAnalyticsView
+      summary={summary}
+      comparison={comparison}
+      funnel={funnel}
+      retention={retention}
+      timeline={timeline}
+      keysHref="/business/biz_1/settings"
+      exportHref="/api/businesses/biz_1/analytics?format=csv"
+      {...overrides}
+    />,
+  )
+}
+
+describe("BusinessAnalyticsView", () => {
+  it("leads with the comparison, funnel, retention and recent sessions", () => {
+    const html = render()
+
+    expect(html).toContain("At a glance")
+    expect(html).toContain("100% more than previous")
+    expect(html).toContain("Where they drop off")
+    expect(html).toContain("50% of first step")
+    expect(html).toContain("Do they come back?")
+    expect(html).toContain("2026-W20")
+    expect(html).toContain("Recent sessions")
+    expect(html).toContain("19.99 USD")
+    expect(html).toContain("Entry, exit and referrers")
+    expect(html).toContain("https://google.com/search?q=atai")
+    expect(html).toContain("Engagement detail")
+    expect(html).toContain("Scroll by page")
+    expect(html).toContain("checkout")
+    expect(html).toContain("average 70")
+    expect(html).toContain("Export CSV")
+  })
+
+  it("keeps every business link inside the business surface", () => {
+    const html = render()
+    expect(html).not.toContain('href="/project/')
+    expect(html).toContain('href="/api/businesses/biz_1/analytics?format=csv"')
+  })
+
+  it("describes what the page measures when there is no data", () => {
+    const html = render({ summary: emptyProductSummary(30) })
+
+    expect(html).toContain("No visits recorded yet")
+    expect(html).toContain("What this page will show")
+    expect(html).toContain("Create a browser key")
+    expect(html).not.toContain("Where they drop off")
+  })
+})
