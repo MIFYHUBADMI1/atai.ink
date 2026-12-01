@@ -25,23 +25,29 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
-import { AssessmentReport } from "@/components/existing-business/assessment-report"
 import { Chip, SectionCard } from "@/components/connected-business/page-ui"
 import { type SeoPanelState } from "@/components/marketing/seo-audit-panel"
 import { SeoAnalysisPanel } from "@/components/connected-business/seo-analysis-panel"
 import { SeoBudgetDialog, type SeoBudgetCost, type SeoBudgetMode } from "@/components/connected-business/seo-budget-dialog"
+import { EngineTroublePanel } from "@/components/existing-business/engine-trouble-panel"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { formatTimestamp } from "@/lib/client/format"
 import { cn } from "@/lib/utils"
+import { seoStageAccess } from "@/lib/connected-business/seo-journey"
 import type {
-  BusinessUnderstanding,
   SeoEvidenceSource,
   SeoJourneyStage,
   SeoJourneyStageId,
   SeoJourneyView,
   SeoOpportunity,
 } from "@/lib/connected-business/seo-journey"
-import type { BusinessAssessment, IntakeWebsiteReading } from "@/lib/types/business-intake"
+import type {
+  AssessmentFailureReason,
+  BusinessAssessment,
+  IntakeEngineRef,
+  IntakeWebsiteReading,
+} from "@/lib/types/business-intake"
 import type { SeoSuggestionDoc, SeoSuggestionScope, SeoSuggestionSummary } from "@/lib/types/seo-suggestion"
 
 class SeoRequestError extends Error {
@@ -52,6 +58,17 @@ class SeoRequestError extends Error {
   ) {
     super(message)
     this.name = "SeoRequestError"
+  }
+}
+
+class SeoIntakeError extends Error {
+  constructor(
+    message: string,
+    readonly reason?: AssessmentFailureReason,
+    readonly engine?: IntakeEngineRef,
+  ) {
+    super(message)
+    this.name = "SeoIntakeError"
   }
 }
 
@@ -106,29 +123,6 @@ const STATUS_TONE: Record<SeoEvidenceSource["status"], "muted" | "primary" | "su
   unavailable: "muted",
 }
 
-const FRESHNESS_LABEL = {
-  fresh: "Current assessment",
-  needs_update: "Needs an update",
-  no_assessment: "No stored assessment",
-  no_reading: "No current reading",
-  no_evidence: "No evidence yet",
-} as const
-
-const FRESHNESS_TONE = {
-  fresh: "success",
-  needs_update: "warning",
-  no_assessment: "warning",
-  no_reading: "warning",
-  no_evidence: "danger",
-} as const
-
-const BASIS_LABEL = {
-  observed: "Observed",
-  inferred: "Inferred",
-  owner_stated: "You said",
-  assumption: "Assumption",
-} as const
-
 const PRIORITY_TONE = { high: "danger", medium: "warning", low: "muted" } as const
 const PRIORITY_LABEL = { high: "High", medium: "Medium", low: "Low" } as const
 const OPPORTUNITY_CATEGORY_LABEL = {
@@ -182,20 +176,24 @@ function StageNavigator({
       {stages.map((stage) => {
         const isActive = stage.id === active
         const isDone = completed.has(stage.id)
+        const access = seoStageAccess({ stages, active, completed, id: stage.id })
+        const locked = !access.selectable && !isActive
         return (
           <button
             key={stage.id}
             type="button"
             onClick={() => onSelect(stage.id)}
-            disabled={!stage.available}
+            disabled={!stage.available || locked}
             aria-current={isActive ? "step" : undefined}
-            title={stage.blockedReason}
+            aria-disabled={!access.selectable || undefined}
+            title={!stage.available ? stage.blockedReason : locked ? access.reason : undefined}
             className={cn(
               "group flex min-w-[172px] flex-1 flex-col gap-1 rounded-2xl border p-3 text-left transition-colors sm:min-w-0",
               isActive
                 ? "border-primary/50 bg-primary/10 text-foreground"
                 : "border-border/80 bg-card text-muted-foreground hover:border-border hover:text-foreground",
-              !stage.available && "cursor-not-allowed opacity-55",
+              isDone && !isActive && "border-emerald-500/30 bg-emerald-500/5",
+              (!stage.available || locked) && "cursor-not-allowed opacity-55 hover:border-border/80 hover:text-muted-foreground",
             )}
           >
             <span className="flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.14em]">
@@ -233,10 +231,14 @@ function StageFooter({
   next,
   note,
   onContinue,
+  actionLabel,
+  onAction,
 }: {
   next?: SeoJourneyStage
   note: string
   onContinue?: () => void
+  actionLabel?: string
+  onAction?: () => void
 }) {
   return (
     <div className="flex flex-col gap-3 border-t border-border/70 pt-4 sm:flex-row sm:items-center sm:justify-between">
@@ -250,6 +252,11 @@ function StageFooter({
           className="w-full sm:w-auto"
         >
           Continue to {next.title}
+          <ArrowRight />
+        </Button>
+      ) : actionLabel && onAction ? (
+        <Button type="button" onClick={onAction} className="w-full sm:w-auto">
+          {actionLabel}
           <ArrowRight />
         </Button>
       ) : null}
@@ -308,46 +315,6 @@ function EvidenceCard({ source }: { source: SeoEvidenceSource }) {
         ) : null}
       </div>
     </div>
-  )
-}
-
-function FreshnessBanner({ understanding }: { understanding: BusinessUnderstanding }) {
-  return (
-    <div className="rounded-2xl border border-border/80 bg-muted/20 p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Chip tone={FRESHNESS_TONE[understanding.freshness]}>{FRESHNESS_LABEL[understanding.freshness]}</Chip>
-        {understanding.assessmentGeneratedAt ? (
-          <Chip>Assessment {formatTimestamp(understanding.assessmentGeneratedAt)}</Chip>
-        ) : null}
-        {understanding.readingCapturedAt ? (
-          <Chip>Read {formatTimestamp(understanding.readingCapturedAt)}</Chip>
-        ) : null}
-      </div>
-      <p className="mt-2 text-sm leading-6">{understanding.headline}</p>
-      {understanding.disclosure.map((line) => (
-        <p key={line} className="mt-1 flex items-start gap-1.5 text-xs leading-5 text-muted-foreground">
-          <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
-          <span>{line}</span>
-        </p>
-      ))}
-    </div>
-  )
-}
-
-function FindingList({ items }: { items: Array<{ title: string; detail: string; basis?: keyof typeof BASIS_LABEL; evidence?: string }> }) {
-  return (
-    <ul className="flex flex-col gap-3">
-      {items.map((item, index) => (
-        <li key={`${item.title}-${index}`} className="border-l-2 border-border pl-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm font-medium">{item.title}</p>
-            {item.basis ? <Chip tone="muted">{BASIS_LABEL[item.basis]}</Chip> : null}
-          </div>
-          <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-muted-foreground">{item.detail}</p>
-          {item.evidence ? <p className="mt-1 break-all text-[10px] text-muted-foreground">Source: {item.evidence}</p> : null}
-        </li>
-      ))}
-    </ul>
   )
 }
 
@@ -595,7 +562,9 @@ export function SeoConversionJourney({
   auditPanel: SeoPanelState
 }) {
   const [active, setActive] = useState<SeoJourneyStageId>(() => (journey.analysis ? "understand" : "discover"))
-  const [completed, setCompleted] = useState<Set<SeoJourneyStageId>>(new Set())
+  const [completed, setCompleted] = useState<Set<SeoJourneyStageId>>(
+    () => new Set<SeoJourneyStageId>(journey.analysis ? ["discover"] : []),
+  )
   const [suggestions, setSuggestions] = useState<SeoSuggestionSummary[]>([])
   const [suggestionsError, setSuggestionsError] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -612,7 +581,13 @@ export function SeoConversionJourney({
   const [deepBusy, setDeepBusy] = useState(false)
   const [budgetMode, setBudgetMode] = useState<SeoBudgetMode | null>(null)
   const [budgetOverride, setBudgetOverride] = useState<{ required: number; available: number } | null>(null)
+  const [engineIssue, setEngineIssue] = useState<{ reason?: AssessmentFailureReason; engine?: IntakeEngineRef } | null>(
+    null,
+  )
   const auditIntentRef = useRef<string | null>(null)
+  const goToRef = useRef<(id: SeoJourneyStageId) => boolean>(() => false)
+  const completionHydrated = useRef(false)
+  const completedKey = `atai:seo-journey:completed:${businessId}`
 
   const stageById = useMemo(() => new Map(journey.stages.map((stage) => [stage.id, stage])), [journey.stages])
   const activeStage = stageById.get(active) ?? journey.stages[0]
@@ -620,6 +595,7 @@ export function SeoConversionJourney({
     const index = journey.stages.findIndex((stage) => stage.id === id)
     return index >= 0 ? journey.stages[index + 1] : undefined
   }
+  const allCompleted = journey.stages.every((stage) => completed.has(stage.id))
 
   const siteName = journey.hostname ?? "your site"
   const understandAvailable = Boolean(journey.stages.find((stage) => stage.id === "understand")?.available)
@@ -653,6 +629,7 @@ export function SeoConversionJourney({
 
   useEffect(() => {
     if (deepRun.stage !== "done" || !understandAvailable) return
+    setCompleted((previous) => new Set(previous).add("discover"))
     setActive("understand")
     requestAnimationFrame(() => document.getElementById("seo-journey")?.scrollIntoView({ block: "start" }))
   }, [deepRun.stage, understandAvailable])
@@ -686,7 +663,8 @@ export function SeoConversionJourney({
             status: string
             generatedAt?: number
             attemptedAt?: number
-            error?: { message?: string }
+            engine?: IntakeEngineRef
+            error?: { message?: string; reason?: AssessmentFailureReason }
           }
         }>(`/api/businesses/${businessId}/intake`),
         requestData<{ completedAt: number | null; reading: { capturedAt?: number } | null }>(
@@ -698,7 +676,11 @@ export function SeoConversionJourney({
       }
       const assessmentAttemptedAt = view.assessment.attemptedAt ?? 0
       if (view.assessment.status === "failed" && assessmentAttemptedAt > baselineAssessmentAttemptedAt) {
-        throw new Error(view.assessment.error?.message ?? "The business assessment failed. Try again in a moment.")
+        throw new SeoIntakeError(
+          view.assessment.error?.message ?? "The business assessment failed. Try again in a moment.",
+          view.assessment.error?.reason,
+          view.assessment.engine,
+        )
       }
       const capturedAt = Math.max(latest.reading?.capturedAt ?? 0, latest.completedAt ?? 0)
       const assessmentAt = view.assessment.generatedAt ?? 0
@@ -778,6 +760,14 @@ export function SeoConversionJourney({
         return
       }
       const message = error instanceof Error ? error.message : "The deep audit could not finish."
+      const engineRejected =
+        error instanceof SeoIntakeError &&
+        (error.reason === "rejected" ||
+          error.reason === "model_unavailable" ||
+          /provider rejected|switching engines/i.test(error.message))
+      if (engineRejected) {
+        setEngineIssue({ ...(error.reason ? { reason: error.reason } : {}), ...(error.engine ? { engine: error.engine } : {}) })
+      }
       setDeepRun({ stage: "failed", failedAt: phase, message })
       toast.error(message)
     } finally {
@@ -785,11 +775,15 @@ export function SeoConversionJourney({
     }
   }
 
-  function goTo(id: SeoJourneyStageId) {
-    const stage = stageById.get(id)
-    if (!stage?.available) return
+  function goTo(id: SeoJourneyStageId): boolean {
+    const access = seoStageAccess({ stages: journey.stages, active, completed, id })
+    if (!access.selectable || id === active) return false
+    if (access.completesActive) setCompleted((previous) => new Set(previous).add(active))
     setActive(id)
+    requestAnimationFrame(() => document.getElementById("seo-journey")?.scrollIntoView({ block: "start" }))
+    return true
   }
+  goToRef.current = goTo
 
   function selectSuggestion(id: string) {
     setSelected(id)
@@ -800,6 +794,10 @@ export function SeoConversionJourney({
     setCompleted((previous) => new Set(previous).add(active))
     setActive(id)
     requestAnimationFrame(() => document.getElementById("seo-journey")?.scrollIntoView({ block: "start" }))
+  }
+
+  function completeStage() {
+    setCompleted((previous) => new Set(previous).add(active))
   }
 
   async function loadSuggestions() {
@@ -830,12 +828,42 @@ export function SeoConversionJourney({
   useEffect(() => {
     const openCrawl = () => {
       if (window.location.hash !== "#seo-audit") return
-      setActive("discover")
+      if (!goToRef.current("discover")) return
       requestAnimationFrame(() => document.getElementById("seo-audit")?.scrollIntoView({ block: "start" }))
     }
     window.addEventListener("hashchange", openCrawl)
     return () => window.removeEventListener("hashchange", openCrawl)
   }, [])
+
+  useEffect(() => {
+    if (completionHydrated.current) return
+    completionHydrated.current = true
+    if (typeof window === "undefined") return
+    try {
+      const raw = window.sessionStorage.getItem(completedKey)
+      if (!raw) return
+      const parsed: unknown = JSON.parse(raw)
+      if (!Array.isArray(parsed)) return
+      const known = new Set(journey.stages.map((stage) => stage.id))
+      const restored = parsed.filter(
+        (id): id is SeoJourneyStageId => typeof id === "string" && known.has(id as SeoJourneyStageId),
+      )
+      if (restored.length) setCompleted((previous) => new Set([...previous, ...restored]))
+    } catch {
+      // A blocked storage API must not stop the journey.
+    }
+    // Restore once; later updates are written by the effect below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    try {
+      window.sessionStorage.setItem(completedKey, JSON.stringify([...completed]))
+    } catch {
+      // A blocked storage API must not stop the journey.
+    }
+  }, [completedKey, completed])
 
   const selectedUpdatedAt = suggestions.find((suggestion) => suggestion.id === selected)?.updatedAt
   const hasPending = suggestions.some((suggestion) => suggestion.status === "queued" || suggestion.status === "generating")
@@ -1098,118 +1126,31 @@ export function SeoConversionJourney({
       {active === "understand" ? (
         <SectionCard
           icon={BookOpenCheck}
-          title="The strict assessment and the business behind it"
-          description="The crawl, search sample and live analytics are checked against the stored business context. Problems come first."
+          title="The strict AI report"
+          description="The score, findings, risks and next actions produced from the fresh crawl, search sample, analytics and business context. No previous scan summary is shown here."
         >
-          {!journey.understanding.available ? (
+          {!journey.analysis ? (
             <StageEmpty
-              icon={BookOpenCheck}
-              title="There is not enough evidence to describe the business yet"
-              description="Read the website or complete the assessment in Discover & Scan. This stage will not invent a business description."
+              icon={FileText}
+              title="The AI report is not ready yet"
+              description={
+                auditPanel.latest
+                  ? "The crawl is saved, but the strict AI report was not produced. Re-run the deep audit in Discover & Scan so Atai can write it from the current evidence."
+                  : "Run the deep audit in Discover & Scan. It reads the site, crawls it, samples search, gathers analytics and writes the strict AI report."
+              }
               action={
                 <Button type="button" size="sm" onClick={() => goTo("discover")}>
-                  Go to Discover & Scan
+                  Open Discover &amp; Scan
                 </Button>
               }
             />
           ) : (
             <div className="flex flex-col gap-5">
-              {journey.analysis ? (
-                <SeoAnalysisPanel
-                  analysis={journey.analysis}
-                  score={journey.evidence.summary.seoScore}
-                  pagesCrawled={journey.evidence.summary.pagesCrawled ?? 0}
-                />
-              ) : auditPanel.latest ? (
-                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
-                  <p className="text-sm font-medium">This audit predates the strict analysis.</p>
-                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                    Re-run the deep audit in Discover &amp; Scan so the findings, analytics and business context can be
-                    assessed together.
-                  </p>
-                  <Button type="button" size="sm" className="mt-2" onClick={() => goTo("discover")}>
-                    Open Discover &amp; Scan
-                  </Button>
-                </div>
-              ) : null}
-
-              <FreshnessBanner understanding={journey.understanding} />
-
-              {journey.understanding.previousUnderstanding ? (
-                <section className="border-t border-border/70 pt-4">
-                  <h3 className="text-sm font-semibold">
-                    {journey.understanding.freshness === "fresh" ? "Current understanding" : "Previous understanding"}
-                  </h3>
-                  <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
-                    {journey.understanding.previousUnderstanding}
-                  </p>
-                  {journey.understanding.currentPosition ? (
-                    <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
-                      {journey.understanding.currentPosition}
-                    </p>
-                  ) : null}
-                </section>
-              ) : null}
-
-              {journey.understanding.groups.map((group) => (
-                <section key={group.id} className="border-t border-border/70 pt-4">
-                  <h3 className="text-sm font-semibold">{group.title}</h3>
-                  <p className="mt-1 text-xs leading-5 text-muted-foreground">{group.description}</p>
-                  <div className="mt-3">
-                    <FindingList items={group.items} />
-                  </div>
-                </section>
-              ))}
-
-              <section className="grid gap-4 border-t border-border/70 pt-4 sm:grid-cols-2">
-                <div>
-                  <h3 className="text-sm font-semibold">Strengths</h3>
-                  {journey.understanding.strengths.length ? (
-                    <div className="mt-2">
-                      <FindingList items={journey.understanding.strengths} />
-                    </div>
-                  ) : (
-                    <p className="mt-1 text-xs text-muted-foreground">No strength is supported by the current evidence.</p>
-                  )}
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold">Challenges</h3>
-                  {journey.understanding.challenges.length ? (
-                    <div className="mt-2">
-                      <FindingList items={journey.understanding.challenges} />
-                    </div>
-                  ) : (
-                    <p className="mt-1 text-xs text-muted-foreground">No challenge is supported by the current evidence.</p>
-                  )}
-                </div>
-              </section>
-
-              <section className="border-t border-border/70 pt-4">
-                <h3 className="text-sm font-semibold">Opportunities</h3>
-                {journey.understanding.opportunities.length ? (
-                  <div className="mt-2">
-                    <FindingList items={journey.understanding.opportunities} />
-                  </div>
-                ) : (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    No opportunity is supported by the stored assessment yet. The next stage uses the fresh crawl and analytics.
-                  </p>
-                )}
-              </section>
-
-              {assessment && (assessment.priorities.length > 0 || assessment.actionPlan.length > 0) ? (
-                <details className="border-t border-border/70 pt-4">
-                  <summary className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">
-                    Open the stored priorities and action plan
-                  </summary>
-                  <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                    These are the only parts of the stored assessment not already summarised above.
-                  </p>
-                  <div className="mt-4">
-                    <AssessmentReport assessment={assessment} sections={["priorities", "actionPlan"]} />
-                  </div>
-                </details>
-              ) : null}
+              <SeoAnalysisPanel
+                analysis={journey.analysis}
+                score={journey.evidence.summary.seoScore}
+                pagesCrawled={journey.evidence.summary.pagesCrawled ?? 0}
+              />
 
               <StageFooter
                 next={nextStageFor("understand")}
@@ -1553,6 +1494,15 @@ export function SeoConversionJourney({
               </div>
             )}
           </SectionCard>
+
+          <StageFooter
+            note={
+              allCompleted
+                ? "Journey complete. Every stage is marked complete; you can reopen any completed stage from the journey rail."
+                : "Finish this stage once you have the suggestion file you need. Completing it unlocks review of the whole journey."
+            }
+            {...(!allCompleted ? { actionLabel: "Complete stage", onAction: completeStage } : {})}
+          />
         </div>
       ) : null}
 
@@ -1567,6 +1517,35 @@ export function SeoConversionJourney({
         cost={budgetCost}
         mode={budgetMode ?? "shortfall"}
       />
+
+      <Dialog
+        open={engineIssue !== null}
+        onOpenChange={(open) => {
+          if (!open) setEngineIssue(null)
+        }}
+      >
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Do you want to change engines?</DialogTitle>
+            <DialogDescription>
+              The AI provider rejected this engine for the assessment. Nothing was invented and your evidence is saved.
+              Switching engines is the fastest way forward; retrying the same one will not help.
+            </DialogDescription>
+          </DialogHeader>
+          <EngineTroublePanel
+            projectId={businessId}
+            settingsNext={`/business/${businessId}/seo-conversion-audit`}
+            {...(engineIssue?.engine ? { failedEngine: engineIssue.engine } : {})}
+            {...(engineIssue?.reason ? { reason: engineIssue.reason } : {})}
+            retrying={deepBusy}
+            initialPicking
+            onRetry={() => {
+              setEngineIssue(null)
+              void runDeepAudit()
+            }}
+          />
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

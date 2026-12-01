@@ -149,10 +149,14 @@ describe("SeoConversionJourney", () => {
       />,
     )
 
+    expect(html).toContain("The strict AI report")
     expect(html).toContain("Strict SEO assessment")
     expect(html).toContain("Most critical finding")
     expect(html).toContain("Issues found")
     expect(html).toContain("What to do next")
+    expect(html).not.toContain("Previous understanding")
+    expect(html).not.toContain("Confirmed by current evidence")
+    expect(html).not.toContain(assessment.understanding)
     expect(html).not.toContain("Reading results")
     expect(html).not.toContain("No audit yet")
   })

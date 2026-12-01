@@ -40,6 +40,7 @@ export function EngineTroublePanel({
   onRetry,
   retrying,
   blocked,
+  initialPicking,
 }: {
   projectId: string
   /** Where settings returns the founder. The business surface passes its own
@@ -51,10 +52,12 @@ export function EngineTroublePanel({
   onRetry: () => void
   retrying: boolean
   blocked?: boolean
+  /** Open the engine picker immediately, for a dialog that exists to switch. */
+  initialPicking?: boolean
 }) {
   const [current, setCurrent] = useState<IntakeEngineRef | null>(null)
   const [tiers, setTiers] = useState<CofounderModelTier[]>([])
-  const [picking, setPicking] = useState(false)
+  const [picking, setPicking] = useState(initialPicking ?? false)
   const [switching, setSwitching] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [switched, setSwitched] = useState<IntakeEngineRef | null>(null)

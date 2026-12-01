@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest"
 
 import { emptyProductSummary } from "@/lib/analytics/product/summary"
 import { buildSeoOptimizationReport, type SeoReportAudit } from "./seo-optimization"
-import { buildSeoJourney, type SeoJourneyInput } from "./seo-journey"
+import { SEO_JOURNEY_STAGES, buildSeoJourney, seoStageAccess, type SeoJourneyInput, type SeoJourneyStage } from "./seo-journey"
 import type { BusinessAssessment, IntakeWebsiteReading } from "@/lib/types/business-intake"
+import type { SeoAnalysisReport } from "@/lib/types/db"
 
 const reading: IntakeWebsiteReading = {
   capturedAt: 2_000,
@@ -109,6 +110,34 @@ const pages = [
 
 const report = buildSeoOptimizationReport({ audit, summary: analytics, pages })!
 
+const analysis: SeoAnalysisReport = {
+  headline: "The site is not SEO-ready yet",
+  verdict: "The crawl found a missing page title and could not verify every required signal.",
+  scoreExplanation: "Only one page was crawled, so the score is capped.",
+  mostCriticalFinding: {
+    title: "Only one public page",
+    whyItMatters: "A one-page site cannot demonstrate a content architecture.",
+    evidence: "1 page crawled.",
+    action: "Publish at least five useful pages.",
+    findingIds: ["site_breadth"],
+  },
+  issues: [
+    {
+      title: "Too few public pages",
+      severity: "critical",
+      evidence: "1 page crawled.",
+      whyItMatters: "Search engines have almost nothing to rank.",
+      action: "Publish the pages that answer customer questions.",
+      findingIds: ["site_breadth"],
+    },
+  ],
+  risks: ["The site remains hard to discover."],
+  whereToWork: [
+    { area: "Site breadth", why: "There is almost no content.", action: "Add five useful pages.", findingIds: ["site_breadth"] },
+  ],
+  nextSteps: ["Publish the missing pages.", "Re-run the audit."],
+}
+
 function input(overrides: Partial<SeoJourneyInput> = {}): SeoJourneyInput {
   return {
     businessId: "biz_1",
@@ -119,12 +148,72 @@ function input(overrides: Partial<SeoJourneyInput> = {}): SeoJourneyInput {
     auditStatus: "completed",
     auditCreatedAt: 5_000,
     report,
+    analysis,
     analytics,
     auditEnabled: true,
     auditReady: true,
     ...overrides,
   }
 }
+
+const stages: SeoJourneyStage[] = SEO_JOURNEY_STAGES.map((stage) => ({ ...stage, available: true, summary: "" }))
+
+describe("seoStageAccess", () => {
+  it("keeps a completed stage closed while the journey is unfinished", () => {
+    const access = seoStageAccess({
+      stages,
+      active: "understand",
+      completed: new Set(["discover"]),
+      id: "discover",
+    })
+
+    expect(access.selectable).toBe(false)
+    expect(access.reason).toContain("unlock for review")
+  })
+
+  it("opens the next stage and marks the active one complete", () => {
+    const access = seoStageAccess({
+      stages,
+      active: "understand",
+      completed: new Set(["discover"]),
+      id: "diagnose",
+    })
+
+    expect(access).toEqual({ selectable: true, completesActive: true })
+  })
+
+  it("does not let the founder skip an unfinished stage", () => {
+    const access = seoStageAccess({
+      stages,
+      active: "discover",
+      completed: new Set(),
+      id: "diagnose",
+    })
+
+    expect(access.selectable).toBe(false)
+    expect(access.reason).toBe("Finish the current stage first.")
+  })
+
+  it("unlocks completed stages for review once every stage is complete", () => {
+    const all = new Set(stages.map((stage) => stage.id))
+    const access = seoStageAccess({ stages, active: "suggestions", completed: all, id: "discover" })
+
+    expect(access).toEqual({ selectable: true, completesActive: false })
+  })
+
+  it("keeps an unavailable stage closed even when it is the next one", () => {
+    const blocked = stages.map((stage) => (stage.id === "diagnose" ? { ...stage, available: false, blockedReason: "Run the crawl first." } : stage))
+    const access = seoStageAccess({
+      stages: blocked,
+      active: "understand",
+      completed: new Set(["discover"]),
+      id: "diagnose",
+    })
+
+    expect(access.selectable).toBe(false)
+    expect(access.reason).toBe("Run the crawl first.")
+  })
+})
 
 describe("buildSeoJourney", () => {
   it("starts at Discover & Scan and exposes the later stages only when their evidence exists", () => {
@@ -144,6 +233,14 @@ describe("buildSeoJourney", () => {
       "completed",
       "completed",
     ])
+  })
+
+  it("does not open Understand until the strict AI report exists", () => {
+    const journey = buildSeoJourney(input({ analysis: null }))
+    const understand = journey.stages.find((stage) => stage.id === "understand")
+
+    expect(understand?.available).toBe(false)
+    expect(understand?.blockedReason).toContain("AI report")
   })
 
   it("keeps evidence sources independent when the crawl is missing", () => {

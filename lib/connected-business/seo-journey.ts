@@ -33,7 +33,7 @@ export const SEO_JOURNEY_STAGES = [
     number: "02",
     title: "Understand the Business",
     shortTitle: "Understand",
-    description: "Compare the stored assessment with the fresh evidence.",
+    description: "Read the strict AI report: score, findings, risks and what to do next.",
   },
   {
     id: "diagnose",
@@ -106,6 +106,56 @@ export interface SeoJourneyStage {
   available: boolean
   blockedReason?: string
   summary: string
+}
+
+export interface SeoStageAccess {
+  /** The navigator may open this stage now. The active stage is always openable. */
+  selectable: boolean
+  /** Moving here means the active stage is finished. */
+  completesActive: boolean
+  reason?: string
+}
+
+/**
+ * The journey is forward-only until every stage is complete. A finished stage
+ * is marked complete and cannot be reopened while work remains; once all five
+ * are done the completed stages unlock for review.
+ */
+export function seoStageAccess(input: {
+  stages: SeoJourneyStage[]
+  active: SeoJourneyStageId
+  completed: ReadonlySet<SeoJourneyStageId>
+  id: SeoJourneyStageId
+}): SeoStageAccess {
+  const index = input.stages.findIndex((stage) => stage.id === input.id)
+  if (index < 0) return { selectable: false, completesActive: false, reason: "That stage does not exist." }
+  const stage = input.stages[index]
+  if (!stage.available) {
+    return { selectable: false, completesActive: false, ...(stage.blockedReason ? { reason: stage.blockedReason } : {}) }
+  }
+  if (input.id === input.active) return { selectable: true, completesActive: false }
+
+  const allCompleted = input.stages.every((candidate) => input.completed.has(candidate.id))
+  if (allCompleted) {
+    return input.completed.has(input.id)
+      ? { selectable: true, completesActive: false }
+      : { selectable: false, completesActive: false, reason: "Complete this stage before reviewing the journey." }
+  }
+
+  if (input.completed.has(input.id)) {
+    return {
+      selectable: false,
+      completesActive: false,
+      reason: "Completed stages unlock for review after you finish all five.",
+    }
+  }
+
+  const activeIndex = input.stages.findIndex((candidate) => candidate.id === input.active)
+  if (index === activeIndex + 1) return { selectable: true, completesActive: true }
+  if (index > activeIndex) {
+    return { selectable: false, completesActive: false, reason: "Finish the current stage first." }
+  }
+  return { selectable: false, completesActive: false, reason: "This stage is already behind you." }
 }
 
 export type UnderstandingFreshness =
@@ -744,7 +794,6 @@ function stageSummary(
   id: SeoJourneyStageId,
   input: SeoJourneyInput,
   summary: SeoExaminationSummary,
-  understandingView: BusinessUnderstanding,
   diagnosisView: SeoJourneyDiagnosis,
   opportunityItems: SeoOpportunity[],
 ): string {
@@ -752,9 +801,9 @@ function stageSummary(
     return `${counted(summary.pagesRead, "page")} read · ${summary.pagesCrawled === null ? "no crawl" : `${counted(summary.pagesCrawled, "page")} crawled`} · ${summary.completedSources} of ${summary.totalSources} sources ready`
   }
   if (id === "understand") {
-    return understandingView.available
-      ? `${understandingView.freshness.replace("_", " ")} · ${counted(understandingView.groups.length, "evidence group")}`
-      : "No understanding yet"
+    return input.analysis
+      ? `AI report · ${summary.seoScore === null ? "score not available" : `score ${summary.seoScore}/100`} · ${counted(input.analysis.issues.length, "issue")}`
+      : "Waiting for the AI report"
   }
   if (id === "diagnose") {
     return diagnosisView.available
@@ -774,18 +823,17 @@ function stageSummary(
 function stages(
   input: SeoJourneyInput,
   summary: SeoExaminationSummary,
-  understandingView: BusinessUnderstanding,
   diagnosisView: SeoJourneyDiagnosis,
   opportunityItems: SeoOpportunity[],
 ): SeoJourneyStage[] {
-  const understandAvailable = understandingView.available
+  const understandAvailable = Boolean(input.analysis)
   const diagnoseAvailable = diagnosisView.available
   const opportunitiesAvailable = opportunityItems.length > 0
   const availability: Record<SeoJourneyStageId, { available: boolean; blockedReason?: string }> = {
     discover: { available: true },
     understand: understandAvailable
       ? { available: true }
-      : { available: false, blockedReason: "Read the site or complete the business assessment first." },
+      : { available: false, blockedReason: "Run the deep audit so Atai can write the AI report." },
     diagnose: diagnoseAvailable
       ? { available: true }
       : { available: false, blockedReason: diagnosisView.blockedReason ?? "Run the SEO crawl first." },
@@ -799,7 +847,7 @@ function stages(
   return SEO_JOURNEY_STAGES.map((stage) => ({
     ...stage,
     ...availability[stage.id],
-    summary: stageSummary(stage.id, input, summary, understandingView, diagnosisView, opportunityItems),
+    summary: stageSummary(stage.id, input, summary, diagnosisView, opportunityItems),
   }))
 }
 
@@ -814,7 +862,7 @@ export function buildSeoJourney(input: SeoJourneyInput): SeoJourneyView {
     analysis: input.analysis ?? null,
     hostname: input.hostname,
     verified: input.verified,
-    stages: stages(input, summary, understandingView, diagnosisView, opportunityItems),
+    stages: stages(input, summary, diagnosisView, opportunityItems),
     evidence: { sources, summary },
     understanding: understandingView,
     diagnosis: diagnosisView,
