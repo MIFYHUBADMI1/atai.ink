@@ -24,6 +24,7 @@ vi.mock("@/lib/db/collections", async () => {
   const builderEvents = fakeCollection()
   const builderJobs = fakeCollection()
   const builderStates = fakeCollection()
+  const seoSuggestions = fakeCollection()
   return {
     businessesCol: async () => businesses,
     connectedApplicationsCol: async () => applications,
@@ -36,6 +37,7 @@ vi.mock("@/lib/db/collections", async () => {
     implementationTaskEventsCol: async () => builderEvents,
     builderDispatchJobsCol: async () => builderJobs,
     builderOAuthStatesCol: async () => builderStates,
+    seoSuggestionsCol: async () => seoSuggestions,
     __fakes: {
       businesses,
       applications,
@@ -48,6 +50,7 @@ vi.mock("@/lib/db/collections", async () => {
       builderEvents,
       builderJobs,
       builderStates,
+      seoSuggestions,
     },
   }
 })
@@ -67,6 +70,7 @@ interface Fakes {
   builderEvents: { docs: Record<string, unknown>[] }
   builderJobs: { docs: Record<string, unknown>[] }
   builderStates: { docs: Record<string, unknown>[] }
+  seoSuggestions: { docs: Record<string, unknown>[] }
 }
 
 const fakes = (db as unknown as { __fakes: Fakes }).__fakes
@@ -86,6 +90,7 @@ beforeEach(() => {
   fakes.builderEvents.docs.length = 0
   fakes.builderJobs.docs.length = 0
   fakes.builderStates.docs.length = 0
+  fakes.seoSuggestions.docs.length = 0
   requireBusinessAccess.mockResolvedValue({ business: { id: "biz_1" }, role: "owner" })
   deleteBusiness.mockResolvedValue({ business: { id: "biz_1" }, releasedClaims: 1 })
   getProject.mockResolvedValue({ id: "proj_1", userId: "u1" })
@@ -118,6 +123,14 @@ describe("deleteConnectedBusiness", () => {
     expect(fakes.builderEvents.docs).toHaveLength(0)
     expect(fakes.builderJobs.docs).toHaveLength(0)
     expect(fakes.builderStates.docs).toHaveLength(0)
+  })
+
+  it("removes suggestion files and their evidence snapshots with the business", async () => {
+    fakes.seoSuggestions.docs.push({ id: "seos_1", businessId: "biz_1" })
+
+    await deleteConnectedBusiness({ businessId: "biz_1", actor: owner })
+
+    expect(fakes.seoSuggestions.docs).toHaveLength(0)
   })
 
   it("follows the legacy project and application pointers", async () => {

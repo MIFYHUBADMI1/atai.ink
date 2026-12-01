@@ -1,0 +1,195 @@
+import { describe, expect, it } from "vitest"
+
+import { emptyProductSummary } from "@/lib/analytics/product/summary"
+import { buildSeoOptimizationReport, type SeoReportAudit } from "./seo-optimization"
+import { buildSeoJourney, type SeoJourneyInput } from "./seo-journey"
+import type { BusinessAssessment, IntakeWebsiteReading } from "@/lib/types/business-intake"
+
+const reading: IntakeWebsiteReading = {
+  capturedAt: 2_000,
+  digest: "Home\nPricing",
+  finalUrl: "https://example.com/",
+  pagesRead: 2,
+  charsRead: 400,
+  pages: [
+    { url: "https://example.com/", title: "Home", headings: ["A calmer way to work"], excerpt: "Home copy", chars: 200 },
+    { url: "https://example.com/pricing", title: "Pricing", headings: ["Plans"], excerpt: "Pricing copy", chars: 200 },
+  ],
+}
+
+const assessment: BusinessAssessment = {
+  generatedAt: 3_000,
+  understanding: "A small studio selling a focused workflow tool.",
+  currentPosition: "The site explains the tool but the pricing path is thin.",
+  priorities: [
+    {
+      title: "Clarify the pricing page",
+      explanation: "The page does not say who each plan is for.",
+      whyItMatters: "Visitors cannot choose a plan.",
+      expectedOutcome: "A clearer plan choice.",
+      priority: "immediate",
+      ataiSection: "Growth",
+      route: "/business/biz_1/growth",
+      executableNow: false,
+    },
+  ],
+  strengths: [{ title: "Clear homepage", detail: "The homepage names the outcome.", basis: "observed" }],
+  challenges: [{ title: "Thin pricing", detail: "The pricing page has little content.", basis: "observed" }],
+  growthOpportunities: [],
+  technicalOpportunities: [],
+  marketingOpportunities: [],
+  actionPlan: [],
+  openQuestions: ["Which plan is the primary offer?"],
+  evidence: { websiteAnalysed: true, pagesCrawled: 2, ownerDescription: true, domainVerified: true },
+}
+
+const audit: SeoReportAudit = {
+  url: "https://example.com/",
+  status: "completed",
+  auditScore: {
+    value: 62,
+    version: "1.1",
+    passedWeight: 6,
+    failedWeight: 4,
+    notApplicable: 1,
+  },
+  score: { pass: 4, fail: 2, notObserved: 1 },
+  findings: [
+    {
+      id: "title",
+      label: "Page title",
+      status: "fail",
+      observed: "Pricing",
+      affectedUrls: ["https://example.com/pricing"],
+    },
+    {
+      id: "https",
+      label: "HTTPS",
+      status: "fail",
+      observed: "Not served over HTTPS",
+      affectedUrls: [],
+    },
+  ],
+  recommendations: [],
+  searchVisibility: {
+    status: "observed",
+    query: "site:example.com",
+    results: [{ title: "Home", url: "https://example.com/" }],
+    note: "A small sample, not a ranking report.",
+    checkedAt: 5_000,
+  },
+  pagesCrawled: 2,
+  createdAt: 5_000,
+}
+
+const analytics = {
+  ...emptyProductSummary(30),
+  sessions: 20,
+  pageViews: 45,
+  visitors: 17,
+  conversionRate: 0.1,
+}
+
+const pages = [
+  {
+    path: "/pricing",
+    views: 20,
+    sessions: 14,
+    visitors: 12,
+    exits: 9,
+    exitRate: 0.64,
+    clicks: 4,
+    deadClicks: 0,
+    rageClicks: 0,
+    conversions: 0,
+    converters: 0,
+    conversionRate: 0,
+  },
+]
+
+const report = buildSeoOptimizationReport({ audit, summary: analytics, pages })!
+
+function input(overrides: Partial<SeoJourneyInput> = {}): SeoJourneyInput {
+  return {
+    businessId: "biz_1",
+    hostname: "example.com",
+    verified: true,
+    reading,
+    assessment,
+    auditStatus: "completed",
+    auditCreatedAt: 5_000,
+    report,
+    analytics,
+    auditEnabled: true,
+    auditReady: true,
+    ...overrides,
+  }
+}
+
+describe("buildSeoJourney", () => {
+  it("starts at Discover & Scan and exposes the later stages only when their evidence exists", () => {
+    const journey = buildSeoJourney(input())
+    expect(journey.stages.map((stage) => stage.id)).toEqual([
+      "discover",
+      "understand",
+      "diagnose",
+      "opportunities",
+      "suggestions",
+    ])
+    expect(journey.stages[0].id).toBe("discover")
+    expect(journey.stages.every((stage) => stage.available)).toBe(true)
+    expect(journey.evidence.sources.map((source) => source.status)).toEqual([
+      "completed",
+      "completed",
+      "completed",
+      "completed",
+    ])
+  })
+
+  it("keeps evidence sources independent when the crawl is missing", () => {
+    const journey = buildSeoJourney(
+      input({ report: null, auditStatus: "failed", auditCreatedAt: 6_000 }),
+    )
+    expect(journey.evidence.sources.find((source) => source.id === "website")?.status).toBe("completed")
+    expect(journey.evidence.sources.find((source) => source.id === "technical")?.status).toBe("failed")
+    expect(journey.evidence.sources.find((source) => source.id === "search")?.status).toBe("waiting")
+    expect(journey.stages.find((stage) => stage.id === "diagnose")?.available).toBe(false)
+    expect(journey.stages.find((stage) => stage.id === "opportunities")?.available).toBe(false)
+    expect(journey.stages.find((stage) => stage.id === "suggestions")?.available).toBe(false)
+  })
+
+  it("marks an assessment older than the fresh reading as needing an update", () => {
+    const journey = buildSeoJourney(
+      input({
+        assessment: { ...assessment, generatedAt: 1_000_000 },
+        reading: { ...reading, capturedAt: 2_000_000 },
+      }),
+    )
+    expect(journey.understanding.freshness).toBe("needs_update")
+    expect(journey.understanding.groups.find((group) => group.id === "needs_update")?.items.length).toBeGreaterThan(0)
+  })
+
+  it("builds an understanding from the reading when no assessment exists", () => {
+    const journey = buildSeoJourney(input({ assessment: null }))
+    expect(journey.understanding.freshness).toBe("no_assessment")
+    expect(journey.understanding.groups.find((group) => group.id === "confirmed")?.items.length).toBe(2)
+    expect(journey.understanding.groups.find((group) => group.id === "requires_confirmation")?.items.length).toBeGreaterThan(0)
+  })
+
+  it("derives page and site opportunities from the report, with evidence attached", () => {
+    const journey = buildSeoJourney(input())
+    expect(journey.opportunities.some((opportunity) => opportunity.scope === "page")).toBe(true)
+    expect(journey.opportunities.some((opportunity) => opportunity.scope === "site")).toBe(true)
+    for (const opportunity of journey.opportunities) {
+      expect(opportunity.evidence.length).toBeGreaterThan(0)
+      expect(opportunity.canAtaiExecute).toBe(false)
+    }
+  })
+
+  it("does not offer opportunities or suggestions without a completed crawl", () => {
+    const journey = buildSeoJourney(input({ report: null, auditStatus: null }))
+    expect(journey.opportunities).toEqual([])
+    expect(journey.diagnosis.available).toBe(false)
+    expect(journey.stages.find((stage) => stage.id === "suggestions")?.blockedReason).toBeTruthy()
+  })
+})

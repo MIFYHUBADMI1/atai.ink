@@ -60,6 +60,10 @@ export interface AgentTurnInput {
   currentSurface?: string
   /** Pre-resolved settings, so a streaming route reads them once. */
   settings?: ResolvedCofounderSettings
+  /** Let background jobs distinguish a real reply from the safe fallback. */
+  throwOnError?: boolean
+  /** Larger files need a larger ceiling than a chat turn. */
+  maxOutputTokens?: number
 }
 
 export interface AgentTurnResult {
@@ -274,7 +278,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       prompt,
       tools,
       stopWhen: stepCountIs(MAX_TOOL_STEPS),
-      maxOutputTokens: 4096,
+      maxOutputTokens: input.maxOutputTokens ?? 4096,
       maxRetries: 1,
       // One bound for the whole multi-step turn. Without it a queued free-tier
       // model can hold the request open for minutes and the panel just spins.
@@ -324,6 +328,7 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
       message: e instanceof Error ? e.message : String(e),
       limitMs: AGENT_TURN_TIMEOUT_MS,
     })
+    if (input.throwOnError) throw e
     finalText = timedOut
       ? `That took longer than ${Math.round(AGENT_TURN_TIMEOUT_MS / 1000)}s and I stopped waiting — the co-founder is probably queued behind a busy model. Send it again and I'll pick it up.`
       : "I hit a problem reaching my tools. Please try again in a moment."

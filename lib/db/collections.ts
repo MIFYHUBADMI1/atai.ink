@@ -17,6 +17,7 @@ import type {
 } from "@/lib/feature-requests/types"
 import type { MirrorProject, BuildRun } from "@/lib/types/project"
 import type { BusinessDomainDoc } from "@/lib/types/business-intake"
+import type { SeoSuggestionDoc } from "@/lib/types/seo-suggestion"
 import type { CofounderConversationMongoDoc, PendingActionRecord } from "@/lib/cofounder/types"
 import type { CofounderModelTierDoc } from "@/lib/cofounder/models"
 import type { ProjectChatMongoDoc } from "@/lib/types/collab-chat"
@@ -322,6 +323,11 @@ export async function businessMembersCol() {
 /** Admin-controlled rollout switch for the connected-business workspace. */
 export async function businessRolloutCol() {
   return (await getDbCached()).collection<BusinessRolloutDoc>("business_rollout")
+}
+
+/** Persistent co-founder suggestion files for the SEO & conversion journey. */
+export async function seoSuggestionsCol() {
+  return (await getDbCached()).collection<SeoSuggestionDoc>("seo_suggestion_files")
 }
 
 /** One builder connection per business and provider. Secrets are ciphertext. */
@@ -1191,5 +1197,18 @@ async function runEnsureIndexes(): Promise<void> {
     builderOAuthStates.createIndex({ id: 1 }, { unique: true, name: "builder_oauth_states_id_unique" }),
     builderOAuthStates.createIndex({ state: 1 }, { unique: true, name: "builder_oauth_states_state_unique" }),
     builderOAuthStates.createIndex({ expiresAt: 1 }, { name: "builder_oauth_states_expiry" }),
+  ])
+
+  const seoSuggestions = await seoSuggestionsCol()
+  await batchedIndexCreation([
+    seoSuggestions.createIndex({ id: 1 }, { unique: true, name: "seo_suggestion_files_id_unique" }),
+    seoSuggestions.createIndex(
+      { businessId: 1, requestKey: 1 },
+      { unique: true, name: "seo_suggestion_files_request_unique" },
+    ),
+    seoSuggestions.createIndex(
+      { businessId: 1, createdAt: -1 },
+      { name: "seo_suggestion_files_business_created" },
+    ),
   ])
 }

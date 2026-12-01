@@ -1,0 +1,1261 @@
+"use client"
+
+import { useEffect, useMemo, useState } from "react"
+import Link from "next/link"
+import ReactMarkdown from "react-markdown"
+import remarkGfm from "remark-gfm"
+import {
+  ArrowRight,
+  BarChart3,
+  BookOpenCheck,
+  CheckCircle2,
+  ChevronDown,
+  Circle,
+  CircleAlert,
+  FileText,
+  Globe,
+  Lock,
+  ScanText,
+  SearchCheck,
+  Sparkles,
+  Target,
+  TriangleAlert,
+} from "lucide-react"
+import { toast } from "sonner"
+
+import { AssessmentReport } from "@/components/existing-business/assessment-report"
+import { Chip, SectionCard } from "@/components/connected-business/page-ui"
+import { SeoAuditPanel, type SeoPanelState } from "@/components/marketing/seo-audit-panel"
+import { SiteReadingCard } from "@/components/connected-business/site-reading-card"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { formatTimestamp } from "@/lib/client/format"
+import { cn } from "@/lib/utils"
+import type {
+  BusinessUnderstanding,
+  SeoEvidenceSource,
+  SeoJourneyStage,
+  SeoJourneyStageId,
+  SeoJourneyView,
+  SeoOpportunity,
+} from "@/lib/connected-business/seo-journey"
+import type { BusinessAssessment, IntakeWebsiteReading } from "@/lib/types/business-intake"
+import type { SeoSuggestionDoc, SeoSuggestionScope, SeoSuggestionSummary } from "@/lib/types/seo-suggestion"
+
+const FOCUS_REQUESTS = [
+  {
+    id: "homepage_seo",
+    label: "Improve homepage SEO",
+    request: "Investigate the homepage and produce a detailed suggestion file for its search performance and conversion path.",
+  },
+  {
+    id: "search_visibility",
+    label: "Improve search visibility",
+    request: "Investigate why the site may be hard to discover in search and produce a detailed suggestion file for search visibility.",
+  },
+  {
+    id: "conversions",
+    label: "Improve website conversions",
+    request: "Investigate the website's conversion path and produce a detailed suggestion file for improving conversions.",
+  },
+  {
+    id: "content",
+    label: "Improve website content",
+    request: "Investigate the website content and produce a detailed suggestion file for making the pages clearer and more useful.",
+  },
+  {
+    id: "visitor_exits",
+    label: "Investigate visitor exits",
+    request: "Investigate the pages where visitors leave and produce a detailed suggestion file for reducing harmful exits.",
+  },
+  {
+    id: "growth_strategy",
+    label: "Develop an overall growth strategy",
+    request: "Produce a detailed overall growth strategy grounded in the current website, search and analytics evidence.",
+  },
+] as const
+
+const STATUS_LABEL: Record<SeoEvidenceSource["status"], string> = {
+  waiting: "Waiting",
+  running: "Running",
+  completed: "Completed",
+  partial: "Partial",
+  failed: "Failed",
+  unavailable: "Unavailable",
+}
+
+const STATUS_TONE: Record<SeoEvidenceSource["status"], "muted" | "primary" | "success" | "warning" | "danger"> = {
+  waiting: "muted",
+  running: "primary",
+  completed: "success",
+  partial: "warning",
+  failed: "danger",
+  unavailable: "muted",
+}
+
+const FRESHNESS_LABEL = {
+  fresh: "Current assessment",
+  needs_update: "Needs an update",
+  no_assessment: "No stored assessment",
+  no_reading: "No current reading",
+  no_evidence: "No evidence yet",
+} as const
+
+const FRESHNESS_TONE = {
+  fresh: "success",
+  needs_update: "warning",
+  no_assessment: "warning",
+  no_reading: "warning",
+  no_evidence: "danger",
+} as const
+
+const BASIS_LABEL = {
+  observed: "Observed",
+  inferred: "Inferred",
+  owner_stated: "You said",
+  assumption: "Assumption",
+} as const
+
+const PRIORITY_TONE = { high: "danger", medium: "warning", low: "muted" } as const
+const PRIORITY_LABEL = { high: "High", medium: "Medium", low: "Low" } as const
+const OPPORTUNITY_CATEGORY_LABEL = {
+  homepage_seo: "Homepage SEO",
+  page_seo: "Page SEO",
+  website_content: "Content",
+  search_visibility: "Search visibility",
+  conversion: "Conversion",
+  visitor_experience: "Visitor experience",
+  technical_website: "Technical",
+  site_wide_growth: "Site-wide growth",
+} as const
+
+const SUGGESTION_STATUS_TONE = {
+  queued: "muted",
+  generating: "primary",
+  completed: "success",
+  failed: "danger",
+} as const
+
+const IMPLEMENTATION_LABEL = {
+  proposed: "Proposed — not executed",
+  awaiting_approval: "Awaiting approval",
+  approved: "Approved",
+  in_progress: "In progress",
+  completed: "Completed",
+  blocked: "Blocked",
+} as const
+
+function n(value: number): string {
+  return value.toLocaleString("en-US")
+}
+
+function pct(rate: number): string {
+  return `${Math.round(rate * 100)}%`
+}
+
+function StageNavigator({
+  stages,
+  active,
+  completed,
+  onSelect,
+}: {
+  stages: SeoJourneyStage[]
+  active: SeoJourneyStageId
+  completed: ReadonlySet<SeoJourneyStageId>
+  onSelect: (id: SeoJourneyStageId) => void
+}) {
+  return (
+    <nav aria-label="SEO and conversion journey" className="flex gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-5 sm:overflow-visible">
+      {stages.map((stage) => {
+        const isActive = stage.id === active
+        const isDone = completed.has(stage.id)
+        return (
+          <button
+            key={stage.id}
+            type="button"
+            onClick={() => onSelect(stage.id)}
+            disabled={!stage.available}
+            aria-current={isActive ? "step" : undefined}
+            title={stage.blockedReason}
+            className={cn(
+              "group flex min-w-[172px] flex-1 flex-col gap-1 rounded-2xl border p-3 text-left transition-colors sm:min-w-0",
+              isActive
+                ? "border-primary/50 bg-primary/10 text-foreground"
+                : "border-border/80 bg-card text-muted-foreground hover:border-border hover:text-foreground",
+              !stage.available && "cursor-not-allowed opacity-55",
+            )}
+          >
+            <span className="flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.14em]">
+              <span>{stage.number}</span>
+              {isDone ? (
+                <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400" aria-label="Completed" />
+              ) : stage.available ? (
+                <Circle className={cn("size-3.5", isActive ? "text-primary" : "text-muted-foreground/50")} />
+              ) : (
+                <Lock className="size-3.5" aria-label="Awaiting prerequisites" />
+              )}
+            </span>
+            <span className="text-sm font-semibold leading-5">{stage.shortTitle}</span>
+            <span className="line-clamp-2 text-[11px] leading-4">{stage.summary}</span>
+          </button>
+        )
+      })}
+    </nav>
+  )
+}
+
+function StageHeading({ stage, intro }: { stage: SeoJourneyStage; intro: string }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-primary">
+        Stage {stage.number} · {stage.title}
+      </p>
+      <h2 className="max-w-3xl text-balance text-xl font-semibold tracking-tight sm:text-2xl">{intro}</h2>
+      <p className="max-w-2xl text-sm leading-6 text-muted-foreground">{stage.description}</p>
+    </div>
+  )
+}
+
+function StageFooter({
+  next,
+  note,
+  onContinue,
+}: {
+  next?: SeoJourneyStage
+  note: string
+  onContinue?: () => void
+}) {
+  return (
+    <div className="flex flex-col gap-3 border-t border-border/70 pt-4 sm:flex-row sm:items-center sm:justify-between">
+      <p className="max-w-xl text-xs leading-5 text-muted-foreground">{note}</p>
+      {next ? (
+        <Button
+          type="button"
+          onClick={onContinue}
+          disabled={!next.available}
+          title={next.blockedReason}
+          className="w-full sm:w-auto"
+        >
+          Continue to {next.title}
+          <ArrowRight />
+        </Button>
+      ) : null}
+    </div>
+  )
+}
+
+function StageEmpty({
+  icon: Icon,
+  title,
+  description,
+  action,
+}: {
+  icon: typeof SearchCheck
+  title: string
+  description: string
+  action?: React.ReactNode
+}) {
+  return (
+    <div className="flex flex-col items-start gap-4 rounded-2xl border border-dashed border-border bg-muted/20 p-5">
+      <span className="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15">
+        <Icon className="size-5" />
+      </span>
+      <div className="flex flex-col gap-1">
+        <h3 className="text-base font-semibold">{title}</h3>
+        <p className="max-w-2xl text-sm leading-6 text-muted-foreground">{description}</p>
+      </div>
+      {action ? <div className="flex flex-wrap items-center gap-2">{action}</div> : null}
+    </div>
+  )
+}
+
+function EvidenceCard({ source }: { source: SeoEvidenceSource }) {
+  const Icon =
+    source.id === "website"
+      ? ScanText
+      : source.id === "technical"
+        ? SearchCheck
+        : source.id === "search"
+          ? Globe
+          : BarChart3
+  return (
+    <div className="flex min-w-0 flex-col gap-2 rounded-2xl border border-border/80 bg-background/50 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+          <Icon className="size-4" />
+        </span>
+        <Chip tone={STATUS_TONE[source.status]}>{STATUS_LABEL[source.status]}</Chip>
+      </div>
+      <div className="min-w-0">
+        <p className="text-sm font-semibold">{source.title}</p>
+        <p className="mt-0.5 break-words text-xs font-medium text-foreground">{source.summary}</p>
+        <p className="mt-1 text-xs leading-5 text-muted-foreground">{source.detail}</p>
+        {source.observedAt ? (
+          <p className="mt-1 text-[10px] text-muted-foreground">Observed {formatTimestamp(source.observedAt)}</p>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+function FreshnessBanner({ understanding }: { understanding: BusinessUnderstanding }) {
+  return (
+    <div className="rounded-2xl border border-border/80 bg-muted/20 p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Chip tone={FRESHNESS_TONE[understanding.freshness]}>{FRESHNESS_LABEL[understanding.freshness]}</Chip>
+        {understanding.assessmentGeneratedAt ? (
+          <Chip>Assessment {formatTimestamp(understanding.assessmentGeneratedAt)}</Chip>
+        ) : null}
+        {understanding.readingCapturedAt ? (
+          <Chip>Read {formatTimestamp(understanding.readingCapturedAt)}</Chip>
+        ) : null}
+      </div>
+      <p className="mt-2 text-sm leading-6">{understanding.headline}</p>
+      {understanding.disclosure.map((line) => (
+        <p key={line} className="mt-1 flex items-start gap-1.5 text-xs leading-5 text-muted-foreground">
+          <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
+          <span>{line}</span>
+        </p>
+      ))}
+    </div>
+  )
+}
+
+function FindingList({ items }: { items: Array<{ title: string; detail: string; basis?: keyof typeof BASIS_LABEL; evidence?: string }> }) {
+  return (
+    <ul className="flex flex-col gap-3">
+      {items.map((item, index) => (
+        <li key={`${item.title}-${index}`} className="border-l-2 border-border pl-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-medium">{item.title}</p>
+            {item.basis ? <Chip tone="muted">{BASIS_LABEL[item.basis]}</Chip> : null}
+          </div>
+          <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-muted-foreground">{item.detail}</p>
+          {item.evidence ? <p className="mt-1 break-all text-[10px] text-muted-foreground">Source: {item.evidence}</p> : null}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function SearchSample({ report }: { report: SeoJourneyView["diagnosis"] }) {
+  const search = report.searchVisibility
+  if (!search) {
+    return (
+      <p className="rounded-xl border border-border/70 bg-muted/20 p-3 text-xs leading-5 text-muted-foreground">
+        No search sample was available for this run. That is not evidence that the site is missing from search.
+      </p>
+    )
+  }
+  return (
+    <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Live search sample</p>
+        <Chip tone={search.status === "observed" ? "primary" : "muted"}>
+          {search.status === "observed" ? `${search.results.length} page${search.results.length === 1 ? "" : "s"}` : "unavailable"}
+        </Chip>
+      </div>
+      <p className="mt-1 text-xs leading-5 text-muted-foreground">{search.note}</p>
+      {search.results.length > 0 ? (
+        <ul className="mt-2 flex flex-col gap-1">
+          {search.results.slice(0, 6).map((result) => (
+            <li key={result.url} className="min-w-0 break-all text-xs">
+              <span className="font-medium">{result.title}</span>
+              <span className="text-muted-foreground"> · {result.url}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  )
+}
+
+function PageDiagnosisCard({ page }: { page: SeoJourneyView["diagnosis"]["pages"][number] }) {
+  return (
+    <details className="group border-t border-border/60 py-3 first:border-0 first:pt-0">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2">
+        <Chip tone={PRIORITY_TONE[page.priority]}>{PRIORITY_LABEL[page.priority]}</Chip>
+        <span className="min-w-0 break-all font-mono text-[11px] text-muted-foreground">{page.path}</span>
+        {page.title ? <span className="min-w-0 truncate text-xs text-muted-foreground">· {page.title}</span> : null}
+        <Chip tone={page.search === "seen" ? "success" : page.search === "not_seen" ? "warning" : "muted"}>
+          {page.search === "seen" ? "In sample" : page.search === "not_seen" ? "Not in sample" : "Search unknown"}
+        </Chip>
+        <ChevronDown className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="flex flex-col gap-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <MiniStat label="Views" value={n(page.views)} />
+            <MiniStat label="Visitors" value={n(page.visitors)} />
+            <MiniStat label="Exits" value={n(page.exits)} />
+            <MiniStat label="Exit rate" value={pct(page.exitRate)} />
+            <MiniStat label="Conversion" value={pct(page.conversionRate)} />
+          </div>
+          <div>
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Observed</p>
+            <ul className="mt-1 flex list-disc flex-col gap-1 pl-4 text-xs leading-5">
+              {page.observed.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+        <div className="flex flex-col gap-3">
+          <div>
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Possible explanation</p>
+            <p className="mt-1 text-xs leading-5">{page.possibleExplanation}</p>
+          </div>
+          <div>
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">What to investigate</p>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">{page.needsInvestigation}</p>
+          </div>
+        </div>
+      </div>
+    </details>
+  )
+}
+
+function MiniStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-border/60 bg-muted/20 px-2 py-1.5">
+      <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">{label}</p>
+      <p className="text-sm font-semibold tabular-nums">{value}</p>
+    </div>
+  )
+}
+
+function OpportunityCard({ opportunity, onRequest }: { opportunity: SeoOpportunity; onRequest: () => void }) {
+  return (
+    <details className="group border-t border-border/60 py-3 first:border-0 first:pt-0">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2">
+        <Chip tone={PRIORITY_TONE[opportunity.priority]}>{PRIORITY_LABEL[opportunity.priority]}</Chip>
+        <Chip tone="muted">{OPPORTUNITY_CATEGORY_LABEL[opportunity.category]}</Chip>
+        <span className="text-sm font-medium">{opportunity.title}</span>
+        <span className="text-[10px] text-muted-foreground">{opportunity.pages.join(", ") || "site-wide"}</span>
+        <ChevronDown className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="mt-3 flex flex-col gap-3">
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">What was discovered</p>
+          <p className="mt-1 text-sm leading-6">{opportunity.discovered}</p>
+        </div>
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Evidence</p>
+          <ul className="mt-1 flex list-disc flex-col gap-1 pl-4 text-xs leading-5 text-muted-foreground">
+            {opportunity.evidence.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Why it matters</p>
+            <p className="mt-1 text-xs leading-5">{opportunity.whyItMatters}</p>
+          </div>
+          <div>
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">What should improve</p>
+            <p className="mt-1 text-xs leading-5">{opportunity.whatToImprove}</p>
+          </div>
+        </div>
+        <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
+          <p className="text-xs leading-5">
+            <span className="font-medium">Can Atai execute this?</span> No. {opportunity.executionNote}
+          </p>
+          {opportunity.requiredInput ? (
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              <span className="font-medium">Founder input:</span> {opportunity.requiredInput}
+            </p>
+          ) : null}
+        </div>
+        <Button type="button" variant="outline" size="sm" onClick={onRequest} className="w-full sm:w-auto">
+          <Sparkles className="size-3.5" />
+          Take this to Suggestions
+        </Button>
+      </div>
+    </details>
+  )
+}
+
+function SuggestionStatusChip({ suggestion }: { suggestion: SeoSuggestionSummary }) {
+  return (
+    <Chip tone={SUGGESTION_STATUS_TONE[suggestion.status]}>
+      {suggestion.status === "generating" ? "Writing" : suggestion.status === "queued" ? "Queued" : suggestion.status === "completed" ? "Ready" : "Failed"}
+    </Chip>
+  )
+}
+
+function SuggestionDetail({
+  businessId,
+  detail,
+  onRetry,
+  retrying,
+}: {
+  businessId: string
+  detail: SeoSuggestionDoc | null
+  onRetry?: () => void
+  retrying?: boolean
+}) {
+  if (!detail) {
+    return <p className="text-sm text-muted-foreground">Select a suggestion file to read it.</p>
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <SuggestionStatusChip suggestion={detail} />
+        <Chip tone="muted">{IMPLEMENTATION_LABEL[detail.implementationStatus]}</Chip>
+        <span className="text-[10px] text-muted-foreground">Created {formatTimestamp(detail.createdAt)}</span>
+      </div>
+      <div>
+        <h3 className="break-words text-base font-semibold">{detail.title}</h3>
+        <p className="mt-1 text-xs leading-5 text-muted-foreground">
+          {detail.scope === "page" ? `Page ${detail.pagePath}` : detail.scope === "focus" ? detail.focus : detail.scope === "site" ? "Whole website" : "Custom request"}
+        </p>
+      </div>
+
+      {detail.status === "failed" ? (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
+          <p className="flex items-start gap-2 text-sm leading-6">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-500" />
+            <span>{detail.error ?? "The suggestion file could not be generated."}</span>
+          </p>
+          {onRetry ? (
+            <Button type="button" size="sm" variant="outline" className="mt-2" onClick={onRetry} disabled={retrying}>
+              Try again
+            </Button>
+          ) : null}
+        </div>
+      ) : detail.status !== "completed" ? (
+        <p className="text-sm leading-6 text-muted-foreground">
+          The co-founder is writing this suggestion file from the evidence snapshot below. This page will update when it finishes.
+        </p>
+      ) : (
+        <div className="rounded-xl border border-border/70 bg-background/60 p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Suggestion file</p>
+            <Link
+              href={`/api/businesses/${businessId}/seo-suggestions/${detail.id}?format=markdown`}
+              className={buttonVariants({ variant: "outline", size: "xs" })}
+            >
+              <FileText className="size-3" />
+              Download .md
+            </Link>
+          </div>
+          <div className="space-y-3 text-sm leading-6 text-foreground [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:text-sm [&_h3]:font-semibold [&_li]:ml-4 [&_li]:list-disc [&_ol]:ml-4 [&_ol]:list-decimal [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3 [&_code]:break-words">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{detail.content ?? ""}</ReactMarkdown>
+          </div>
+        </div>
+      )}
+
+      <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
+        <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Evidence used</p>
+        <ul className="mt-2 flex flex-col gap-1.5">
+          {detail.evidence.sources.map((source) => (
+            <li key={`${source.type}-${source.label}`} className="flex flex-wrap items-center gap-2 text-xs">
+              <Chip tone={source.completeness === "unavailable" ? "warning" : source.completeness === "complete" ? "success" : "muted"}>
+                {source.completeness}
+              </Chip>
+              <span className="font-medium">{source.label}</span>
+              {source.collectedAt ? <span className="text-muted-foreground">{formatTimestamp(source.collectedAt)}</span> : null}
+              {source.note ? <span className="break-words text-muted-foreground">— {source.note}</span> : null}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
+          This snapshot is kept with the file. A later crawl does not rewrite it. Generating a suggestion never changes the website.
+        </p>
+      </div>
+    </div>
+  )
+}
+
+export function SeoConversionJourney({
+  businessId,
+  journey,
+  reading,
+  assessment,
+  auditPanel,
+}: {
+  businessId: string
+  journey: SeoJourneyView
+  reading: IntakeWebsiteReading | null
+  assessment: BusinessAssessment | null
+  auditPanel: SeoPanelState
+}) {
+  const [active, setActive] = useState<SeoJourneyStageId>("discover")
+  const [completed, setCompleted] = useState<Set<SeoJourneyStageId>>(new Set())
+  const [suggestions, setSuggestions] = useState<SeoSuggestionSummary[]>([])
+  const [suggestionsError, setSuggestionsError] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [detail, setDetail] = useState<SeoSuggestionDoc | null>(null)
+  const [busyRequest, setBusyRequest] = useState<string | null>(null)
+  const [customRequest, setCustomRequest] = useState("")
+  const [draft, setDraft] = useState<{ scope: SeoSuggestionScope; pagePath?: string; focus?: string; request: string } | null>(null)
+
+  const stageById = useMemo(() => new Map(journey.stages.map((stage) => [stage.id, stage])), [journey.stages])
+  const activeStage = stageById.get(active) ?? journey.stages[0]
+  const nextStageFor = (id: SeoJourneyStageId): SeoJourneyStage | undefined => {
+    const index = journey.stages.findIndex((stage) => stage.id === id)
+    return index >= 0 ? journey.stages[index + 1] : undefined
+  }
+
+  function goTo(id: SeoJourneyStageId) {
+    const stage = stageById.get(id)
+    if (!stage?.available) return
+    setActive(id)
+  }
+
+  function selectSuggestion(id: string) {
+    setSelected(id)
+    setDetail(null)
+  }
+
+  function completeAndGo(id: SeoJourneyStageId) {
+    setCompleted((previous) => new Set(previous).add(active))
+    setActive(id)
+    requestAnimationFrame(() => document.getElementById("seo-journey")?.scrollIntoView({ block: "start" }))
+  }
+
+  async function loadSuggestions() {
+    try {
+      const response = await fetch(`/api/businesses/${businessId}/seo-suggestions`, {
+        headers: { accept: "application/json" },
+      })
+      const body = (await response.json().catch(() => null)) as
+        | { data?: { suggestions?: SeoSuggestionSummary[] } }
+        | null
+      if (response.ok && body?.data?.suggestions) {
+        setSuggestions(body.data.suggestions)
+        setSuggestionsError(null)
+      } else if (!response.ok) {
+        setSuggestionsError("The suggestion files could not be loaded.")
+      }
+    } catch {
+      setSuggestionsError("The suggestion files could not be loaded.")
+    }
+  }
+
+  useEffect(() => {
+    void loadSuggestions()
+    // Initial load only; later updates come from the polling effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [businessId])
+
+  useEffect(() => {
+    const openCrawl = () => {
+      if (window.location.hash !== "#seo-audit") return
+      setActive("discover")
+      requestAnimationFrame(() => document.getElementById("seo-audit")?.scrollIntoView({ block: "start" }))
+    }
+    window.addEventListener("hashchange", openCrawl)
+    return () => window.removeEventListener("hashchange", openCrawl)
+  }, [])
+
+  const selectedUpdatedAt = suggestions.find((suggestion) => suggestion.id === selected)?.updatedAt
+  const hasPending = suggestions.some((suggestion) => suggestion.status === "queued" || suggestion.status === "generating")
+  useEffect(() => {
+    if (!hasPending) return
+    const timer = setInterval(() => void loadSuggestions(), 3_000)
+    return () => clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasPending, businessId])
+
+  useEffect(() => {
+    if (!selected) {
+      setDetail(null)
+      return
+    }
+    let cancelled = false
+    fetch(`/api/businesses/${businessId}/seo-suggestions/${selected}`, { headers: { accept: "application/json" } })
+      .then(async (response) => {
+        const body = (await response.json().catch(() => null)) as { data?: { suggestion?: SeoSuggestionDoc } } | null
+        if (!cancelled && response.ok && body?.data?.suggestion) setDetail(body.data.suggestion)
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("The suggestion file could not be loaded.")
+      })
+    return () => {
+      cancelled = true
+    }
+    // The summary's updatedAt changes while the file is being written.
+  }, [selected, businessId, selectedUpdatedAt])
+
+  async function requestSuggestion(input: {
+    scope: SeoSuggestionScope
+    pagePath?: string
+    focus?: string
+    request?: string
+    key: string
+  }) {
+    setBusyRequest(input.key)
+    try {
+      const response = await fetch(`/api/businesses/${businessId}/seo-suggestions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({
+          scope: input.scope,
+          ...(input.pagePath ? { pagePath: input.pagePath } : {}),
+          ...(input.focus ? { focus: input.focus } : {}),
+          ...(input.request ? { request: input.request } : {}),
+        }),
+      })
+      const body = (await response.json().catch(() => null)) as
+        | { data?: { suggestion?: SeoSuggestionSummary; started?: boolean }; error?: { message?: string } }
+        | null
+      if (!response.ok || !body?.data?.suggestion) {
+        toast.error(body?.error?.message ?? "The suggestion request could not start.")
+        return
+      }
+      const suggestion = body.data.suggestion
+      setSuggestions((previous) => [suggestion, ...previous.filter((item) => item.id !== suggestion.id)])
+      selectSuggestion(suggestion.id)
+      setDraft(null)
+      toast.success(
+        body.data.started
+          ? "Your co-founder is writing the suggestion file. This page will update when it finishes."
+          : "That request already has a suggestion file. Opening it now.",
+      )
+    } catch {
+      toast.error("The suggestion request could not start.")
+    } finally {
+      setBusyRequest(null)
+    }
+  }
+
+  function beginOpportunity(opportunity: SeoOpportunity) {
+    setDraft({
+      scope: opportunity.scope,
+      ...(opportunity.pagePath ? { pagePath: opportunity.pagePath } : {}),
+      ...(opportunity.scope === "site" ? { focus: "overall website improvement" } : {}),
+      request: `Produce a detailed suggestion file for: ${opportunity.title}. Use the current evidence package and explain what should change, why, and how success will be measured.`,
+    })
+    setCompleted((previous) => new Set(previous).add("opportunities"))
+    setActive("suggestions")
+  }
+
+  return (
+    <div id="seo-journey" className="flex scroll-mt-24 flex-col gap-5">
+      <StageNavigator stages={journey.stages} active={active} completed={completed} onSelect={goTo} />
+
+      <StageHeading
+        stage={activeStage}
+        intro={
+          active === "discover"
+            ? "Let's take a fresh look at your business before making any recommendation."
+            : active === "understand"
+              ? "Now that the evidence is in, this is what the business looks like today."
+              : active === "diagnose"
+                ? "Here is what the evidence shows, and what may be holding the business back."
+                : active === "opportunities"
+                  ? "These are the improvements the current evidence can support."
+                  : "Now let's turn the evidence into a practical plan from your co-founder."
+        }
+      />
+
+      {active === "discover" ? (
+        <div className="flex flex-col gap-5">
+          <SectionCard
+            icon={ScanText}
+            title="Fresh evidence, collected in order"
+            description="Website reading, the technical crawl, the search sample and analytics are separate sources. One can fail without hiding what the others found."
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              {journey.evidence.sources.map((source) => (
+                <EvidenceCard key={source.id} source={source} />
+              ))}
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-2 border-t border-border/70 pt-4 sm:grid-cols-3 lg:grid-cols-6">
+              <MiniStat label="Pages read" value={n(journey.evidence.summary.pagesRead)} />
+              <MiniStat label="Pages crawled" value={journey.evidence.summary.pagesCrawled === null ? "—" : n(journey.evidence.summary.pagesCrawled)} />
+              <MiniStat label="SEO score" value={journey.evidence.summary.seoScore === null ? "—" : `${journey.evidence.summary.seoScore}/100`} />
+              <MiniStat label="To improve" value={journey.evidence.summary.failedChecks === null ? "—" : n(journey.evidence.summary.failedChecks)} />
+              <MiniStat label="Sessions" value={n(journey.evidence.summary.analyticsSessions)} />
+              <MiniStat label="Exits" value={n(journey.evidence.summary.analyticsExits)} />
+            </div>
+            <div className="mt-4 rounded-xl border border-border/70 bg-muted/20 p-3">
+              <p className="text-xs leading-5 text-muted-foreground">{journey.evidence.summary.note}</p>
+              <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+                {journey.evidence.summary.completedSources} of {journey.evidence.summary.totalSources} sources have usable evidence.
+              </p>
+            </div>
+            <div className="mt-4">
+              <StageFooter
+                next={nextStageFor("discover")}
+                note={
+                  journey.evidence.summary.canContinue
+                    ? "The next stage compares this fresh evidence with the stored assessment."
+                    : "Read the site or complete the assessment first; the next stage has no evidence to compare."
+                }
+                onContinue={() => completeAndGo("understand")}
+              />
+            </div>
+          </SectionCard>
+
+          <SiteReadingCard businessId={businessId} reading={reading} hostname={journey.hostname} verified={journey.verified} />
+          <div id="seo-audit" className="scroll-mt-24">
+            <SeoAuditPanel apiBase={`/api/businesses/${businessId}`} state={auditPanel} />
+          </div>
+        </div>
+      ) : null}
+
+      {active === "understand" ? (
+        <SectionCard
+          icon={BookOpenCheck}
+          title="What the business looks like today"
+          description="The stored assessment is shown as history. Fresh website evidence decides what is still current."
+        >
+          {!journey.understanding.available ? (
+            <StageEmpty
+              icon={BookOpenCheck}
+              title="There is not enough evidence to describe the business yet"
+              description="Read the website or complete the assessment in Discover & Scan. This stage will not invent a business description."
+              action={
+                <Button type="button" size="sm" onClick={() => goTo("discover")}>
+                  Go to Discover & Scan
+                </Button>
+              }
+            />
+          ) : (
+            <div className="flex flex-col gap-5">
+              <FreshnessBanner understanding={journey.understanding} />
+
+              {journey.understanding.previousUnderstanding ? (
+                <section className="border-t border-border/70 pt-4">
+                  <h3 className="text-sm font-semibold">Previous understanding</h3>
+                  <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
+                    {journey.understanding.previousUnderstanding}
+                  </p>
+                  {journey.understanding.currentPosition ? (
+                    <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
+                      {journey.understanding.currentPosition}
+                    </p>
+                  ) : null}
+                </section>
+              ) : null}
+
+              {journey.understanding.groups.map((group) => (
+                <section key={group.id} className="border-t border-border/70 pt-4">
+                  <h3 className="text-sm font-semibold">{group.title}</h3>
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">{group.description}</p>
+                  <div className="mt-3">
+                    <FindingList items={group.items} />
+                  </div>
+                </section>
+              ))}
+
+              <section className="grid gap-4 border-t border-border/70 pt-4 sm:grid-cols-2">
+                <div>
+                  <h3 className="text-sm font-semibold">Strengths</h3>
+                  {journey.understanding.strengths.length ? (
+                    <div className="mt-2">
+                      <FindingList items={journey.understanding.strengths} />
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-xs text-muted-foreground">No strength is supported by the current evidence.</p>
+                  )}
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold">Challenges</h3>
+                  {journey.understanding.challenges.length ? (
+                    <div className="mt-2">
+                      <FindingList items={journey.understanding.challenges} />
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-xs text-muted-foreground">No challenge is supported by the current evidence.</p>
+                  )}
+                </div>
+              </section>
+
+              <section className="border-t border-border/70 pt-4">
+                <h3 className="text-sm font-semibold">Opportunities</h3>
+                {journey.understanding.opportunities.length ? (
+                  <div className="mt-2">
+                    <FindingList items={journey.understanding.opportunities} />
+                  </div>
+                ) : (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    No opportunity is supported by the stored assessment yet. The next stage uses the fresh crawl and analytics.
+                  </p>
+                )}
+              </section>
+
+              {journey.understanding.openQuestions.length ? (
+                <section className="border-t border-border/70 pt-4">
+                  <h3 className="text-sm font-semibold">Questions only you can answer</h3>
+                  <ul className="mt-2 flex list-disc flex-col gap-1 pl-4 text-sm leading-6 text-muted-foreground">
+                    {journey.understanding.openQuestions.map((question) => (
+                      <li key={question}>{question}</li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+
+              {assessment ? (
+                <details className="border-t border-border/70 pt-4">
+                  <summary className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">
+                    Open the full stored assessment
+                  </summary>
+                  <div className="mt-4">
+                    <AssessmentReport assessment={assessment} />
+                  </div>
+                </details>
+              ) : null}
+
+              <StageFooter
+                next={nextStageFor("understand")}
+                note={
+                  nextStageFor("understand")?.available
+                    ? "The diagnosis connects the fresh crawl with the visitor behaviour."
+                    : nextStageFor("understand")?.blockedReason ?? "Run the SEO crawl before the diagnosis."
+                }
+                onContinue={() => completeAndGo("diagnose")}
+              />
+            </div>
+          )}
+        </SectionCard>
+      ) : null}
+
+      {active === "diagnose" ? (
+        <SectionCard
+          icon={BarChart3}
+          title="What is happening and what may be holding it back"
+          description="Observed findings and visitor numbers are separated from possible explanations. A technical issue is not treated as proof of a conversion problem."
+        >
+          {!journey.diagnosis.available ? (
+            <StageEmpty
+              icon={SearchCheck}
+              title="The diagnosis needs a completed crawl"
+              description={journey.diagnosis.blockedReason ?? "Run the SEO crawl in Discover & Scan."}
+              action={
+                <Button type="button" size="sm" onClick={() => goTo("discover")}>
+                  Go to Discover & Scan
+                </Button>
+              }
+            />
+          ) : (
+            <div className="flex flex-col gap-5">
+              <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-500" />
+                <div>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Biggest bottleneck</p>
+                  <p className="mt-1 text-sm leading-6">{journey.diagnosis.biggestBottleneck}</p>
+                </div>
+              </div>
+
+              {journey.diagnosis.health ? (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <MiniStat label="SEO score" value={journey.diagnosis.health.score === null ? "—" : `${journey.diagnosis.health.score}/100`} />
+                  <MiniStat label="Passed" value={n(journey.diagnosis.health.pass)} />
+                  <MiniStat label="To improve" value={n(journey.diagnosis.health.fail)} />
+                  <MiniStat label="Not observed" value={n(journey.diagnosis.health.notObserved)} />
+                  <MiniStat label="Pages crawled" value={n(journey.diagnosis.health.pagesCrawled)} />
+                  <MiniStat label="Sessions" value={n(journey.diagnosis.health.sessions)} />
+                  <MiniStat label="Visitors" value={journey.diagnosis.health.sessions > 0 ? n(journey.diagnosis.analytics?.visitors ?? 0) : "—"} />
+                  <MiniStat label="Page views" value={n(journey.diagnosis.health.pageViews)} />
+                  <MiniStat label="Exits" value={journey.diagnosis.health.sessions > 0 ? n(journey.diagnosis.analytics?.exits ?? 0) : "—"} />
+                  <MiniStat label="Exit rate" value={journey.diagnosis.health.sessions > 0 ? pct(journey.diagnosis.analytics?.exitRate ?? 0) : "—"} />
+                  <MiniStat label="Conversion" value={pct(journey.diagnosis.health.conversionRate)} />
+                </div>
+              ) : null}
+
+              {journey.diagnosis.health?.sampled ? (
+                <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-5 text-muted-foreground">
+                  The analytics read hit its event cap. The numbers are a sampled floor, not an exact total.
+                </p>
+              ) : null}
+
+              <SearchSample report={journey.diagnosis} />
+
+              <section className="border-t border-border/70 pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Page-by-page diagnosis</h3>
+                  <p className="text-xs text-muted-foreground">Ordered by impact, not by page name.</p>
+                </div>
+                {journey.diagnosis.pages.length ? (
+                  <div className="mt-2">
+                    {journey.diagnosis.pages.map((page) => (
+                      <PageDiagnosisCard key={page.path} page={page} />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    No page-level analytics or page-specific findings are available yet.
+                  </p>
+                )}
+              </section>
+
+              {journey.diagnosis.siteWideFindings.length ? (
+                <section className="rounded-xl border border-border/70 p-3">
+                  <h3 className="text-sm font-semibold">Site-wide findings</h3>
+                  <ul className="mt-2 flex flex-col gap-1">
+                    {journey.diagnosis.siteWideFindings.map((finding) => (
+                      <li key={finding.id} className="text-sm leading-6">
+                        <span className="font-medium">{finding.label}</span>
+                        {finding.observed ? <span className="text-muted-foreground"> — {finding.observed}</span> : null}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+
+              {journey.diagnosis.limitations.length ? (
+                <details className="border-t border-border/70 pt-4">
+                  <summary className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">
+                    What this report cannot see
+                  </summary>
+                  <ul className="mt-2 flex list-disc flex-col gap-1 pl-4 text-xs leading-5 text-muted-foreground">
+                    {journey.diagnosis.limitations.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+
+              <StageFooter
+                next={nextStageFor("diagnose")}
+                note={
+                  nextStageFor("diagnose")?.available
+                    ? "The next stage turns the diagnosis into improvements that the evidence supports."
+                    : nextStageFor("diagnose")?.blockedReason ?? "No evidence-backed opportunities are available yet."
+                }
+                onContinue={() => completeAndGo("opportunities")}
+              />
+            </div>
+          )}
+        </SectionCard>
+      ) : null}
+
+      {active === "opportunities" ? (
+        <SectionCard
+          icon={Target}
+          title="Where improvement is supported by evidence"
+          description="Each opportunity is tied to a finding, a page or a visitor behaviour. It is not a generic best-practice list."
+        >
+          {journey.opportunities.length === 0 ? (
+            <StageEmpty
+              icon={Target}
+              title="No opportunity is supported by the current evidence yet"
+              description="Run the crawl and collect a little analytics before asking for a plan. Atai will not invent opportunities from an empty report."
+              action={
+                <Button type="button" size="sm" onClick={() => goTo("discover")}>
+                  Go to Discover & Scan
+                </Button>
+              }
+            />
+          ) : (
+            <div className="flex flex-col gap-4">
+              <p className="text-xs leading-5 text-muted-foreground">
+                {journey.opportunities.length} opportunit{journey.opportunities.length === 1 ? "y" : "ies"} supported by the
+                current evidence. Priority reflects impact, affected pages and available evidence — not a fabricated revenue
+                estimate.
+              </p>
+              <div>
+                {journey.opportunities.map((opportunity) => (
+                  <OpportunityCard key={opportunity.id} opportunity={opportunity} onRequest={() => beginOpportunity(opportunity)} />
+                ))}
+              </div>
+              <StageFooter
+                next={nextStageFor("opportunities")}
+                note={
+                  nextStageFor("opportunities")?.available
+                    ? "The final stage asks the co-founder to turn an opportunity into a detailed suggestion file."
+                    : nextStageFor("opportunities")?.blockedReason ?? "The suggestion workspace opens when opportunities exist."
+                }
+                onContinue={() => completeAndGo("suggestions")}
+              />
+            </div>
+          )}
+        </SectionCard>
+      ) : null}
+
+      {active === "suggestions" ? (
+        <div className="flex flex-col gap-5">
+          <SectionCard
+            icon={Sparkles}
+            title="Ask your co-founder for a suggestion file"
+            description="The co-founder investigates the page or website and writes a persistent file with evidence, a plan, expected outcomes and a verification plan. Generating it does not change the website."
+          >
+            <div className="flex flex-col gap-5">
+              <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
+                <p className="text-sm leading-6">
+                  The co-founder can investigate a specific page, a particular problem or the entire website. Every request
+                  uses the latest available evidence and records the snapshot it used.
+                </p>
+                <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+                  Generating a suggestion uses one co-founder message and does not execute any change.
+                </p>
+              </div>
+
+              {draft ? (
+                <div className="rounded-xl border border-primary/30 bg-primary/5 p-3">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-primary">Prepared request</p>
+                  <p className="mt-1 text-sm leading-6">{draft.request}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => void requestSuggestion({ ...draft, key: `draft-${draft.scope}-${draft.pagePath ?? draft.focus ?? "site"}` })}
+                      disabled={busyRequest !== null}
+                    >
+                      {busyRequest ? "Starting…" : "Generate suggestion file"}
+                    </Button>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setDraft(null)} disabled={busyRequest !== null}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Button
+                  type="button"
+                  onClick={() =>
+                    void requestSuggestion({
+                      scope: "site",
+                      request: "Produce an overall website improvement plan from the current evidence. Consider the relationships between the findings instead of treating each issue independently.",
+                      key: "site",
+                    })
+                  }
+                  disabled={busyRequest !== null}
+                  className="h-auto justify-start whitespace-normal py-3 text-left"
+                >
+                  <Globe className="size-4 shrink-0" />
+                  Get Overall Website Improvement Plan
+                </Button>
+                {FOCUS_REQUESTS.map((focus) => (
+                  <Button
+                    key={focus.id}
+                    type="button"
+                    variant="outline"
+                    onClick={() => void requestSuggestion({ scope: "focus", focus: focus.label, request: focus.request, key: focus.id })}
+                    disabled={busyRequest !== null}
+                    className="h-auto justify-start whitespace-normal py-3 text-left"
+                  >
+                    <SearchCheck className="size-4 shrink-0" />
+                    {focus.label}
+                  </Button>
+                ))}
+              </div>
+
+              <div className="border-t border-border/70 pt-4">
+                <h3 className="text-sm font-semibold">Page-specific suggestions</h3>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  The co-founder receives the page's URL, title, content, crawl findings, search sample and analytics.
+                </p>
+                {journey.diagnosis.pages.length ? (
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    {journey.diagnosis.pages.map((page) => (
+                      <Button
+                        key={page.path}
+                        type="button"
+                        variant="outline"
+                        onClick={() =>
+                          void requestSuggestion({
+                            scope: "page",
+                            pagePath: page.path,
+                            request: `Investigate ${page.path} and produce a detailed suggestion file for this page.`,
+                            key: `page-${page.path}`,
+                          })
+                        }
+                        disabled={busyRequest !== null}
+                        className="h-auto justify-start whitespace-normal py-3 text-left"
+                      >
+                        <FileText className="size-4 shrink-0" />
+                        Get Suggestion for {page.path}
+                      </Button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-sm text-muted-foreground">No page-level evidence is available yet.</p>
+                )}
+              </div>
+
+              <div className="border-t border-border/70 pt-4">
+                <h3 className="text-sm font-semibold">Describe your own request</h3>
+                <textarea
+                  value={customRequest}
+                  onChange={(event) => setCustomRequest(event.target.value)}
+                  rows={3}
+                  maxLength={1_000}
+                  aria-label="Describe the suggestion you want the co-founder to investigate"
+                  placeholder="For example: investigate why visitors leave the pricing page before starting a trial."
+                  className="mt-2 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm leading-6 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => {
+                    const request = customRequest.trim()
+                    if (!request) return
+                    void requestSuggestion({ scope: "custom", request, key: `custom-${request.slice(0, 40)}` })
+                  }}
+                  disabled={busyRequest !== null || !customRequest.trim()}
+                >
+                  <Sparkles className="size-3.5" />
+                  Generate custom suggestion file
+                </Button>
+              </div>
+            </div>
+          </SectionCard>
+
+          <SectionCard
+            icon={FileText}
+            title="Suggestion files"
+            description="Generated files are kept here, with the evidence snapshot they used. They are proposals, not proof that anything was implemented."
+            actions={<Chip>{suggestions.length} file{suggestions.length === 1 ? "" : "s"}</Chip>}
+          >
+            {suggestionsError ? (
+              <p className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-5 text-muted-foreground">
+                {suggestionsError} The request controls above still work.
+              </p>
+            ) : null}
+            {suggestions.length === 0 ? (
+              <p className="text-sm leading-6 text-muted-foreground">
+                No suggestion file has been generated yet. Choose a page, a focused request or the whole website above.
+              </p>
+            ) : (
+              <div className="flex flex-col gap-4">
+                <ul className="flex flex-col gap-2">
+                  {suggestions.map((suggestion) => (
+                    <li key={suggestion.id}>
+                      <button
+                        type="button"
+                        onClick={() => selectSuggestion(suggestion.id)}
+                        className={cn(
+                          "flex w-full flex-wrap items-center gap-2 rounded-xl border p-3 text-left transition-colors",
+                          selected === suggestion.id ? "border-primary/40 bg-primary/5" : "border-border/70 hover:bg-muted/40",
+                        )}
+                      >
+                        <SuggestionStatusChip suggestion={suggestion} />
+                        <span className="min-w-0 flex-1 break-words text-sm font-medium">{suggestion.title}</span>
+                        <span className="text-[10px] text-muted-foreground">{formatTimestamp(suggestion.createdAt)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="border-t border-border/70 pt-4">
+                  <SuggestionDetail
+                    businessId={businessId}
+                    detail={detail}
+                    onRetry={
+                      detail
+                        ? () =>
+                            void requestSuggestion({
+                              scope: detail.scope,
+                              ...(detail.pagePath ? { pagePath: detail.pagePath } : {}),
+                              ...(detail.focus ? { focus: detail.focus } : {}),
+                              request: detail.request,
+                              key: `retry-${detail.id}`,
+                            })
+                        : undefined
+                    }
+                    retrying={busyRequest !== null}
+                  />
+                </div>
+              </div>
+            )}
+          </SectionCard>
+        </div>
+      ) : null}
+    </div>
+  )
+}

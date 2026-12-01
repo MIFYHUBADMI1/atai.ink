@@ -13,6 +13,7 @@ import {
   cofounderPendingActionsCol,
   connectedApplicationsCol,
   projectsCol,
+  seoSuggestionsCol,
 } from "@/lib/db/collections"
 import { requireBusinessAccess } from "@/lib/business/access"
 import { deleteBusiness } from "@/lib/business/service"
@@ -65,6 +66,7 @@ export async function deleteConnectedBusiness(input: {
     (await implementationTaskEventsCol()).deleteMany({ businessId: input.businessId }),
     (await builderDispatchJobsCol()).deleteMany({ businessId: input.businessId }),
     (await builderOAuthStatesCol()).deleteMany({ businessId: input.businessId }),
+    (await seoSuggestionsCol()).deleteMany({ businessId: input.businessId }),
   ])
 
   // Detach the operate co-founder's references: the transcript itself is kept,
