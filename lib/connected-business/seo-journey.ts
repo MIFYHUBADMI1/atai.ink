@@ -13,7 +13,9 @@ import type {
 } from "@/lib/connected-business/seo-optimization"
 
 /**
- * The pure view model for the five-stage SEO & conversion journey.
+ * The pure view model for the two-stage SEO & conversion journey. The second
+ * stage owns four in-place views (Understand, Diagnosis, Opportunities,
+ * Suggestions) so the founder does not walk three separate top-level steps.
  *
  * The page, not the model, resolves the business and fetches evidence. This
  * module only decides what the founder can see and what each stage can honestly
@@ -59,6 +61,20 @@ export const SEO_JOURNEY_STAGES = [
 ] as const
 
 export type SeoJourneyStageId = (typeof SEO_JOURNEY_STAGES)[number]["id"]
+
+/**
+ * The second stage owns the three follow-up views. They are tabs inside
+ * Understand, not separate top-level steps, so the founder reads the report
+ * and then moves through diagnosis, opportunities and suggestions in place.
+ */
+export const SEO_UNDERSTAND_VIEWS = [
+  { id: "understand", label: "Understand", description: "The strict AI report: score, findings, risks and next actions." },
+  { id: "diagnose", label: "Diagnosis", description: "Connect technical findings with visitor behaviour." },
+  { id: "opportunities", label: "Opportunities", description: "Evidence-backed improvements, not a generic checklist." },
+  { id: "suggestions", label: "Suggestions", description: "Ask the co-founder for a persistent improvement plan." },
+] as const
+
+export type SeoUnderstandView = (typeof SEO_UNDERSTAND_VIEWS)[number]["id"]
 
 export type SeoEvidenceStatus =
   | "waiting"
@@ -118,8 +134,8 @@ export interface SeoStageAccess {
 
 /**
  * The journey is forward-only until every stage is complete. A finished stage
- * is marked complete and cannot be reopened while work remains; once all five
- * are done the completed stages unlock for review.
+ * is marked complete and cannot be reopened while work remains; once all
+ * stages are done the completed stages unlock for review.
  */
 export function seoStageAccess(input: {
   stages: SeoJourneyStage[]
@@ -146,7 +162,7 @@ export function seoStageAccess(input: {
     return {
       selectable: false,
       completesActive: false,
-      reason: "Completed stages unlock for review after you finish all five.",
+      reason: "Completed stages unlock for review after you finish all stages.",
     }
   }
 

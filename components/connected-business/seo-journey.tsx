@@ -35,7 +35,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button, buttonVariants } from "@/components/ui/button"
 import { formatTimestamp } from "@/lib/client/format"
 import { cn } from "@/lib/utils"
-import { seoStageAccess } from "@/lib/connected-business/seo-journey"
+import { SEO_UNDERSTAND_VIEWS, seoStageAccess, type SeoUnderstandView } from "@/lib/connected-business/seo-journey"
 import type {
   SeoEvidenceSource,
   SeoJourneyStage,
@@ -200,7 +200,7 @@ function StageNavigator({
   onSelect: (id: SeoJourneyStageId) => void
 }) {
   return (
-    <nav aria-label="SEO and conversion journey" className="flex gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-5 sm:overflow-visible">
+    <nav aria-label="SEO and conversion journey" className="flex gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible">
       {stages.map((stage) => {
         const isActive = stage.id === active
         const isDone = completed.has(stage.id)
@@ -252,6 +252,52 @@ function StageHeading({ stage, intro }: { stage: SeoJourneyStage; intro: string 
       <h2 className="max-w-3xl text-balance text-xl font-semibold tracking-tight sm:text-2xl">{intro}</h2>
       <p className="max-w-2xl text-sm leading-6 text-muted-foreground">{stage.description}</p>
     </div>
+  )
+}
+
+function UnderstandViewTabs({
+  active,
+  onSelect,
+  availability,
+}: {
+  active: SeoUnderstandView
+  onSelect: (view: SeoUnderstandView) => void
+  availability: Record<SeoUnderstandView, { available: boolean; reason?: string; count?: number }>
+}) {
+  return (
+    <nav aria-label="Understand sections" className="grid gap-2 sm:grid-cols-4">
+      {SEO_UNDERSTAND_VIEWS.map((view) => {
+        const state = availability[view.id]
+        const isActive = view.id === active
+        return (
+          <button
+            key={view.id}
+            type="button"
+            onClick={() => onSelect(view.id)}
+            disabled={!state.available}
+            aria-current={isActive ? "page" : undefined}
+            title={!state.available ? state.reason : view.description}
+            className={cn(
+              "flex min-w-0 flex-col gap-1 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              isActive
+                ? "border-primary/50 bg-primary/10 text-foreground"
+                : "border-border/80 bg-card text-muted-foreground hover:border-border hover:text-foreground",
+              !state.available && "cursor-not-allowed opacity-55 hover:border-border/80 hover:text-muted-foreground",
+            )}
+          >
+            <span className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold">{view.label}</span>
+              {typeof state.count === "number" ? (
+                <span className="rounded-full bg-background/80 px-1.5 py-0.5 font-mono text-[10px] tabular-nums">
+                  {state.count}
+                </span>
+              ) : null}
+            </span>
+            <span className="line-clamp-2 text-[11px] leading-4">{view.description}</span>
+          </button>
+        )
+      })}
+    </nav>
   )
 }
 
@@ -595,6 +641,7 @@ export function SeoConversionJourney({
   const [completed, setCompleted] = useState<Set<SeoJourneyStageId>>(
     () => new Set<SeoJourneyStageId>(journey.analysis || journey.analysisRaw ? ["discover"] : []),
   )
+  const [subview, setSubview] = useState<SeoUnderstandView>("understand")
   const [suggestions, setSuggestions] = useState<SeoSuggestionSummary[]>([])
   const [suggestionsError, setSuggestionsError] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -626,15 +673,50 @@ export function SeoConversionJourney({
   const completedKey = `atai:seo-journey:completed:${businessId}`
 
   const stageById = useMemo(() => new Map(journey.stages.map((stage) => [stage.id, stage])), [journey.stages])
-  const activeStage = stageById.get(active) ?? journey.stages[0]
+  const topStages = useMemo(
+    () => journey.stages.filter((stage) => stage.id === "discover" || stage.id === "understand"),
+    [journey.stages],
+  )
+  const activeStage = stageById.get(active) ?? topStages[0] ?? journey.stages[0]
+  const activeView = SEO_UNDERSTAND_VIEWS.find((view) => view.id === subview)
+  const headingStage =
+    active === "understand" && activeView
+      ? { ...activeStage, title: activeView.label, description: activeView.description }
+      : activeStage
   const nextStageFor = (id: SeoJourneyStageId): SeoJourneyStage | undefined => {
     const index = journey.stages.findIndex((stage) => stage.id === id)
     return index >= 0 ? journey.stages[index + 1] : undefined
   }
-  const allCompleted = journey.stages.every((stage) => completed.has(stage.id))
+  const allCompleted = topStages.every((stage) => completed.has(stage.id))
 
   const siteName = journey.hostname ?? "your site"
   const understandAvailable = Boolean(journey.stages.find((stage) => stage.id === "understand")?.available)
+  const understandViewAvailability: Record<
+    SeoUnderstandView,
+    { available: boolean; reason?: string; count?: number }
+  > = {
+    understand: {
+      available: understandAvailable,
+      reason: "Run the deep audit to produce the strict AI report.",
+    },
+    diagnose: {
+      available: journey.diagnosis.available,
+      reason: journey.diagnosis.blockedReason ?? "Run the SEO crawl first.",
+      count: journey.diagnosis.pages.length,
+    },
+    opportunities: {
+      available: journey.opportunities.length > 0,
+      reason: "No opportunity is supported by the current evidence yet.",
+      count: journey.opportunities.length,
+    },
+    suggestions: {
+      available: Boolean(journey.stages.find((stage) => stage.id === "suggestions")?.available),
+      reason:
+        journey.stages.find((stage) => stage.id === "suggestions")?.blockedReason ??
+        "The suggestion workspace opens after the audit produces evidence-backed opportunities.",
+      count: suggestions.length,
+    },
+  }
   const budgetRequired = budgetOverride?.required ?? auditPanel.cost
   const budgetAvailable = budgetOverride?.available ?? auditPanel.available
   const deepShortfall = Math.max(0, budgetRequired - budgetAvailable)
@@ -932,10 +1014,11 @@ export function SeoConversionJourney({
   }
 
   function goTo(id: SeoJourneyStageId): boolean {
-    const access = seoStageAccess({ stages: journey.stages, active, completed, id })
+    const access = seoStageAccess({ stages: topStages, active, completed, id })
     if (!access.selectable || id === active) return false
     if (access.completesActive) setCompleted((previous) => new Set(previous).add(active))
     setActive(id)
+    if (id === "understand") setSubview("understand")
     requestAnimationFrame(() => document.getElementById("seo-journey")?.scrollIntoView({ block: "start" }))
     return true
   }
@@ -949,6 +1032,7 @@ export function SeoConversionJourney({
   function completeAndGo(id: SeoJourneyStageId) {
     setCompleted((previous) => new Set(previous).add(active))
     setActive(id)
+    if (id === "understand") setSubview("understand")
     requestAnimationFrame(() => document.getElementById("seo-journey")?.scrollIntoView({ block: "start" }))
   }
 
@@ -1000,7 +1084,7 @@ export function SeoConversionJourney({
       if (!raw) return
       const parsed: unknown = JSON.parse(raw)
       if (!Array.isArray(parsed)) return
-      const known = new Set(journey.stages.map((stage) => stage.id))
+      const known = new Set(topStages.map((stage) => stage.id))
       const restored = parsed.filter(
         (id): id is SeoJourneyStageId => typeof id === "string" && known.has(id as SeoJourneyStageId),
       )
@@ -1099,28 +1183,39 @@ export function SeoConversionJourney({
       ...(opportunity.scope === "site" ? { focus: "overall website improvement" } : {}),
       request: `Produce a detailed suggestion file for: ${opportunity.title}. Use the current evidence package and explain what should change, why, and how success will be measured.`,
     })
-    setCompleted((previous) => new Set(previous).add("opportunities"))
-    setActive("suggestions")
+    setActive("understand")
+    setSubview("suggestions")
   }
 
   return (
     <div id="seo-journey" className="flex scroll-mt-24 flex-col gap-5">
-      <StageNavigator stages={journey.stages} active={active} completed={completed} onSelect={goTo} />
+      <StageNavigator stages={topStages} active={active} completed={completed} onSelect={goTo} />
 
       <StageHeading
-        stage={activeStage}
+        stage={headingStage}
         intro={
           active === "discover"
             ? "Let's take a fresh look at your business before making any recommendation."
-            : active === "understand"
+            : subview === "understand"
               ? "Now that the evidence is in, this is what the business looks like today."
-              : active === "diagnose"
+              : subview === "diagnose"
                 ? "Here is what the evidence shows, and what may be holding the business back."
-                : active === "opportunities"
+                : subview === "opportunities"
                   ? "These are the improvements the current evidence can support."
                   : "Now let's turn the evidence into a practical plan from your co-founder."
         }
       />
+
+      {active === "understand" ? (
+        <UnderstandViewTabs
+          active={subview}
+          onSelect={(view) => {
+            setSubview(view)
+            requestAnimationFrame(() => document.getElementById("seo-journey")?.scrollIntoView({ block: "start" }))
+          }}
+          availability={understandViewAvailability}
+        />
+      ) : null}
 
       {active === "discover" ? (
         <div id="seo-audit" className="flex scroll-mt-24 flex-col gap-5">
@@ -1337,7 +1432,7 @@ export function SeoConversionJourney({
         </div>
       ) : null}
 
-      {active === "understand" ? (
+      {active === "understand" && subview === "understand" ? (
         <SectionCard
           icon={BookOpenCheck}
           title="The strict AI report"
@@ -1400,14 +1495,14 @@ export function SeoConversionJourney({
                     ? "The diagnosis connects the fresh crawl with the visitor behaviour."
                     : nextStageFor("understand")?.blockedReason ?? "Run the SEO crawl before the diagnosis."
                 }
-                onContinue={() => completeAndGo("diagnose")}
+                onContinue={() => setSubview("diagnose")}
               />
             </div>
           )}
         </SectionCard>
       ) : null}
 
-      {active === "diagnose" ? (
+      {active === "understand" && subview === "diagnose" ? (
         <SectionCard
           icon={BarChart3}
           title="What is happening and what may be holding it back"
@@ -1494,17 +1589,17 @@ export function SeoConversionJourney({
                 next={nextStageFor("diagnose")}
                 note={
                   nextStageFor("diagnose")?.available
-                    ? "The next stage turns the diagnosis into improvements that the evidence supports."
+                    ? "The next section turns the diagnosis into improvements that the evidence supports."
                     : nextStageFor("diagnose")?.blockedReason ?? "No evidence-backed opportunities are available yet."
                 }
-                onContinue={() => completeAndGo("opportunities")}
+                onContinue={() => setSubview("opportunities")}
               />
             </div>
           )}
         </SectionCard>
       ) : null}
 
-      {active === "opportunities" ? (
+      {active === "understand" && subview === "opportunities" ? (
         <SectionCard
           icon={Target}
           title="Where improvement is supported by evidence"
@@ -1537,17 +1632,17 @@ export function SeoConversionJourney({
                 next={nextStageFor("opportunities")}
                 note={
                   nextStageFor("opportunities")?.available
-                    ? "The final stage asks the co-founder to turn an opportunity into a detailed suggestion file."
+                    ? "The final section asks the co-founder to turn an opportunity into a detailed suggestion file."
                     : nextStageFor("opportunities")?.blockedReason ?? "The suggestion workspace opens when opportunities exist."
                 }
-                onContinue={() => completeAndGo("suggestions")}
+                onContinue={() => setSubview("suggestions")}
               />
             </div>
           )}
         </SectionCard>
       ) : null}
 
-      {active === "suggestions" ? (
+      {active === "understand" && subview === "suggestions" ? (
         <div className="flex flex-col gap-5">
           <SectionCard
             icon={Sparkles}
