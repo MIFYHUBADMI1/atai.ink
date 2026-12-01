@@ -196,9 +196,10 @@ describe("who pays and who owns the records", () => {
   it("issues the connection key on the owning account, not the member", async () => {
     createApiKey.mockResolvedValue({ id: "k1", secret: "sk_live_x", keyPrefix: "sk_live" })
 
-    await guide.POST(post(), params({ businessId: "biz_1" }))
+    const response = await guide.POST(post(), params({ businessId: "biz_1" }))
 
     expect(createApiKey).toHaveBeenCalledWith("owner", expect.objectContaining({ projectId: "p1" }))
+    expect((await response.json()).data.keySecret).toBe("sk_live_x")
   })
 
   it("serves the verification file from the owning account", async () => {

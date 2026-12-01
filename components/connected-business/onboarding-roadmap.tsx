@@ -15,6 +15,7 @@ import {
 } from "lucide-react"
 
 import { AnalyticsKeyCard } from "@/components/connected-business/analytics-key-card"
+import { ServerKeyCard, type ServerCredential } from "@/components/connected-business/server-key-card"
 import { SdkSetupCard } from "@/components/connected-business/sdk-setup-card"
 import { Chip } from "@/components/connected-business/page-ui"
 import { Button } from "@/components/ui/button"
@@ -32,6 +33,12 @@ import type { OnboardingRoadmap, RoadmapStep } from "@/lib/connected-business/on
 import { cn } from "@/lib/utils"
 
 type SetupPath = "agent" | "manual"
+
+interface GuideResponse {
+  markdown: string
+  keySecret?: string
+  keyPrefix?: string
+}
 
 /**
  * The ten-step "Getting started" roadmap.
@@ -184,6 +191,8 @@ function AnalyticsDialog({
 }) {
   const [path, setPath] = useState<SetupPath>("agent")
   const [busy, setBusy] = useState(false)
+  const [server, setServer] = useState<ServerCredential | null>(null)
+  const [generating, setGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   async function markComplete() {
@@ -215,6 +224,48 @@ function AnalyticsDialog({
     }
   }
 
+  async function mintServerKey(): Promise<ServerCredential> {
+    const data = await postJson<GuideResponse>(`/api/businesses/${businessId}/integration-guide`)
+    if (!data.keySecret) throw new Error("The server key was not returned. Please try again.")
+    const credential = { secret: data.keySecret, markdown: data.markdown }
+    setServer(credential)
+    onCompleted()
+    return credential
+  }
+
+  async function generateServerKey() {
+    setGenerating(true)
+    setError(null)
+    try {
+      await mintServerKey()
+      toast.success("Server key created — copy it now, it is shown once.")
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not create the server key. Please try again.")
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  async function downloadBrief() {
+    setGenerating(true)
+    setError(null)
+    try {
+      const credential = server ?? (await mintServerKey())
+      const blob = new Blob([credential.markdown], { type: "text/markdown" })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      link.href = url
+      link.download = "atai-sdk-brief.md"
+      link.click()
+      URL.revokeObjectURL(url)
+      toast.success("Brief downloaded — hand it to your coding agent or follow it yourself.")
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not build the brief. Please try again.")
+    } finally {
+      setGenerating(false)
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[calc(100vw-1rem)] max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 sm:max-w-3xl">
@@ -230,6 +281,12 @@ function AnalyticsDialog({
 
             <div className="mt-4 flex flex-col gap-4">
               <AnalyticsKeyCard businessId={businessId} onChanged={onCompleted} />
+              <ServerKeyCard
+                credential={server}
+                generating={generating}
+                onGenerate={generateServerKey}
+                onDownload={downloadBrief}
+              />
 
               <div className="flex flex-col gap-2">
                 <p className="text-sm font-medium">How do you want to finish this?</p>
@@ -253,7 +310,7 @@ function AnalyticsDialog({
 
               {path === "agent" ? (
                 <div className="flex flex-col gap-3">
-                  <SdkSetupCard businessId={businessId} onChanged={onCompleted} />
+                  <SdkSetupCard generating={generating} onDownload={downloadBrief} />
                   <Callout title="What to do next">
                     Download the brief, hand it to your coding agent, and say <em>“follow this brief”</em>. The agent
                     installs the SDK, adds the browser snippet and sends the events. When it reports the health check
@@ -361,7 +418,8 @@ function ManualAnalyticsGuide({ apiBaseUrl }: { apiBaseUrl: string }) {
 
       <ManualStep index={1} title="Add the browser snippet">
         <p className="text-sm leading-6 text-muted-foreground">
-          Create a browser key in <strong>Measure your site</strong> above, then paste the snippet into the{" "}
+          Create a browser key in <strong>Measure your site</strong> above. Either add it to your build environment as{" "}
+          <code>NEXT_PUBLIC_ATAI_PUBLISHABLE_KEY</code> and redeploy, or paste the snippet into the{" "}
           <code>&lt;head&gt;</code> of every page. One layout or template file is usually enough. This records page
           views, route changes, clicks, time on page and where visitors came from — no other code.
         </p>
@@ -369,21 +427,23 @@ function ManualAnalyticsGuide({ apiBaseUrl }: { apiBaseUrl: string }) {
 
       <ManualStep index={2} title="Send conversions from your server (optional)">
         <p className="text-sm leading-6 text-muted-foreground">
-          Conversions such as signup or purchase need a server call. Install the SDK, keep the runtime key in a server
-          environment variable, and call <code>atai.analytics.track</code>.
+          Conversions such as signup or purchase need a server call. Generate a runtime key in{" "}
+          <strong>Connect your server</strong> above, save it as <code>ATAI_API_KEY</code> in your production secret
+          manager, install the SDK, and call <code>atai.analytics.track</code>.
         </p>
         <CopyLine text="npm install @atai-group/sdk@^1.1.0" />
         <CopyLine text={curl} />
         <p className="mt-2 text-xs leading-5 text-muted-foreground">
-          The runtime key is in the downloadable brief (the AI-agent tab). Keep it on the server only — never in the
-          browser. The plain HTTP example above works without the SDK.
+          Keep the runtime key on the server only — never in the browser. The plain HTTP example above works without the
+          SDK. The brief in <strong>Connect your server</strong> lists every event worth sending.
         </p>
       </ManualStep>
 
       <ManualStep index={3} title="Check it arrived, then mark it done">
         <p className="text-sm leading-6 text-muted-foreground">
           Open your site and click around. Visits appear on Growth within a minute. When you can see them — or when
-          your team confirms the change is live — press <strong>Mark step complete</strong> below.
+          your team confirms the change is live — press <strong>Mark step complete</strong> below. If someone else owns
+          the site, send them this page and the two values above; they can finish it without an Atai account.
         </p>
       </ManualStep>
     </div>

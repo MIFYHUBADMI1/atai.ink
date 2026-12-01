@@ -1,12 +1,10 @@
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { SdkSetupCard } from "./sdk-setup-card"
 
-vi.mock("@/lib/client/api", () => ({ postJson: vi.fn() }))
-
 function render() {
-  return renderToStaticMarkup(createElement(SdkSetupCard, { businessId: "biz_1" }))
+  return renderToStaticMarkup(createElement(SdkSetupCard, { generating: false, onDownload: () => {} }))
 }
 
 describe("SdkSetupCard", () => {

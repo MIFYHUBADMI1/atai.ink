@@ -156,7 +156,7 @@ reference at the end: every call is a single \`POST\`.
 ATAI_API_KEY=${key}
 \`\`\`
 
-${input.keySecret ? `This key was issued for this business only (prefix \`${input.keyPrefix ?? "atai_…"}\`). It is shown once; if it leaks, revoke it in Atai and download this brief again.\n` : `Create a runtime key in Atai → Workspace → Runtime, then replace the placeholder above.\n`}
+${input.keySecret ? `This key was issued for this business only (prefix \`${input.keyPrefix ?? "atai_…"}\`). It is shown once; if it leaks, rotate it in Atai → this business → Getting started → **Connect your server**, then update \`ATAI_API_KEY\` and redeploy.\n` : `Create a runtime key in Atai → this business → Getting started → **Connect your server**, then replace the placeholder above.\n`}
 
 ## Step 3 — Create the client, once
 
@@ -215,8 +215,10 @@ using the **publishable** key:
 \`\`\`
 
 Create the key in Atai → this business → Getting started → **Onboard Atai Analytics**, then
-paste it in place of the placeholder. Add the line to the \`<head>\` of every
-page — one layout or template file is enough in most frameworks.
+either paste it in place of the placeholder, or store it in your build environment as
+\`NEXT_PUBLIC_ATAI_PUBLISHABLE_KEY\` and render the \`data-atai-key\` attribute from that value.
+Add the line to the \`<head>\` of every page — one layout or template file is enough in most
+frameworks.
 
 It records, without extra code:
 

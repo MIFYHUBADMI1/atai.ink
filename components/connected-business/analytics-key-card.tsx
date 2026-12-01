@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { Check, Copy, KeyRound, Loader2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { CopyField } from "@/components/connected-business/copy-field"
 import { SectionCard } from "@/components/connected-business/page-ui"
 import { postJson } from "@/lib/client/api"
 
@@ -84,24 +85,31 @@ export function AnalyticsKeyCard({
           </Button>
         </div>
       ) : (
-        <div className="flex flex-col gap-3">
-          <p className="text-sm text-muted-foreground">
-            Paste this once, in the <code>&lt;head&gt;</code> of every page. It is shown only now.
-          </p>
-          <div className="relative min-w-0">
-            <pre className="min-w-0 overflow-x-auto rounded-lg border border-border bg-background p-3 pr-12 text-xs">
-              <code className="break-all">{snippet}</code>
-            </pre>
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              onClick={copy}
-              className="absolute right-2 top-2"
-              aria-label="Copy the snippet"
-            >
-              {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
-            </Button>
+        <div className="flex flex-col gap-4">
+          <CopyField
+            label="NEXT_PUBLIC_ATAI_PUBLISHABLE_KEY"
+            value={secret}
+            hint="Add this to your build environment (for example Vercel → Settings → Environment Variables) and redeploy. It is shown only now."
+          />
+          <div className="flex flex-col gap-2">
+            <p className="text-sm text-muted-foreground">
+              Or paste this snippet directly, once, in the <code>&lt;head&gt;</code> of every page.
+            </p>
+            <div className="relative min-w-0">
+              <pre className="min-w-0 overflow-x-auto rounded-lg border border-border bg-background p-3 pr-12 text-xs">
+                <code className="break-all">{snippet}</code>
+              </pre>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={copy}
+                className="absolute right-2 top-2"
+                aria-label="Copy the snippet"
+              >
+                {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
+              </Button>
+            </div>
           </div>
         </div>
       )}

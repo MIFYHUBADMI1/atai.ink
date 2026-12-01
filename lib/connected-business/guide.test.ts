@@ -29,6 +29,7 @@ describe("the SDK brief", () => {
     expect(text).toContain("atai_production_pk_")
     expect(text).toContain("https://atai.ink/atai-analytics.js")
     expect(text).toContain("data-atai-key=")
+    expect(text).toContain("NEXT_PUBLIC_ATAI_PUBLISHABLE_KEY")
     // The old brief said no browser-safe key existed. One does now.
     expect(text).not.toContain("Atai has no browser-safe key type")
   })

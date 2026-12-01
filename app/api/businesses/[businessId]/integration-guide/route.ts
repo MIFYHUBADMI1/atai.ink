@@ -122,6 +122,10 @@ export async function POST(_req: Request, { params }: { params: Promise<{ busine
       guideVersion: INTEGRATION_GUIDE_VERSION,
       markdown,
       keyPrefix: created.keyPrefix,
+      // The secret is shown once, here, so the founder can copy it into
+      // ATAI_API_KEY without opening the brief. It is the same value the
+      // downloadable guide carries.
+      keySecret: created.secret,
       keyId: created.id,
       connection: { status: status ?? view.status, ...(view.connection ?? {}) },
       domainVerified: Boolean(view.verifiedDomain),
