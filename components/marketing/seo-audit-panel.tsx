@@ -116,6 +116,54 @@ function ScoreRing({ value, caption }: { value: number; caption: string }) {
   )
 }
 
+export function SeoAuditResults({ latest }: { latest: SeoAuditView }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-4">
+        {latest.auditScore?.value != null ? (
+          <ScoreRing
+            value={latest.auditScore.value}
+            caption={`${latest.pagesCrawled} page${latest.pagesCrawled === 1 ? "" : "s"} crawled`}
+          />
+        ) : null}
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Chip tone="success">{latest.score.pass} pass</Chip>
+          <Chip tone={latest.score.fail > 0 ? "danger" : "muted"}>{latest.score.fail} to improve</Chip>
+          <Chip>{latest.score.notObserved} not observed</Chip>
+          {latest.fromCache ? <Chip>recent cache</Chip> : null}
+        </div>
+      </div>
+
+      <p className="min-w-0 break-all font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
+        {latest.url}
+      </p>
+
+      {latest.searchVisibility ? <SearchVisibilitySample visibility={latest.searchVisibility} /> : null}
+
+      <ul className="flex flex-col gap-2">
+        {latest.findings.map((f) => (
+          <li
+            key={f.id}
+            className="flex min-w-0 items-start gap-2 border-t border-border/60 pt-2 text-sm first:border-0 first:pt-0"
+          >
+            <span className="mt-0.5 shrink-0">{statusIcon(f.status)}</span>
+            <span className="min-w-0 break-words">
+              <span className="font-medium">{f.label}</span>
+              {f.observed ? <span className="text-muted-foreground"> — {f.observed}</span> : null}
+              {f.note ? <span className="block text-xs italic text-muted-foreground">{f.note}</span> : null}
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      <p className="border-t border-border pt-3 text-xs leading-5 text-muted-foreground">
+        Deterministic on-page findings from a bounded crawl of your own site. Atai does not measure search rankings,
+        traffic, or conversions — these are configuration checks only.
+      </p>
+    </div>
+  )
+}
+
 export function SeoAuditPanel({ apiBase, state }: { apiBase: string; state: SeoPanelState }) {
   const router = useRouter()
   const [running, setRunning] = useState(false)
@@ -257,49 +305,7 @@ export function SeoAuditPanel({ apiBase, state }: { apiBase: string; state: SeoP
           }
         />
       ) : (
-        <div className="flex flex-col gap-4">
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-4">
-            {latest.auditScore?.value != null ? (
-              <ScoreRing
-                value={latest.auditScore.value}
-                caption={`${latest.pagesCrawled} page${latest.pagesCrawled === 1 ? "" : "s"} crawled`}
-              />
-            ) : null}
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <Chip tone="success">{latest.score.pass} pass</Chip>
-              <Chip tone={latest.score.fail > 0 ? "danger" : "muted"}>{latest.score.fail} to improve</Chip>
-              <Chip>{latest.score.notObserved} not observed</Chip>
-              {latest.fromCache ? <Chip>recent cache</Chip> : null}
-            </div>
-          </div>
-
-          <p className="min-w-0 break-all font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
-            {latest.url}
-          </p>
-
-          {latest.searchVisibility ? <SearchVisibilitySample visibility={latest.searchVisibility} /> : null}
-
-          <ul className="flex flex-col gap-2">
-            {latest.findings.map((f) => (
-              <li
-                key={f.id}
-                className="flex min-w-0 items-start gap-2 border-t border-border/60 pt-2 text-sm first:border-0 first:pt-0"
-              >
-                <span className="mt-0.5 shrink-0">{statusIcon(f.status)}</span>
-                <span className="min-w-0 break-words">
-                  <span className="font-medium">{f.label}</span>
-                  {f.observed ? <span className="text-muted-foreground"> — {f.observed}</span> : null}
-                  {f.note ? <span className="block text-xs italic text-muted-foreground">{f.note}</span> : null}
-                </span>
-              </li>
-            ))}
-          </ul>
-
-          <p className="border-t border-border pt-3 text-xs leading-5 text-muted-foreground">
-            Deterministic on-page findings from a bounded crawl of your own site. Atai does not measure search rankings,
-            traffic, or conversions — these are configuration checks only.
-          </p>
-        </div>
+        <SeoAuditResults latest={latest} />
       )}
     </SectionCard>
   )

@@ -69,8 +69,59 @@ describe("SeoConversionJourney", () => {
     )
     expect(html).toContain("Stage 01")
     expect(html).toContain("Fresh evidence, collected in order")
+    expect(html).toContain("Run deep audit")
+    expect(html).toContain("Reading + audit · example.com")
+    expect(html).toContain("Reading results")
     expect(html).toContain("Continue to Understand the Business")
+    expect(html).not.toContain("No audit yet")
+    expect(html).not.toContain("Read again")
     expect(html).not.toContain("Now that the evidence is in")
     expect(html).not.toContain("Suggestion files")
+  })
+
+  it("shows stored reading and audit results without the empty audit card", () => {
+    const analytics = emptyProductSummary(30)
+    const journey = buildSeoJourney({
+      businessId: "biz_1",
+      hostname: "example.com",
+      verified: true,
+      reading,
+      assessment,
+      auditStatus: "completed",
+      report: null,
+      analytics,
+      auditEnabled: true,
+      auditReady: true,
+    })
+    const html = renderToStaticMarkup(
+      <SeoConversionJourney
+        businessId="biz_1"
+        journey={journey}
+        reading={reading}
+        assessment={assessment}
+        auditPanel={{
+          enabled: true,
+          ready: true,
+          notReadyMessage: "",
+          cost: 10,
+          available: 100,
+          latest: {
+            url: "https://example.com/",
+            status: "completed",
+            score: { pass: 4, fail: 1, notObserved: 0 },
+            pagesCrawled: 1,
+            findings: [{ id: "title", label: "Title tag", status: "fail", observed: "Home" }],
+            fromCache: false,
+            createdAt: 5_000,
+          },
+        }}
+      />,
+    )
+
+    expect(html).toContain("Reading results")
+    expect(html).toContain("Deep SEO audit results")
+    expect(html).toContain("Title tag")
+    expect(html).toContain("1 to improve")
+    expect(html).not.toContain("No audit yet")
   })
 })

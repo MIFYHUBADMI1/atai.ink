@@ -1,7 +1,8 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import {
@@ -14,6 +15,7 @@ import {
   CircleAlert,
   FileText,
   Globe,
+  Loader2,
   Lock,
   ScanText,
   SearchCheck,
@@ -25,8 +27,8 @@ import { toast } from "sonner"
 
 import { AssessmentReport } from "@/components/existing-business/assessment-report"
 import { Chip, SectionCard } from "@/components/connected-business/page-ui"
-import { SeoAuditPanel, type SeoPanelState } from "@/components/marketing/seo-audit-panel"
-import { SiteReadingCard } from "@/components/connected-business/site-reading-card"
+import { SeoAuditResults, type SeoAuditView, type SeoPanelState } from "@/components/marketing/seo-audit-panel"
+import { SiteReadingResult } from "@/components/connected-business/site-reading-card"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { formatTimestamp } from "@/lib/client/format"
 import { cn } from "@/lib/utils"
@@ -589,12 +591,140 @@ export function SeoConversionJourney({
   const [busyRequest, setBusyRequest] = useState<string | null>(null)
   const [customRequest, setCustomRequest] = useState("")
   const [draft, setDraft] = useState<{ scope: SeoSuggestionScope; pagePath?: string; focus?: string; request: string } | null>(null)
+  const router = useRouter()
+  const [deepRun, setDeepRun] = useState<{
+    stage: "idle" | "reading" | "auditing" | "done" | "failed"
+    failedAt?: "reading" | "auditing"
+    message?: string
+  }>({ stage: "idle" })
+  const [deepBusy, setDeepBusy] = useState(false)
+  const [deepAudit, setDeepAudit] = useState<SeoAuditView | null>(auditPanel.latest)
+  const [deepReading, setDeepReading] = useState<IntakeWebsiteReading | null>(reading)
+  const auditIntentRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    setDeepAudit(auditPanel.latest)
+  }, [auditPanel.latest])
+  useEffect(() => {
+    setDeepReading(reading)
+  }, [reading])
 
   const stageById = useMemo(() => new Map(journey.stages.map((stage) => [stage.id, stage])), [journey.stages])
   const activeStage = stageById.get(active) ?? journey.stages[0]
   const nextStageFor = (id: SeoJourneyStageId): SeoJourneyStage | undefined => {
     const index = journey.stages.findIndex((stage) => stage.id === id)
     return index >= 0 ? journey.stages[index + 1] : undefined
+  }
+
+  const siteName = journey.hostname ?? "your site"
+  const shownReading = deepReading ?? reading
+  const deepShortfall = Math.max(0, auditPanel.cost - auditPanel.available)
+  const deepDisabled = !auditPanel.enabled || !auditPanel.ready || deepShortfall > 0 || deepBusy
+  const readingDone =
+    deepRun.stage === "auditing" || deepRun.stage === "done" || (deepRun.stage === "failed" && deepRun.failedAt === "auditing")
+  const readingActive = deepRun.stage === "reading"
+  const readingFailed = deepRun.stage === "failed" && deepRun.failedAt === "reading"
+  const auditDone = deepRun.stage === "done"
+  const auditActive = deepRun.stage === "auditing"
+  const auditFailed = deepRun.stage === "failed" && deepRun.failedAt === "auditing"
+
+  async function requestData<T>(url: string, init?: RequestInit): Promise<T> {
+    const response = await fetch(url, {
+      credentials: "include",
+      ...init,
+      headers: { accept: "application/json", ...(init?.headers ?? {}) },
+    })
+    const body = (await response.json().catch(() => null)) as
+      | { ok?: boolean; data?: T; error?: { message?: string } }
+      | null
+    if (!response.ok || body?.ok === false || !body?.data) {
+      throw new Error(body?.error?.message ?? `Request failed (${response.status})`)
+    }
+    return body.data
+  }
+
+  async function waitForReading(baselineCapturedAt: number): Promise<IntakeWebsiteReading | null> {
+    const deadline = Date.now() + 180_000
+    while (Date.now() < deadline) {
+      const [view, latest] = await Promise.all([
+        requestData<{ website: { status: string; submitted: boolean; error?: { message?: string } } }>(
+          `/api/businesses/${businessId}/intake`,
+        ),
+        requestData<{ completedAt: number | null; reading: { capturedAt?: number } | null }>(
+          `/api/businesses/${businessId}/intake/reading`,
+        ),
+      ])
+      if (view.website.status === "failed") {
+        throw new Error(view.website.error?.message ?? "The website reading failed. Try again in a moment.")
+      }
+      const capturedAt = Math.max(latest.reading?.capturedAt ?? 0, latest.completedAt ?? 0)
+      if (capturedAt > baselineCapturedAt) return (latest.reading as IntakeWebsiteReading | null) ?? null
+      if (!view.website.submitted) throw new Error("This business has no website address to read.")
+      await new Promise((resolve) => setTimeout(resolve, 2_500))
+    }
+    throw new Error("The website reading did not finish in time. Try again in a moment.")
+  }
+
+  function newAuditIntent(): string {
+    return typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `seo_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+  }
+
+  async function runDeepAudit() {
+    if (deepBusy) return
+    setDeepBusy(true)
+    let phase: "reading" | "auditing" = "reading"
+    setDeepRun({ stage: "reading", message: `Reading ${siteName}…` })
+    try {
+      const started = await requestData<{ started: boolean }>(`/api/businesses/${businessId}/intake`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "reassess" }),
+      })
+      if (!started.started) toast.message("A read is already running — waiting for it to finish.")
+      const freshReading = await waitForReading(shownReading?.capturedAt ?? 0)
+      if (freshReading) setDeepReading(freshReading)
+      router.refresh()
+
+      phase = "auditing"
+      setDeepRun({ stage: "auditing", message: `Crawling ${siteName} and checking on-page fundamentals…` })
+      if (!auditIntentRef.current) auditIntentRef.current = newAuditIntent()
+      const data = await requestData<{
+        url: string
+        score: SeoAuditView["score"]
+        auditScore?: SeoAuditView["auditScore"]
+        pagesCrawled: number
+        findings: SeoAuditView["findings"]
+        searchVisibility?: SeoAuditView["searchVisibility"]
+        completedAt: number
+      }>(`/api/businesses/${businessId}/seo-audit`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ requestId: auditIntentRef.current }),
+      })
+      auditIntentRef.current = null
+      setDeepAudit({
+        url: data.url,
+        status: "completed",
+        score: data.score,
+        auditScore: data.auditScore ?? null,
+        pagesCrawled: data.pagesCrawled,
+        findings: data.findings,
+        searchVisibility: data.searchVisibility ?? null,
+        fromCache: false,
+        createdAt: data.completedAt,
+      })
+      setDeepRun({ stage: "done", message: "Both steps finished. The reading and audit results are below." })
+      toast.success(`Deep audit complete — ${data.score.pass} passed, ${data.score.fail} to improve.`)
+      router.refresh()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The deep audit could not finish."
+      setDeepRun({ stage: "failed", failedAt: phase, message })
+      toast.error(message)
+    } finally {
+      setDeepBusy(false)
+    }
   }
 
   function goTo(id: SeoJourneyStageId) {
@@ -751,13 +881,74 @@ export function SeoConversionJourney({
       />
 
       {active === "discover" ? (
-        <div className="flex flex-col gap-5">
+        <div id="seo-audit" className="flex scroll-mt-24 flex-col gap-5">
           <SectionCard
             icon={ScanText}
             title="Fresh evidence, collected in order"
             description="Website reading, the technical crawl, the search sample and analytics are separate sources. One can fail without hiding what the others found."
+            actions={
+              <div className="flex max-w-full flex-col items-stretch gap-1.5 sm:items-end">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => void runDeepAudit()}
+                  disabled={deepDisabled}
+                  className="w-full sm:w-auto"
+                  aria-label={`${deepAudit ? "Re-run" : "Run"} deep SEO audit and reading of ${siteName}`}
+                  title={
+                    !auditPanel.enabled
+                      ? "SEO audits are switched off."
+                      : !auditPanel.ready
+                        ? auditPanel.notReadyMessage
+                        : deepShortfall > 0
+                          ? `You need ${deepShortfall} more credits for this audit.`
+                          : undefined
+                  }
+                >
+                  {deepBusy ? (
+                    <Loader2 className="mr-2 size-3.5 animate-spin" aria-hidden />
+                  ) : (
+                    <Sparkles className="mr-2 size-3.5" aria-hidden />
+                  )}
+                  {deepBusy
+                    ? deepRun.stage === "auditing"
+                      ? "Auditing…"
+                      : "Reading site…"
+                    : deepAudit
+                      ? "Re-run deep audit"
+                      : "Run deep audit"}
+                  {auditPanel.cost > 0 ? <span className="ml-1 opacity-80">· {auditPanel.cost} credits</span> : null}
+                </Button>
+                <span className="max-w-full truncate text-[11px] text-muted-foreground" title={siteName}>
+                  Reading + audit · {siteName}
+                </span>
+              </div>
+            }
           >
-            <div className="grid gap-3 sm:grid-cols-2">
+            {!auditPanel.enabled ? (
+              <p className="text-sm leading-6 text-muted-foreground">
+                SEO audits are switched off.{" "}
+                <Link href="/settings/features" className="font-medium text-primary hover:underline">
+                  Turn them on in Settings
+                </Link>
+                .
+              </p>
+            ) : !auditPanel.ready ? (
+              <p className="text-sm leading-6 text-muted-foreground">{auditPanel.notReadyMessage}</p>
+            ) : deepShortfall > 0 ? (
+              <p className="flex flex-wrap items-center gap-2 text-sm leading-6 text-muted-foreground">
+                <TriangleAlert className="size-4 shrink-0 text-amber-500" aria-hidden />
+                <span>
+                  This deep audit costs {auditPanel.cost} credits and your balance is {auditPanel.available}. You need{" "}
+                  {deepShortfall} more.
+                </span>
+                <Link href="/settings/billing" className="font-medium text-primary hover:underline">
+                  Top up credits →
+                </Link>
+              </p>
+            ) : null}
+
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
               {journey.evidence.sources.map((source) => (
                 <EvidenceCard key={source.id} source={source} />
               ))}
@@ -776,6 +967,88 @@ export function SeoConversionJourney({
                 {journey.evidence.summary.completedSources} of {journey.evidence.summary.totalSources} sources have usable evidence.
               </p>
             </div>
+
+            {deepRun.stage !== "idle" ? (
+              <div className="mt-4 rounded-xl border border-border/70 bg-background/60 p-3" aria-live="polite">
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Deep run</p>
+                <ol className="mt-2 flex flex-col gap-2">
+                  <li
+                    className={cn(
+                      "flex items-center gap-2 text-sm",
+                      readingFailed ? "text-amber-600 dark:text-amber-400" : readingActive ? "text-foreground" : "text-muted-foreground",
+                    )}
+                  >
+                    {readingDone ? (
+                      <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+                    ) : readingActive ? (
+                      <Loader2 className="size-4 shrink-0 animate-spin text-primary" aria-hidden />
+                    ) : readingFailed ? (
+                      <CircleAlert className="size-4 shrink-0 text-amber-500" aria-hidden />
+                    ) : (
+                      <Circle className="size-4 shrink-0" aria-hidden />
+                    )}
+                    <span>Read {siteName}</span>
+                  </li>
+                  <li
+                    className={cn(
+                      "flex items-center gap-2 text-sm",
+                      auditFailed ? "text-amber-600 dark:text-amber-400" : auditActive ? "text-foreground" : "text-muted-foreground",
+                    )}
+                  >
+                    {auditDone ? (
+                      <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+                    ) : auditActive ? (
+                      <Loader2 className="size-4 shrink-0 animate-spin text-primary" aria-hidden />
+                    ) : auditFailed ? (
+                      <CircleAlert className="size-4 shrink-0 text-amber-500" aria-hidden />
+                    ) : (
+                      <Circle className="size-4 shrink-0" aria-hidden />
+                    )}
+                    <span>Deep SEO audit</span>
+                  </li>
+                </ol>
+                {deepRun.message ? (
+                  <p
+                    className={cn(
+                      "mt-3 text-xs leading-5",
+                      deepRun.stage === "failed" ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground",
+                    )}
+                  >
+                    {deepRun.message}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
+            {shownReading ? (
+              <section className="mt-5 border-t border-border/70 pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Reading results</h3>
+                  <Chip>
+                    {shownReading.pages.length} page{shownReading.pages.length === 1 ? "" : "s"}
+                  </Chip>
+                </div>
+                <div className="mt-3">
+                  <SiteReadingResult reading={shownReading} hostname={journey.hostname} />
+                </div>
+              </section>
+            ) : null}
+
+            {deepAudit ? (
+              <section className="mt-5 border-t border-border/70 pt-4">
+                <h3 className="text-sm font-semibold">Deep SEO audit results</h3>
+                <div className="mt-3">
+                  <SeoAuditResults latest={deepAudit} />
+                </div>
+              </section>
+            ) : null}
+
+            {!shownReading && !deepAudit && !deepBusy ? (
+              <p className="mt-4 text-sm leading-6 text-muted-foreground">
+                No reading or audit results yet. Run the deep audit to collect both in order.
+              </p>
+            ) : null}
+
             <div className="mt-4">
               <StageFooter
                 next={nextStageFor("discover")}
@@ -788,11 +1061,6 @@ export function SeoConversionJourney({
               />
             </div>
           </SectionCard>
-
-          <SiteReadingCard businessId={businessId} reading={reading} hostname={journey.hostname} verified={journey.verified} />
-          <div id="seo-audit" className="scroll-mt-24">
-            <SeoAuditPanel apiBase={`/api/businesses/${businessId}`} state={auditPanel} />
-          </div>
         </div>
       ) : null}
 
