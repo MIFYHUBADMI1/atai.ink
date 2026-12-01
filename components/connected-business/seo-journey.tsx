@@ -36,7 +36,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button, buttonVariants } from "@/components/ui/button"
 import { formatTimestamp } from "@/lib/client/format"
 import { cn } from "@/lib/utils"
-import { SEO_UNDERSTAND_VIEWS, seoStageAccess, type SeoUnderstandView } from "@/lib/connected-business/seo-journey"
+import {
+  SEO_UNDERSTAND_VIEWS,
+  parseSeoJourneySession,
+  seoStageAccess,
+  type SeoUnderstandView,
+} from "@/lib/connected-business/seo-journey"
 import type {
   SeoEvidenceSource,
   SeoJourneyStage,
@@ -643,7 +648,9 @@ export function SeoConversionJourney({
     () => new Set<SeoJourneyStageId>(journey.analysis || journey.analysisRaw ? ["discover"] : []),
   )
   const [subview, setSubview] = useState<SeoUnderstandView>("understand")
+  const [viewReady, setViewReady] = useState(false)
   const [suggestions, setSuggestions] = useState<SeoSuggestionSummary[]>([])
+  const [suggestionsLoading, setSuggestionsLoading] = useState(true)
   const [suggestionsError, setSuggestionsError] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [detail, setDetail] = useState<SeoSuggestionDoc | null>(null)
@@ -671,7 +678,9 @@ export function SeoConversionJourney({
   const refreshingEvidence = isRefreshPending || refreshFloor
   const goToRef = useRef<(id: SeoJourneyStageId) => boolean>(() => false)
   const completionHydrated = useRef(false)
+  const viewHydrated = useRef(false)
   const completedKey = `atai:seo-journey:completed:${businessId}`
+  const viewKey = `atai:seo-journey:view:${businessId}`
 
   const stageById = useMemo(() => new Map(journey.stages.map((stage) => [stage.id, stage])), [journey.stages])
   const topStages = useMemo(
@@ -1050,13 +1059,17 @@ export function SeoConversionJourney({
         | { data?: { suggestions?: SeoSuggestionSummary[] } }
         | null
       if (response.ok && body?.data?.suggestions) {
-        setSuggestions(body.data.suggestions)
+        const loaded = body.data.suggestions
+        setSuggestions(loaded)
         setSuggestionsError(null)
+        setSelected((current) => (current && loaded.some((suggestion) => suggestion.id === current) ? current : null))
       } else if (!response.ok) {
         setSuggestionsError("The suggestion files could not be loaded.")
       }
     } catch {
       setSuggestionsError("The suggestion files could not be loaded.")
+    } finally {
+      setSuggestionsLoading(false)
     }
   }
 
@@ -1105,6 +1118,46 @@ export function SeoConversionJourney({
       // A blocked storage API must not stop the journey.
     }
   }, [completedKey, completed])
+
+  // The view is client state, so a reload used to drop the founder back on
+  // Understand even when they were reading a suggestion file. Keep the active
+  // view and the selected file for this business in the tab session.
+  useEffect(() => {
+    if (viewHydrated.current) return
+    viewHydrated.current = true
+    if (typeof window === "undefined") {
+      setViewReady(true)
+      return
+    }
+    try {
+      const raw = window.sessionStorage.getItem(viewKey)
+      if (!raw) return
+      const restored = parseSeoJourneySession(JSON.parse(raw), {
+        understand: understandAvailable,
+        diagnose: journey.diagnosis.available,
+        opportunities: journey.opportunities.length > 0,
+        suggestions: Boolean(journey.stages.find((stage) => stage.id === "suggestions")?.available),
+      })
+      if (restored.active) setActive(restored.active)
+      if (restored.subview) setSubview(restored.subview)
+      if (restored.selectedSuggestionId !== undefined) setSelected(restored.selectedSuggestionId)
+    } catch {
+      // A blocked or corrupt session store starts at the default view.
+    } finally {
+      setViewReady(true)
+    }
+    // Restore once; later changes are written by the effect below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewKey])
+
+  useEffect(() => {
+    if (!viewReady || typeof window === "undefined") return
+    try {
+      window.sessionStorage.setItem(viewKey, JSON.stringify({ active, subview, selectedSuggestionId: selected }))
+    } catch {
+      // The journey still works without persistence.
+    }
+  }, [viewKey, active, subview, selected, viewReady])
 
   const selectedUpdatedAt = suggestions.find((suggestion) => suggestion.id === selected)?.updatedAt
   const hasPending = suggestions.some((suggestion) => suggestion.status === "queued" || suggestion.status === "generating")
@@ -1797,7 +1850,13 @@ export function SeoConversionJourney({
                 {suggestionsError} The request controls above still work.
               </p>
             ) : null}
-            {suggestions.length === 0 ? (
+            {suggestionsLoading ? (
+              <div className="flex flex-col gap-2" aria-busy="true" aria-live="polite">
+                <p className="text-sm text-muted-foreground">Loading saved suggestion files…</p>
+                <div className="h-12 animate-pulse rounded-xl bg-muted/40" />
+                <div className="h-12 animate-pulse rounded-xl bg-muted/40" />
+              </div>
+            ) : suggestions.length === 0 ? (
               <p className="text-sm leading-6 text-muted-foreground">
                 No suggestion file has been generated yet. Choose a page, a focused request or the whole website above.
               </p>

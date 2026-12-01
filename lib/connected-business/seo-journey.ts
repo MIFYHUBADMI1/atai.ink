@@ -76,6 +76,47 @@ export const SEO_UNDERSTAND_VIEWS = [
 
 export type SeoUnderstandView = (typeof SEO_UNDERSTAND_VIEWS)[number]["id"]
 
+export interface SeoJourneySessionSnapshot {
+  active: "discover" | "understand"
+  subview: SeoUnderstandView
+  selectedSuggestionId: string | null
+}
+
+/**
+ * Restore only a view that still has evidence behind it. A saved Suggestions
+ * tab must not reopen when the current crawl has no opportunities, and a
+ * suggestion id must not select a file that no longer exists.
+ */
+export function parseSeoJourneySession(
+  value: unknown,
+  availability: Record<SeoUnderstandView, boolean>,
+): Partial<SeoJourneySessionSnapshot> {
+  if (!value || typeof value !== "object") return {}
+  const record = value as Record<string, unknown>
+  const active =
+    record.active === "discover"
+      ? "discover"
+      : record.active === "understand" && availability.understand
+        ? "understand"
+        : undefined
+  const subview =
+    typeof record.subview === "string" &&
+    SEO_UNDERSTAND_VIEWS.some((view) => view.id === record.subview && availability[view.id])
+      ? (record.subview as SeoUnderstandView)
+      : undefined
+  const selectedSuggestionId =
+    record.selectedSuggestionId === null
+      ? null
+      : typeof record.selectedSuggestionId === "string"
+        ? record.selectedSuggestionId
+        : undefined
+  return {
+    ...(active ? { active } : {}),
+    ...(subview ? { subview } : {}),
+    ...(selectedSuggestionId !== undefined ? { selectedSuggestionId } : {}),
+  }
+}
+
 export type SeoEvidenceStatus =
   | "waiting"
   | "running"

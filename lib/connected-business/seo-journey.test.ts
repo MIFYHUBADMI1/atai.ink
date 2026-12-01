@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest"
 
 import { emptyProductSummary } from "@/lib/analytics/product/summary"
 import { buildSeoOptimizationReport, type SeoReportAudit } from "./seo-optimization"
-import { SEO_JOURNEY_STAGES, buildSeoJourney, seoStageAccess, type SeoJourneyInput, type SeoJourneyStage } from "./seo-journey"
+import {
+  SEO_JOURNEY_STAGES,
+  buildSeoJourney,
+  parseSeoJourneySession,
+  seoStageAccess,
+  type SeoJourneyInput,
+  type SeoJourneyStage,
+} from "./seo-journey"
 import type { BusinessAssessment, IntakeWebsiteReading } from "@/lib/types/business-intake"
 import type { SeoAnalysisReport } from "@/lib/types/db"
 
@@ -212,6 +219,35 @@ describe("seoStageAccess", () => {
 
     expect(access.selectable).toBe(false)
     expect(access.reason).toBe("Run the crawl first.")
+  })
+})
+
+describe("parseSeoJourneySession", () => {
+  const available = { understand: true, diagnose: true, opportunities: true, suggestions: true }
+
+  it("restores the saved view and selected suggestion", () => {
+    expect(
+      parseSeoJourneySession(
+        { active: "understand", subview: "suggestions", selectedSuggestionId: "seos_1" },
+        available,
+      ),
+    ).toEqual({ active: "understand", subview: "suggestions", selectedSuggestionId: "seos_1" })
+  })
+
+  it("does not reopen a view whose evidence is gone", () => {
+    expect(
+      parseSeoJourneySession(
+        { active: "understand", subview: "suggestions", selectedSuggestionId: "seos_1" },
+        { ...available, understand: false, suggestions: false },
+      ),
+    ).toEqual({ selectedSuggestionId: "seos_1" })
+  })
+
+  it("ignores unknown views and keeps an explicit empty selection", () => {
+    expect(parseSeoJourneySession({ active: "nonsense", subview: "nonsense", selectedSuggestionId: null }, available)).toEqual({
+      selectedSuggestionId: null,
+    })
+    expect(parseSeoJourneySession(null, available)).toEqual({})
   })
 })
 
