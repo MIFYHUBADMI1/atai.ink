@@ -60,6 +60,11 @@ export interface WorkspaceBase {
   segment(target: string): string
 }
 
+/** Build-route segments that have a different address on the operate surface. */
+const OPERATE_SEGMENTS: Record<string, string> = {
+  "market/seo": "seo-conversion-audit",
+}
+
 /**
  * Segments that exist only inside the build workspace. `plan` is not here:
  * both surfaces have a plan, they are simply different plans.
@@ -98,9 +103,7 @@ const BUSINESS_PAGES: Record<BusinessPage, string> = {
   applications: "applications",
   growth: "growth",
   "growth/studio": "growth/studio",
-  // The operate surface has no SEO page of its own: the audit renders inside
-  // /growth, so a link to the audit must not point at a route that 404s.
-  "growth/seo": "growth",
+  "growth/seo": "seo-conversion-audit",
   plan: "plan",
   money: "money",
   settings: "settings",
@@ -159,7 +162,7 @@ export function workspaceBase(ref: WorkspaceBaseRef): WorkspaceBase {
       const trimmed = target.replace(/^\/+/, "")
       const first = trimmed.split("/")[0] ?? ""
       if (!trimmed || BUILD_ONLY_SEGMENTS.has(first)) return `${root}/growth`
-      return `${root}/${trimmed}`
+      return `${root}/${OPERATE_SEGMENTS[trimmed] ?? trimmed}`
     },
   }
 }

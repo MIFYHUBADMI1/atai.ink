@@ -35,7 +35,8 @@ describe("two surfaces, one rule", () => {
   })
 
   it("sends the SEO audit to the page that renders it", () => {
-    expect(businessBase("biz_1").href("growth/seo")).toBe("/business/biz_1/growth")
+    expect(businessBase("biz_1").href("growth/seo")).toBe("/business/biz_1/seo-conversion-audit")
+    expect(businessBase("biz_1").segment("market/seo")).toBe("/business/biz_1/seo-conversion-audit")
   })
 
   it("refuses a build-only segment on the operate surface", () => {

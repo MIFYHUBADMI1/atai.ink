@@ -170,7 +170,7 @@ function StepRow({
             </Button>
           ) : step.action === "seo" ? (
             <Link
-              href={`/business/${businessId}/growth#seo-conversion-audit`}
+              href={`/business/${businessId}/seo-conversion-audit`}
               className={`${buttonVariants({ size: "sm", variant: isCompleted ? "outline" : "default" })} mt-3 w-full sm:w-auto`}
             >
               {isCompleted ? "Review audit" : "Open audit"}
