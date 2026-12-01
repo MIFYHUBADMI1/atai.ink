@@ -69,6 +69,22 @@ describe("buildIntakeView — connection state", () => {
   })
 })
 
+describe("buildIntakeView — assessment timing", () => {
+  it("exposes the attempt time so a client can tell a new run from the old one", () => {
+    const view = buildIntakeView(
+      project({
+        intake: {
+          collectedAt: 1,
+          objectives: [],
+          assessment: { status: "processing", attemptedAt: 4_000, generatedAt: 3_000 },
+        },
+      } as Partial<MirrorProject>),
+    )
+
+    expect(view.assessment).toMatchObject({ status: "processing", attemptedAt: 4_000, generatedAt: 3_000 })
+  })
+})
+
 describe("buildIntakeView — a failed stage says why", () => {
   it("carries the recorded reason alongside the sentence", () => {
     const view = buildIntakeView(

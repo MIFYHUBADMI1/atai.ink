@@ -71,6 +71,7 @@ export interface IntakeView {
   assessment: {
     status: IntakeStageStatus
     generatedAt?: number
+    attemptedAt?: number
     /** The engine that ran (or failed to run) this read. */
     engine?: IntakeEngineRef
     error?: { code: string; message: string; detail?: string; reason?: AssessmentFailureReason }
@@ -161,6 +162,7 @@ export function buildIntakeView(project: MirrorProject, domains: BusinessDomainD
     assessment: {
       status: intake?.assessment?.status ?? "pending",
       ...(intake?.assessment?.generatedAt ? { generatedAt: intake.assessment.generatedAt } : {}),
+      ...(intake?.assessment?.attemptedAt ? { attemptedAt: intake.assessment.attemptedAt } : {}),
       ...(intake?.assessment?.engine ? { engine: intake.assessment.engine } : {}),
       ...(stageError(intake?.assessment) ? { error: stageError(intake?.assessment) } : {}),
       ...(intake?.assessment?.result ? { result: intake.assessment.result } : {}),

@@ -169,6 +169,21 @@ describe("buildSeoJourney", () => {
     expect(journey.understanding.groups.find((group) => group.id === "needs_update")?.items.length).toBeGreaterThan(0)
   })
 
+  it("treats an assessment generated after the fresh reading as current", () => {
+    const journey = buildSeoJourney(
+      input({
+        assessment: { ...assessment, generatedAt: 3_000_000, understanding: "The refreshed understanding." },
+        reading: { ...reading, capturedAt: 2_000_000 },
+        assessmentAttemptedAt: 2_900_000,
+      }),
+    )
+
+    expect(journey.understanding.freshness).toBe("fresh")
+    expect(journey.understanding.previousUnderstanding).toBe("The refreshed understanding.")
+    expect(journey.understanding.assessmentAttemptedAt).toBe(2_900_000)
+    expect(journey.understanding.disclosure.some((line) => line.includes("disagree on time"))).toBe(false)
+  })
+
   it("does not repeat the stored summary or priorities inside the evidence groups", () => {
     const journey = buildSeoJourney(
       input({

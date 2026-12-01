@@ -114,6 +114,7 @@ export default async function BusinessSeoConversionAuditPage({
     ...(project.intake?.website?.status ? { websiteStageStatus: project.intake.website.status } : {}),
     ...(project.intake?.website?.errorMessage ? { websiteError: project.intake.website.errorMessage } : {}),
     assessment,
+    assessmentAttemptedAt: view.assessment.attemptedAt ?? null,
     auditStatus: seoLatest?.status ?? null,
     auditCreatedAt: seoLatest?.createdAt ?? null,
     report: seoReport,

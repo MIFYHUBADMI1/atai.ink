@@ -770,6 +770,7 @@ async function failInFlightStages(projectId: string, code: string, message: stri
     }
     if (current.assessment?.status === "pending" || current.assessment?.status === "processing") {
       patch["intake.assessment.status"] = "failed"
+      patch["intake.assessment.attemptedAt"] = now
       patch["intake.assessment.errorCode"] = code
       patch["intake.assessment.errorMessage"] = message
     }

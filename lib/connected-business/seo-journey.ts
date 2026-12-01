@@ -131,6 +131,7 @@ export interface BusinessUnderstanding {
   available: boolean
   freshness: UnderstandingFreshness
   assessmentGeneratedAt: number | null
+  assessmentAttemptedAt: number | null
   readingCapturedAt: number | null
   headline: string
   previousUnderstanding?: string
@@ -224,6 +225,7 @@ export interface SeoJourneyInput {
   websiteStageStatus?: IntakeStageStatus
   websiteError?: string | null
   assessment: BusinessAssessment | null
+  assessmentAttemptedAt?: number | null
   auditStatus: "completed" | "failed" | null
   auditCreatedAt?: number | null
   report: SeoOptimizationReport | null
@@ -404,6 +406,7 @@ function understanding(input: SeoJourneyInput): BusinessUnderstanding {
   const reading = input.reading
   const readingAt = reading?.capturedAt ?? null
   const assessmentAt = assessment?.generatedAt ?? null
+  const assessmentAttemptedAt = input.assessmentAttemptedAt ?? null
   const pagesRead = reading?.pagesRead ?? reading?.pages.length ?? 0
 
   if (!assessment && pagesRead === 0) {
@@ -411,6 +414,7 @@ function understanding(input: SeoJourneyInput): BusinessUnderstanding {
       available: false,
       freshness: "no_evidence",
       assessmentGeneratedAt: null,
+      assessmentAttemptedAt: null,
       readingCapturedAt: readingAt,
       headline: "There is no business read yet",
       groups: [],
@@ -527,6 +531,7 @@ function understanding(input: SeoJourneyInput): BusinessUnderstanding {
     available: true,
     freshness,
     assessmentGeneratedAt: assessmentAt,
+    assessmentAttemptedAt,
     readingCapturedAt: readingAt,
     headline:
       freshness === "fresh"

@@ -672,13 +672,23 @@ export function SeoConversionJourney({
     return body.data
   }
 
-  async function waitForReading(baselineCapturedAt: number): Promise<void> {
-    const deadline = Date.now() + 180_000
+  async function waitForIntake(
+    baselineCapturedAt: number,
+    baselineAssessmentAt: number,
+    baselineAssessmentAttemptedAt: number,
+  ): Promise<void> {
+    const deadline = Date.now() + 240_000
     while (Date.now() < deadline) {
       const [view, latest] = await Promise.all([
-        requestData<{ website: { status: string; submitted: boolean; error?: { message?: string } } }>(
-          `/api/businesses/${businessId}/intake`,
-        ),
+        requestData<{
+          website: { status: string; submitted: boolean; error?: { message?: string } }
+          assessment: {
+            status: string
+            generatedAt?: number
+            attemptedAt?: number
+            error?: { message?: string }
+          }
+        }>(`/api/businesses/${businessId}/intake`),
         requestData<{ completedAt: number | null; reading: { capturedAt?: number } | null }>(
           `/api/businesses/${businessId}/intake/reading`,
         ),
@@ -686,12 +696,20 @@ export function SeoConversionJourney({
       if (view.website.status === "failed") {
         throw new Error(view.website.error?.message ?? "The website reading failed. Try again in a moment.")
       }
+      const assessmentAttemptedAt = view.assessment.attemptedAt ?? 0
+      if (view.assessment.status === "failed" && assessmentAttemptedAt > baselineAssessmentAttemptedAt) {
+        throw new Error(view.assessment.error?.message ?? "The business assessment failed. Try again in a moment.")
+      }
       const capturedAt = Math.max(latest.reading?.capturedAt ?? 0, latest.completedAt ?? 0)
-      if (capturedAt > baselineCapturedAt) return
+      const assessmentAt = view.assessment.generatedAt ?? 0
+      const readingDone = capturedAt > baselineCapturedAt
+      const assessmentDone =
+        view.assessment.status === "completed" && (baselineAssessmentAt === 0 || assessmentAt > baselineAssessmentAt)
+      if (readingDone && assessmentDone) return
       if (!view.website.submitted) throw new Error("This business has no website address to read.")
       await new Promise((resolve) => setTimeout(resolve, 2_500))
     }
-    throw new Error("The website reading did not finish in time. Try again in a moment.")
+    throw new Error("The site read and assessment did not finish in time. Try again in a moment.")
   }
 
   function newAuditIntent(): string {
@@ -709,7 +727,7 @@ export function SeoConversionJourney({
     setBudgetOverride(null)
     setDeepBusy(true)
     let phase: "reading" | "auditing" = "reading"
-    setDeepRun({ stage: "reading", message: `Reading ${siteName}…` })
+    setDeepRun({ stage: "reading", message: `Reading ${siteName} and refreshing the business assessment…` })
     try {
       const started = await requestData<{ started: boolean }>(`/api/businesses/${businessId}/intake`, {
         method: "POST",
@@ -717,7 +735,11 @@ export function SeoConversionJourney({
         body: JSON.stringify({ action: "reassess" }),
       })
       if (!started.started) toast.message("A read is already running — waiting for it to finish.")
-      await waitForReading(reading?.capturedAt ?? 0)
+      await waitForIntake(
+        reading?.capturedAt ?? 0,
+        assessment?.generatedAt ?? 0,
+        journey.understanding.assessmentAttemptedAt ?? 0,
+      )
       router.refresh()
 
       phase = "auditing"
@@ -1025,7 +1047,7 @@ export function SeoConversionJourney({
                     ) : (
                       <Circle className="size-4 shrink-0" aria-hidden />
                     )}
-                    <span>Read {siteName}</span>
+                    <span>Read {siteName} and refresh the assessment</span>
                   </li>
                   <li
                     className={cn(
@@ -1115,7 +1137,9 @@ export function SeoConversionJourney({
 
               {journey.understanding.previousUnderstanding ? (
                 <section className="border-t border-border/70 pt-4">
-                  <h3 className="text-sm font-semibold">Previous understanding</h3>
+                  <h3 className="text-sm font-semibold">
+                    {journey.understanding.freshness === "fresh" ? "Current understanding" : "Previous understanding"}
+                  </h3>
                   <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
                     {journey.understanding.previousUnderstanding}
                   </p>
