@@ -122,7 +122,8 @@ describe("BusinessAnalyticsView", () => {
     const html = render()
 
     expect(html).toContain("At a glance")
-    expect(html).toContain("100% more than previous")
+    expect(html).toContain("+100%")
+    expect(html).toContain("more than previous")
     expect(html).toContain("Where they drop off")
     expect(html).toContain("50% of first step")
     expect(html).toContain("Do they come back?")
@@ -137,6 +138,20 @@ describe("BusinessAnalyticsView", () => {
     expect(html).toContain("average 70")
     expect(html).toContain("Export CSV")
     expect(html).not.toContain("Only part of the visit is arriving")
+  })
+
+  it("renders the executive dashboard sections and trend badges", () => {
+    const html = render()
+
+    expect(html).toContain("Traffic over time")
+    expect(html).toContain("Where visits come from")
+    expect(html).toContain("Busiest pages")
+    expect(html).toContain("Most pressed elements")
+    expect(html).toContain("Revenue and conversions")
+    expect(html).toContain("Audience and paths")
+    expect(html).toContain("What this means")
+    expect(html).toContain("+100%")
+    expect(html).toContain("no previous data")
   })
 
   it("keeps every business link inside the business surface", () => {
@@ -172,5 +187,6 @@ describe("BusinessAnalyticsView", () => {
     expect(html).toContain("What this page will show")
     expect(html).toContain("Create a browser key")
     expect(html).not.toContain("Where they drop off")
+    expect(html).not.toContain("Traffic over time")
   })
 })
