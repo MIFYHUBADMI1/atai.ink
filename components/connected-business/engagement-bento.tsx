@@ -1,22 +1,21 @@
 "use client"
 
-import { useId, useMemo, useState, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import {
   AlertTriangle,
   Check,
-  ChevronDown,
   Copy,
   Crosshair,
   Flame,
   FormInput,
   Gauge,
-  ListFilter,
   MousePointerBan,
   ScrollText,
 } from "lucide-react"
 import { toast } from "sonner"
 
-import { SectionCard } from "@/components/connected-business/page-ui"
+import { Chip, SectionCard } from "@/components/connected-business/page-ui"
+import { ClickHeatmap } from "@/components/connected-business/click-heatmap"
 import type {
   ProductEngagement,
   ProductFormStat,
@@ -73,9 +72,6 @@ function depthBarTone(depth: number): { bar: string; text: string } {
   return { bar: "bg-gradient-to-r from-rose-400 to-rose-500", text: "text-rose-700 dark:text-rose-400" }
 }
 
-function zoneKey(cell: ProductHeatmapCell): string {
-  return `${cell.path}-${cell.xPct}-${cell.yPct}`
-}
 
 interface FrictionRow {
   key: string
@@ -461,186 +457,20 @@ function FrictionCard({ engagement }: { engagement: ProductEngagement }) {
   )
 }
 
-function HeatmapWireframe({
-  cells,
-  max,
-  active,
-}: {
-  cells: ProductHeatmapCell[]
-  max: number
-  active: string | null
-}) {
-  return (
-    <div className="relative h-[280px] w-full overflow-hidden rounded-xl border border-border/70 bg-card/50 lg:h-[320px]" aria-hidden>
-      <div className="flex items-center gap-1 border-b border-border/60 bg-card/70 px-2 py-1.5">
-        <span className="size-1.5 rounded-full bg-rose-400/70" />
-        <span className="size-1.5 rounded-full bg-amber-400/70" />
-        <span className="size-1.5 rounded-full bg-emerald-400/70" />
-        <span className="ml-2 h-1.5 flex-1 rounded-full bg-muted" />
-      </div>
-      <div
-        className="absolute inset-x-0 bottom-0 top-[26px]"
-        style={{
-          backgroundImage:
-            "radial-gradient(circle, color-mix(in oklab, var(--border) 85%, transparent) 1px, transparent 1px)",
-          backgroundSize: "16px 16px",
-        }}
-      >
-        <div className="pointer-events-none absolute inset-0 p-4">
-          <div className="h-2 w-1/3 rounded-full bg-foreground/[0.06]" />
-          <div className="mt-2.5 h-1.5 w-2/3 rounded-full bg-foreground/[0.05]" />
-          <div className="mt-1.5 h-1.5 w-1/2 rounded-full bg-foreground/[0.05]" />
-          <div className="mt-4 h-7 w-24 rounded-lg bg-foreground/[0.06]" />
-        </div>
-        {cells.map((cell) => {
-          const key = zoneKey(cell)
-          const ratio = max > 0 ? cell.count / max : 0
-          const size = Math.round(10 + ratio * 18)
-          const isActive = active === key
-          return (
-            <span
-              key={key}
-              data-zone={key}
-              className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full transition-[transform,opacity] duration-150 ease-out ${
-                isActive ? "z-10 animate-pulse" : ""
-              }`}
-              style={{
-                left: `${cell.xPct}%`,
-                top: `${cell.yPct}%`,
-                width: size,
-                height: size,
-                background:
-                  "radial-gradient(circle, var(--primary) 0%, color-mix(in oklab, var(--primary) 55%, transparent) 55%, transparent 100%)",
-                opacity: isActive ? 1 : active ? 0.3 : 0.45 + ratio * 0.45,
-                boxShadow:
-                  "0 0 0 1.5px var(--card), 0 0 12px 2px color-mix(in oklab, var(--primary) 45%, transparent)",
-              }}
-            >
-              {isActive ? <span className="absolute inset-0 animate-ping rounded-full bg-primary/30" /> : null}
-            </span>
-          )
-        })}
-      </div>
-    </div>
-  )
-}
-
 function HeatmapCard({ heatmap }: { heatmap: ProductHeatmapCell[] }) {
-  const selectId = useId()
-  const [page, setPage] = useState("all")
-  const [active, setActive] = useState<string | null>(null)
-
-  const pages = useMemo(() => [...new Set(heatmap.map((cell) => cell.path))].sort(), [heatmap])
-  const effectivePage = page !== "all" && pages.includes(page) ? page : "all"
-  const cells = useMemo(
-    () => (effectivePage === "all" ? heatmap : heatmap.filter((cell) => cell.path === effectivePage)),
-    [heatmap, effectivePage],
-  )
-  const max = cells.reduce((top, cell) => Math.max(top, cell.count), 1)
-
   return (
     <SectionCard
       icon={Crosshair}
       title="Hottest click zones"
-      description="Where people press, as a percentage across and down each page."
+      description="A live preview of each page with the recorded clicks plotted where they landed."
       className="flex h-full flex-col lg:col-span-12"
       bodyClassName="flex flex-1 flex-col"
-      actions={
-        heatmap.length > 0 ? (
-          <div className="flex items-center gap-2">
-            <span className="hidden font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground sm:inline">
-              {cells.length} zone{cells.length === 1 ? "" : "s"}
-            </span>
-            <label htmlFor={selectId} className="sr-only">
-              Filter click zones by page
-            </label>
-            <div className="relative">
-              <ListFilter
-                className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
-                aria-hidden
-              />
-              <select
-                id={selectId}
-                value={effectivePage}
-                onChange={(event) => {
-                  setPage(event.target.value)
-                  setActive(null)
-                }}
-                className="h-8 max-w-[190px] appearance-none rounded-lg border border-border bg-background pl-7 pr-7 text-xs text-foreground outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <option value="all">All pages</option>
-                {pages.map((path) => (
-                  <option key={path} value={path}>
-                    {path}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                className="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
-                aria-hidden
-              />
-            </div>
-          </div>
-        ) : undefined
-      }
+      actions={heatmap.length > 0 ? <Chip>{heatmap.length} zones</Chip> : undefined}
     >
       {heatmap.length === 0 ? (
         <EmptyTile>No click positions were recorded in this window.</EmptyTile>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <div className="flex min-w-0 flex-col">
-            <HeatmapWireframe cells={cells} max={max} active={active} />
-            <div className="mt-2 flex items-center justify-end gap-2 text-[10px] text-muted-foreground" aria-hidden>
-              <span>fewer</span>
-              <span className="h-1.5 w-20 rounded-full bg-gradient-to-r from-primary/15 via-primary/45 to-primary" />
-              <span>more clicks</span>
-            </div>
-          </div>
-          <div className="flex min-w-0 flex-col">
-            <ul className="max-h-[320px] min-w-0 overflow-y-auto pr-1" onMouseLeave={() => setActive(null)}>
-              {cells.map((cell) => {
-                const key = zoneKey(cell)
-                const isActive = active === key
-                return (
-                  <li key={key}>
-                    <button
-                      type="button"
-                      onMouseEnter={() => setActive(key)}
-                      onFocus={() => setActive(key)}
-                      onBlur={() => setActive(null)}
-                      aria-label={`${cell.path}, ${cell.xPct}% across and ${cell.yPct}% down, ${cell.count} click${
-                        cell.count === 1 ? "" : "s"
-                      }`}
-                      className={`flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${
-                        isActive ? "bg-primary/10 ring-1 ring-inset ring-primary/20" : "hover:bg-muted/60"
-                      }`}
-                    >
-                      <span
-                        className="size-1.5 shrink-0 rounded-full bg-primary"
-                        style={{ opacity: 0.35 + (max > 0 ? cell.count / max : 0) * 0.65 }}
-                        aria-hidden
-                      />
-                      <span className="min-w-0 flex-1 truncate font-mono" title={cell.path}>
-                        {cell.path}
-                      </span>
-                      <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
-                        {cell.xPct}% / {cell.yPct}%
-                      </span>
-                      <span className="w-8 shrink-0 text-right font-medium tabular-nums">{cell.count}</span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-            <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
-              <span className="min-w-0 truncate font-mono">{effectivePage === "all" ? "All pages" : effectivePage}</span>
-              <span className="shrink-0 tabular-nums">
-                {cells.reduce((total, cell) => total + cell.count, 0)} clicks · {cells.length} zone
-                {cells.length === 1 ? "" : "s"}
-              </span>
-            </div>
-          </div>
-        </div>
+        <ClickHeatmap heatmap={heatmap} />
       )}
     </SectionCard>
   )

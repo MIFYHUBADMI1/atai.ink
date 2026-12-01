@@ -122,18 +122,20 @@ describe("EngagementBento", () => {
     expect(html).toContain(">2</span>")
   })
 
-  it("filters the heatmap by page and keeps a coordinate tag on every row", () => {
+  it("previews the hottest page live and keeps a coordinate tag on every heat spot", () => {
     const html = render()
 
-    expect(html).toContain("All pages")
-    expect(html).toContain('value="/pricing"')
-    expect(html).toContain("40% / 60%")
-    expect(html).toContain("10% / 20%")
-    expect(html).toContain("50% / 80%")
+    expect(html).toContain("Hottest click zones")
+    expect(html).toContain('src="/"')
+    expect(html).toContain("pointer-events-none")
+    expect(html).toContain("Heatmap opacity")
+    expect(html).toContain("Desktop")
+    expect(html).toContain("Mobile")
     expect(html).toContain('data-zone="/-40-60"')
-    expect(html).toContain('data-zone="/pricing-50-80"')
-    expect(html).toContain("/, 40% across and 60% down, 9 clicks")
-    expect(html).toContain("Filter click zones by page")
+    expect(html).toContain('data-zone="/-10-20"')
+    expect(html).toContain("/, X: 40% • Y: 60%, 9 clicks, 75% of page clicks")
+    expect(html).toContain("/pricing")
+    expect(html).toContain("12 clicks")
   })
 
   it("falls back to a graceful empty state for every missing metric", () => {

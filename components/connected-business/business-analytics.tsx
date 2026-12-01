@@ -20,7 +20,6 @@ import {
   MinusCircle,
   Monitor,
   MousePointerClick,
-  Repeat2,
   Route,
   Sparkles,
   TrendingUp,
@@ -38,6 +37,7 @@ import {
 import { AudiencePanel } from "@/components/connected-business/audience-panel"
 import { EngagementBento } from "@/components/connected-business/engagement-bento"
 import { Chip, SectionCard, StatTile } from "@/components/connected-business/page-ui"
+import { RetentionMatrix } from "@/components/connected-business/retention-matrix"
 import { SessionExplorer } from "@/components/connected-business/session-explorer"
 import { collectorChecks, missingCollectorSignals, type CollectorCheck } from "@/lib/analytics/product/diagnostics"
 import type {
@@ -576,65 +576,6 @@ function FunnelCard({ funnel }: { funnel: ProductFunnel }) {
   )
 }
 
-function RetentionCard({ retention }: { retention: ProductRetention }) {
-  return (
-    <SectionCard
-      icon={Repeat2}
-      title="Do they come back?"
-      description="Each row is a group of visitors who first appeared together. The columns are the periods after that first visit."
-      actions={<Chip>{retention.unit} cohorts</Chip>}
-    >
-      {retention.cohorts.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-border bg-background/40 p-4 text-sm leading-6 text-muted-foreground">
-          <span className="font-medium text-foreground">No cohorts yet.</span> Retention needs at least one visit in
-          the window. The first cohort appears after the first full period.
-        </p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[500px] border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-border/70 text-left text-muted-foreground">
-                <th className="py-2 pr-3 font-medium">Cohort</th>
-                <th className="py-2 pr-3 font-medium">Visitors</th>
-                {Array.from({ length: retention.periods }, (_, index) => (
-                  <th key={`period-${index}`} className="py-2 pr-3 font-medium">P{index}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {retention.cohorts.map((cohort) => (
-                <tr key={cohort.cohort} className="border-b border-border/50 last:border-0">
-                  <td className="py-2 pr-3 font-mono text-[11px]">{cohort.cohort}</td>
-                  <td className="py-2 pr-3 tabular-nums">{cohort.users}</td>
-                  {Array.from({ length: retention.periods }, (_, index) => {
-                    const retained = cohort.retained[index] ?? 0
-                    const share = cohort.users > 0 ? Math.round((retained / cohort.users) * 100) : 0
-                    return (
-                      <td key={`${cohort.cohort}-${index}`} className="py-1.5 pr-3 tabular-nums">
-                        <span
-                          className="inline-flex min-w-[3rem] items-center justify-center rounded-md px-1.5 py-0.5 text-xs"
-                          style={
-                            share > 0
-                              ? { backgroundColor: `color-mix(in srgb, var(--primary) ${Math.min(55, share)}%, transparent)` }
-                              : undefined
-                          }
-                        >
-                          <span className={share > 0 ? "font-medium text-foreground" : "text-muted-foreground"}>{share}%</span>
-                          <span className="ml-1 text-[10px] text-muted-foreground">({retained})</span>
-                        </span>
-                      </td>
-                    )
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </SectionCard>
-  )
-}
-
 function RevenueCard({ summary }: { summary: ProductSummary }) {
   if (summary.revenue.byCurrency.length === 0 && summary.conversionStats.length === 0) return null
   const conversionData: BarDatum[] = summary.conversionStats
@@ -975,7 +916,7 @@ export function BusinessAnalyticsView({
 
       <div className="grid gap-4 lg:grid-cols-2">
         <FunnelCard funnel={funnel} />
-        <RetentionCard retention={retention} />
+        <RetentionMatrix retention={retention} />
       </div>
 
       <RevenueCard summary={summary} />
