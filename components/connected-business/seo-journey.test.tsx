@@ -157,6 +157,7 @@ describe("SeoConversionJourney", () => {
     expect(html).toContain("Issues found")
     expect(html).toContain("What to do next")
     expect(html).toContain("Understand sections")
+    expect(html).toContain("Download fix brief")
     expect(html).toContain("Diagnosis")
     expect(html).toContain("Opportunities")
     expect(html).toContain("Suggestions")

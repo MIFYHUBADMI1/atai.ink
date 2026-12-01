@@ -29,6 +29,7 @@ import { toast } from "sonner"
 import { Chip, SectionCard } from "@/components/connected-business/page-ui"
 import { type SeoPanelState } from "@/components/marketing/seo-audit-panel"
 import { SeoAnalysisPanel } from "@/components/connected-business/seo-analysis-panel"
+import { SeoBriefDownloadButton } from "@/components/connected-business/seo-brief-download"
 import { SeoBudgetDialog, type SeoBudgetCost, type SeoBudgetMode } from "@/components/connected-business/seo-budget-dialog"
 import { EngineTroublePanel } from "@/components/existing-business/engine-trouble-panel"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -1437,6 +1438,18 @@ export function SeoConversionJourney({
           icon={BookOpenCheck}
           title="The strict AI report"
           description="The score, findings, risks and next actions produced from the fresh crawl, search sample, analytics and business context. No previous scan summary is shown here."
+          actions={
+            <SeoBriefDownloadButton
+              input={{
+                businessName: journey.hostname ?? "the site",
+                siteUrl: auditPanel.latest?.url ?? (journey.hostname ? `https://${journey.hostname}` : ""),
+                journey,
+                reading,
+                assessment,
+                audit: auditPanel.latest,
+              }}
+            />
+          }
         >
           {!journey.analysis && !journey.analysisRaw ? (
             <StageEmpty
