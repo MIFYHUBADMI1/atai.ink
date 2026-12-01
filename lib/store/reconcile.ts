@@ -53,8 +53,20 @@ export function sameValue(a: unknown, b: unknown): boolean {
 export function reuseRows<T>(previous: T[], next: T[], key: (row: T) => string | number): T[] {
   if (next.length === 0) return previous.length === 0 ? previous : next
 
+  // Duplicate identities would make a row-to-row match ambiguous, so reuse
+  // nothing rather than pair the wrong objects.
   const byKey = new Map<string | number, T>()
-  for (const row of previous) byKey.set(key(row), row)
+  for (const row of previous) {
+    const rowKey = key(row)
+    if (byKey.has(rowKey)) return next
+    byKey.set(rowKey, row)
+  }
+  const seen = new Set<string | number>()
+  for (const row of next) {
+    const rowKey = key(row)
+    if (seen.has(rowKey)) return next
+    seen.add(rowKey)
+  }
 
   let identical = previous.length === next.length
   const merged: T[] = new Array(next.length)

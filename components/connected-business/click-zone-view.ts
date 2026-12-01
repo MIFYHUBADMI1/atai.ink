@@ -3,6 +3,7 @@
  * page, position and count; nothing here recalculates a click.
  */
 
+import { PREVIEW_PARAM } from "@/lib/analytics/product/preview"
 import type { ProductHeatmapCell } from "@/lib/analytics/product/summary"
 
 export interface ClickZonePage {
@@ -73,13 +74,21 @@ function siteOrigin(siteUrl?: string | null): string | null {
  * on its own origin, so a recorded `/register` means that site's `/register`,
  * never this workspace's.
  */
-export function previewUrl(path: string, siteUrl?: string | null): string {
+export function previewUrl(
+  path: string,
+  siteUrl?: string | null,
+  options: { preview?: boolean } = {},
+): string {
   const origin = siteOrigin(siteUrl)
   if (!origin) return path
   // Root-relative to the site. Collapsing the leading slashes also stops a
   // stored `//other-host` from turning into a protocol-relative URL.
-  return new URL(`/${path.replace(/^\/+/, "")}`, origin).toString()
+  const url = new URL(`/${path.replace(/^\/+/, "")}`, origin)
+  if (options.preview) url.searchParams.set(PREVIEW_PARAM, "1")
+  return url.toString()
 }
+
+export { PREVIEW_PARAM }
 
 /** What the address bar shows: the host as well as the path when the page is remote. */
 export function previewLabel(path: string, siteUrl?: string | null): string {

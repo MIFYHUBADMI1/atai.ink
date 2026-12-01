@@ -76,3 +76,28 @@ export function relativeDeadline(value: string | number | Date): string {
   const day = Math.round(hr / 24)
   return `for ${day} more days`
 }
+
+const LOCAL_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" })
+const LOCAL_DATE_TIME = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" })
+
+/**
+ * Client-local date, for elements marked `suppressHydrationWarning`.
+ *
+ * The server formats in its own locale and time zone; the browser replaces the
+ * text after hydration. Use `formatTimestamp` where the two must be byte-equal,
+ * and this where the founder's own clock is the point.
+ */
+export function formatLocalDate(value: string | number | Date | null | undefined): string {
+  if (value === null || value === undefined) return ""
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) return ""
+  return LOCAL_DATE.format(date)
+}
+
+/** Local date and time, for elements marked `suppressHydrationWarning`. */
+export function formatLocalDateTime(value: string | number | Date | null | undefined): string {
+  if (value === null || value === undefined) return ""
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) return ""
+  return LOCAL_DATE_TIME.format(date)
+}

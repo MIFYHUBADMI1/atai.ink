@@ -85,6 +85,15 @@ describe("reuseRows", () => {
     expect(merged[1]).toBe(previous[0])
   })
 
+  it("refuses to reuse when identities repeat", () => {
+    const previous = [row("a"), row("a")]
+    const next = [row("a"), row("a")]
+
+    const merged = reuseRows(previous, next, (item) => item.id)
+
+    expect(merged).toBe(next)
+  })
+
   it("keeps an empty array stable and clears a non-empty one", () => {
     const empty: Row[] = []
     expect(reuseRows(empty, [], (item) => item.id)).toBe(empty)

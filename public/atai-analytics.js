@@ -68,6 +68,22 @@
   }
 
   var endpoint = script.getAttribute("data-atai-endpoint") || defaultEndpoint(script.src)
+
+  // A preview frame inside the Atai workspace is the founder looking at their
+  // own site, not a visitor: nothing it does is counted. The URL flag covers a
+  // host that keeps the query but strips the referrer; the referrer check
+  // covers one that drops the query on a redirect.
+  var previewFrame = false
+  try {
+    previewFrame = new URLSearchParams(location.search).get("atai_preview") === "1"
+    if (!previewFrame && window.top !== window.self && document.referrer) {
+      previewFrame = new URL(document.referrer).origin === new URL(endpoint).origin
+    }
+  } catch (e) {
+    /* an unreadable URL must not decide this */
+  }
+  if (previewFrame) debug("preview frame; nothing will be sent")
+
   debug("loaded", {
     endpoint: endpoint,
     key: String(key).slice(0, 16) + "…",
@@ -332,7 +348,7 @@
   }
 
   function push(event) {
-    if (isOptedOut() || queue.length >= QUEUE_MAX) return
+    if (previewFrame || isOptedOut() || queue.length >= QUEUE_MAX) return
     event.visitorId = visitorId()
     var knownUser = userId()
     if (knownUser && !event.userId) event.userId = knownUser

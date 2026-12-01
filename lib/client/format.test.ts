@@ -1,3 +1,4 @@
+import { formatLocalDate, formatLocalDateTime } from "./format"
 import { describe, expect, it } from "vitest"
 
 import { formatNumber, formatTimestamp } from "./format"
@@ -33,5 +34,18 @@ describe("formatTimestamp", () => {
     expect(formatTimestamp(null)).toBe("")
     expect(formatTimestamp(undefined)).toBe("")
     expect(formatTimestamp("not-a-date")).toBe("")
+  })
+})
+
+describe("local formatting", () => {
+  it("formats a date and a date-time for the viewer's own clock", () => {
+    expect(formatLocalDate("2026-11-21T12:00:00.000Z")).not.toBe("")
+    expect(formatLocalDateTime("2026-11-21T12:00:00.000Z")).toMatch(/2026/)
+  })
+
+  it("returns an empty string for a missing or invalid value", () => {
+    expect(formatLocalDate(null)).toBe("")
+    expect(formatLocalDateTime(undefined)).toBe("")
+    expect(formatLocalDate("not a date")).toBe("")
   })
 })

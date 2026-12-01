@@ -28,7 +28,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { jsonFetcher, patchJson, postJson } from "@/lib/client/api"
-import { formatTimestamp } from "@/lib/client/format"
+import { formatLocalDate, formatLocalDateTime } from "@/lib/client/format"
 import { cn } from "@/lib/utils"
 import { useClientStore } from "@/lib/store/client-store"
 import { reuseBuilder } from "@/lib/store/reconcile"
@@ -213,7 +213,9 @@ function Detail({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0 rounded-xl border border-border bg-background/60 px-3 py-2">
       <dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 break-words text-xs font-medium text-foreground">{value}</dd>
+      <dd className="mt-0.5 break-words text-xs font-medium text-foreground" suppressHydrationWarning>
+        {value}
+      </dd>
     </div>
   )
 }
@@ -587,7 +589,7 @@ function ProviderConnectionDialog({
           {connection.lovableProjectId ? (
             <Detail label="Lovable project" value={connection.lovableProjectName ?? connection.lovableProjectId} />
           ) : null}
-          <Detail label="Connected" value={formatTimestamp(connection.connectedAt, { dateStyle: "medium" })} />
+          <Detail label="Connected" value={formatLocalDate(connection.connectedAt)} />
         </dl>
       </div>
 
@@ -1196,7 +1198,7 @@ export function BuilderWorkspace({
                 task={task}
                 businessId={businessId}
                 taskCost={data.costs.taskCost}
-                busy={busy}
+                working={busy ? busy.endsWith(`:${task.id}`) : false}
                 onAction={taskAction}
                 onRefresh={refreshTask}
                 onFollowUp={followUpTask}
@@ -1213,7 +1215,7 @@ const TaskRow = memo(function TaskRow({
   task,
   businessId,
   taskCost,
-  busy,
+  working,
   onAction,
   onRefresh,
   onFollowUp,
@@ -1221,13 +1223,12 @@ const TaskRow = memo(function TaskRow({
   task: ImplementationTaskView
   businessId: string
   taskCost: number
-  busy: string | null
+  working: boolean
   onAction: (taskId: string, action: "approve" | "dispatch" | "cancel" | "retry" | "complete") => Promise<void>
   onRefresh: (taskId: string) => Promise<void>
   onFollowUp: (taskId: string, prompt: string) => Promise<void>
 }) {
   const meta = PROVIDER_META[task.provider]
-  const working = busy?.endsWith(`:${task.id}`)
   const [followUp, setFollowUp] = useState("")
   const [followUpOpen, setFollowUpOpen] = useState(false)
   const [briefOpen, setBriefOpen] = useState(false)
@@ -1318,7 +1319,9 @@ const TaskRow = memo(function TaskRow({
           <ol className="mt-2 flex flex-col gap-1.5">
             {history.map((event) => (
               <li key={event.id} className="flex flex-wrap items-baseline gap-2 text-[11px] text-muted-foreground">
-                <span className="font-mono">{formatTimestamp(event.createdAt)}</span>
+                <span className="font-mono" suppressHydrationWarning>
+                  {formatLocalDateTime(event.createdAt)}
+                </span>
                 <span className="font-medium text-foreground">{event.eventType}</span>
                 <span>→ {event.newStatus}</span>
                 <span className="font-mono">{event.actorId}</span>

@@ -33,7 +33,7 @@ interface TooltipState {
   y: number
 }
 
-type FrameState = "loading" | "ready" | "failed"
+type FrameState = "idle" | "loading" | "ready" | "failed"
 
 /**
  * Click zones drawn over the real page. The read model already produced the
@@ -52,9 +52,11 @@ export function ClickHeatmap({
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
   const [viewport, setViewport] = useState<ClickViewport>("desktop")
   const [opacity, setOpacity] = useState(85)
-  const [frameState, setFrameState] = useState<FrameState>("loading")
+  const [frameState, setFrameState] = useState<FrameState>("idle")
   const [tooltip, setTooltip] = useState<TooltipState | null>(null)
-  const [forceWireframe, setForceWireframe] = useState(false)
+  // The live page is loaded on request: a preview visit must be a deliberate
+  // act, and the collector ignores it (see the snippet's preview guard).
+  const [showLive, setShowLive] = useState(false)
 
   const active: ClickZonePage | undefined = pages.find((page) => page.path === selectedPath) ?? pages[0]
   const external = Boolean(siteUrl)
@@ -77,24 +79,29 @@ export function ClickHeatmap({
   }, [size, maxHeight])
 
   useEffect(() => {
-    if (!previewable || forceWireframe) return
+    if (!previewable || !showLive) return
     setFrameState("loading")
     const timer = window.setTimeout(() => {
       setFrameState((state) => (state === "loading" ? "failed" : state))
     }, 8000)
     return () => window.clearTimeout(timer)
-  }, [previewable, forceWireframe, selectedPath, viewport])
+  }, [previewable, showLive, selectedPath, viewport])
+
+  // A frame that failed falls back to the wireframe, and the button offers
+  // another try rather than pretending the live page is still showing.
+  useEffect(() => {
+    if (frameState === "failed" && showLive) setShowLive(false)
+  }, [frameState, showLive])
 
   if (!active) return null
 
   const max = Math.max(1, ...active.cells.map((cell) => cell.count))
   const total = active.total
-  const live = previewable && frameState !== "failed" && !forceWireframe
-  const frameSrc = previewUrl(active.path, siteUrl)
+  const live = previewable && showLive && frameState !== "failed"
+  const frameSrc = previewUrl(active.path, siteUrl, { preview: true })
 
   function selectPage(path: string) {
     setSelectedPath(path)
-    setFrameState("loading")
     setTooltip(null)
   }
 
@@ -129,10 +136,7 @@ export function ClickHeatmap({
                 key={option}
                 type="button"
                 aria-pressed={viewport === option}
-                onClick={() => {
-                  setViewport(option)
-                  setFrameState("loading")
-                }}
+                onClick={() => setViewport(option)}
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   viewport === option
@@ -149,11 +153,11 @@ export function ClickHeatmap({
           {previewable ? (
             <button
               type="button"
-              onClick={() => setForceWireframe((current) => !current)}
-              aria-pressed={forceWireframe}
+              onClick={() => setShowLive((current) => !current)}
+              aria-pressed={showLive}
               className="rounded-full border border-border/80 px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {forceWireframe ? "Show live page" : "Show wireframe"}
+              {showLive ? "Show wireframe" : "Load live page"}
             </button>
           ) : null}
 
@@ -258,7 +262,7 @@ export function ClickHeatmap({
                 <PageWireframe
                   page={active}
                   blocker={blocker}
-                  forced={forceWireframe}
+                  failed={frameState === "failed"}
                   max={max}
                   total={total}
                   opacity={opacity}
@@ -266,6 +270,17 @@ export function ClickHeatmap({
                   onHide={() => setTooltip(null)}
                 />
               )}
+
+              {previewable && !live ? (
+                <button
+                  type="button"
+                  onClick={() => setShowLive(true)}
+                  className="absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-2.5 py-1.5 text-[11px] font-medium text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <AppWindow className="size-3" aria-hidden />
+                  {frameState === "failed" ? "Try live page" : "Load live page"}
+                </button>
+              ) : null}
             </div>
           </div>
         </div>
@@ -393,7 +408,7 @@ function HeatSpot({
 function PageWireframe({
   page,
   blocker,
-  forced,
+  failed,
   max,
   total,
   opacity,
@@ -402,7 +417,7 @@ function PageWireframe({
 }: {
   page: ClickZonePage
   blocker: "dynamic" | "origin" | null
-  forced?: boolean
+  failed?: boolean
   max: number
   total: number
   opacity: number
@@ -414,9 +429,9 @@ function PageWireframe({
       ? "This route has a parameter, so there is no single page to load. The heatmap is drawn on a wireframe."
       : blocker === "origin"
         ? "We do not know which site these pages belong to yet. Prove your domain and this preview will load it."
-        : forced
-          ? "Showing the wireframe. Switch back to the live page any time."
-          : "The page could not be loaded. The heatmap is drawn on a wireframe."
+        : failed
+          ? "The page could not be loaded. The heatmap is drawn on a wireframe."
+          : "Load the live page to see your real layout. Preview visits are not counted."
 
   return (
     <div className="absolute inset-0">

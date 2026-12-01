@@ -3,6 +3,8 @@ import { join } from "node:path"
 import vm from "node:vm"
 import { describe, expect, it } from "vitest"
 
+import { PREVIEW_PARAM } from "./preview"
+
 /**
  * The collector is the only part of product analytics that runs in a stranger's
  * browser, so it is tested the way it runs: as a plain script in a sandbox with
@@ -47,7 +49,17 @@ function element(tagName: string, label?: string, role?: string) {
   }
 }
 
-function run(options: { doNotTrack?: string; pathname?: string; href?: string; referrer?: string; debug?: boolean } = {}) {
+function run(
+  options: {
+    doNotTrack?: string
+    pathname?: string
+    href?: string
+    search?: string
+    referrer?: string
+    framed?: boolean
+    debug?: boolean
+  } = {},
+) {
   const sent: Sent[] = []
   const logs: unknown[][] = []
   const listeners: Record<string, Array<(event: unknown) => void>> = {}
@@ -77,10 +89,23 @@ function run(options: { doNotTrack?: string; pathname?: string; href?: string; r
   const location = {
     pathname: options.pathname ?? "/pricing",
     href: options.href ?? `https://shop.example${options.pathname ?? "/pricing"}`,
+    search: options.search ?? "",
     origin: "https://shop.example",
   }
 
   const history = { pushState: () => undefined, replaceState: () => undefined }
+
+  const sandboxWindow: Record<string, unknown> = {
+    addEventListener: (type: string, fn: (event: unknown) => void) => {
+      ;(listeners[type] ||= []).push(fn)
+    },
+    crypto: undefined,
+    innerHeight: 800,
+    innerWidth: 1200,
+    scrollY: 0,
+  }
+  sandboxWindow.self = sandboxWindow
+  sandboxWindow.top = options.framed ? {} : sandboxWindow
 
   const sandbox: Record<string, unknown> = {
     document,
@@ -91,15 +116,7 @@ function run(options: { doNotTrack?: string; pathname?: string; href?: string; r
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
       ...(options.doNotTrack ? { doNotTrack: options.doNotTrack } : {}),
     },
-    window: {
-      addEventListener: (type: string, fn: (event: unknown) => void) => {
-        ;(listeners[type] ||= []).push(fn)
-      },
-      crypto: undefined,
-      innerHeight: 800,
-      innerWidth: 1200,
-      scrollY: 0,
-    },
+    window: sandboxWindow,
     localStorage: storage(),
     sessionStorage: storage(),
     fetch: (url: string, init: { body: string }) => {
@@ -114,6 +131,7 @@ function run(options: { doNotTrack?: string; pathname?: string; href?: string; r
       }
     },
     URL,
+    URLSearchParams,
     JSON,
     Math,
     Date,
@@ -294,6 +312,28 @@ describe("atai-analytics.js", () => {
     const left = events.find((event) => event.kind === "page_leave")
     expect(left?.path).toBe("/pricing")
     expect(typeof left?.durationMs).toBe("number")
+  })
+
+  it("stays silent in the workspace's own preview frame", () => {
+    const flagged = run({
+      href: `https://shop.example/pricing?${PREVIEW_PARAM}=1`,
+      search: `?${PREVIEW_PARAM}=1`,
+    })
+    flagged.flushTimers()
+    expect(flagged.sent).toHaveLength(0)
+
+    // A host that drops the query string on a redirect still gives the frame
+    // away through the referrer: the embedding page is this workspace.
+    const framed = run({ framed: true, referrer: "https://atai.ink/business/biz_1/analytics" })
+    framed.flushTimers()
+    expect(framed.sent).toHaveLength(0)
+  })
+
+  it("still measures a site embedded in someone else's page", () => {
+    const { sent, flushTimers } = run({ framed: true, referrer: "https://partner.example/embed" })
+    flushTimers()
+
+    expect(sent).toHaveLength(1)
   })
 
   it("stays silent when the visitor sends Do Not Track", () => {

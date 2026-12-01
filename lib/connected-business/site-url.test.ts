@@ -7,7 +7,7 @@ vi.mock("./anchor", () => ({
 }))
 
 import type { MirrorProject } from "@/lib/types/project"
-import { auditableSiteUrl } from "./site-url"
+import { auditableSiteUrl, previewSiteUrl } from "./site-url"
 
 function project(overrides: Partial<MirrorProject> = {}): MirrorProject {
   return { id: "p1", name: "Acme", ...overrides } as MirrorProject
@@ -73,5 +73,38 @@ describe("auditableSiteUrl", () => {
     )
 
     expect(site).toEqual({ url: "https://app.acme.com", source: "deployment" })
+  })
+})
+
+describe("previewSiteUrl", () => {
+  it("keeps the audited address when the site was read at the same https host", () => {
+    const site = { url: "https://acme.com", source: "business-domain" as const }
+
+    expect(previewSiteUrl(site, "https://acme.com/pricing")).toBe("https://acme.com")
+  })
+
+  it("previews a site that only serves http on the address it was read at", () => {
+    const site = { url: "https://acme.com", source: "business-domain" as const }
+
+    expect(previewSiteUrl(site, "http://acme.com/pricing")).toBe("http://acme.com")
+  })
+
+  it("never previews a different host", () => {
+    const site = { url: "https://acme.com", source: "business-domain" as const }
+
+    expect(previewSiteUrl(site, "https://other.example/pricing")).toBe("https://acme.com")
+    expect(previewSiteUrl(site, "https://www.acme.com/pricing")).toBe("https://acme.com")
+  })
+
+  it("keeps the deployment address for a build project", () => {
+    const site = { url: "https://app.atai.app", source: "deployment" as const }
+
+    expect(previewSiteUrl(site, "http://app.atai.app/")).toBe("https://app.atai.app")
+  })
+
+  it("falls back on a malformed read address", () => {
+    const site = { url: "https://acme.com", source: "business-domain" as const }
+
+    expect(previewSiteUrl(site, "not a url")).toBe("https://acme.com")
   })
 })

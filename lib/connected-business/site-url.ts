@@ -34,3 +34,22 @@ export async function auditableSiteUrl(
   const hostname = await verifiedHostnameForBusiness(owningBusinessId)
   return hostname ? { url: `https://${hostname}`, source: "business-domain" } : null
 }
+
+/**
+ * The origin to *preview* a connected site on. The audited address is always
+ * https, but a site that actually serves http (or on a non-standard port) is
+ * previewed on the address it was read at — only when the host is the same one
+ * that was proved, so the preview can never point at a different site.
+ */
+export function previewSiteUrl(site: AuditableSite, readUrl?: string | null): string {
+  if (site.source !== "business-domain" || !readUrl) return site.url
+  try {
+    const read = new URL(readUrl)
+    const audited = new URL(site.url)
+    if (read.hostname !== audited.hostname) return site.url
+    if (read.protocol !== "http:" && read.protocol !== "https:") return site.url
+    return read.origin
+  } catch {
+    return site.url
+  }
+}

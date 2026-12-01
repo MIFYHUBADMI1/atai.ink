@@ -122,12 +122,12 @@ describe("EngagementBento", () => {
     expect(html).toContain(">2</span>")
   })
 
-  it("previews the hottest page live and keeps a coordinate tag on every heat spot", () => {
+  it("offers the live page from the hottest click zone and keeps a coordinate tag on every heat spot", () => {
     const html = render({ siteUrl: "https://shop.example.com" })
 
     expect(html).toContain("Hottest click zones")
-    expect(html).toContain('src="https://shop.example.com/"')
-    expect(html).toContain("pointer-events-none")
+    expect(html).toContain("Load live page")
+    expect(html).not.toContain("<iframe")
     expect(html).toContain("Heatmap opacity")
     expect(html).toContain("Desktop")
     expect(html).toContain("Mobile")

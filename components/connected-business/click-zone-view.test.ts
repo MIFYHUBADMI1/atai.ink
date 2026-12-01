@@ -97,6 +97,16 @@ describe("previewUrl", () => {
     )
   })
 
+  it("marks the preview so the collector ignores it", () => {
+    expect(previewUrl("/login", "https://shop.example.com", { preview: true })).toBe(
+      "https://shop.example.com/login?atai_preview=1",
+    )
+    expect(previewUrl("/search?q=x", "https://shop.example.com", { preview: true })).toBe(
+      "https://shop.example.com/search?q=x&atai_preview=1",
+    )
+    expect(previewLabel("/login", "https://shop.example.com")).toBe("shop.example.com/login")
+  })
+
   it("shows the host in the address bar for a remote page", () => {
     expect(previewLabel("/register", "https://shop.example.com")).toBe("shop.example.com/register")
     expect(previewLabel("/register")).toBe("/register")

@@ -16,13 +16,13 @@ function render(heatmap: ProductHeatmapCell[] = cells, siteUrl?: string | null) 
 }
 
 describe("ClickHeatmap", () => {
-  it("loads the hottest page in a real, scaled-down frame", () => {
+  it("starts on the wireframe and offers the live page", () => {
     const html = render(cells, "https://shop.example.com")
 
-    expect(html).toContain('src="https://shop.example.com/"')
-    expect(html).toContain('title="Live preview of /"')
-    expect(html).toContain("pointer-events-none")
-    expect(html).toContain("transform:scale(1)")
+    expect(html).not.toContain("<iframe")
+    expect(html).not.toContain('src="/"')
+    expect(html).toContain("Load live page")
+    expect(html).toContain("Preview visits are not counted")
     expect(html).toContain("1280×800")
   })
 
@@ -63,19 +63,20 @@ describe("ClickHeatmap", () => {
     expect(html).toContain('data-zone="/troubleshooting/:id-30-40"')
   })
 
-  it("previews the founder's own site when the page knows its origin", () => {
+  it("keeps the live page one click away for the founder's own site", () => {
     const html = render(cells, "https://shop.example.com")
 
-    expect(html).toContain('src="https://shop.example.com/"')
+    expect(html).toContain("Load live page")
     expect(html).toContain("shop.example.com/")
-    expect(html).toContain("Some sites refuse to be embedded")
+    expect(html).not.toContain("<iframe")
   })
 
   it("treats a workspace-looking path as the founder's own page on their site", () => {
     const html = render([{ path: "/business/cakes", xPct: 20, yPct: 30, count: 3 }], "https://shop.example.com")
 
-    expect(html).toContain('src="https://shop.example.com/business/cakes"')
-    expect(html).toContain("<iframe")
+    expect(html).toContain("Load live page")
+    expect(html).toContain("/business/cakes")
+    expect(html).not.toContain('src="/business/cakes"')
   })
 
   it("draws a wireframe when the site address is unknown, instead of this workspace's page", () => {

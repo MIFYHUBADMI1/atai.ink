@@ -6,7 +6,7 @@ import { NotConnected } from "@/components/connected-business/not-connected"
 import { Chip, PageHero } from "@/components/connected-business/page-ui"
 import { buttonVariants } from "@/components/ui/button"
 import { verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
-import { auditableSiteUrl } from "@/lib/connected-business/site-url"
+import { auditableSiteUrl, previewSiteUrl } from "@/lib/connected-business/site-url"
 import { businessPageContext } from "@/lib/connected-business/page-context"
 import { getProductAnalytics, getProductComparison, getProductFunnel, getProductRetention, getProductTimeline } from "@/lib/analytics/product/service"
 import { parseFunnelSteps } from "@/lib/analytics/product/http"
@@ -89,6 +89,9 @@ export default async function BusinessAnalyticsPage({
   // The click heatmap previews the founder's own pages, so it needs their
   // origin — the deployed app or the hostname they proved.
   const site = await auditableSiteUrl(project, business.id)
+  const previewSite = site
+    ? previewSiteUrl(site, project.intake?.website?.url ?? project.sourceUrl ?? null)
+    : null
   const verifiedHost =
     site?.source === "business-domain" ? hostnameOf(site.url) : await verifiedHostnameForBusiness(business.id)
   const hostname = verifiedHost ?? hostnameOf(project.intake?.website?.url ?? project.sourceUrl ?? null)
@@ -164,7 +167,7 @@ export default async function BusinessAnalyticsPage({
         endpoint={liveEndpoint}
         keysHref={keysHref}
         exportHref={exportHref}
-        siteUrl={site?.url ?? null}
+        siteUrl={previewSite}
       />
     </div>
   )
