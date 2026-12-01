@@ -81,6 +81,26 @@ export function isFrontFacing(coordinate: [number, number], lambda: number, phi:
   return angularDistanceDegrees(coordinate, [-lambda, -phi]) <= 90
 }
 
+/**
+ * A link between two markets is a great-circle arc lifted off the surface, so
+ * it reads as a route above the globe rather than a border on it. `t` runs 0→1
+ * along the arc and the bulge peaks in the middle.
+ */
+export function arcLift(t: number): number {
+  const clamped = Math.min(1, Math.max(0, t))
+  return 1 + 0.16 * Math.sin(Math.PI * clamped)
+}
+
+/**
+ * How strongly two markets are linked: the geometric mean of their shares, so a
+ * line is bright only when both ends carry real traffic.
+ */
+export function arcStrength(shareA: number, shareB: number): number {
+  const a = Math.max(0, Math.min(100, shareA))
+  const b = Math.max(0, Math.min(100, shareB))
+  return Math.sqrt((a * b) / 10_000)
+}
+
 /** The nearest marker within `radius` pixels, or null. */
 export function nearestMarker(markers: ProjectedMarker[], x: number, y: number, radius = 16): string | null {
   let hit: string | null = null

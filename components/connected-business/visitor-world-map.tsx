@@ -1,6 +1,6 @@
 "use client"
 
-import { geoCentroid, geoGraticule10, geoOrthographic, geoPath } from "d3-geo"
+import { geoCentroid, geoGraticule10, geoInterpolate, geoOrthographic, geoPath } from "d3-geo"
 import { Minus, Plus, RotateCcw } from "lucide-react"
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { feature } from "topojson-client"
@@ -9,6 +9,8 @@ import worldAtlas from "world-atlas/countries-110m.json"
 import { cn } from "@/lib/utils"
 
 import {
+  arcLift,
+  arcStrength,
   clampLatitude,
   clampSpin,
   clampZoom,
@@ -351,6 +353,73 @@ export function VisitorWorldMap({
       ctx.stroke()
       ctx.shadowBlur = 0
 
+      // The markets with traffic are joined by lifted great-circle arcs. The
+      // brightness is the geometric mean of the two shares, so a busy pair
+      // stands out and a thin one stays quiet; a dot travels along each arc.
+      const linkRows = rowsNow
+        .filter((row) => row.numericId && centroidById.has(row.numericId))
+        .slice(0, 6)
+      for (let i = 0; i < linkRows.length; i += 1) {
+        for (let j = i + 1; j < linkRows.length; j += 1) {
+          const from = centroidById.get(linkRows[i].numericId as string)
+          const to = centroidById.get(linkRows[j].numericId as string)
+          if (!from || !to) continue
+          if (!isFrontFacing(from, rotation.lambda, rotation.phi)) continue
+          if (!isFrontFacing(to, rotation.lambda, rotation.phi)) continue
+          // Hovering or selecting a market brings its links forward.
+          const linked = active === linkRows[i].code || active === linkRows[j].code
+          const strength = linked ? 1 : arcStrength(linkRows[i].share, linkRows[j].share)
+          const interpolate = geoInterpolate(from, to)
+          const samples = 26
+          ctx.beginPath()
+          let drawing = false
+          for (let step = 0; step <= samples; step += 1) {
+            const t = step / samples
+            const coordinate = interpolate(t) as [number, number]
+            if (!isFrontFacing(coordinate, rotation.lambda, rotation.phi)) {
+              drawing = false
+              continue
+            }
+            const point = projection(coordinate)
+            if (!point) {
+              drawing = false
+              continue
+            }
+            const lift = arcLift(t)
+            const x = cx + (point[0] - cx) * lift
+            const y = cy + (point[1] - cy) * lift
+            if (drawing) ctx.lineTo(x, y)
+            else {
+              ctx.moveTo(x, y)
+              drawing = true
+            }
+          }
+          ctx.strokeStyle = `rgba(125,240,255,${(0.1 + 0.32 * strength).toFixed(3)})`
+          ctx.lineWidth = 0.55 + 1.05 * strength
+          ctx.stroke()
+
+          if (!reducedRef.current) {
+            const phase = (now / 2600 + i * 0.21 + j * 0.13) % 1
+            const coordinate = interpolate(phase) as [number, number]
+            if (isFrontFacing(coordinate, rotation.lambda, rotation.phi)) {
+              const point = projection(coordinate)
+              if (point) {
+                const lift = arcLift(phase)
+                const x = cx + (point[0] - cx) * lift
+                const y = cy + (point[1] - cy) * lift
+                ctx.beginPath()
+                ctx.arc(x, y, 1.2 + 1.2 * strength, 0, TAU)
+                ctx.fillStyle = "rgba(224,242,254,0.92)"
+                ctx.shadowColor = GLOBE.accent
+                ctx.shadowBlur = 6
+                ctx.fill()
+                ctx.shadowBlur = 0
+              }
+            }
+          }
+        }
+      }
+
       const markers: Marker[] = []
       rowsNow.forEach((row, index) => {
         if (!row.numericId) return
@@ -616,7 +685,7 @@ export function VisitorWorldMap({
           />
           <span>More visitors</span>
         </span>
-        <span>Drag to spin · scroll to zoom</span>
+        <span>Arcs link the markets with traffic · drag to spin · scroll to zoom</span>
       </div>
     </div>
   )

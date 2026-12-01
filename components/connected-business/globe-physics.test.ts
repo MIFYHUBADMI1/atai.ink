@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 
 import {
   angularDistanceDegrees,
+  arcLift,
+  arcStrength,
   clampLatitude,
   clampSpin,
   clampZoom,
@@ -103,5 +105,33 @@ describe("nearestMarker", () => {
   it("returns nothing when the pointer is clear", () => {
     expect(nearestMarker(markers, 150, 100)).toBeNull()
     expect(nearestMarker(markers, 400, 400)).toBeNull()
+  })
+})
+
+describe("traffic arcs", () => {
+  it("lifts the middle of the arc off the surface and pins both ends to it", () => {
+    expect(arcLift(0)).toBe(1)
+    expect(arcLift(1)).toBe(1)
+    expect(arcLift(0.5)).toBeCloseTo(1.16, 5)
+    expect(arcLift(0.25)).toBeGreaterThan(1)
+    expect(arcLift(0.25)).toBeLessThan(arcLift(0.5))
+  })
+
+  it("stays on the surface outside the 0..1 range", () => {
+    expect(arcLift(-1)).toBe(1)
+    expect(arcLift(2)).toBe(1)
+  })
+
+  it("is bright only when both markets carry traffic", () => {
+    expect(arcStrength(0, 50)).toBe(0)
+    expect(arcStrength(50, 0)).toBe(0)
+    expect(arcStrength(100, 100)).toBeCloseTo(1, 6)
+    expect(arcStrength(25, 25)).toBeCloseTo(0.25, 6)
+    expect(arcStrength(50, 25)).toBeCloseTo(arcStrength(25, 50), 6)
+  })
+
+  it("clamps a share that is out of range", () => {
+    expect(arcStrength(-10, 100)).toBe(0)
+    expect(arcStrength(140, 100)).toBeCloseTo(1, 6)
   })
 })
