@@ -219,6 +219,15 @@ export async function planningRunsCol() {
   return (await getDbCached()).collection<PlanningRunDoc & { _id?: unknown }>("planning_runs")
 }
 
+/**
+ * Captured page screenshots for the click heatmap fallback. Keyed by
+ * business + absolute page URL so two businesses can never read each other's
+ * capture, with a TTL index so an expired provider URL is never served.
+ */
+export async function sitePreviewShotsCol() {
+  return (await getDbCached()).collection<SitePreviewShotDoc & { _id?: unknown }>("site_preview_shots")
+}
+
 export async function firecrawlCacheCol() {
   return (await getDbCached()).collection<FirecrawlCacheDoc & { _id?: unknown }>("firecrawl_cache")
 }
@@ -474,6 +483,14 @@ export async function feedbackAuditCol() {
 }
 
 // ─── Type Definitions for Firecrawl Cache ────────────────────────────────────
+
+export interface SitePreviewShotDoc {
+  key: string
+  businessId: string
+  imageUrl: string
+  capturedAt: number
+  expiresAt: number
+}
 
 export interface FirecrawlCacheDoc {
   url: string // normalized URL (cache key)
@@ -904,6 +921,13 @@ async function runEnsureIndexes(): Promise<void> {
     planningRuns.createIndex({ userId: 1, startedAt: -1 }),
     // TTL index for 90-day retention
     planningRuns.createIndex({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 }),
+  ])
+
+  // Heatmap preview screenshots: one capture per business + page, expiring.
+  const sitePreviewShots = await sitePreviewShotsCol()
+  await batchedIndexCreation([
+    sitePreviewShots.createIndex({ key: 1 }, { unique: true, name: "site_preview_shots_key_unique" }),
+    sitePreviewShots.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
   ])
 
   // Firecrawl cache indexes

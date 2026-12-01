@@ -106,6 +106,7 @@ export default async function BusinessAnalyticsPage({
     scope,
   })
   const liveEndpoint = `/api/businesses/${business.id}/analytics?${liveParams.toString()}`
+  const screenshotHref = `/api/businesses/${business.id}/site-preview`
 
   return (
     <div className="flex flex-col gap-6">
@@ -168,6 +169,7 @@ export default async function BusinessAnalyticsPage({
         keysHref={keysHref}
         exportHref={exportHref}
         siteUrl={previewSite}
+        screenshotHref={previewSite ? screenshotHref : null}
       />
     </div>
   )

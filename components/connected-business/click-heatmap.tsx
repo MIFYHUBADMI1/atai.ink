@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type MouseEvent } from "react"
-import { AppWindow, Crosshair, Flame, Loader2, Monitor, Smartphone } from "lucide-react"
+import { AppWindow, Camera, Crosshair, Flame, Loader2, Monitor, Smartphone } from "lucide-react"
 
 import type { ProductHeatmapCell } from "@/lib/analytics/product/summary"
 import { cn } from "@/lib/utils"
@@ -34,6 +34,8 @@ interface TooltipState {
 }
 
 type FrameState = "idle" | "loading" | "ready" | "failed"
+type PreviewView = "wireframe" | "live" | "shot"
+type ShotState = "idle" | "loading" | "ready" | "failed"
 
 /**
  * Click zones drawn over the real page. The read model already produced the
@@ -43,10 +45,13 @@ type FrameState = "idle" | "loading" | "ready" | "failed"
 export function ClickHeatmap({
   heatmap,
   siteUrl,
+  screenshotHref,
 }: {
   heatmap: ProductHeatmapCell[]
   /** The founder's own origin. Recorded paths belong to that site, not to this workspace. */
   siteUrl?: string | null
+  /** Where a capture of a page is requested when it refuses to be framed. */
+  screenshotHref?: string | null
 }) {
   const pages = groupClickZones(heatmap)
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
@@ -54,9 +59,12 @@ export function ClickHeatmap({
   const [opacity, setOpacity] = useState(85)
   const [frameState, setFrameState] = useState<FrameState>("idle")
   const [tooltip, setTooltip] = useState<TooltipState | null>(null)
-  // The live page is loaded on request: a preview visit must be a deliberate
-  // act, and the collector ignores it (see the snippet's preview guard).
-  const [showLive, setShowLive] = useState(false)
+  // Nothing leaves this page until the founder asks for it: a preview visit is
+  // deliberate, and the collector ignores it (see the snippet's preview guard).
+  const [view, setView] = useState<PreviewView>("wireframe")
+  const [shot, setShot] = useState<{ path: string; imageUrl: string } | null>(null)
+  const [shotState, setShotState] = useState<ShotState>("idle")
+  const [shotAttempt, setShotAttempt] = useState(0)
 
   const active: ClickZonePage | undefined = pages.find((page) => page.path === selectedPath) ?? pages[0]
   const external = Boolean(siteUrl)
@@ -78,31 +86,90 @@ export function ClickHeatmap({
     return () => observer.disconnect()
   }, [size, maxHeight])
 
+  const activePath = active?.path ?? null
+  const shotPath = shot && shot.path === activePath ? shot.imageUrl : null
+
   useEffect(() => {
-    if (!previewable || !showLive) return
+    if (!previewable || view !== "live") return
     setFrameState("loading")
     const timer = window.setTimeout(() => {
       setFrameState((state) => (state === "loading" ? "failed" : state))
     }, 8000)
     return () => window.clearTimeout(timer)
-  }, [previewable, showLive, selectedPath, viewport])
+  }, [previewable, view, selectedPath, viewport])
 
-  // A frame that failed falls back to the wireframe, and the button offers
-  // another try rather than pretending the live page is still showing.
+  // A page that refuses to be framed (CSP, X-Frame-Options, a broken
+  // certificate) falls back to a capture of the same page, so the heat still
+  // lands on something real.
   useEffect(() => {
-    if (frameState === "failed" && showLive) setShowLive(false)
-  }, [frameState, showLive])
+    if (frameState !== "failed" || view !== "live") return
+    if (!screenshotHref) {
+      setView("wireframe")
+      return
+    }
+    if (shotState === "failed") {
+      setShot(null)
+      setShotAttempt((current) => current + 1)
+    }
+    setView("shot")
+  }, [frameState, view, screenshotHref, shotState])
+
+  useEffect(() => {
+    if (view !== "shot" || !screenshotHref || !activePath || shotPath) return
+    let cancelled = false
+    const params = new URLSearchParams({ path: activePath })
+    if (shotAttempt > 0) params.set("refresh", "1")
+    setShotState("loading")
+    fetch(`${screenshotHref}?${params.toString()}`, { cache: "no-store", headers: { accept: "application/json" } })
+      .then(async (response) => {
+        const body = (await response.json().catch(() => null)) as
+          | { ok?: boolean; data?: { imageUrl?: string } }
+          | null
+        if (cancelled) return
+        if (!response.ok || !body?.ok || !body.data?.imageUrl) throw new Error("capture failed")
+        setShot({ path: activePath, imageUrl: body.data.imageUrl })
+        setShotState("ready")
+        setShotAttempt(0)
+      })
+      .catch(() => {
+        if (!cancelled) setShotState("failed")
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [view, screenshotHref, activePath, shotPath, shotAttempt])
+
+  // A failed capture belongs to the page that failed. Moving to another page
+  // starts fresh instead of showing that failure everywhere.
+  useEffect(() => {
+    setShotState((state) => (state === "failed" ? "idle" : state))
+  }, [activePath])
 
   if (!active) return null
 
   const max = Math.max(1, ...active.cells.map((cell) => cell.count))
   const total = active.total
-  const live = previewable && showLive && frameState !== "failed"
+  const live = previewable && view === "live" && frameState !== "failed"
+  const shotVisible = view === "shot" && shotPath !== null && shotState !== "failed"
   const frameSrc = previewUrl(active.path, siteUrl, { preview: true })
 
   function selectPage(path: string) {
     setSelectedPath(path)
     setTooltip(null)
+  }
+
+  // Choosing the screenshot again after a failed capture asks the server for a
+  // fresh one instead of re-rendering the same expired image URL.
+  function chooseShot() {
+    if (view === "shot") {
+      setView("wireframe")
+      return
+    }
+    if (shotState === "failed") {
+      setShot(null)
+      setShotAttempt((current) => current + 1)
+    }
+    setView("shot")
   }
 
   function showTooltip(
@@ -150,16 +217,36 @@ export function ClickHeatmap({
             ))}
           </div>
 
-          {previewable ? (
-            <button
-              type="button"
-              onClick={() => setShowLive((current) => !current)}
-              aria-pressed={showLive}
-              className="rounded-full border border-border/80 px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {showLive ? "Show wireframe" : "Load live page"}
-            </button>
-          ) : null}
+          <div className="inline-flex items-center gap-1">
+            {previewable ? (
+              <button
+                type="button"
+                onClick={() => setView((current) => (current === "live" ? "wireframe" : "live"))}
+                aria-pressed={view === "live"}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border border-border/80 px-2.5 py-1 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  view === "live" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Monitor className="size-3" aria-hidden />
+                Live page
+              </button>
+            ) : null}
+            {screenshotHref ? (
+              <button
+                type="button"
+                onClick={chooseShot}
+                aria-pressed={view === "shot"}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border border-border/80 px-2.5 py-1 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  view === "shot" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Camera className="size-3" aria-hidden />
+                Screenshot
+              </button>
+            ) : null}
+          </div>
 
           <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
             <span className="whitespace-nowrap">Heatmap opacity</span>
@@ -233,21 +320,14 @@ export function ClickHeatmap({
                     onError={() => setFrameState("failed")}
                   />
 
-                  <div
-                    className="pointer-events-none absolute inset-0 z-10"
-                    style={{ opacity: opacity / 100 } as CSSProperties}
-                  >
-                    {active.cells.map((cell) => (
-                      <HeatSpot
-                        key={zoneKey(cell)}
-                        cell={cell}
-                        max={max}
-                        total={total}
-                        onShow={showTooltip}
-                        onHide={() => setTooltip(null)}
-                      />
-                    ))}
-                  </div>
+                  <HeatLayer
+                    cells={active.cells}
+                    max={max}
+                    total={total}
+                    opacity={opacity}
+                    onShow={showTooltip}
+                    onHide={() => setTooltip(null)}
+                  />
 
                   {frameState === "loading" ? (
                     <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center p-4">
@@ -258,11 +338,41 @@ export function ClickHeatmap({
                     </div>
                   ) : null}
                 </div>
+              ) : shotVisible ? (
+                <div
+                  className="absolute left-0 top-0"
+                  style={{
+                    width: size.width,
+                    height: size.height,
+                    transform: `scale(${scale})`,
+                    transformOrigin: "top left",
+                  }}
+                >
+                  <img
+                    src={shotPath ?? undefined}
+                    alt={`Captured page ${active.path}`}
+                    className="absolute inset-0 h-full w-full bg-white object-cover object-top"
+                    decoding="async"
+                    onError={() => setShotState("failed")}
+                  />
+                  <HeatLayer
+                    cells={active.cells}
+                    max={max}
+                    total={total}
+                    opacity={opacity}
+                    onShow={showTooltip}
+                    onHide={() => setTooltip(null)}
+                  />
+                  <p className="absolute inset-x-0 bottom-0 bg-card/90 px-2 py-1 text-center text-[10px] text-muted-foreground">
+                    Captured page — this site does not allow being embedded.
+                  </p>
+                </div>
               ) : (
                 <PageWireframe
                   page={active}
                   blocker={blocker}
-                  failed={frameState === "failed"}
+                  failed={frameState === "failed" && view !== "shot"}
+                  shotFailed={view === "shot" && shotState === "failed"}
                   max={max}
                   total={total}
                   opacity={opacity}
@@ -271,14 +381,23 @@ export function ClickHeatmap({
                 />
               )}
 
-              {previewable && !live ? (
+              {view === "shot" && shotState === "loading" ? (
+                <div className="absolute inset-0 z-20 grid place-items-center bg-background/70">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-2.5 py-1 text-[10px] text-muted-foreground shadow-sm">
+                    <Loader2 className="size-3 animate-spin" aria-hidden />
+                    Capturing the page…
+                  </span>
+                </div>
+              ) : null}
+
+              {view === "wireframe" && previewable ? (
                 <button
                   type="button"
-                  onClick={() => setShowLive(true)}
+                  onClick={() => setView("live")}
                   className="absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-2.5 py-1.5 text-[11px] font-medium text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <AppWindow className="size-3" aria-hidden />
-                  {frameState === "failed" ? "Try live page" : "Load live page"}
+                  Load live page
                 </button>
               ) : null}
             </div>
@@ -287,8 +406,8 @@ export function ClickHeatmap({
 
         {external && live ? (
           <p className="text-[10px] leading-4 text-muted-foreground">
-            This page is loaded from {previewLabel("/", siteUrl).replace(/\/$/, "")}. Some sites refuse to be embedded —
-            if it stays blank, switch to the wireframe.
+            This page is loaded from {previewLabel("/", siteUrl).replace(/\/$/, "")}. Some sites refuse to be
+            embedded — use the Screenshot view if the frame stays blank.
           </p>
         ) : null}
 
@@ -316,6 +435,33 @@ export function ClickHeatmap({
           <p className="mt-1 text-[11px] text-foreground/90">{tooltip.detail}</p>
         </div>
       ) : null}
+    </div>
+  )
+}
+
+function HeatLayer({
+  cells,
+  max,
+  total,
+  opacity,
+  onShow,
+  onHide,
+}: {
+  cells: ProductHeatmapCell[]
+  max: number
+  total: number
+  opacity: number
+  onShow: (event: MouseEvent<HTMLElement> | FocusEvent<HTMLElement>, cell: ProductHeatmapCell) => void
+  onHide: () => void
+}) {
+  return (
+    <div
+      className="pointer-events-none absolute inset-0 z-10"
+      style={{ opacity: opacity / 100 } as CSSProperties}
+    >
+      {cells.map((cell) => (
+        <HeatSpot key={zoneKey(cell)} cell={cell} max={max} total={total} onShow={onShow} onHide={onHide} />
+      ))}
     </div>
   )
 }
@@ -409,6 +555,7 @@ function PageWireframe({
   page,
   blocker,
   failed,
+  shotFailed,
   max,
   total,
   opacity,
@@ -418,6 +565,7 @@ function PageWireframe({
   page: ClickZonePage
   blocker: "dynamic" | "origin" | null
   failed?: boolean
+  shotFailed?: boolean
   max: number
   total: number
   opacity: number
@@ -429,9 +577,11 @@ function PageWireframe({
       ? "This route has a parameter, so there is no single page to load. The heatmap is drawn on a wireframe."
       : blocker === "origin"
         ? "We do not know which site these pages belong to yet. Prove your domain and this preview will load it."
-        : failed
-          ? "The page could not be loaded. The heatmap is drawn on a wireframe."
-          : "Load the live page to see your real layout. Preview visits are not counted."
+        : shotFailed
+          ? "We could not capture this page either. The heatmap is drawn on a wireframe."
+          : failed
+            ? "The page could not be loaded. The heatmap is drawn on a wireframe."
+            : "Load the live page to see your real layout. Preview visits are not counted."
 
   return (
     <div className="absolute inset-0">
@@ -473,21 +623,14 @@ function PageWireframe({
         </span>
       </div>
 
-      <div
-        className="pointer-events-none absolute inset-0 z-10"
-        style={{ opacity: opacity / 100 } as CSSProperties}
-      >
-        {page.cells.map((cell) => (
-          <HeatSpot
-            key={zoneKey(cell)}
-            cell={cell}
-            max={max}
-            total={total}
-            onShow={onShow}
-            onHide={onHide}
-          />
-        ))}
-      </div>
+      <HeatLayer
+        cells={page.cells}
+        max={max}
+        total={total}
+        opacity={opacity}
+        onShow={onShow}
+        onHide={onHide}
+      />
 
       <p className="absolute inset-x-3 bottom-2 z-10 mx-auto max-w-[92%] text-center text-[10px] leading-4 text-muted-foreground">
         {reason}

@@ -214,6 +214,18 @@ export function scrapeUrl(
   )
 }
 
+/**
+ * POST /v2/scrape — a single screenshot and nothing else. A preview only needs
+ * the picture, so it must not pay for markdown and links it will throw away.
+ */
+export function scrapeScreenshot(url: string, timeoutMs: number) {
+  return firecrawlFetch<{ data?: Record<string, unknown> }>(
+    "/v2/scrape",
+    { url, formats: [{ type: "screenshot", fullPage: false }] },
+    timeoutMs,
+  )
+}
+
 /** POST /v2/map — discover the site's URLs cheaply before deciding what to scrape. */
 export function mapUrl(url: string, limit: number, timeoutMs: number) {
   return firecrawlFetch<{ links?: Array<string | { url: string }> }>("/v2/map", { url, limit }, timeoutMs)

@@ -791,9 +791,11 @@ function TrafficDetailCard({ summary }: { summary: ProductSummary }) {
 function EngagementDetailCard({
   summary,
   siteUrl,
+  screenshotHref,
 }: {
   summary: ProductSummary
   siteUrl?: string | null
+  screenshotHref?: string | null
 }) {
   const { scroll, forms, engagement, heatmap, intent } = summary
   const hasDetail =
@@ -826,6 +828,7 @@ function EngagementDetailCard({
           heatmap={heatmap}
           intent={intent}
           siteUrl={siteUrl}
+          screenshotHref={screenshotHref}
         />
       ) : (
         <p className="rounded-2xl border border-dashed border-border/70 bg-card p-5 text-sm text-muted-foreground">
@@ -877,6 +880,7 @@ export function BusinessAnalyticsView({
   keysHref,
   exportHref,
   siteUrl,
+  screenshotHref,
 }: {
   summary: ProductSummary
   comparison: ProductComparison | null
@@ -887,6 +891,8 @@ export function BusinessAnalyticsView({
   exportHref: string
   /** The founder's own origin, so the click heatmap previews their pages. */
   siteUrl?: string | null
+  /** The capture endpoint used when a page refuses to be framed. */
+  screenshotHref?: string | null
 }) {
   if (summary.sessions === 0) {
     return (
@@ -940,7 +946,7 @@ export function BusinessAnalyticsView({
       <AudienceCard summary={summary} />
 
       <TrafficDetailCard summary={summary} />
-      <EngagementDetailCard summary={summary} siteUrl={siteUrl} />
+      <EngagementDetailCard summary={summary} siteUrl={siteUrl} screenshotHref={screenshotHref} />
       <TimelineCard timeline={timeline} />
     </div>
   )

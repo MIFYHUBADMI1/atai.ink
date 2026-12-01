@@ -1234,15 +1234,19 @@ const TaskRow = memo(function TaskRow({
   const [briefOpen, setBriefOpen] = useState(false)
   const [history, setHistory] = useState<Array<{ id: string; eventType: string; newStatus: string; createdAt: number; actorId: string }> | null>(null)
   const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState(false)
 
   async function loadHistory() {
     if (history) return
     setHistoryLoading(true)
+    setHistoryError(false)
     try {
       const result = await jsonFetcher<{ events: Array<{ id: string; eventType: string; newStatus: string; createdAt: number; actorId: string }> }>(
         `/api/businesses/${businessId}/builders/tasks/${task.id}/events`,
       )
       setHistory(result.events)
+    } catch {
+      setHistoryError(true)
     } finally {
       setHistoryLoading(false)
     }
@@ -1315,6 +1319,9 @@ const TaskRow = memo(function TaskRow({
       >
         <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Task history</summary>
         {historyLoading ? <p className="mt-2 text-xs text-muted-foreground">Loading history…</p> : null}
+        {historyError ? (
+          <p className="mt-2 text-xs text-destructive">History is unavailable right now. Reopen this panel to try again.</p>
+        ) : null}
         {history ? (
           <ol className="mt-2 flex flex-col gap-1.5">
             {history.map((event) => (

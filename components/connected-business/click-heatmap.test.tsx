@@ -79,6 +79,16 @@ describe("ClickHeatmap", () => {
     expect(html).not.toContain('src="/business/cakes"')
   })
 
+  it("offers a screenshot fallback when the page refuses to be framed", () => {
+    const html = renderToStaticMarkup(
+      <ClickHeatmap heatmap={cells} siteUrl="https://shop.example.com" screenshotHref="/api/businesses/biz_1/site-preview" />,
+    )
+
+    expect(html).toContain("Screenshot")
+    expect(html).toContain("Live page")
+    expect(html).not.toContain("<iframe")
+  })
+
   it("draws a wireframe when the site address is unknown, instead of this workspace's page", () => {
     const html = render([{ path: "/login", xPct: 30, yPct: 40, count: 2 }])
 
