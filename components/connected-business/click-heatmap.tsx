@@ -59,9 +59,10 @@ export function ClickHeatmap({
   const [opacity, setOpacity] = useState(85)
   const [frameState, setFrameState] = useState<FrameState>("idle")
   const [tooltip, setTooltip] = useState<TooltipState | null>(null)
-  // Nothing leaves this page until the founder asks for it: a preview visit is
-  // deliberate, and the collector ignores it (see the snippet's preview guard).
-  const [view, setView] = useState<PreviewView>("wireframe")
+  // The live page is the default. It is flagged so the collector ignores the
+  // visit (see the snippet's preview guard), and a capture is only ever taken
+  // when the founder asks for one.
+  const [view, setView] = useState<PreviewView>("live")
   const [shot, setShot] = useState<{ path: string; imageUrl: string } | null>(null)
   const [shotState, setShotState] = useState<ShotState>("idle")
   const [shotAttempt, setShotAttempt] = useState(0)
@@ -98,21 +99,12 @@ export function ClickHeatmap({
     return () => window.clearTimeout(timer)
   }, [previewable, view, selectedPath, viewport])
 
-  // A page that refuses to be framed (CSP, X-Frame-Options, a broken
-  // certificate) falls back to a capture of the same page, so the heat still
-  // lands on something real.
+  // A frame that never loads falls back to the wireframe. The screenshot is
+  // never taken here: only the founder's own click may spend a capture.
   useEffect(() => {
     if (frameState !== "failed" || view !== "live") return
-    if (!screenshotHref) {
-      setView("wireframe")
-      return
-    }
-    if (shotState === "failed") {
-      setShot(null)
-      setShotAttempt((current) => current + 1)
-    }
-    setView("shot")
-  }, [frameState, view, screenshotHref, shotState])
+    setView("wireframe")
+  }, [frameState, view])
 
   useEffect(() => {
     if (view !== "shot" || !screenshotHref || !activePath || shotPath) return

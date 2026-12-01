@@ -16,14 +16,24 @@ function render(heatmap: ProductHeatmapCell[] = cells, siteUrl?: string | null) 
 }
 
 describe("ClickHeatmap", () => {
-  it("starts on the wireframe and offers the live page", () => {
+  it("starts on the live page, flagged so the visit is not counted", () => {
     const html = render(cells, "https://shop.example.com")
 
-    expect(html).not.toContain("<iframe")
+    expect(html).toContain("<iframe")
+    expect(html).toContain("shop.example.com/?atai_preview=1")
     expect(html).not.toContain('src="/"')
-    expect(html).toContain("Load live page")
-    expect(html).toContain("Preview visits are not counted")
+    expect(html).toContain("Some sites refuse to be embedded")
     expect(html).toContain("1280×800")
+  })
+
+  it("never captures a screenshot unless the founder asks for one", () => {
+    const html = renderToStaticMarkup(
+      <ClickHeatmap heatmap={cells} siteUrl="https://shop.example.com" screenshotHref="/api/businesses/biz_1/site-preview" />,
+    )
+
+    expect(html).toContain("Screenshot")
+    expect(html).not.toContain("Capturing the page")
+    expect(html).not.toContain("site-preview?")
   })
 
   it("ranks the pages by total clicks and keeps the path visible", () => {
@@ -63,30 +73,28 @@ describe("ClickHeatmap", () => {
     expect(html).toContain('data-zone="/troubleshooting/:id-30-40"')
   })
 
-  it("keeps the live page one click away for the founder's own site", () => {
+  it("previews the founder's own site, not this workspace's page", () => {
     const html = render(cells, "https://shop.example.com")
 
-    expect(html).toContain("Load live page")
+    expect(html).toContain("<iframe")
     expect(html).toContain("shop.example.com/")
-    expect(html).not.toContain("<iframe")
+    expect(html).not.toContain('src="/"')
   })
 
   it("treats a workspace-looking path as the founder's own page on their site", () => {
     const html = render([{ path: "/business/cakes", xPct: 20, yPct: 30, count: 3 }], "https://shop.example.com")
 
-    expect(html).toContain("Load live page")
-    expect(html).toContain("/business/cakes")
+    expect(html).toContain("shop.example.com/business/cakes")
     expect(html).not.toContain('src="/business/cakes"')
   })
 
-  it("offers a screenshot fallback when the page refuses to be framed", () => {
+  it("offers the screenshot switch beside the live page", () => {
     const html = renderToStaticMarkup(
       <ClickHeatmap heatmap={cells} siteUrl="https://shop.example.com" screenshotHref="/api/businesses/biz_1/site-preview" />,
     )
 
     expect(html).toContain("Screenshot")
     expect(html).toContain("Live page")
-    expect(html).not.toContain("<iframe")
   })
 
   it("draws a wireframe when the site address is unknown, instead of this workspace's page", () => {
