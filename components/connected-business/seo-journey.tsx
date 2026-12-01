@@ -1382,6 +1382,8 @@ export function SeoConversionJourney({
                   analysis={journey.analysis}
                   score={journey.evidence.summary.seoScore}
                   pagesCrawled={journey.evidence.summary.pagesCrawled ?? 0}
+                  failedChecks={journey.evidence.summary.failedChecks}
+                  businessId={businessId}
                 />
               ) : (
                 <RawSeoAnalysisPanel

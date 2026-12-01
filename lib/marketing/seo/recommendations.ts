@@ -37,10 +37,16 @@ import type {
 } from "@/lib/types/db"
 
 export const SEO_RECOMMENDATION_LIMIT = 5
-const MAX_FINDINGS_IN_PROMPT = 20
-const MAX_OBSERVED_CHARS = 300
+const MAX_FINDINGS_IN_PROMPT = 12
+const MAX_OBSERVED_CHARS = 200
+const MAX_CONTEXT_TEXT_CHARS = 600
+const MAX_ASSESSMENT_TEXT_CHARS = 700
+const MAX_CONTEXT_LIST_ITEMS = 5
+const MAX_ANALYTICS_PAGES = 8
+const MAX_ISSUES_IN_OUTPUT = 6
 const MAX_OUTPUT_TOKENS = 8_000
 const TIMEOUT_MS = 60_000
+const PROMPT_WARN_CHARS = 24_000
 
 /** Founder-supplied context for the strict analysis. Never credentials. */
 export interface SeoAnalysisBusinessContext {
@@ -101,9 +107,12 @@ export function groundableFindingIds(findings: SeoFinding[]): string[] {
  * Bounded evidence for the model. Deliberately small: id, label, severity, the
  * observed value (truncated), and the note. Nothing else leaves the server.
  */
+const SEVERITY_RANK: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 }
+
 export function buildSeoEvidence(findings: SeoFinding[]): Array<Record<string, string>> {
   return findings
     .filter((f) => f.status === "fail")
+    .sort((a, b) => (SEVERITY_RANK[a.severity ?? "medium"] ?? 2) - (SEVERITY_RANK[b.severity ?? "medium"] ?? 2))
     .slice(0, MAX_FINDINGS_IN_PROMPT)
     .map((f) => {
       const row: Record<string, string> = {
@@ -113,9 +122,87 @@ export function buildSeoEvidence(findings: SeoFinding[]): Array<Record<string, s
       }
       if (f.observed) row.observed = truncate(f.observed, MAX_OBSERVED_CHARS)
       if (f.note) row.note = truncate(f.note, MAX_OBSERVED_CHARS)
-      if (f.affectedUrls?.length) row.affectedUrls = f.affectedUrls.slice(0, 5).join(", ")
+      if (f.affectedUrls?.length) row.affectedUrls = f.affectedUrls.slice(0, 3).join(", ")
       return row
     })
+}
+
+/**
+ * The prompt is a briefing, not a data dump. Founder text, the assessment and
+ * analytics pages are all bounded here so a long intake answer cannot crowd out
+ * the findings the model must ground its answer in.
+ */
+function boundedAnalysisContext(context?: SeoAnalysisContext): SeoAnalysisContext | undefined {
+  if (!context) return undefined
+  const business = context.business
+  const assessment = business?.assessment
+  const boundedBusiness = business
+    ? {
+        name: truncate(business.name, 120),
+        ...(business.description ? { description: truncate(business.description, MAX_CONTEXT_TEXT_CHARS) } : {}),
+        ...(business.targetCustomers ? { targetCustomers: truncate(business.targetCustomers, MAX_CONTEXT_TEXT_CHARS) } : {}),
+        ...(business.additionalContext ? { additionalContext: truncate(business.additionalContext, MAX_CONTEXT_TEXT_CHARS) } : {}),
+        ...(business.objectives?.length
+          ? { objectives: business.objectives.slice(0, MAX_CONTEXT_LIST_ITEMS).map((item) => truncate(item, 160)) }
+          : {}),
+        ...(assessment
+          ? {
+              assessment: {
+                ...(assessment.understanding
+                  ? { understanding: truncate(assessment.understanding, MAX_ASSESSMENT_TEXT_CHARS) }
+                  : {}),
+                ...(assessment.currentPosition
+                  ? { currentPosition: truncate(assessment.currentPosition, MAX_ASSESSMENT_TEXT_CHARS) }
+                  : {}),
+                ...(assessment.priorities?.length
+                  ? { priorities: assessment.priorities.slice(0, MAX_CONTEXT_LIST_ITEMS).map((item) => truncate(item, 160)) }
+                  : {}),
+                ...(assessment.challenges?.length
+                  ? { challenges: assessment.challenges.slice(0, MAX_CONTEXT_LIST_ITEMS).map((item) => truncate(item, 160)) }
+                  : {}),
+                ...(assessment.growthOpportunities?.length
+                  ? {
+                      growthOpportunities: assessment.growthOpportunities
+                        .slice(0, MAX_CONTEXT_LIST_ITEMS)
+                        .map((item) => truncate(item, 160)),
+                    }
+                  : {}),
+              },
+            }
+          : {}),
+      }
+    : undefined
+
+  const analytics = context.analytics
+  const boundedAnalytics = analytics
+    ? {
+        windowDays: analytics.windowDays,
+        sessions: analytics.sessions,
+        pageViews: analytics.pageViews,
+        visitors: analytics.visitors,
+        conversionRate: analytics.conversionRate,
+        sampled: analytics.sampled,
+        pages: analytics.pages
+          .filter((page) => page.views > 0 || page.exits > 0)
+          .sort((a, b) => b.exits - a.exits || b.views - a.views)
+          .slice(0, MAX_ANALYTICS_PAGES)
+          .map((page) => ({
+            path: truncate(page.path, 300),
+            views: page.views,
+            visitors: page.visitors,
+            exits: page.exits,
+            exitRate: page.exitRate,
+            conversionRate: page.conversionRate,
+          })),
+      }
+    : undefined
+
+  return {
+    ...(boundedBusiness ? { business: boundedBusiness } : {}),
+    ...(boundedAnalytics ? { analytics: boundedAnalytics } : {}),
+    ...(context.searchVisibility ? { searchVisibility: context.searchVisibility } : {}),
+    ...(context.score ? { score: context.score } : {}),
+  }
 }
 
 /**
@@ -129,7 +216,7 @@ export function buildSeoRecommendationMessages(input: {
   context?: SeoAnalysisContext
 }): { system: string; prompt: string } {
   const evidence = buildSeoEvidence(input.findings)
-  const context = input.context
+  const context = boundedAnalysisContext(input.context)
   const system =
     "You are a strict SEO and conversion auditor inside a founder's product workspace. " +
     "The business depends on this website being found and chosen, so treat every observed gap as a risk that can cost money. " +
@@ -149,7 +236,8 @@ export function buildSeoRecommendationMessages(input: {
     '"risks":["string"],"whereToWork":[{"area":"string","why":"string","action":"string","findingIds":["id"]}],"nextSteps":["string"]},' +
     '"recommendations":[{"title":"string","whyItMatters":"string","action":"string","findingIds":["id"],' +
     '"priority":"high|medium|low","requiresDeveloper":true|false,"pageUrl":"optional url"}]}. ' +
-    `Return at most ${SEO_RECOMMENDATION_LIMIT} recommendations, most important first.`
+    `Return at most ${SEO_RECOMMENDATION_LIMIT} recommendations, most important first. ` +
+    `Keep the whole JSON under about 1,200 words: at most ${MAX_ISSUES_IN_OUTPUT} issues, 6 focus areas, 8 risks and 10 next steps.`
 
   const search = context?.searchVisibility
   const prompt = [
@@ -545,6 +633,7 @@ export function parseSeoAnalysis(raw: string, allowedFindingIds: string[]): SeoA
       findingIds,
       ...(pages.length > 0 ? { pages } : {}),
     })
+    if (issues.length >= MAX_ISSUES_IN_OUTPUT) break
   }
   if (issues.length === 0) {
     issues.push({
@@ -726,6 +815,14 @@ export async function generateSeoRecommendations(input: {
   if (!isSeoRecommendationConfigured()) throw new AppError("AI_UNAVAILABLE")
 
   const { system, prompt } = buildSeoRecommendationMessages(input)
+  const promptChars = system.length + prompt.length
+  if (promptChars > PROMPT_WARN_CHARS) {
+    logger.warn("marketing.seo.recommendations", "prompt is larger than expected", {
+      systemChars: system.length,
+      promptChars: prompt.length,
+      findings: groundableFindingIds(input.findings).length,
+    })
+  }
   const attempts =
     MODEL_ID === DEFAULT_FALLBACK_MODEL_ID
       ? [{ model: MODEL, id: MODEL_ID }]

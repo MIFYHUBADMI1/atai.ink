@@ -81,6 +81,56 @@ describe("groundableFindingIds", () => {
   })
 })
 
+describe("buildSeoRecommendationMessages — prompt budget", () => {
+  it("bounds founder text, analytics pages and findings instead of dumping them", () => {
+    const long = "x".repeat(5_000)
+    const manyFindings: SeoFinding[] = Array.from({ length: 16 }, (_, index) => ({
+      id: `fail_${index}`,
+      label: `Check ${index}`,
+      status: "fail",
+      severity: "high",
+      category: "metadata",
+      observed: long,
+      note: long,
+    }))
+    const { prompt } = buildSeoRecommendationMessages({
+      projectName: "Acme",
+      url: "https://acme.example.com",
+      findings: manyFindings,
+      context: {
+        business: {
+          name: "Acme",
+          additionalContext: long,
+          assessment: { understanding: long, currentPosition: long },
+        },
+        analytics: {
+          windowDays: 30,
+          sessions: 4,
+          pageViews: 10,
+          visitors: 3,
+          conversionRate: 0,
+          sampled: false,
+          pages: Array.from({ length: 11 }, (_, index) => ({
+            path: index === 10 ? "/quiet" : `/page-${index}`,
+            views: index === 10 ? 0 : 10,
+            visitors: 1,
+            exits: index === 10 ? 0 : index,
+            exitRate: 0,
+            conversionRate: 0,
+          })),
+        },
+      },
+    })
+
+    expect(prompt.length).toBeLessThan(20_000)
+    expect(prompt).not.toContain(long)
+    expect(prompt).toContain('"id": "fail_0"')
+    expect(prompt).not.toContain('"id": "fail_12"')
+    expect(prompt).not.toContain("/quiet")
+    expect(prompt).toContain("/page-9")
+  })
+})
+
 describe("buildSeoRecommendationMessages", () => {
   it("delimits crawled evidence as untrusted data and forbids metric claims", () => {
     const { system, prompt } = buildSeoRecommendationMessages({
@@ -154,6 +204,16 @@ describe("parseSeoAnalysis", () => {
     expect(out?.mostCriticalFinding.findingIds).toEqual(["title"])
     expect(out?.issues).toHaveLength(1)
     expect(out?.whereToWork[0].area).toBe("Metadata")
+  })
+
+  it("caps the issue list even when the model writes more", () => {
+    const issues = Array.from({ length: 10 }, (_, index) => ({
+      ...analysisItem.issues[0],
+      title: `Issue ${index}`,
+      findingIds: ["title"],
+    }))
+    const out = parseSeoAnalysis(analysisPayload({ ...analysisItem, issues }), allowed)
+    expect(out?.issues.length).toBeLessThanOrEqual(6)
   })
 
   it("allows a measured analytics number but rejects an invented ranking claim", () => {
