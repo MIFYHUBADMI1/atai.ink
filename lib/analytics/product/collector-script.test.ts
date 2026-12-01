@@ -47,15 +47,20 @@ function element(tagName: string, label?: string, role?: string) {
   }
 }
 
-function run(options: { doNotTrack?: string; pathname?: string; href?: string; referrer?: string } = {}) {
+function run(options: { doNotTrack?: string; pathname?: string; href?: string; referrer?: string; debug?: boolean } = {}) {
   const sent: Sent[] = []
+  const logs: unknown[][] = []
   const listeners: Record<string, Array<(event: unknown) => void>> = {}
   const timers: Array<() => void> = []
   const intervals: Array<() => void> = []
 
   const scriptTag = {
     src: "https://atai.ink/atai-analytics.js",
-    getAttribute: (name: string) => (name === "data-atai-key" ? KEY : null),
+    getAttribute: (name: string) => {
+      if (name === "data-atai-key") return KEY
+      if (name === "data-atai-debug") return options.debug ? "1" : null
+      return null
+    },
   }
 
   const document = {
@@ -99,8 +104,9 @@ function run(options: { doNotTrack?: string; pathname?: string; href?: string; r
     sessionStorage: storage(),
     fetch: (url: string, init: { body: string }) => {
       sent.push({ url, body: JSON.parse(init.body) as Sent["body"] })
-      return Promise.resolve({ ok: true })
+      return Promise.resolve({ ok: true, text: () => Promise.resolve('{"ok":true,"data":{"accepted":1}}') })
     },
+    console: { info: (...args: unknown[]) => logs.push(args) },
     Blob: class {
       parts: unknown[]
       constructor(parts: unknown[]) {
@@ -141,6 +147,7 @@ function run(options: { doNotTrack?: string; pathname?: string; href?: string; r
 
   return {
     sent,
+    logs,
     fire,
     flushTimers,
     tickIntervals: () => intervals.forEach((fn) => fn()),
@@ -175,6 +182,23 @@ describe("atai-analytics.js", () => {
     expect(view?.device).toBe("desktop")
     expect(typeof view?.visitorId).toBe("string")
     expect(typeof view?.sessionId).toBe("string")
+  })
+
+  it("logs what it loaded and sent when debug is enabled", () => {
+    const { logs, flushTimers } = run({ debug: true })
+    flushTimers()
+
+    const text = logs.map((args) => args.join(" ")).join("\n")
+    expect(text).toContain("[atai-analytics] loaded")
+    expect(text).toContain("queued page_view")
+    expect(text).toContain("sending 2 events")
+    expect(text).toContain("page_view")
+  })
+
+  it("stays quiet when debug is not enabled", () => {
+    const { logs, flushTimers } = run()
+    flushTimers()
+    expect(logs).toEqual([])
   })
 
   it("treats a same-origin referrer as a direct visit, not an acquisition", () => {

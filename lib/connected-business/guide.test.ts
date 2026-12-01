@@ -146,6 +146,8 @@ describe("the SDK brief", () => {
     expect(text).toContain("Prove the browser path in 60 seconds")
     expect(text).toContain("atai_setup_test")
     expect(text).toContain("atai_server_test")
+    expect(text).toContain("?atai_debug=1")
+    expect(text).toContain("data-atai-debug=\"1\"")
     expect(text).toContain('"accepted":1')
     expect(text).toContain("Events received")
 

@@ -14,7 +14,7 @@
 
 import type { BusinessObjectiveId } from "@/lib/types/business-intake"
 
-export const INTEGRATION_GUIDE_VERSION = "1.5"
+export const INTEGRATION_GUIDE_VERSION = "1.6"
 
 export const CONNECTION_KEY_SCOPES = ["analytics"] as const
 
@@ -437,6 +437,11 @@ After deploying, open the site and run this in the browser console:
 window.ataiAnalytics.track("atai_setup_test", { source: "brief" })
 window.ataiAnalytics.flush()
 \`\`\`
+
+To see what the snippet itself is doing, add \`?atai_debug=1\` to any page
+(or \`data-atai-debug="1"\` on the script tag). The browser console then logs
+\`[atai-analytics] loaded\` with the endpoint, every queued event name, and the
+collector's status and response body. Remove the flag after debugging.
 
 Then check:
 

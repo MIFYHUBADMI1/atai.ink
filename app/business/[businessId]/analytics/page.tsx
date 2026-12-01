@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { BarChart3, Download, KeyRound, TrendingUp } from "lucide-react"
 
-import { BusinessAnalyticsView } from "@/components/connected-business/business-analytics"
+import { BusinessAnalyticsLive } from "@/components/connected-business/business-analytics-live"
 import { NotConnected } from "@/components/connected-business/not-connected"
 import { Chip, PageHero } from "@/components/connected-business/page-ui"
 import { buttonVariants } from "@/components/ui/button"
@@ -89,6 +89,15 @@ export default async function BusinessAnalyticsPage({
   const hostname = verifiedHost ?? hostnameOf(project.intake?.website?.url ?? project.sourceUrl ?? null)
   const keysHref = `/business/${business.id}/settings`
   const exportHref = `/api/businesses/${business.id}/analytics?format=csv&windowDays=${windowDays}`
+  const liveParams = new URLSearchParams({
+    windowDays: String(windowDays),
+    compare: "1",
+    funnel: steps.map((step) => `${step.type}:${step.value}`).join(","),
+    retention: `${retentionOptions.unit}:${retentionOptions.periods}`,
+    timeline: String(timelineLimit),
+    scope,
+  })
+  const liveEndpoint = `/api/businesses/${business.id}/analytics?${liveParams.toString()}`
 
   return (
     <div className="flex flex-col gap-6">
@@ -145,12 +154,9 @@ export default async function BusinessAnalyticsPage({
         ))}
       </div>
 
-      <BusinessAnalyticsView
-        summary={summary}
-        comparison={comparison?.comparison ?? null}
-        funnel={funnel}
-        retention={retention}
-        timeline={timeline}
+      <BusinessAnalyticsLive
+        initial={{ summary, comparison: comparison?.comparison ?? null, funnel, retention, timeline }}
+        endpoint={liveEndpoint}
         keysHref={keysHref}
         exportHref={exportHref}
       />

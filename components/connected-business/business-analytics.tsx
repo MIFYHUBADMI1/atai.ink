@@ -180,7 +180,7 @@ function CollectorHealthCard({ summary, keysHref }: { summary: ProductSummary; k
             so a very short visit can arrive together when the tab is hidden.
           </li>
         </ol>
-        <p className="mt-3 border-t border-border/70 pt-3 text-xs text-muted-foreground">
+        <p className="mt-3 border-t border-border/70 pt-3 text-xs text-muted-foreground" suppressHydrationWarning>
           Last event: {ago(summary.lastEventAt)} ·{" "}
           <Link href={keysHref} className="font-medium text-primary hover:underline">
             Check the browser key

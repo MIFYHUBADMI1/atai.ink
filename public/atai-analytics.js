@@ -4,9 +4,12 @@
  *   <script defer src="https://atai.ink/atai-analytics.js"
  *           data-atai-key="atai_production_pk_..."></script>
  *
+ * Add ?atai_debug=1 to a page (or data-atai-debug="1" on the script) to log
+ * what the snippet loads, queues and receives. Debug is off by default.
+ *
  * Install once, in the head of every page. It reports what visitors actually
  * do — pages, journeys, clicks, where they leave — to the app's own Atai
- * project, so the founder's Growth page can say what to fix.
+ * project, so the founder's analytics page can say what to fix.
  *
  * What it never does:
  *   - no cookies, no fingerprint, no IP (the server stores none);
@@ -33,13 +36,44 @@
   }
   if (!script) return
 
+  var debugEnabled = script.getAttribute("data-atai-debug") === "1"
+  try {
+    debugEnabled =
+      debugEnabled ||
+      new URLSearchParams(location.search).get("atai_debug") === "1" ||
+      localStorage.getItem("atai_debug") === "1"
+  } catch (e) {
+    /* a blocked storage or malformed URL disables debug, not the collector */
+  }
+
+  function debug() {
+    if (!debugEnabled || typeof console === "undefined" || !console.info) return
+    try {
+      console.info.apply(console, ["[atai-analytics]"].concat([].slice.call(arguments)))
+    } catch (e) {
+      /* logging must never break the host page */
+    }
+  }
+
   var key = script.getAttribute("data-atai-key")
-  if (!key) return
+  if (!key) {
+    debug("no data-atai-key on the script; nothing will be sent")
+    return
+  }
 
   var dnt = navigator.doNotTrack === "1" || navigator.doNotTrack === "yes" || navigator.msDoNotTrack === "1"
-  if (dnt && script.getAttribute("data-atai-dnt") !== "ignore") return
+  if (dnt && script.getAttribute("data-atai-dnt") !== "ignore") {
+    debug("Do Not Track is on; nothing will be sent (set data-atai-dnt=\"ignore\" to measure)")
+    return
+  }
 
   var endpoint = script.getAttribute("data-atai-endpoint") || defaultEndpoint(script.src)
+  debug("loaded", {
+    endpoint: endpoint,
+    key: String(key).slice(0, 16) + "…",
+    dnt: dnt,
+    page: location.pathname,
+  })
   var BATCH_MS = 5000
   var BATCH_MAX = 20
   var QUEUE_MAX = 200
@@ -318,6 +352,7 @@
     event = applyBeforeSend(event)
     if (!event) return
     queue.push(event)
+    debug("queued", event.name, event.kind || "custom", event.path || "")
     if (queue.length >= BATCH_MAX) flush(false)
     else schedule()
   }
@@ -354,9 +389,16 @@
     if (!queue.length) return
     var events = queue.splice(0, queue.length)
     var payload = JSON.stringify({ key: key, events: events })
+    debug(
+      "sending",
+      events.length,
+      "events",
+      events.map(function (event) { return event.name }),
+    )
     try {
       if (useBeacon && navigator.sendBeacon) {
         navigator.sendBeacon(endpoint, new Blob([payload], { type: "text/plain" }))
+        debug("sent via sendBeacon; the browser does not expose the response")
         return
       }
       fetch(endpoint, {
@@ -364,7 +406,15 @@
         keepalive: true,
         headers: { "content-type": "application/json", authorization: "Bearer " + key },
         body: payload,
-      }).catch(function () {})
+      })
+        .then(function (response) {
+          return response.text().then(function (text) {
+            debug("collector response", response.status, String(text).slice(0, 500))
+          })
+        })
+        .catch(function (error) {
+          debug("collector request failed", error && error.message ? error.message : String(error))
+        })
     } catch (e) {
       /* offline, blocked, beacon quota: the events are gone, never the page */
     }
