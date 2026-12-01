@@ -25,9 +25,11 @@ export interface BlogPost {
   date: string
   updated?: string
   tags: string[]
+  category?: string
   competitor?: string
   /** Structured, evidence-backed comparison kept beside the post. */
   comparison?: ComparisonData
+  featuredImage?: { url: string; alt: string }
   body: string
   readingMinutes: number
 }
@@ -83,8 +85,12 @@ function toPost(slug: string, raw: string): BlogPost {
     date: data.date || new Date().toISOString().slice(0, 10),
     updated: data.updated || undefined,
     tags,
+    category: data.category || undefined,
     competitor: data.competitor || undefined,
     comparison: getPostComparison(slug) ?? undefined,
+    ...(data.image
+      ? { featuredImage: { url: data.image, alt: data.imagealt || title } }
+      : {}),
     body: body.trim(),
     readingMinutes: readingTime(body),
   }

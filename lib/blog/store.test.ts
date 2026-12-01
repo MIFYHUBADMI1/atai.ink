@@ -412,6 +412,23 @@ describe("legacy seed fallback", () => {
     expect(articles[0].status).toBe("published")
   })
 
+  it("carries the category and featured image from front matter into the imported doc", async () => {
+    listBlogPosts.mockReturnValue([
+      {
+        ...legacyPost,
+        category: "product-education",
+        featuredImage: { url: "https://atai.ink/landing-images/atai-growth.png", alt: "Analytics workspace" },
+      },
+    ])
+
+    const [article] = await publicArticles()
+    expect(article.category).toBe("product-education")
+    expect(article.featuredImage).toEqual({
+      url: "https://atai.ink/landing-images/atai-growth.png",
+      alt: "Analytics workspace",
+    })
+  })
+
   it("still serves the seed on a cache hit — a warm cache must not empty the blog", async () => {
     listBlogPosts.mockReturnValue([legacyPost])
 
