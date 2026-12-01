@@ -236,7 +236,7 @@ No cookies and no fingerprinting. The snippet uses an anonymous first-party visi
 
 ### Can it show revenue and conversions?
 
-Yes. Send a conversion event with an amount and currency. Revenue is stored in the currency’s minor units so totals do not drift, and different currencies are never added together.
+Yes. Send a conversion event with an amount and currency. Revenue is stored in the currency’s minor units, and the summary keeps a separate total for each currency instead of pretending they are one number.
 
 ### Is it a replacement for Google Analytics?
 
