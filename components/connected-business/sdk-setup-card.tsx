@@ -10,9 +10,10 @@ import { SectionCard } from "@/components/connected-business/page-ui"
 /**
  * Handing the integration to a coding agent.
  *
- * The credentials themselves live in the cards above (`Measure your site` and
- * `Connect your server`), so this card never mints a key. It explains what the
- * agent should do with the brief and where the two environment values go.
+ * The credentials themselves live in the key handoff below
+ * (`After your agent or team finishes`), so this card never mints a key. It
+ * explains what the agent should do with the brief and where the two
+ * environment values go.
  */
 export function SdkSetupCard({
   generating,
@@ -25,7 +26,7 @@ export function SdkSetupCard({
     <SectionCard
       icon={Terminal}
       title="Install the SDK with your coding agent"
-      description="One file, written for an AI coding agent, that installs the Atai SDK in your application and wires the tracking Atai needs to advise you. It uses the server key from Connect your server above."
+      description="One file, written for an AI coding agent, that installs the Atai SDK in your application and wires the tracking Atai needs to advise you. Add the two keys after the agent finishes."
       actions={
         <Button type="button" onClick={onDownload} disabled={generating}>
           {generating ? (
@@ -45,26 +46,25 @@ export function SdkSetupCard({
             the health response shape plus lazy construction, retries and timeouts.
           </p>
         </Step>
-        <Step index={2} title="Set the two credentials">
+        <Step index={2} title="Give the brief to your agent">
           <p className="text-sm leading-6 text-muted-foreground">
-            Generate <code>ATAI_API_KEY</code> in <strong>Connect your server</strong> above and add it to your server&apos;s
-            secret manager. Create <code>NEXT_PUBLIC_ATAI_PUBLISHABLE_KEY</code> in{" "}
-            <strong>Measure your site</strong> above and add it to your build environment. Redeploy after either value
-            changes.
+            Download the brief and follow it for detailed help. Say <em>“follow this brief”</em>; it names every file,
+            command and field, so the agent does not invent an integration of its own.
           </p>
         </Step>
-        <Step index={3} title="Give the brief to your agent">
+        <Step index={3} title="Add the two keys when it finishes">
           <p className="text-sm leading-6 text-muted-foreground">
-            Download it, then say <em>“follow this brief”</em>. It names every file, command and field, so the agent
-            does not invent an integration of its own.
+            Generate <code>NEXT_PUBLIC_ATAI_PUBLISHABLE_KEY</code> for the build environment and{" "}
+            <code>ATAI_API_KEY</code> for your server&apos;s secret manager in{" "}
+            <strong>After your agent or team finishes</strong> below. Redeploy after either value changes.
           </p>
         </Step>
         <Step index={4} title="Add the page measurement">
           <p className="text-sm leading-6 text-muted-foreground">
-            The browser snippet from <strong>Measure your site</strong> above covers page views, route changes, clicks,
-            time on page and referral vs direct traffic. The brief covers the events and conversions your server should
-            send. Only add it once your privacy notice and any required end-user consent are in place — Atai does not
-            obtain consent for your visitors.
+            The browser snippet uses the publishable key and covers page views, route changes, clicks, time on page and
+            referral vs direct traffic. The brief covers the events and conversions your server should send. Only add
+            it once your privacy notice and any required end-user consent are in place — Atai does not obtain consent
+            for your visitors.
           </p>
         </Step>
         <Step index={5} title="Check it arrived">
@@ -81,7 +81,7 @@ export function SdkSetupCard({
           <BookOpen className="size-3.5" aria-hidden />
           SDK & API reference
         </Link>
-        <span>The brief never carries the runtime key. Copy it from Connect your server, and rotate it there if it leaks.</span>
+        <span>The brief never carries the runtime key. Copy it from the key handoff below, and rotate it there if it leaks.</span>
       </div>
     </SectionCard>
   )

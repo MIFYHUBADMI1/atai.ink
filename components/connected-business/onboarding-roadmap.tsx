@@ -10,13 +10,13 @@ import {
   ChevronRight,
   Circle,
   Copy,
+  Download,
   Loader2,
   Users,
 } from "lucide-react"
 
-import { AnalyticsKeyCard } from "@/components/connected-business/analytics-key-card"
-import { ServerKeyCard, type ServerCredential } from "@/components/connected-business/server-key-card"
 import { SdkSetupCard } from "@/components/connected-business/sdk-setup-card"
+import { SetupKeysCard, type ServerCredential } from "@/components/connected-business/setup-keys-card"
 import { Chip } from "@/components/connected-business/page-ui"
 import { Button } from "@/components/ui/button"
 import {
@@ -233,14 +233,16 @@ function AnalyticsDialog({
     return credential
   }
 
-  async function generateServerKey() {
+  async function generateServerKey(): Promise<ServerCredential | null> {
     setGenerating(true)
     setError(null)
     try {
-      await mintServerKey()
+      const credential = await mintServerKey()
       toast.success("Server key created — copy it now, it is shown once.")
+      return credential
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not create the server key. Please try again.")
+      return null
     } finally {
       setGenerating(false)
     }
@@ -280,14 +282,6 @@ function AnalyticsDialog({
             </DialogHeader>
 
             <div className="mt-4 flex flex-col gap-4">
-              <AnalyticsKeyCard businessId={businessId} onChanged={onCompleted} />
-              <ServerKeyCard
-                credential={server}
-                generating={generating}
-                onGenerate={generateServerKey}
-                onDownload={downloadBrief}
-              />
-
               <div className="flex flex-col gap-2">
                 <p className="text-sm font-medium">How do you want to finish this?</p>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="tablist" aria-label="Setup path">
@@ -314,12 +308,24 @@ function AnalyticsDialog({
                   <Callout title="What to do next">
                     Download the brief, hand it to your coding agent, and say <em>“follow this brief”</em>. The agent
                     installs the SDK, adds the browser snippet and sends the events. When it reports the health check
-                    succeeded, visits and conversions appear on Growth within a minute.
+                    succeeded, generate the two keys below and add them to the finished app.
                   </Callout>
                 </div>
               ) : (
-                <ManualAnalyticsGuide apiBaseUrl={apiBaseUrl} />
+                <ManualAnalyticsGuide
+                  apiBaseUrl={apiBaseUrl}
+                  generating={generating}
+                  onDownload={downloadBrief}
+                />
               )}
+
+              <SetupKeysCard
+                businessId={businessId}
+                credential={server}
+                generatingServer={generating}
+                onGenerateServer={generateServerKey}
+                onChanged={onCompleted}
+              />
 
               {error ? <p className="text-sm text-destructive">{error}</p> : null}
             </div>
@@ -403,7 +409,15 @@ function PathButton({
   )
 }
 
-function ManualAnalyticsGuide({ apiBaseUrl }: { apiBaseUrl: string }) {
+function ManualAnalyticsGuide({
+  apiBaseUrl,
+  generating,
+  onDownload,
+}: {
+  apiBaseUrl: string
+  generating: boolean
+  onDownload: () => void
+}) {
   const origin = apiBaseUrl.replace(/\/+$/, "")
   const browserSnippet = `<script>
   window.ataiAnalytics = window.ataiAnalytics || { q: [] };
@@ -436,6 +450,23 @@ await atai.analytics.track({
 
   return (
     <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4">
+      <div className="flex flex-col gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-sm font-medium">Download the brief and follow it for detailed help.</p>
+          <p className="mt-1 text-sm leading-6 text-muted-foreground">
+            It names every file, command and field. The short version is below if you would rather do it yourself.
+          </p>
+        </div>
+        <Button type="button" variant="outline" onClick={onDownload} disabled={generating} className="shrink-0">
+          {generating ? (
+            <Loader2 className="mr-2 size-4 animate-spin" aria-hidden />
+          ) : (
+            <Download className="mr-2 size-4" aria-hidden />
+          )}
+          Download the brief
+        </Button>
+      </div>
+
       <div className="min-w-0">
         <p className="text-sm font-semibold">Do it yourself, or hand it to your team</p>
         <p className="mt-1 text-sm leading-6 text-muted-foreground">
@@ -445,9 +476,9 @@ await atai.analytics.track({
 
       <ManualStep index={1} title="Add the browser snippet">
         <p className="text-sm leading-6 text-muted-foreground">
-          Create a browser key in <strong>Measure your site</strong> above. Put the queue bootstrap first, then the
-          deferred script, in the <code>&lt;head&gt;</code> of every page — one layout or template file is usually
-          enough. The bootstrap keeps an early conversion from being dropped before the script loads. This records page
+          Generate the publishable key in <strong>After your agent or team finishes</strong> below. Put the queue
+          bootstrap first, then the deferred script, in the <code>&lt;head&gt;</code> of every page — one layout or
+          template file is usually enough. The bootstrap keeps an early conversion from being dropped before the script loads. This records page
           views, route changes, clicks, time on page and where visitors came from.
         </p>
         <CopyLine text={browserSnippet} />
@@ -459,10 +490,10 @@ await atai.analytics.track({
 
       <ManualStep index={2} title="Send conversions from your server (optional)">
         <p className="text-sm leading-6 text-muted-foreground">
-          Conversions such as signup or purchase need a server call. Generate a runtime key in{" "}
-          <strong>Connect your server</strong> above, save it as <code>ATAI_API_KEY</code> in your production secret
-          manager, install the SDK, and create the client lazily — never at module load, or a build without the key
-          will crash.
+          Conversions such as signup or purchase need a server call. Generate the runtime key in{" "}
+          <strong>After your agent or team finishes</strong> below, save it as <code>ATAI_API_KEY</code> in your
+          production secret manager, install the SDK, and create the client lazily — never at module load, or a build
+          without the key will crash.
         </p>
         <CopyLine text="npm install @atai-group/sdk@^1.1.1" />
         <CopyLine text={clientCode} />
@@ -486,7 +517,7 @@ await atai.analytics.track({
         <p className="text-sm leading-6 text-muted-foreground">
           Open your site and click around. Visits appear on Growth within a minute. When you can see them — or when
           your team confirms the change is live — press <strong>Mark step complete</strong> below. If someone else owns
-          the site, send them this page and the two values above; they can finish it without an Atai account.
+          the site, send them this page and the two values below; they can finish it without an Atai account.
         </p>
       </ManualStep>
     </div>

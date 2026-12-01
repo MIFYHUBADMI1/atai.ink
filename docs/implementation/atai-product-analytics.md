@@ -149,10 +149,12 @@ as exact.
   `?retention=day:7|week:6`, `?timeline=12` and `?scope=visitor` tune the rest.
 - `/project/<id>/runtime/keys` — "Create browser key" issues the publishable key
   and shows the snippet.
-- `/business/<id>/settings` — `AnalyticsKeyCard` does the same for a connected
+- `/business/<id>/onboarding` — `SetupKeysCard` does the same for a connected
   business through `POST /api/businesses/[businessId]/analytics-key`
   (`runtime.keys.manage`), because the operate surface has no project settings
-  page and the anchor project id must not reach the browser.
+  page and the anchor project id must not reach the browser. The publishable
+  key and the runtime key stay hidden behind Generate/Show, each with an
+  explain dialog, and sit below the downloadable integration brief.
 - `GET /api/projects/[id]/analytics` — owner-scoped summary, with
   `compare=1`, `funnel=page:/,event:signup`, `retention=week:6`,
   `timeline=25` and the shared filters. `format=csv` is the raw export, capped

@@ -48,7 +48,7 @@ export default async function BusinessSettingsPage({
       <SectionCard
         icon={BarChart3}
         title="Analytics & SDK setup"
-        description="Measure your site and install the Atai SDK from the Getting started roadmap, where your setup progress is tracked and step 2 walks you through both."
+        description="Set up analytics and the Atai SDK from the Getting started roadmap, where your setup progress is tracked and step 2 walks you through both."
         actions={
           <Link href={`/business/${business.id}/onboarding`} className={buttonVariants({ size: "sm" })}>
             Open getting started

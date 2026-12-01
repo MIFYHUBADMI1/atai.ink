@@ -19,10 +19,10 @@ describe("SdkSetupCard", () => {
     expect(html).toContain("follow this brief")
   })
 
-  it("points at the browser measurement and the reference", () => {
+  it("points at the key handoff and the reference", () => {
     const html = render()
 
-    expect(html).toContain("Measure your site")
+    expect(html).toContain("After your agent or team finishes")
     expect(html).toContain('href="/sdk"')
   })
 })
