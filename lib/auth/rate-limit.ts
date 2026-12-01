@@ -61,3 +61,66 @@ export async function checkRateLimit(params: {
     enforce(folded)
   }
 }
+
+/**
+ * Same fixed-window bucket as `checkRateLimit`, but a request that is already
+ * over the limit is refused WITHOUT being counted. Use this when a refusal
+ * happens before any real work starts: a retry that never got to run must not
+ * spend the next retry's budget.
+ */
+export async function tryConsumeRateLimit(params: {
+  action: string
+  identifier: string
+  limit: number
+  windowMs: number
+  errorCode?: "RATE_LIMITED" | "VERIFICATION_RATE_LIMITED"
+  message?: string
+}): Promise<void> {
+  const key = `${params.action}:${params.identifier}`
+  const now = Date.now()
+
+  function reject(expiresAt: number): never {
+    const error = new AppError(params.errorCode ?? "RATE_LIMITED", params.message)
+    error.retryAfterSeconds = Math.max(1, Math.ceil((expiresAt - now) / 1000))
+    for (const [cachedKey, until] of rejectedUntil) {
+      if (until <= now) rejectedUntil.delete(cachedKey)
+    }
+    if (rejectedUntil.size >= MEMORY_BUCKET_CAP) rejectedUntil.delete(rejectedUntil.keys().next().value!)
+    rejectedUntil.set(key, expiresAt)
+    throw error
+  }
+
+  const cached = rejectedUntil.get(key)
+  if (cached && cached > now) reject(cached)
+  rejectedUntil.delete(key)
+
+  await ensureIndexes()
+  const col = await rateLimitsCol()
+  const activeFilter = { key, windowStart: { $gt: now - params.windowMs } }
+  const incrementIfAllowed = () =>
+    col.findOneAndUpdate(
+      { ...activeFilter, count: { $lt: params.limit } },
+      { $inc: { count: 1 } },
+      { returnDocument: "after" },
+    )
+
+  if (await incrementIfAllowed()) return
+
+  const active = await col.findOne(activeFilter)
+  if (active) reject(active.windowStart + params.windowMs)
+
+  try {
+    await col.updateOne(
+      { key, windowStart: { $lte: now - params.windowMs } },
+      { $set: { key, count: 1, windowStart: now, expiresAt: new Date(now + params.windowMs) }, $unset: { extraGranted: 1 } },
+      { upsert: true },
+    )
+    return
+  } catch (error) {
+    if (!(error instanceof Error && /E11000|duplicate key/i.test(error.message))) throw error
+    if (await incrementIfAllowed()) return
+    const raced = await col.findOne(activeFilter)
+    if (!raced) throw new AppError("DATABASE_UNAVAILABLE")
+    reject(raced.windowStart + params.windowMs)
+  }
+}

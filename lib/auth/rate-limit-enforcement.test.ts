@@ -4,9 +4,15 @@ const database = vi.hoisted(() => {
   const rows = new Map<string, { count: number; windowStart: number; expiresAt: Date }>()
   return {
     rows,
+    findOne: vi.fn(async (filter) => {
+      const row = rows.get(filter.key)
+      if (!row || row.windowStart <= filter.windowStart.$gt) return null
+      return { ...row }
+    }),
     findOneAndUpdate: vi.fn(async (filter, update) => {
       const row = rows.get(filter.key)
       if (!row || row.windowStart <= filter.windowStart.$gt) return null
+      if (filter.count && !(row.count < filter.count.$lt)) return null
       row.count += update.$inc.count
       return { ...row }
     }),
@@ -22,7 +28,7 @@ vi.mock("@/lib/db/collections", () => ({
   ensureIndexes: async () => undefined,
   rateLimitsCol: async () => database,
 }))
-import { checkRateLimit, resetMemoryRateLimitForTests } from "./rate-limit"
+import { checkRateLimit, resetMemoryRateLimitForTests, tryConsumeRateLimit } from "./rate-limit"
 import { handleRouteError } from "@/lib/api/respond"
 
 const params = { action: "test", identifier: "caller", limit: 3, windowMs: 60_000 }
@@ -71,5 +77,32 @@ describe("shared fixed-window enforcement", () => {
   it("does not convert a storage failure into a successful attempt", async () => {
     database.findOneAndUpdate.mockRejectedValueOnce(new Error("storage down"))
     await expect(checkRateLimit(params)).rejects.toThrow("storage down")
+  })
+})
+
+describe("tryConsumeRateLimit — refused attempts are not counted", () => {
+  it("refuses a full bucket without incrementing it", async () => {
+    database.rows.set("test:caller", {
+      count: 3,
+      windowStart: Date.now(),
+      expiresAt: new Date(Date.now() + 60_000),
+    })
+    await expect(tryConsumeRateLimit(params)).rejects.toMatchObject({ code: "RATE_LIMITED" })
+    expect(database.rows.get("test:caller")?.count).toBe(3)
+  })
+
+  it("increments a bucket that still has room", async () => {
+    database.rows.set("test:caller", {
+      count: 2,
+      windowStart: Date.now(),
+      expiresAt: new Date(Date.now() + 60_000),
+    })
+    await expect(tryConsumeRateLimit(params)).resolves.toBeUndefined()
+    expect(database.rows.get("test:caller")?.count).toBe(3)
+  })
+
+  it("creates a bucket with the first counted attempt", async () => {
+    await expect(tryConsumeRateLimit(params)).resolves.toBeUndefined()
+    expect(database.rows.get("test:caller")?.count).toBe(1)
   })
 })

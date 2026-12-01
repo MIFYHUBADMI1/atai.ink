@@ -67,7 +67,7 @@ vi.mock("@/lib/store/store", () => ({
     appendEvent: vi.fn(async () => undefined),
   },
 }))
-vi.mock("@/lib/auth/rate-limit", () => ({ checkRateLimit: vi.fn(async () => undefined) }))
+vi.mock("@/lib/auth/rate-limit", () => ({ tryConsumeRateLimit: vi.fn(async () => undefined) }))
 vi.mock("@/lib/logging/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }))
@@ -132,7 +132,7 @@ vi.mock("@/lib/marketing/feature-flags", () => ({
   isStudioEnabledForUser: () => true,
 }))
 
-import { checkRateLimit } from "@/lib/auth/rate-limit"
+import { tryConsumeRateLimit } from "@/lib/auth/rate-limit"
 import { chargeBusinessReadCredits, hasSufficientCredits, refundBusinessReadCredits } from "@/lib/credits/credits"
 import { getExistingBusinessCosts } from "@/lib/billing/runtime-config"
 import { getAvailableCredits } from "@/lib/billing/credit-service"
@@ -163,7 +163,7 @@ const EMBER_ENGINE = {
   model: "ember-handle",
 } as unknown as Awaited<ReturnType<typeof resolveCofounderModel>>
 
-const rateMock = vi.mocked(checkRateLimit)
+const rateMock = vi.mocked(tryConsumeRateLimit)
 const chargeMock = vi.mocked(chargeBusinessReadCredits)
 const refundReadMock = vi.mocked(refundBusinessReadCredits)
 const costsMock = vi.mocked(getExistingBusinessCosts)
@@ -405,6 +405,7 @@ describe("runBusinessIntake — gates", () => {
   it("reports NOT_ELIGIBLE for a business not initialized as existing", async () => {
     delete projectDoc!.startingPoint
     expect(await runBusinessIntake("proj-1")).toMatchObject({ ok: false, code: "NOT_ELIGIBLE" })
+    expect(rateMock).not.toHaveBeenCalled()
   })
 
   it("short-circuits a completed intake without re-charging anything", async () => {
@@ -464,6 +465,7 @@ describe("runBusinessIntake — gates", () => {
     // Nothing is crawled, assessed or claimed for a journey that cannot finish.
     expect(websiteMock).not.toHaveBeenCalled()
     expect(assessmentMock).not.toHaveBeenCalled()
+    expect(rateMock).not.toHaveBeenCalled()
   })
 
   it("prices only what is still unpaid — a finished read is not charged twice", async () => {
@@ -481,15 +483,17 @@ describe("runBusinessIntake — gates", () => {
     })
   })
 
-  it("maps rate limiting to a stable code", async () => {
+  it("maps rate limiting to a stable code and releases the run claim", async () => {
     rateMock.mockRejectedValue(new AppError("RATE_LIMITED", "slow down", 429))
     expect(await runBusinessIntake("proj-1")).toMatchObject({ ok: false, code: "RATE_LIMITED" })
+    expect(stages().run).toMatchObject({ status: "cancelled" })
   })
 
-  it("refuses to run alongside a fresh processing run", async () => {
+  it("refuses to run alongside a fresh processing run without spending an attempt", async () => {
     ;(projectDoc!.intake as BusinessIntake).run = { status: "processing", at: Date.now() }
     expect(await runBusinessIntake("proj-1")).toMatchObject({ ok: false, code: "INTAKE_IN_PROGRESS" })
     expect(websiteMock).not.toHaveBeenCalled()
+    expect(rateMock).not.toHaveBeenCalled()
   })
 })
 

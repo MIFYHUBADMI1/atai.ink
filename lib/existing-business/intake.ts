@@ -24,7 +24,7 @@ import "server-only"
 import { after } from "next/server"
 import { store, cryptoId } from "@/lib/store/store"
 import { projectsCol, usersCol } from "@/lib/db/collections"
-import { checkRateLimit } from "@/lib/auth/rate-limit"
+import { tryConsumeRateLimit } from "@/lib/auth/rate-limit"
 import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logging/logger"
 import { chargeBusinessReadCredits, getBusinessReadCost, hasSufficientCredits, refundBusinessReadCredits } from "@/lib/credits/credits"
@@ -729,21 +729,26 @@ async function prepareIntakeRun(projectId: string, options: IntakeRunOptions): P
     }
   }
 
-  try {
-    await checkRateLimit({ action: "business_intake_run", identifier: payerId, limit: 6, windowMs: 60 * 60_000 })
-  } catch (error) {
-    if (error instanceof AppError && error.code === "RATE_LIMITED") {
-      return { ok: false, code: "RATE_LIMITED", message: "Too many attempts. Please wait a little and try again." }
-    }
-    throw error
-  }
-
   if (!(await claimIntakeRun(projectId))) {
     return {
       ok: false,
       code: "INTAKE_IN_PROGRESS",
       message: "This business is already being read. Please wait for that to finish.",
     }
+  }
+
+  // Count the attempt only after every gate has passed and the run claim is
+  // held. A refusal before this point did no work and must not spend the
+  // founder's hourly retry budget.
+  try {
+    await tryConsumeRateLimit({ action: "business_intake_run", identifier: payerId, limit: 6, windowMs: 60 * 60_000 })
+  } catch (error) {
+    if (error instanceof AppError && error.code === "RATE_LIMITED") {
+      await releaseIntakeRun(projectId, "cancelled")
+      return { ok: false, code: "RATE_LIMITED", message: "Too many attempts. Please wait a little and try again." }
+    }
+    await releaseIntakeRun(projectId, "failed")
+    throw error
   }
 
   return { ok: true, project, intake, payerId, alreadyDone: false }
