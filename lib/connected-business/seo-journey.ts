@@ -444,34 +444,6 @@ function understanding(input: SeoJourneyInput): BusinessUnderstanding {
     })),
   }
 
-  const previously: UnderstandingGroup = {
-    id: "previously_established",
-    title: "Previously established, still relevant",
-    description:
-      freshness === "fresh"
-        ? "The stored assessment was written after the current website read."
-        : "The stored assessment is historical. It is shown as context, not as a fresh conclusion.",
-    items: assessment
-      ? [
-          {
-            title: "Previous business understanding",
-            detail: assessment.understanding,
-            basis: "inferred" as const,
-            evidence: `Assessment generated ${new Date(assessment.generatedAt).toISOString()}`,
-          },
-          ...(assessment.currentPosition
-            ? [
-                {
-                  title: "Previous position",
-                  detail: assessment.currentPosition,
-                  basis: "inferred" as const,
-                },
-              ]
-            : []),
-        ]
-      : [],
-  }
-
   const needsUpdate: UnderstandingGroup = {
     id: "needs_update",
     title: "Needs updating",
@@ -484,11 +456,11 @@ function understanding(input: SeoJourneyInput): BusinessUnderstanding {
               detail: `The assessment was written ${new Date(assessmentAt ?? 0).toISOString()}, but the site was read again ${new Date(readingAt ?? 0).toISOString()}. Re-check any page-specific claim before acting on it.`,
               basis: "observed" as const,
             },
-            ...(assessment?.priorities ?? []).slice(0, 3).map((priority) => ({
-              title: priority.title,
-              detail: "This priority came from the older assessment. Confirm it against the fresh read before treating it as current.",
+            {
+              title: "The stored priorities need re-checking",
+              detail: "The assessment was written before this reading. Review its priorities against the current pages before acting on them.",
               basis: "inferred" as const,
-            })),
+            },
           ]
         : [],
   }
@@ -531,7 +503,7 @@ function understanding(input: SeoJourneyInput): BusinessUnderstanding {
     ],
   }
 
-  const groups = [confirmed, previously, needsUpdate, noLongerSupported, confirmation].filter(
+  const groups = [confirmed, needsUpdate, noLongerSupported, confirmation].filter(
     (group) => group.items.length > 0,
   )
 

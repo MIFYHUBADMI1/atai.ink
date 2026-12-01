@@ -169,6 +169,20 @@ describe("buildSeoJourney", () => {
     expect(journey.understanding.groups.find((group) => group.id === "needs_update")?.items.length).toBeGreaterThan(0)
   })
 
+  it("does not repeat the stored summary or priorities inside the evidence groups", () => {
+    const journey = buildSeoJourney(
+      input({
+        assessment: { ...assessment, generatedAt: 1_000_000 },
+        reading: { ...reading, capturedAt: 2_000_000 },
+      }),
+    )
+    expect(journey.understanding.groups.some((group) => group.id === "previously_established")).toBe(false)
+    const groupText = JSON.stringify(journey.understanding.groups)
+    expect(groupText).not.toContain(assessment.understanding)
+    expect(groupText).not.toContain(assessment.currentPosition)
+    expect(groupText).not.toContain(assessment.priorities[0].title)
+  })
+
   it("builds an understanding from the reading when no assessment exists", () => {
     const journey = buildSeoJourney(input({ assessment: null }))
     expect(journey.understanding.freshness).toBe("no_assessment")

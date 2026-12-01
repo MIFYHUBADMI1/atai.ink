@@ -50,6 +50,35 @@ describe("AssessmentReport", () => {
     expect(html).not.toContain("1970")
   })
 
+  it("can render only the parts a caller has not already shown", () => {
+    const html = renderToStaticMarkup(
+      createElement(AssessmentReport, {
+        assessment: {
+          ...assessment,
+          priorities: [
+            {
+              title: "Clarify the pricing page",
+              explanation: "Explain who each plan is for.",
+              whyItMatters: "Visitors cannot choose.",
+              expectedOutcome: "A clearer choice.",
+              priority: "immediate",
+              ataiSection: "Growth",
+              executableNow: false,
+            },
+          ],
+          actionPlan: [{ horizon: "immediate", items: ["Rewrite the pricing page"] }],
+        },
+        sections: ["priorities", "actionPlan"],
+      }),
+    )
+
+    expect(html).toContain("Clarify the pricing page")
+    expect(html).toContain("Rewrite the pricing page")
+    expect(html).not.toContain("The short version")
+    expect(html).not.toContain("A neighbourhood bakery")
+    expect(html).not.toContain("Built only from:")
+  })
+
   it("never offers a preview for a site that was not read", () => {
     const html = renderToStaticMarkup(
       createElement(AssessmentReport, {

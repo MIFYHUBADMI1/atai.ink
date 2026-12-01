@@ -877,24 +877,16 @@ export function SeoConversionJourney({
                 )}
               </section>
 
-              {journey.understanding.openQuestions.length ? (
-                <section className="border-t border-border/70 pt-4">
-                  <h3 className="text-sm font-semibold">Questions only you can answer</h3>
-                  <ul className="mt-2 flex list-disc flex-col gap-1 pl-4 text-sm leading-6 text-muted-foreground">
-                    {journey.understanding.openQuestions.map((question) => (
-                      <li key={question}>{question}</li>
-                    ))}
-                  </ul>
-                </section>
-              ) : null}
-
-              {assessment ? (
+              {assessment && (assessment.priorities.length > 0 || assessment.actionPlan.length > 0) ? (
                 <details className="border-t border-border/70 pt-4">
                   <summary className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">
-                    Open the full stored assessment
+                    Open the stored priorities and action plan
                   </summary>
+                  <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                    These are the only parts of the stored assessment not already summarised above.
+                  </p>
                   <div className="mt-4">
-                    <AssessmentReport assessment={assessment} />
+                    <AssessmentReport assessment={assessment} sections={["priorities", "actionPlan"]} />
                   </div>
                 </details>
               ) : null}

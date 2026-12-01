@@ -71,13 +71,35 @@ function FindingList({ findings }: { findings: AssessmentFinding[] }) {
   )
 }
 
+export type AssessmentReportSection =
+  | "summary"
+  | "priorities"
+  | "findings"
+  | "opportunities"
+  | "actionPlan"
+  | "openQuestions"
+  | "footer"
+
+const ALL_SECTIONS: readonly AssessmentReportSection[] = [
+  "summary",
+  "priorities",
+  "findings",
+  "opportunities",
+  "actionPlan",
+  "openQuestions",
+  "footer",
+]
+
 export function AssessmentReport({
   assessment: stored,
   onShowReading,
+  sections = ALL_SECTIONS,
 }: {
   assessment: BusinessAssessment
   /** Opens the read itself. Omitted where there is nothing to open. */
   onShowReading?: () => void
+  /** Render only the requested blocks. Defaults to the whole report. */
+  sections?: readonly AssessmentReportSection[]
 }) {
   // A row written by an older parser can be missing a section. Fill the shape
   // rather than trusting storage — `evidence.websiteAnalysed` on `undefined`
@@ -89,9 +111,11 @@ export function AssessmentReport({
     ...assessment.technicalOpportunities,
     ...assessment.marketingOpportunities,
   ]
+  const shows = (section: AssessmentReportSection) => sections.includes(section)
 
   return (
     <div className="flex flex-col gap-6" data-atai-tour="existing-business-assessment">
+      {shows("summary") ? (
       <div>
         <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">The short version</p>
         <p className="mt-2 whitespace-pre-wrap text-base leading-7">{assessment.understanding}</p>
@@ -114,8 +138,9 @@ export function AssessmentReport({
           invented.
         </p>
       </div>
+      ) : null}
 
-      {assessment.priorities.length ? (
+      {shows("priorities") && assessment.priorities.length ? (
         <Section
           title="Do this first"
           hint="Each one points at the screen that carries it out. Where Atai cannot do the work itself, it says what it needs from you."
@@ -169,7 +194,7 @@ export function AssessmentReport({
         </Section>
       ) : null}
 
-      {assessment.strengths.length || assessment.challenges.length ? (
+      {shows("findings") && (assessment.strengths.length || assessment.challenges.length) ? (
         <Section title="What is working, what is in the way">
           <div className="grid gap-6 sm:grid-cols-2">
             {assessment.strengths.length ? (
@@ -192,13 +217,13 @@ export function AssessmentReport({
         </Section>
       ) : null}
 
-      {opportunities.length ? (
+      {shows("opportunities") && opportunities.length ? (
         <Section title="Opportunities">
           <FindingList findings={opportunities} />
         </Section>
       ) : null}
 
-      {assessment.actionPlan.length ? (
+      {shows("actionPlan") && assessment.actionPlan.length ? (
         <Section title="Action plan">
           <div className="flex flex-col gap-4">
             {assessment.actionPlan.map((horizon) => (
@@ -217,7 +242,7 @@ export function AssessmentReport({
         </Section>
       ) : null}
 
-      {assessment.openQuestions.length ? (
+      {shows("openQuestions") && assessment.openQuestions.length ? (
         <Section
           title="Questions only you can answer"
           hint="Answering these in the co-founder chat sharpens every later recommendation."
@@ -230,12 +255,14 @@ export function AssessmentReport({
         </Section>
       ) : null}
 
-      <p className="flex items-center gap-2 border-t border-border/70 pt-4 text-[11px] text-muted-foreground">
-        <ListChecks className="size-3.5 text-primary" />
-        {assessment.generatedAt > 0
-          ? `Generated ${formatTimestamp(assessment.generatedAt)} — written from the evidence above, not from guesswork about your numbers.`
-          : "Written from the evidence above, not from guesswork about your numbers."}
-      </p>
+      {shows("footer") ? (
+        <p className="flex items-center gap-2 border-t border-border/70 pt-4 text-[11px] text-muted-foreground">
+          <ListChecks className="size-3.5 text-primary" />
+          {assessment.generatedAt > 0
+            ? `Generated ${formatTimestamp(assessment.generatedAt)} — written from the evidence above, not from guesswork about your numbers.`
+            : "Written from the evidence above, not from guesswork about your numbers."}
+        </p>
+      ) : null}
     </div>
   )
 }
