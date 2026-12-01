@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -178,6 +178,7 @@ export function SeoAuditPanel({ apiBase, state }: { apiBase: string; state: SeoP
   const router = useRouter()
   const [running, setRunning] = useState(false)
   const [latest, setLatest] = useState<SeoAuditView | null>(state.latest)
+  useEffect(() => setLatest(state.latest), [state.latest])
   /**
    * Phase 3 (Workstream C): one stable intent id per audit *attempt*. It is
    * kept across a network-level failure so retrying an audit whose outcome we

@@ -587,6 +587,7 @@ export function SeoConversionJourney({
     null,
   )
   const auditIntentRef = useRef<string | null>(null)
+  const lastEvidenceRefresh = useRef(0)
   const goToRef = useRef<(id: SeoJourneyStageId) => boolean>(() => false)
   const completionHydrated = useRef(false)
   const completedKey = `atai:seo-journey:completed:${businessId}`
@@ -642,6 +643,30 @@ export function SeoConversionJourney({
     setActive("understand")
     requestAnimationFrame(() => document.getElementById("seo-journey")?.scrollIntoView({ block: "start" }))
   }, [deepRun.stage, understandAvailable])
+
+  // The evidence cards are server data: the reading, crawl, search sample and
+  // analytics are snapshots with their own observed timestamps. Refresh them
+  // when the founder returns to the tab or after a quiet interval, so a card
+  // never keeps showing yesterday's numbers while another surface has newer
+  // analytics.
+  useEffect(() => {
+    const refresh = () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return
+      const now = Date.now()
+      if (now - lastEvidenceRefresh.current < 30_000) return
+      lastEvidenceRefresh.current = now
+      router.refresh()
+    }
+    refresh()
+    const timer = window.setInterval(refresh, 60_000)
+    window.addEventListener("focus", refresh)
+    document.addEventListener("visibilitychange", refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener("focus", refresh)
+      document.removeEventListener("visibilitychange", refresh)
+    }
+  }, [router])
 
   async function requestData<T>(url: string, init?: RequestInit): Promise<T> {
     const response = await fetch(url, {
@@ -1109,6 +1134,21 @@ export function SeoConversionJourney({
                     Uses the saved crawl — no second crawl.
                   </span>
                 ) : null}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    lastEvidenceRefresh.current = Date.now()
+                    router.refresh()
+                  }}
+                  disabled={deepBusy || reportBusy}
+                  className="w-full sm:w-auto"
+                  aria-label={`Refresh the latest evidence for ${siteName}`}
+                >
+                  <RefreshCw className="mr-2 size-3.5" aria-hidden />
+                  Refresh evidence
+                </Button>
               </div>
             }
           >

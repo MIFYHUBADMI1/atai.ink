@@ -99,6 +99,7 @@ describe("SeoConversionJourney", () => {
     expect(html).toContain("Stage 01")
     expect(html).toContain("Fresh evidence, collected in order")
     expect(html).toContain("Run deep audit")
+    expect(html).toContain("Refresh evidence")
     expect(html).toContain("Reading + audit · example.com")
     expect(html).toContain("Continue to Understand the Business")
     expect(html).not.toContain("Reading results")
