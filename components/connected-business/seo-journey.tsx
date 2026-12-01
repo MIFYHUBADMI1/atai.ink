@@ -17,6 +17,7 @@ import {
   Globe,
   Loader2,
   Lock,
+  RefreshCw,
   ScanText,
   SearchCheck,
   Sparkles,
@@ -574,11 +575,12 @@ export function SeoConversionJourney({
   const [draft, setDraft] = useState<{ scope: SeoSuggestionScope; pagePath?: string; focus?: string; request: string } | null>(null)
   const router = useRouter()
   const [deepRun, setDeepRun] = useState<{
-    stage: "idle" | "reading" | "auditing" | "done" | "failed"
-    failedAt?: "reading" | "auditing"
+    stage: "idle" | "reading" | "auditing" | "report" | "done" | "failed"
+    failedAt?: "reading" | "auditing" | "report"
     message?: string
   }>({ stage: "idle" })
   const [deepBusy, setDeepBusy] = useState(false)
+  const [reportBusy, setReportBusy] = useState(false)
   const [budgetMode, setBudgetMode] = useState<SeoBudgetMode | null>(null)
   const [budgetOverride, setBudgetOverride] = useState<{ required: number; available: number } | null>(null)
   const [engineIssue, setEngineIssue] = useState<{ reason?: AssessmentFailureReason; engine?: IntakeEngineRef } | null>(
@@ -620,12 +622,19 @@ export function SeoConversionJourney({
     shortfall: deepShortfall,
   }
   const readingDone =
-    deepRun.stage === "auditing" || deepRun.stage === "done" || (deepRun.stage === "failed" && deepRun.failedAt === "auditing")
+    deepRun.stage === "auditing" ||
+    deepRun.stage === "report" ||
+    deepRun.stage === "done" ||
+    (deepRun.stage === "failed" && (deepRun.failedAt === "auditing" || deepRun.failedAt === "report"))
   const readingActive = deepRun.stage === "reading"
   const readingFailed = deepRun.stage === "failed" && deepRun.failedAt === "reading"
-  const auditDone = deepRun.stage === "done"
+  const auditDone = deepRun.stage === "report" || deepRun.stage === "done" || (deepRun.stage === "failed" && deepRun.failedAt === "report")
   const auditActive = deepRun.stage === "auditing"
   const auditFailed = deepRun.stage === "failed" && deepRun.failedAt === "auditing"
+  const reportDone = deepRun.stage === "done"
+  const reportActive = deepRun.stage === "report"
+  const reportFailed = deepRun.stage === "failed" && deepRun.failedAt === "report"
+  const reportCost = auditPanel.costBreakdown?.analysisCost ?? 0
 
   useEffect(() => {
     if (deepRun.stage !== "done" || !understandAvailable) return
@@ -749,14 +758,24 @@ export function SeoConversionJourney({
         availableAfter?: number | null
         reportRefund?: "refunded" | "failed" | "not_charged"
         analysisCost?: number
+        analysis?: unknown | null
       }>(`/api/businesses/${businessId}/seo-audit`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ requestId: auditIntentRef.current }),
       })
       auditIntentRef.current = null
-      setDeepRun({ stage: "done", message: "Both steps finished. Opening the strict analysis…" })
-      toast.success(`Deep audit complete — ${data.score.pass} passed, ${data.score.fail} to improve.`)
+      if (!data.analysis) {
+        setDeepRun({
+          stage: "failed",
+          failedAt: "report",
+          message: "The crawl finished and is saved. The AI report was not produced — retry only the report below.",
+        })
+        toast.success(`Crawl complete — ${data.score.pass} passed, ${data.score.fail} to improve.`)
+      } else {
+        setDeepRun({ stage: "done", message: "Both steps finished. Opening the strict analysis…" })
+        toast.success(`Deep audit complete — ${data.score.pass} passed, ${data.score.fail} to improve.`)
+      }
       if (data.reportRefund === "refunded" && (data.analysisCost ?? 0) > 0) {
         toast.message(`The AI report was not produced, so ${data.analysisCost} credits were returned.`)
       }
@@ -789,6 +808,47 @@ export function SeoConversionJourney({
       toast.error(message)
     } finally {
       setDeepBusy(false)
+    }
+  }
+
+  async function retryReport() {
+    if (reportBusy || !auditPanel.latest) return
+    setReportBusy(true)
+    setDeepRun({
+      stage: "report",
+      message: "Writing the AI report from the saved crawl. The website will not be crawled again.",
+    })
+    try {
+      const data = await requestData<{
+        analysis: unknown | null
+        analysisCost?: number
+        availableAfter?: number | null
+        recommendationsMeta?: { status?: string } | null
+      }>(`/api/businesses/${businessId}/seo-audit`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          action: "report",
+          auditId: auditPanel.latest.id,
+          requestId: newAuditIntent(),
+        }),
+      })
+      if (!data.analysis) {
+        throw new Error(
+          data.recommendationsMeta?.status === "no_findings"
+            ? "This crawl has no failing checks, so there is no AI report to write."
+            : "The AI report was still not produced. The saved crawl is intact, so you can retry only the report again.",
+        )
+      }
+      toast.success("AI report ready — the saved crawl was reused.")
+      setDeepRun({ stage: "done", message: "AI report ready. The crawl was reused, not repeated." })
+      router.refresh()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The AI report could not be written."
+      setDeepRun({ stage: "failed", failedAt: "report", message })
+      toast.error(message)
+    } finally {
+      setReportBusy(false)
     }
   }
 
@@ -1025,6 +1085,30 @@ export function SeoConversionJourney({
                 <span className="max-w-full truncate text-[11px] text-muted-foreground" title={siteName}>
                   Reading + audit · {siteName}
                 </span>
+                {auditPanel.latest && !journey.analysis ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void retryReport()}
+                    disabled={reportBusy || !auditPanel.ready}
+                    className="w-full sm:w-auto"
+                    aria-label={`Retry only the AI report for ${siteName}`}
+                  >
+                    {reportBusy ? (
+                      <Loader2 className="mr-2 size-3.5 animate-spin" aria-hidden />
+                    ) : (
+                      <RefreshCw className="mr-2 size-3.5" aria-hidden />
+                    )}
+                    Retry AI report only
+                    {reportCost > 0 ? <span className="ml-1 opacity-80">· {reportCost} credits</span> : null}
+                  </Button>
+                ) : null}
+                {auditPanel.latest && !journey.analysis ? (
+                  <span className="max-w-full text-[11px] text-muted-foreground">
+                    Uses the saved crawl — no second crawl.
+                  </span>
+                ) : null}
               </div>
             }
           >
@@ -1111,6 +1195,23 @@ export function SeoConversionJourney({
                     )}
                     <span>Deep SEO audit</span>
                   </li>
+                  <li
+                    className={cn(
+                      "flex items-center gap-2 text-sm",
+                      reportFailed ? "text-amber-600 dark:text-amber-400" : reportActive ? "text-foreground" : "text-muted-foreground",
+                    )}
+                  >
+                    {reportDone ? (
+                      <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+                    ) : reportActive ? (
+                      <Loader2 className="size-4 shrink-0 animate-spin text-primary" aria-hidden />
+                    ) : reportFailed ? (
+                      <CircleAlert className="size-4 shrink-0 text-amber-500" aria-hidden />
+                    ) : (
+                      <Circle className="size-4 shrink-0" aria-hidden />
+                    )}
+                    <span>Write the AI report</span>
+                  </li>
                 </ol>
                 {deepRun.message ? (
                   <p
@@ -1152,13 +1253,30 @@ export function SeoConversionJourney({
               title="The AI report is not ready yet"
               description={
                 auditPanel.latest
-                  ? "The crawl is saved, but the strict AI report was not produced. Re-run the deep audit in Discover & Scan so Atai can write it from the current evidence."
+                  ? "The crawl is saved, but the strict AI report was not produced. Retry only the report — Atai writes it from the saved crawl, search sample and score, so the website is not crawled again."
                   : "Run the deep audit in Discover & Scan. It reads the site, crawls it, samples search, gathers analytics and writes the strict AI report."
               }
               action={
-                <Button type="button" size="sm" onClick={() => goTo("discover")}>
-                  Open Discover &amp; Scan
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  {auditPanel.latest ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => void retryReport()}
+                      disabled={reportBusy || !auditPanel.ready}
+                    >
+                      {reportBusy ? (
+                        <Loader2 className="mr-2 size-3.5 animate-spin" aria-hidden />
+                      ) : (
+                        <RefreshCw className="mr-2 size-3.5" aria-hidden />
+                      )}
+                      Retry AI report only
+                    </Button>
+                  ) : null}
+                  <Button type="button" size="sm" variant={auditPanel.latest ? "outline" : "default"} onClick={() => goTo("discover")}>
+                    Open Discover &amp; Scan
+                  </Button>
+                </div>
               }
             />
           ) : (

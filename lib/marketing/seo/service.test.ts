@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
-const { insertOne, updateOne, crawlMock, recMock } = vi.hoisted(() => ({
+const { insertOne, updateOne, findMock, crawlMock, recMock } = vi.hoisted(() => ({
   insertOne: vi.fn(),
   updateOne: vi.fn(),
+  findMock: vi.fn(),
   crawlMock: vi.fn(),
   recMock: vi.fn(),
 }))
@@ -30,14 +31,14 @@ vi.mock("./search-visibility", () => ({
 }))
 
 vi.mock("@/lib/db/collections", () => ({
-  seoAuditsCol: async () => ({ insertOne, updateOne }),
+  seoAuditsCol: async () => ({ insertOne, updateOne, find: findMock }),
 }))
 
 vi.mock("@/lib/store/store", () => ({
   cryptoId: () => "testid",
 }))
 
-import { markSeoAuditRefund, runSeoAudit, seoSafeFailureMessage } from "./service"
+import { markSeoAuditRefund, regenerateSeoAnalysis, runSeoAudit, seoSafeFailureMessage } from "./service"
 import { AppError } from "@/lib/errors"
 import type { WebsiteEvidence } from "@/lib/integrations/firecrawl/types"
 
@@ -90,6 +91,7 @@ describe("runSeoAudit failure handling", () => {
   beforeEach(() => {
     insertOne.mockReset()
     updateOne.mockReset()
+    findMock.mockReset()
     crawlMock.mockReset()
     recMock.mockReset()
   })
@@ -237,5 +239,118 @@ describe("runSeoAudit failure handling", () => {
     expect(insertedDoc().analysis).toMatchObject({ headline: "The site is not SEO-ready yet" })
     // Provenance is recorded on the stored document.
     expect(insertedDoc().fromCache).toBe(true)
+  })
+})
+
+describe("regenerateSeoAnalysis — report-only retry", () => {
+  function storedAudit(overrides: Record<string, unknown> = {}) {
+    return {
+      id: "audit-1",
+      projectId: "p1",
+      url: "https://acme.example.com",
+      status: "completed",
+      findings: [
+        {
+          id: "meta_description",
+          label: "Meta description",
+          status: "fail",
+          severity: "medium",
+          observed: "missing",
+          expected: "a description",
+          note: "Search engines have no snippet.",
+        },
+      ],
+      score: { pass: 2, fail: 1, notObserved: 0 },
+      auditScore: { value: 55, version: "1", passedWeight: 2, failedWeight: 1, notApplicable: 0 },
+      pagesCrawled: 3,
+      searchVisibility: { status: "observed", query: "site:acme.example.com", results: [], note: "sample", checkedAt: 1 },
+      fromCache: true,
+      creditsCharged: 60,
+      startedAt: 1,
+      completedAt: 2,
+      createdAt: 2,
+      ...overrides,
+    }
+  }
+
+  function returnStored(doc: Record<string, unknown>) {
+    findMock.mockReturnValue({ limit: () => ({ next: async () => doc }) })
+  }
+
+  beforeEach(() => {
+    insertOne.mockReset()
+    updateOne.mockReset()
+    findMock.mockReset()
+    crawlMock.mockReset()
+    recMock.mockReset()
+  })
+
+  it("writes only the report from the saved crawl and records the report charge", async () => {
+    returnStored(storedAudit())
+    recMock.mockResolvedValue({
+      model: "test-model",
+      recommendations: [],
+      analysis: {
+        headline: "The site is not SEO-ready yet",
+        verdict: "One required check failed.",
+        scoreExplanation: "The crawl found one missing description.",
+        mostCriticalFinding: {
+          title: "Missing meta description",
+          whyItMatters: "Search results have no snippet.",
+          evidence: "The meta description is missing.",
+          action: "Write a one-sentence description.",
+          findingIds: ["meta_description"],
+        },
+        issues: [],
+        risks: [],
+        whereToWork: [],
+        nextSteps: ["Add the description.", "Retry the audit."],
+      },
+    })
+
+    const outcome = await regenerateSeoAnalysis({
+      projectId: "p1",
+      auditId: "audit-1",
+      projectName: "Acme",
+      creditsCharged: 40,
+    })
+
+    expect(crawlMock).not.toHaveBeenCalled()
+    expect(recMock).toHaveBeenCalledTimes(1)
+    expect(outcome.analysis?.headline).toBe("The site is not SEO-ready yet")
+    expect(outcome.alreadyGenerated).toBe(false)
+    const update = updateOne.mock.calls[0]
+    expect(update[0]).toEqual({ id: "audit-1", projectId: "p1" })
+    expect(update[1]).toMatchObject({
+      $set: expect.objectContaining({ analysis: expect.objectContaining({ headline: "The site is not SEO-ready yet" }) }),
+      $unset: { reportRefund: "" },
+      $inc: { creditsCharged: 40 },
+    })
+  })
+
+  it("returns the existing report without generating or charging again", async () => {
+    returnStored(storedAudit({ analysis: { headline: "Already written" } }))
+
+    const outcome = await regenerateSeoAnalysis({
+      projectId: "p1",
+      auditId: "audit-1",
+      projectName: "Acme",
+      creditsCharged: 40,
+    })
+
+    expect(outcome.alreadyGenerated).toBe(true)
+    expect(outcome.analysis).toMatchObject({ headline: "Already written" })
+    expect(recMock).not.toHaveBeenCalled()
+    expect(updateOne).not.toHaveBeenCalled()
+  })
+
+  it("does not write a partial report when the model returns recommendations only", async () => {
+    returnStored(storedAudit())
+    recMock.mockResolvedValue({ model: "test-model", recommendations: [{ title: "x" }] })
+
+    await expect(
+      regenerateSeoAnalysis({ projectId: "p1", auditId: "audit-1", projectName: "Acme", creditsCharged: 40 }),
+    ).rejects.toMatchObject({ code: "AI_UNAVAILABLE" })
+    expect(updateOne).not.toHaveBeenCalled()
   })
 })

@@ -108,6 +108,7 @@ export default async function ProjectMarketPage({ params }: { params: Promise<{ 
             href: `/project/${project.id}/market/seo`,
             latest: seoLatest
               ? {
+                  id: seoLatest.id,
                   url: seoLatest.url,
                   status: seoLatest.status,
                   score: seoLatest.score,

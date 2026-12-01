@@ -6,7 +6,7 @@ import { checkProjectOwnership } from "@/lib/runtime/ownership"
 import { isSeoAuditEnabledForUser } from "@/lib/marketing/feature-flags"
 import { isFirecrawlConfigured } from "@/lib/integrations/firecrawl/client"
 import { getLatestSeoAudit } from "@/lib/marketing/seo/service"
-import { runSeoAuditRequest } from "@/lib/marketing/seo/request"
+import { runSeoAuditRequest, runSeoReportRequest } from "@/lib/marketing/seo/request"
 import { z } from "zod"
 
 /**
@@ -26,6 +26,8 @@ const BodySchema = z
     // from it is scoped by the authenticated user + this project, so one
     // client can neither collide with nor replay another's charge.
     requestId: z.string().max(128).optional(),
+    action: z.enum(["audit", "report"]).optional(),
+    auditId: z.string().max(128).optional(),
   })
   .strip()
 
@@ -83,26 +85,43 @@ async function post(req: Request, { params }: { params: Promise<{ id: string }> 
     const user = await requireUser()
     const { id } = await params
 
-    await checkRateLimit({ action: "seo_audit_run", identifier: user.id, limit: 10, windowMs: 60 * 60 * 1000 })
-
     const ownership = await checkProjectOwnership(user.id, id)
     if (!ownership.ok) return fail("UNAUTHORIZED_PROJECT_ACCESS", "We couldn't find this project.", 404)
 
     if (!isSeoAuditEnabledForUser(user.id, user.featurePreferences)) {
       return fail("FEATURE_DISABLED", "SEO visibility audits are switched off. Turn them on in Settings → Feature switches.", 403)
     }
-    if (!isFirecrawlConfigured()) {
-      return fail("FIRECRAWL_UNAVAILABLE", "The website analyzer isn't connected right now.", 503)
-    }
 
     const project = await store.getProject(id)
     if (!project) return fail("UNAUTHORIZED_PROJECT_ACCESS", "We couldn't find this project.", 404)
 
-    const url = project.deployment?.status === "success" ? project.deployment?.productionUrl : undefined
-    if (!url) return fail("NOT_DEPLOYED", "This project has no live deployment to audit yet.", 400)
-
     const parsed = BodySchema.safeParse(await req.json().catch(() => ({})))
     if (!parsed.success) return fail("VALIDATION", "Invalid request.", 422)
+
+    if (parsed.data.action === "report") {
+      await checkRateLimit({ action: "seo_report_run", identifier: user.id, limit: 10, windowMs: 60 * 60 * 1000 })
+      const auditId = parsed.data.auditId ?? (await getLatestSeoAudit(id))?.id
+      if (!auditId) {
+        return fail("NOT_FOUND", "Run the deep audit first — there is no saved crawl to write a report from.", 404)
+      }
+      return await runSeoReportRequest({
+        userId: user.id,
+        projectId: id,
+        auditId,
+        projectName: project.name,
+        ...(parsed.data.requestId ? { requestId: parsed.data.requestId } : {}),
+        logTag: "api.projects.seoAudit.report",
+      })
+    }
+
+    await checkRateLimit({ action: "seo_audit_run", identifier: user.id, limit: 10, windowMs: 60 * 60 * 1000 })
+
+    if (!isFirecrawlConfigured()) {
+      return fail("FIRECRAWL_UNAVAILABLE", "The website analyzer isn't connected right now.", 503)
+    }
+
+    const url = project.deployment?.status === "success" ? project.deployment?.productionUrl : undefined
+    if (!url) return fail("NOT_DEPLOYED", "This project has no live deployment to audit yet.", 400)
 
     return await runSeoAuditRequest({
       userId: user.id,

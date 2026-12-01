@@ -1,16 +1,18 @@
 import "server-only"
 
-import { failInsufficientCredits, handleRouteError, ok } from "@/lib/api/respond"
+import { fail, failInsufficientCredits, handleRouteError, ok } from "@/lib/api/respond"
 import { scopedIntentKey } from "@/lib/billing/operation-identity"
 import { getAvailableCredits } from "@/lib/billing/credit-service"
 import {
+  chargeSeoAnalysisCredits,
   chargeSeoAuditCredits,
+  getSeoAnalysisAffordability,
   getSeoAuditAffordability,
   refundSeoAuditAnalysisCredits,
   refundSeoAuditCredits,
 } from "./credits"
-import { markSeoAuditRefund, markSeoAuditReportRefund, runSeoAudit } from "./service"
-import type { SeoAnalysisContext } from "./recommendations"
+import { getSeoAuditById, markSeoAuditRefund, markSeoAuditReportRefund, regenerateSeoAnalysis, runSeoAudit } from "./service"
+import { isSeoRecommendationConfigured, type SeoAnalysisContext } from "./recommendations"
 
 /**
  * One charged SEO audit request: price → charge → crawl → refund on failure.
@@ -113,5 +115,113 @@ export async function runSeoAuditRequest(input: {
       }
     }
     return handleRouteError(input.logTag, e)
+  }
+}
+
+/**
+ * Write ONLY the AI report for an audit whose crawl already completed. This is
+ * the recovery path for "crawl complete, AI report missing": it reuses the
+ * stored findings, score and search sample, charges only the report share, and
+ * never fetches the website again.
+ */
+export async function runSeoReportRequest(input: {
+  userId: string
+  projectId: string
+  auditId: string
+  projectName: string
+  analysisContext?: SeoAnalysisContext
+  requestId?: string
+  logTag: string
+}): Promise<Response> {
+  const { userId, projectId, auditId } = input
+  try {
+    const audit = await getSeoAuditById(projectId, auditId)
+    if (!audit) return fail("NOT_FOUND", "That SEO audit could not be found. Run the deep audit first.", 404)
+    if (audit.status !== "completed") {
+      return fail("VALIDATION", "The technical crawl must finish before the AI report can be written.", 409)
+    }
+
+    const availableNow = await getAvailableCredits(userId).catch(() => null)
+    if (audit.analysis) {
+      return ok({
+        auditId: audit.id,
+        analysis: audit.analysis,
+        recommendations: audit.recommendations ?? [],
+        recommendationsMeta: audit.recommendationsMeta ?? null,
+        reportRefund: "not_charged",
+        analysisCost: 0,
+        creditsCharged: 0,
+        availableAfter: availableNow,
+        reused: true,
+      })
+    }
+    if (!audit.findings.some((finding) => finding.status === "fail")) {
+      return ok({
+        auditId: audit.id,
+        analysis: null,
+        recommendations: [],
+        recommendationsMeta: { status: "no_findings" },
+        reportRefund: "not_charged",
+        analysisCost: 0,
+        creditsCharged: 0,
+        availableAfter: availableNow,
+        reused: true,
+      })
+    }
+    if (!isSeoRecommendationConfigured()) {
+      return fail("AI_UNAVAILABLE", "The AI report writer isn't connected right now.", 503)
+    }
+
+    const { analysisCost, available, affordable } = await getSeoAnalysisAffordability(userId)
+    if (!affordable) {
+      return failInsufficientCredits({
+        required: analysisCost,
+        available,
+        message: `Writing the AI report costs ${analysisCost} credits and you have ${available}. The crawl is already saved, so only the report step runs.`,
+        meta: { analysisCost, reportOnly: true },
+      })
+    }
+
+    const intentKey = scopedIntentKey(input.requestId, {
+      userId,
+      operation: "seo_audit_report",
+      projectId,
+    })
+    const charged = await chargeSeoAnalysisCredits(userId, projectId, intentKey)
+    if (!charged) {
+      return failInsufficientCredits({
+        required: analysisCost,
+        available,
+        message: "You don't have enough credits to write the AI report. The crawl is saved.",
+        meta: { analysisCost, reportOnly: true },
+      })
+    }
+
+    try {
+      const outcome = await regenerateSeoAnalysis({
+        projectId,
+        auditId,
+        projectName: input.projectName,
+        ...(input.analysisContext ? { analysisContext: input.analysisContext } : {}),
+        creditsCharged: analysisCost,
+      })
+      const availableAfter = await getAvailableCredits(userId).catch(() => null)
+      return ok({
+        auditId: outcome.auditId,
+        analysis: outcome.analysis ?? null,
+        recommendations: outcome.recommendations,
+        recommendationsMeta: outcome.recommendationsMeta,
+        reportRefund: "not_charged",
+        analysisCost,
+        creditsCharged: analysisCost,
+        availableAfter,
+        reused: outcome.alreadyGenerated,
+      })
+    } catch (error) {
+      await refundSeoAuditAnalysisCredits(userId, projectId, analysisCost, intentKey)
+      return handleRouteError(input.logTag, error)
+    }
+  } catch (error) {
+    return handleRouteError(input.logTag, error)
   }
 }

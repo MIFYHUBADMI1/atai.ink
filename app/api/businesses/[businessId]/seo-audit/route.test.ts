@@ -31,6 +31,8 @@ const mocks = vi.hoisted(() => ({
   isSeoAuditEnabledForUser: vi.fn(() => true),
   runSeoAudit: vi.fn(),
   getLatestSeoAudit: vi.fn(),
+  getSeoAuditById: vi.fn(),
+  regenerateSeoAnalysis: vi.fn(),
   markSeoAuditRefund: vi.fn(),
   markSeoAuditReportRefund: vi.fn(),
   checkRateLimit: vi.fn(),
@@ -53,8 +55,14 @@ vi.mock("@/lib/marketing/feature-flags", () => ({ isSeoAuditEnabledForUser: mock
 vi.mock("@/lib/marketing/seo/service", () => ({
   runSeoAudit: mocks.runSeoAudit,
   getLatestSeoAudit: mocks.getLatestSeoAudit,
+  getSeoAuditById: mocks.getSeoAuditById,
+  regenerateSeoAnalysis: mocks.regenerateSeoAnalysis,
   markSeoAuditRefund: mocks.markSeoAuditRefund,
   markSeoAuditReportRefund: mocks.markSeoAuditReportRefund,
+}))
+vi.mock("@/lib/marketing/seo/recommendations", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/marketing/seo/recommendations")>()),
+  isSeoRecommendationConfigured: () => true,
 }))
 vi.mock("@/lib/store/store", () => ({
   store: { getProject: mocks.getProject },
@@ -116,6 +124,14 @@ describe("business SEO audit — the founder's money path", () => {
     mocks.grantCredits.mockResolvedValue({ success: true })
     mocks.runSeoAudit.mockResolvedValue(completedAudit)
     mocks.getLatestSeoAudit.mockResolvedValue(null)
+    mocks.getSeoAuditById.mockResolvedValue(null)
+    mocks.regenerateSeoAnalysis.mockResolvedValue({
+      auditId: "audit-1",
+      recommendations: [],
+      recommendationsMeta: { status: "generated", model: "test-model", generatedAt: Date.now() },
+      analysis: completedAudit.analysis,
+      alreadyGenerated: false,
+    })
   })
 
   it("charges the member 100 credits before crawling the proved address", async () => {
@@ -212,5 +228,94 @@ describe("business SEO audit — the founder's money path", () => {
     expect(body.error.code).toBe("NOT_VERIFIED")
     expect(mocks.consumeCredits).not.toHaveBeenCalled()
     expect(mocks.runSeoAudit).not.toHaveBeenCalled()
+  })
+
+  it("retries only the AI report, reusing the saved crawl and charging only its share", async () => {
+    mocks.getSeoAuditById.mockResolvedValue({
+      id: "audit-1",
+      projectId: PROJECT_ID,
+      url: PROVED_URL,
+      status: "completed",
+      findings: [{ id: "f1", status: "fail" }],
+      score: { pass: 6, fail: 1, notObserved: 0 },
+      auditScore: { value: 72 },
+      pagesCrawled: 4,
+    })
+
+    const response = await POST(request({ action: "report", auditId: "audit-1", requestId: "report-1" }), { params })
+    const body = (await response.json()) as { ok: boolean; data: { analysis: unknown; creditsCharged: number; analysisCost: number } }
+
+    expect(response.status).toBe(200)
+    expect(body.ok).toBe(true)
+    expect(body.data.analysis).toBeTruthy()
+    expect(body.data.analysisCost).toBe(40)
+    expect(body.data.creditsCharged).toBe(40)
+    expect(mocks.consumeCredits).toHaveBeenCalledTimes(1)
+    expect((mocks.consumeCredits.mock.calls[0][0] as Record<string, unknown>).amount).toBe(40)
+    expect(mocks.runSeoAudit).not.toHaveBeenCalled()
+    expect(mocks.regenerateSeoAnalysis).toHaveBeenCalledWith(expect.objectContaining({ auditId: "audit-1", creditsCharged: 40 }))
+  })
+
+  it("stops a report retry with 402 and no charge when the report share is unaffordable", async () => {
+    mocks.getSeoAuditById.mockResolvedValue({
+      id: "audit-1",
+      projectId: PROJECT_ID,
+      url: PROVED_URL,
+      status: "completed",
+      findings: [{ id: "f1", status: "fail" }],
+      score: { pass: 6, fail: 1, notObserved: 0 },
+    })
+    mocks.getAvailableCredits.mockResolvedValue(39)
+
+    const response = await POST(request({ action: "report", auditId: "audit-1" }), { params })
+    const body = (await response.json()) as { error: { code: string; meta?: { required: number; analysisCost: number } } }
+
+    expect(response.status).toBe(402)
+    expect(body.error.code).toBe("INSUFFICIENT_CREDITS")
+    expect(body.error.meta).toMatchObject({ required: 40, analysisCost: 40 })
+    expect(mocks.consumeCredits).not.toHaveBeenCalled()
+    expect(mocks.regenerateSeoAnalysis).not.toHaveBeenCalled()
+  })
+
+  it("refunds only the report share when the report retry fails", async () => {
+    mocks.getSeoAuditById.mockResolvedValue({
+      id: "audit-1",
+      projectId: PROJECT_ID,
+      url: PROVED_URL,
+      status: "completed",
+      findings: [{ id: "f1", status: "fail" }],
+      score: { pass: 6, fail: 1, notObserved: 0 },
+    })
+    mocks.regenerateSeoAnalysis.mockRejectedValue(new Error("model failed"))
+
+    const response = await POST(request({ action: "report", auditId: "audit-1", requestId: "report-fail" }), { params })
+
+    expect(response.status).toBeGreaterThanOrEqual(500)
+    expect(mocks.consumeCredits).toHaveBeenCalledTimes(1)
+    expect((mocks.consumeCredits.mock.calls[0][0] as Record<string, unknown>).amount).toBe(40)
+    expect(mocks.grantCredits).toHaveBeenCalledTimes(1)
+    const refund = mocks.grantCredits.mock.calls[0][0] as Record<string, unknown>
+    expect(refund.amount).toBe(40)
+    expect(String(refund.idempotencyKey)).toMatch(/_analysis_refund$/)
+  })
+
+  it("does not charge for a report that already exists", async () => {
+    mocks.getSeoAuditById.mockResolvedValue({
+      id: "audit-1",
+      projectId: PROJECT_ID,
+      url: PROVED_URL,
+      status: "completed",
+      findings: [{ id: "f1", status: "fail" }],
+      score: { pass: 6, fail: 1, notObserved: 0 },
+      analysis: completedAudit.analysis,
+    })
+
+    const response = await POST(request({ action: "report", auditId: "audit-1" }), { params })
+    const body = (await response.json()) as { data: { reused: boolean; creditsCharged: number } }
+
+    expect(response.status).toBe(200)
+    expect(body.data.reused).toBe(true)
+    expect(body.data.creditsCharged).toBe(0)
+    expect(mocks.consumeCredits).not.toHaveBeenCalled()
   })
 })

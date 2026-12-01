@@ -93,6 +93,7 @@ export default async function BusinessSeoConversionAuditPage({
       : {}),
     latest: seoLatest
       ? {
+          id: seoLatest.id,
           url: seoLatest.url,
           status: seoLatest.status,
           score: seoLatest.score,

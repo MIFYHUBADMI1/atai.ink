@@ -27,6 +27,7 @@ import type { SeoAuditScore, SeoFinding, SeoSearchVisibility } from "@/lib/types
  */
 
 export interface SeoAuditView {
+  id: string
   url: string
   status: "completed" | "failed"
   score: { pass: number; fail: number; notObserved: number }
@@ -236,6 +237,7 @@ export function SeoAuditPanel({ apiBase, state }: { apiBase: string; state: SeoP
       }
       const d = json.data
       setLatest({
+        id: d.auditId,
         url: d.url,
         status: "completed",
         score: d.score,

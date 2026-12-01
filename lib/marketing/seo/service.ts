@@ -271,7 +271,7 @@ async function buildRecommendations(input: {
   url: string
   findings: SeoFinding[]
   context?: SeoAnalysisContext
-}): Promise<{
+}, options?: { strict?: boolean }): Promise<{
   recommendations: SeoRecommendation[]
   recommendationsMeta: SeoRecommendationsMeta
   analysis?: SeoAnalysisReport
@@ -297,7 +297,102 @@ async function buildRecommendations(input: {
     logger.warn("marketing.seo", "recommendations unavailable — audit kept", {
       message: e instanceof Error ? e.message : String(e),
     })
+    if (options?.strict) throw e
     return { recommendations: [], recommendationsMeta: { status: "unavailable" } }
+  }
+}
+
+export interface RegenerateSeoAnalysisInput {
+  projectId: string
+  auditId: string
+  projectName: string
+  analysisContext?: SeoAnalysisContext
+  /** The report-only charge, recorded on the audit when the report is saved. */
+  creditsCharged?: number
+}
+
+export interface RegenerateSeoAnalysisOutcome {
+  auditId: string
+  recommendations: SeoRecommendation[]
+  recommendationsMeta: SeoRecommendationsMeta
+  analysis?: SeoAnalysisReport
+  /** True when the audit already had a report, so nothing was generated or charged. */
+  alreadyGenerated: boolean
+}
+
+/**
+ * Re-run ONLY the AI report step against a completed crawl. The crawl evidence,
+ * search sample and score are read from the stored audit; the website is never
+ * fetched again. Used when the deterministic audit succeeded but the report was
+ * not produced, so the founder does not pay for a second crawl.
+ */
+export async function regenerateSeoAnalysis({
+  projectId,
+  auditId,
+  projectName,
+  analysisContext,
+  creditsCharged = 0,
+}: RegenerateSeoAnalysisInput): Promise<RegenerateSeoAnalysisOutcome> {
+  const audit = await getSeoAuditById(projectId, auditId)
+  if (!audit) throw new AppError("NOT_FOUND", "That SEO audit could not be found.", 404)
+  if (audit.status !== "completed") {
+    throw new AppError("VALIDATION", "The technical crawl must finish before the AI report can be written.", 409)
+  }
+  if (audit.analysis) {
+    return {
+      auditId: audit.id,
+      recommendations: audit.recommendations ?? [],
+      recommendationsMeta: audit.recommendationsMeta ?? { status: "generated" },
+      analysis: audit.analysis,
+      alreadyGenerated: true,
+    }
+  }
+
+  const generated = await buildRecommendations(
+    {
+      projectName,
+      url: audit.url,
+      findings: audit.findings,
+      context: {
+        ...(analysisContext ?? {}),
+        searchVisibility: audit.searchVisibility ?? null,
+        score: {
+          value: audit.auditScore?.value ?? null,
+          ...audit.score,
+        },
+      },
+    },
+    { strict: true },
+  )
+  if (!generated.analysis) {
+    throw new AppError("AI_UNAVAILABLE", "The AI report was not produced.", 502)
+  }
+
+  const col = await seoAuditsCol()
+  await col.updateOne(
+    { id: audit.id, projectId },
+    {
+      $set: {
+        analysis: generated.analysis,
+        recommendations: generated.recommendations,
+        recommendationsMeta: generated.recommendationsMeta,
+      },
+      $unset: { reportRefund: "" },
+      ...(creditsCharged > 0 ? { $inc: { creditsCharged } } : {}),
+    },
+  )
+  logger.info("marketing.seo", "AI report regenerated from saved crawl", {
+    projectId,
+    auditId: audit.id,
+    creditsCharged,
+    recommendations: generated.recommendations.length,
+  })
+  return {
+    auditId: audit.id,
+    recommendations: generated.recommendations,
+    recommendationsMeta: generated.recommendationsMeta,
+    analysis: generated.analysis,
+    alreadyGenerated: false,
   }
 }
 

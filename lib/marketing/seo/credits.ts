@@ -50,6 +50,17 @@ export async function getSeoAuditAffordability(userId: string): Promise<{
   return { cost, crawlCost, analysisCost, available, affordable: cost <= 0 || available >= cost }
 }
 
+/** The AI report is the only step a report-only retry buys. */
+export async function getSeoAnalysisAffordability(userId: string): Promise<{
+  analysisCost: number
+  available: number
+  affordable: boolean
+}> {
+  const { analysisCost } = seoAuditStepCosts(await getSeoAuditCost())
+  const available = await getAvailableCredits(userId)
+  return { analysisCost, available, affordable: analysisCost <= 0 || available >= analysisCost }
+}
+
 /**
  * Charge for one audit. Returns false when the user cannot afford it — the
  * caller must respond INSUFFICIENT_CREDITS and not run the crawl.
@@ -91,6 +102,40 @@ export async function chargeSeoAuditCredits(userId: string, projectId: string, i
     return false
   }
   logger.info("credits.seo", "charged", { userId, projectId, amount })
+  return true
+}
+
+/**
+ * Charge only the AI report share for a report-only retry. The crawl already
+ * ran and was paid for; a retry must not buy it again.
+ */
+export async function chargeSeoAnalysisCredits(
+  userId: string,
+  projectId: string,
+  intentKey?: string,
+): Promise<boolean> {
+  const { analysisCost } = seoAuditStepCosts(await getSeoAuditCost())
+  if (analysisCost <= 0) return true
+  const available = await getAvailableCredits(userId)
+  if (available < analysisCost) {
+    logger.warn("credits.seo", "insufficient credits for report retry", { userId, amount: analysisCost, available })
+    return false
+  }
+  const result = await consumeCredits({
+    userId,
+    amount: analysisCost,
+    transactionType: "ai_collaboration",
+    idempotencyKey: intentKey ? `seo_${intentKey}_analysis` : `seo_analysis_${cryptoId()}`,
+    referenceType: "project",
+    referenceId: projectId,
+    projectId,
+    metadata: { reason: "SEO AI report retry", feature: "seo_audit" },
+  })
+  if (!result.success) {
+    logger.warn("credits.seo", "report retry consume failed", { userId, amount: analysisCost })
+    return false
+  }
+  logger.info("credits.seo", "report retry charged", { userId, projectId, amount: analysisCost })
   return true
 }
 

@@ -13,7 +13,7 @@ import { resolveBusinessAnchor } from "@/lib/connected-business/anchor"
 import { auditableSiteUrl } from "@/lib/connected-business/site-url"
 import { isFirecrawlConfigured } from "@/lib/integrations/firecrawl/client"
 import { isSeoAuditEnabledForUser } from "@/lib/marketing/feature-flags"
-import { runSeoAuditRequest } from "@/lib/marketing/seo/request"
+import { runSeoAuditRequest, runSeoReportRequest } from "@/lib/marketing/seo/request"
 import { getLatestSeoAudit } from "@/lib/marketing/seo/service"
 import { store } from "@/lib/store/store"
 
@@ -27,7 +27,11 @@ import { store } from "@/lib/store/store"
  */
 
 const BodySchema = z
-  .object({ requestId: z.string().max(128).optional() })
+  .object({
+    requestId: z.string().max(128).optional(),
+    action: z.enum(["audit", "report"]).optional(),
+    auditId: z.string().max(128).optional(),
+  })
   .strip()
 
 function auditView(latest: Awaited<ReturnType<typeof getLatestSeoAudit>>) {
@@ -76,13 +80,59 @@ export async function GET(_req: Request, { params }: { params: Promise<{ busines
 
 export const POST = withAiProtection("analysis", post)
 
+async function seoAnalysisContext(project: NonNullable<Awaited<ReturnType<typeof store.getProject>>>, projectId: string) {
+  const intake = project.intake
+  const assessment = intake?.assessment?.result ?? null
+  const analytics = await getProductAnalyticsReport(projectId, 30).catch(() => null)
+  return {
+    business: {
+      name: intake?.displayName ?? project.name,
+      ...(intake?.description ? { description: intake.description } : {}),
+      ...(intake?.targetCustomers ? { targetCustomers: intake.targetCustomers } : {}),
+      ...(intake?.additionalContext ? { additionalContext: intake.additionalContext } : {}),
+      ...(intake?.objectives?.length ? { objectives: intake.objectives.map(objectiveLabel) } : {}),
+      ...(assessment
+        ? {
+            assessment: {
+              understanding: assessment.understanding,
+              currentPosition: assessment.currentPosition,
+              priorities: assessment.priorities.slice(0, 8).map((item) => item.title),
+              challenges: assessment.challenges.slice(0, 8).map((item) => item.title),
+              growthOpportunities: assessment.growthOpportunities.slice(0, 8).map((item) => item.title),
+              actionPlan: assessment.actionPlan.flatMap((group) => group.items).slice(0, 10),
+              openQuestions: assessment.openQuestions.slice(0, 8),
+            },
+          }
+        : {}),
+    },
+    ...(analytics
+      ? {
+          analytics: {
+            windowDays: analytics.summary.windowDays,
+            sessions: analytics.summary.sessions,
+            pageViews: analytics.summary.pageViews,
+            visitors: analytics.summary.visitors,
+            conversionRate: analytics.summary.conversionRate,
+            sampled: analytics.summary.sampled,
+            pages: analytics.pages.slice(0, 12).map((page) => ({
+              path: page.path,
+              views: page.views,
+              visitors: page.visitors,
+              exits: page.exits,
+              exitRate: page.exitRate,
+              conversionRate: page.conversionRate,
+            })),
+          },
+        }
+      : {}),
+  }
+}
+
 async function post(req: Request, context: { params: Promise<{ businessId: string }> }) {
   try {
     const user = await requireUser()
     await requireWorkspace(user.id, "write")
     const { businessId } = await context.params
-
-    await checkRateLimit({ action: "seo_audit_run", identifier: user.id, limit: 10, windowMs: 60 * 60 * 1000 })
 
     const anchor = await resolveBusinessAnchor({
       businessId,
@@ -93,12 +143,35 @@ async function post(req: Request, context: { params: Promise<{ businessId: strin
     if (!isSeoAuditEnabledForUser(user.id, user.featurePreferences)) {
       return fail("FEATURE_DISABLED", "SEO visibility audits are switched off. Turn them on in Settings → Feature switches.", 403)
     }
-    if (!isFirecrawlConfigured()) {
-      return fail("FIRECRAWL_UNAVAILABLE", "The website analyzer isn't connected right now.", 503)
-    }
 
     const project = await store.getProject(anchor.projectId)
     if (!project) return fail("UNAUTHORIZED_BUSINESS_ACCESS", "We couldn't find this business.", 404)
+
+    const parsed = BodySchema.safeParse(await req.json().catch(() => ({})))
+    if (!parsed.success) return fail("VALIDATION", "Invalid request.", 422)
+
+    if (parsed.data.action === "report") {
+      await checkRateLimit({ action: "seo_report_run", identifier: user.id, limit: 10, windowMs: 60 * 60 * 1000 })
+      const auditId = parsed.data.auditId ?? (await getLatestSeoAudit(anchor.projectId))?.id
+      if (!auditId) {
+        return fail("NOT_FOUND", "Run the deep audit first — there is no saved crawl to write a report from.", 404)
+      }
+      return await runSeoReportRequest({
+        userId: user.id,
+        projectId: anchor.projectId,
+        auditId,
+        projectName: project.name,
+        analysisContext: await seoAnalysisContext(project, anchor.projectId),
+        ...(parsed.data.requestId ? { requestId: parsed.data.requestId } : {}),
+        logTag: "api.businesses.seoAudit.report",
+      })
+    }
+
+    await checkRateLimit({ action: "seo_audit_run", identifier: user.id, limit: 10, windowMs: 60 * 60 * 1000 })
+
+    if (!isFirecrawlConfigured()) {
+      return fail("FIRECRAWL_UNAVAILABLE", "The website analyzer isn't connected right now.", 503)
+    }
 
     const site = await auditableSiteUrl(project, businessId)
     if (!site) {
@@ -109,61 +182,12 @@ async function post(req: Request, context: { params: Promise<{ businessId: strin
       )
     }
 
-    const parsed = BodySchema.safeParse(await req.json().catch(() => ({})))
-    if (!parsed.success) return fail("VALIDATION", "Invalid request.", 422)
-
-    const intake = project.intake
-    const assessment = intake?.assessment?.result ?? null
-    const analytics = await getProductAnalyticsReport(anchor.projectId, 30).catch(() => null)
-    const analysisContext = {
-      business: {
-        name: intake?.displayName ?? project.name,
-        ...(intake?.description ? { description: intake.description } : {}),
-        ...(intake?.targetCustomers ? { targetCustomers: intake.targetCustomers } : {}),
-        ...(intake?.additionalContext ? { additionalContext: intake.additionalContext } : {}),
-        ...(intake?.objectives?.length ? { objectives: intake.objectives.map(objectiveLabel) } : {}),
-        ...(assessment
-          ? {
-              assessment: {
-                understanding: assessment.understanding,
-                currentPosition: assessment.currentPosition,
-                priorities: assessment.priorities.slice(0, 8).map((item) => item.title),
-                challenges: assessment.challenges.slice(0, 8).map((item) => item.title),
-                growthOpportunities: assessment.growthOpportunities.slice(0, 8).map((item) => item.title),
-                actionPlan: assessment.actionPlan.flatMap((group) => group.items).slice(0, 10),
-                openQuestions: assessment.openQuestions.slice(0, 8),
-              },
-            }
-          : {}),
-      },
-      ...(analytics
-        ? {
-            analytics: {
-              windowDays: analytics.summary.windowDays,
-              sessions: analytics.summary.sessions,
-              pageViews: analytics.summary.pageViews,
-              visitors: analytics.summary.visitors,
-              conversionRate: analytics.summary.conversionRate,
-              sampled: analytics.summary.sampled,
-              pages: analytics.pages.slice(0, 12).map((page) => ({
-                path: page.path,
-                views: page.views,
-                visitors: page.visitors,
-                exits: page.exits,
-                exitRate: page.exitRate,
-                conversionRate: page.conversionRate,
-              })),
-            },
-          }
-        : {}),
-    }
-
     return await runSeoAuditRequest({
       userId: user.id,
       projectId: anchor.projectId,
       projectName: project.name,
       url: site.url,
-      analysisContext,
+      analysisContext: await seoAnalysisContext(project, anchor.projectId),
       ...(parsed.data.requestId ? { requestId: parsed.data.requestId } : {}),
       logTag: "api.businesses.seoAudit.post",
     })

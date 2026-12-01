@@ -137,6 +137,7 @@ describe("SeoConversionJourney", () => {
           cost: 10,
           available: 100,
           latest: {
+            id: "audit-1",
             url: "https://example.com/",
             status: "completed",
             score: { pass: 4, fail: 1, notObserved: 0 },
@@ -159,5 +160,57 @@ describe("SeoConversionJourney", () => {
     expect(html).not.toContain(assessment.understanding)
     expect(html).not.toContain("Reading results")
     expect(html).not.toContain("No audit yet")
+  })
+
+  it("offers a report-only retry when the crawl completed without an AI report", () => {
+    const analytics = emptyProductSummary(30)
+    const journey = buildSeoJourney({
+      businessId: "biz_1",
+      hostname: "example.com",
+      verified: true,
+      reading,
+      assessment,
+      auditStatus: "completed",
+      report: null,
+      analytics,
+      auditEnabled: true,
+      auditReady: true,
+    })
+    const html = renderToStaticMarkup(
+      <SeoConversionJourney
+        businessId="biz_1"
+        journey={journey}
+        reading={reading}
+        assessment={assessment}
+        auditPanel={{
+          enabled: true,
+          ready: true,
+          notReadyMessage: "",
+          cost: 10,
+          available: 100,
+          costBreakdown: {
+            readingCost: 2,
+            assessmentCost: 3,
+            engineCost: 0,
+            crawlCost: 3,
+            analysisCost: 2,
+            total: 10,
+          },
+          latest: {
+            id: "audit-1",
+            url: "https://example.com/",
+            status: "completed",
+            score: { pass: 4, fail: 1, notObserved: 0 },
+            pagesCrawled: 1,
+            findings: [{ id: "title", label: "Title tag", status: "fail", observed: "Home" }],
+            fromCache: false,
+            createdAt: 5_000,
+          },
+        }}
+      />,
+    )
+
+    expect(html).toContain("Retry AI report only")
+    expect(html).toContain("Uses the saved crawl")
   })
 })
