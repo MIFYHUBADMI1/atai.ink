@@ -113,6 +113,45 @@ describe("POST /api/analytics/collect", () => {
     expect(mocks.findActiveApiKeyBySecret).toHaveBeenCalledWith(PUBLISHABLE)
   })
 
+  it("accepts the snippet's page_view payload, including the channel older snippets send", async () => {
+    const response = await POST(
+      collect({
+        key: PUBLISHABLE,
+        events: [
+          {
+            name: "page_view",
+            kind: "page_view",
+            path: "/",
+            visitorId: "ecb1e0dec19c7c2e635972ba",
+            eventId: "dd49455696a9d9d98660b8d2",
+            sessionId: "e664694e346891771af6d647",
+            device: "desktop",
+            timestamp: 1796094892010,
+            firstTouch: { timestamp: 1796094892009, landingPath: "/", channel: "direct" },
+            channel: "direct",
+          },
+        ],
+      }),
+    )
+
+    expect(response.status).toBe(200)
+    const [events] = mocks.recordEvents.mock.calls[0] as [Array<Record<string, unknown>>]
+    expect(events[0]).toMatchObject({ name: "page_view", path: "/", channel: "direct" })
+  })
+
+  it("ignores a channel supplied by an older snippet and derives it server-side", async () => {
+    const response = await POST(
+      collect({
+        key: PUBLISHABLE,
+        events: [{ name: "page_view", kind: "page_view", path: "/", channel: "paid" }],
+      }),
+    )
+
+    expect(response.status).toBe(200)
+    const [events] = mocks.recordEvents.mock.calls[0] as [Array<Record<string, unknown>>]
+    expect(events[0].channel).toBe("direct")
+  })
+
   it("refuses a secret key — a server credential is not a browser credential", async () => {
     mocks.findActiveApiKeyBySecret.mockResolvedValue({ ...publishableKey(), kind: undefined })
 

@@ -182,6 +182,8 @@ describe("atai-analytics.js", () => {
     expect(view?.device).toBe("desktop")
     expect(typeof view?.visitorId).toBe("string")
     expect(typeof view?.sessionId).toBe("string")
+    // The server derives the channel; the browser must not send a second copy.
+    expect(view).not.toHaveProperty("channel")
   })
 
   it("logs what it loaded and sent when debug is enabled", () => {
@@ -308,7 +310,7 @@ describe("atai-analytics.js", () => {
 
     const view = sent[0].body.events.find((event) => event.kind === "page_view")
     expect(view?.utm).toEqual({ source: "newsletter", medium: "email", campaign: "Launch" })
-    expect(view?.channel).toBe("email")
+    expect(view).not.toHaveProperty("channel")
     expect(view?.firstTouch).toMatchObject({ landingPath: "/pricing", channel: "email" })
   })
 

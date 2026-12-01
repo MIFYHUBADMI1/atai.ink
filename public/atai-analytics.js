@@ -343,9 +343,10 @@
     event.firstTouch = firstTouch
     // Current attribution belongs to this page; the durable first touch is
     // carried separately so a later paid visit is not counted as the source.
+    // The channel is derived server-side from UTM and the referrer; sending it
+    // from the browser would duplicate that rule and is rejected by the schema.
     var pageUtm = event.utm || currentUtm
     if (pageUtm) event.utm = pageUtm
-    event.channel = channelFor(pageUtm, event.referrer || "")
     var properties = sanitizeProperties(event.properties)
     if (properties) event.properties = properties
     else delete event.properties
@@ -665,7 +666,7 @@
 
   var existingApi = window.ataiAnalytics || {}
   window.ataiAnalytics = {
-    version: 4,
+    version: 5,
     beforeSend: existingApi.beforeSend,
     track: function (name, properties) {
       trackEvent(name, properties, "custom")

@@ -131,6 +131,11 @@ const EventSchema = z
       .optional(),
     /** Coarse device class; a supplied value is trusted only if recognised. */
     device: z.string().max(16).optional(),
+    /**
+     * Older snippet versions sent a channel. The server always derives it from
+     * UTM and the referrer, so this is accepted for compatibility and ignored.
+     */
+    channel: z.string().max(40).optional(),
     durationMs: z.number().finite().min(0).max(MAX_DURATION_MS).optional(),
     scrollDepth: z.number().finite().min(0).max(100).optional(),
     form: z

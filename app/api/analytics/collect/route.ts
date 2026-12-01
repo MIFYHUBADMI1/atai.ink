@@ -134,7 +134,14 @@ export async function POST(req: Request): Promise<Response> {
       events = await toAnalyticsEvents({ events: body.events }, key.projectId, key.environment, Date.now(), {
         ...(Object.keys(geo).length > 0 ? { geo } : {}),
       })
-    } catch {
+    } catch (error) {
+      // The field is server-side only: a public collector answers generically,
+      // but a silent 422 is what hid a snippet/schema mismatch for every visit.
+      const detail =
+        error && typeof error === "object" && "detail" in error
+          ? String((error as { detail?: unknown }).detail ?? "unknown")
+          : "unknown"
+      console.warn("[analytics.collect] rejected batch", { projectId: key.projectId, detail })
       return json({ ok: false, error: { code: "VALIDATION", message: "This batch is not valid." } }, 422)
     }
 

@@ -105,6 +105,11 @@ revenue is stored in integer minor units, and a form/click/scroll value is
 clamped. Both the snippet and the server path call the same rules; there is no
 second interpretation of what "paid" or "$19.99" means.
 
+The event body does not carry `channel`: the collector derives it from UTM and
+the referrer. A browser-sent copy is accepted only for compatibility with older
+snippets and is ignored, because the strict schema used to reject that copy and
+silently drop every batch.
+
 ### The read model — `lib/analytics/product/summary.ts`
 
 Pure: events in, `ProductSummary` out. Sessions (30-minute idle window from the
