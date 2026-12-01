@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useRef, useState } from "react"
 
 import { missingCollectorSignals } from "@/lib/analytics/product/diagnostics"
 import type {
@@ -11,7 +11,12 @@ import type {
 } from "@/lib/analytics/product/insights"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
 
+import { sameValue } from "@/lib/store/reconcile"
 import { BusinessAnalyticsView } from "./business-analytics"
+
+// The live bar re-renders every 15s for its clock; the report only re-renders
+// when a poll actually returned different data.
+const AnalyticsReport = memo(BusinessAnalyticsView)
 
 export interface BusinessAnalyticsLiveData {
   summary: ProductSummary
@@ -123,13 +128,14 @@ export function BusinessAnalyticsLive({
           throw new Error(body.error?.message || `Analytics request returned ${response.status}`)
         }
         const current = dataRef.current
-        const payload: BusinessAnalyticsLiveData = {
+        const incoming: BusinessAnalyticsLiveData = {
           summary: body.data.summary,
           comparison: body.data.comparison !== undefined ? body.data.comparison : current.comparison,
           funnel: body.data.funnel ?? current.funnel,
           retention: body.data.retention ?? current.retention,
           timeline: body.data.timeline ?? current.timeline,
         }
+        const payload = sameValue(current, incoming) ? current : incoming
         dataRef.current = payload
         setData(payload)
         setError(null)
@@ -210,7 +216,7 @@ export function BusinessAnalyticsLive({
         {error ? <span className="text-destructive">{error}</span> : null}
       </div>
 
-      <BusinessAnalyticsView
+      <AnalyticsReport
         summary={data.summary}
         comparison={data.comparison}
         funnel={data.funnel}

@@ -77,13 +77,13 @@ export function ClickHeatmap({
   }, [size, maxHeight])
 
   useEffect(() => {
-    if (!previewable) return
+    if (!previewable || forceWireframe) return
     setFrameState("loading")
     const timer = window.setTimeout(() => {
       setFrameState((state) => (state === "loading" ? "failed" : state))
     }, 8000)
     return () => window.clearTimeout(timer)
-  }, [previewable, selectedPath, viewport])
+  }, [previewable, forceWireframe, selectedPath, viewport])
 
   if (!active) return null
 
@@ -258,6 +258,7 @@ export function ClickHeatmap({
                 <PageWireframe
                   page={active}
                   blocker={blocker}
+                  forced={forceWireframe}
                   max={max}
                   total={total}
                   opacity={opacity}
@@ -392,6 +393,7 @@ function HeatSpot({
 function PageWireframe({
   page,
   blocker,
+  forced,
   max,
   total,
   opacity,
@@ -400,6 +402,7 @@ function PageWireframe({
 }: {
   page: ClickZonePage
   blocker: "dynamic" | "origin" | null
+  forced?: boolean
   max: number
   total: number
   opacity: number
@@ -411,7 +414,9 @@ function PageWireframe({
       ? "This route has a parameter, so there is no single page to load. The heatmap is drawn on a wireframe."
       : blocker === "origin"
         ? "We do not know which site these pages belong to yet. Prove your domain and this preview will load it."
-        : "The page could not be loaded. The heatmap is drawn on a wireframe."
+        : forced
+          ? "Showing the wireframe. Switch back to the live page any time."
+          : "The page could not be loaded. The heatmap is drawn on a wireframe."
 
   return (
     <div className="absolute inset-0">

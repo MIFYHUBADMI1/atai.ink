@@ -53,8 +53,19 @@ export function previewBlocker(
   options: { siteUrl?: string | null } = {},
 ): "dynamic" | "origin" | null {
   if (isDynamicRoute(path)) return "dynamic"
-  if (!options.siteUrl) return "origin"
+  if (!siteOrigin(options.siteUrl)) return "origin"
   return null
+}
+
+/** The site's origin, or null when the stored address is not an http(s) URL. */
+function siteOrigin(siteUrl?: string | null): string | null {
+  if (!siteUrl) return null
+  try {
+    const url = new URL(siteUrl)
+    return url.protocol === "http:" || url.protocol === "https:" ? url.origin : null
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -63,14 +74,11 @@ export function previewBlocker(
  * never this workspace's.
  */
 export function previewUrl(path: string, siteUrl?: string | null): string {
-  if (!siteUrl) return path
-  try {
-    // Recorded paths are root-relative to the site, so resolve against its origin.
-    const origin = new URL(siteUrl).origin
-    return new URL(path, origin).toString()
-  } catch {
-    return path
-  }
+  const origin = siteOrigin(siteUrl)
+  if (!origin) return path
+  // Root-relative to the site. Collapsing the leading slashes also stops a
+  // stored `//other-host` from turning into a protocol-relative URL.
+  return new URL(`/${path.replace(/^\/+/, "")}`, origin).toString()
 }
 
 /** What the address bar shows: the host as well as the path when the page is remote. */

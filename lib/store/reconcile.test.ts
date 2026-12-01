@@ -29,6 +29,11 @@ describe("sameValue", () => {
     expect(sameValue([1, 2], [1, 2, 3])).toBe(false)
   })
 
+  it("compares dates by instant, not by shape", () => {
+    expect(sameValue(new Date(1), new Date(1))).toBe(true)
+    expect(sameValue(new Date(1), new Date(2))).toBe(false)
+  })
+
   it("does not confuse a missing key with an undefined one", () => {
     expect(sameValue({ a: 1 }, { a: 1, b: 2 })).toBe(false)
     expect(sameValue({ a: 1 }, { a: 1, b: undefined })).toBe(false)

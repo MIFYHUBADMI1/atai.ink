@@ -89,7 +89,8 @@ export default async function BusinessAnalyticsPage({
   // The click heatmap previews the founder's own pages, so it needs their
   // origin — the deployed app or the hostname they proved.
   const site = await auditableSiteUrl(project, business.id)
-  const verifiedHost = await verifiedHostnameForBusiness(business.id)
+  const verifiedHost =
+    site?.source === "business-domain" ? hostnameOf(site.url) : await verifiedHostnameForBusiness(business.id)
   const hostname = verifiedHost ?? hostnameOf(project.intake?.website?.url ?? project.sourceUrl ?? null)
   const keysHref = `/business/${business.id}/settings`
   const exportHref = `/api/businesses/${business.id}/analytics?format=csv&windowDays=${windowDays}`

@@ -31,6 +31,7 @@ import { jsonFetcher, patchJson, postJson } from "@/lib/client/api"
 import { formatTimestamp } from "@/lib/client/format"
 import { cn } from "@/lib/utils"
 import { useClientStore } from "@/lib/store/client-store"
+import { reuseBuilder } from "@/lib/store/reconcile"
 import type {
   BuilderConnectionView,
   BuilderDashboard,
@@ -806,7 +807,9 @@ export function BuilderWorkspace({
   const data = storeBuilder ?? localData
   const setData = useCallback(
     (next: BuilderDashboard) => {
-      setLocalData(next)
+      // Keep the local copy's identity too: a poll that found nothing new must
+      // not re-render the page through local state.
+      setLocalData((current) => reuseBuilder(current, next) ?? next)
       useClientStore.getState().setBusinessBuilder(businessId, next)
     },
     [businessId],

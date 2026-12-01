@@ -146,6 +146,21 @@ describe("client store business slice", () => {
     expect(useClientStore.getState().businessApplications).toBe(before.businessApplications)
   })
 
+  it("keeps the builder reference when a snapshot returns the same dashboard", () => {
+    const builder = { businessId: "biz_1", priorities: [], connections: [], tasks: [] } as unknown as Parameters<
+      ReturnType<typeof useClientStore.getState>["setBusinessBuilder"]
+    >[1]
+    useClientStore.getState().hydrateBusiness("biz_1", { ...snapshot("biz_1"), builder })
+    const before = useClientStore.getState().businessBuilder
+
+    useClientStore.getState().hydrateBusiness("biz_1", {
+      ...snapshot("biz_1"),
+      builder: { ...builder, priorities: [], connections: [], tasks: [] },
+    })
+
+    expect(useClientStore.getState().businessBuilder).toBe(before)
+  })
+
   it("only lets the active business update its builder cache", () => {
     useClientStore.getState().hydrateBusiness("biz_1", snapshot("biz_1"))
     const builder = { businessId: "biz_1", priorities: [], connections: [], tasks: [] } as unknown as Parameters<

@@ -1,11 +1,11 @@
 /**
- * Identity-preserving merges for the client store.
+ * Identity-preserving merges for client-side data.
  *
- * A snapshot poll returns freshly parsed objects every time, even when nothing
- * changed. Writing those straight into the store re-renders every subscriber
- * and redoes the workspace's whole tree for data that is identical. These
- * helpers keep the previous reference whenever a value (or a row inside an
- * array) has not changed, so an unchanged refresh costs no render at all.
+ * A poll returns freshly parsed objects every time, even when nothing changed.
+ * Writing those straight into the store re-renders every subscriber and redoes
+ * the workspace's whole tree for data that is identical. These helpers keep the
+ * previous reference whenever a value (or a row inside an array) has not
+ * changed, so an unchanged refresh costs no render at all.
  */
 
 import type { BuilderDashboard } from "@/lib/connected-business/builders/service"
@@ -14,6 +14,11 @@ import type { BuilderDashboard } from "@/lib/connected-business/builders/service
 export function sameValue(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false
+  // Dates have no enumerable keys, so without this two different instants would
+  // compare equal.
+  if (a instanceof Date || b instanceof Date) {
+    return a instanceof Date && b instanceof Date && a.getTime() === b.getTime()
+  }
 
   const aIsArray = Array.isArray(a)
   if (aIsArray !== Array.isArray(b)) return false

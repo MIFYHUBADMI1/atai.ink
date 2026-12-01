@@ -85,6 +85,18 @@ describe("previewUrl", () => {
     expect(previewUrl("/register", "not a url")).toBe("/register")
   })
 
+  it("refuses a stored address that is not an http(s) URL", () => {
+    expect(previewUrl("/login", "javascript:alert(1)")).toBe("/login")
+    expect(previewBlocker("/login", { siteUrl: "javascript:alert(1)" })).toBe("origin")
+    expect(previewBlocker("/login", { siteUrl: "ftp://shop.example.com" })).toBe("origin")
+  })
+
+  it("never lets a stored path escape the site's origin", () => {
+    expect(previewUrl("//evil.example/login", "https://shop.example.com")).toBe(
+      "https://shop.example.com/evil.example/login",
+    )
+  })
+
   it("shows the host in the address bar for a remote page", () => {
     expect(previewLabel("/register", "https://shop.example.com")).toBe("shop.example.com/register")
     expect(previewLabel("/register")).toBe("/register")
