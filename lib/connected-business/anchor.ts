@@ -238,15 +238,55 @@ export async function linkClaimToBusiness(input: {
   return result.modifiedCount ?? 0
 }
 
+async function anchorProjectIdsForBusiness(businessId: string): Promise<string[]> {
+  const candidates = new Set<string>()
+  const business = await (await businessesCol()).findOne(
+    { id: businessId },
+    { projection: { legacyProjectId: 1 } },
+  )
+  if (business && typeof business.legacyProjectId === "string") candidates.add(business.legacyProjectId)
+
+  const applications = await (await connectedApplicationsCol())
+    .find({ businessId, archivedAt: null }, { projection: { legacyProjectId: 1 } })
+    .toArray()
+  for (const application of applications) {
+    if (typeof application.legacyProjectId === "string") candidates.add(application.legacyProjectId)
+  }
+
+  const projects = await (await projectsCol())
+    .find({ businessId }, { projection: { id: 1 } })
+    .toArray()
+  for (const project of projects) {
+    if (typeof project.id === "string") candidates.add(project.id)
+  }
+
+  return [...candidates]
+}
+
 /** The verified, unreleased hostname a business may be read at, if any. */
 export async function verifiedHostnameForBusiness(businessId: string): Promise<string | null> {
-  const domain = await (await businessDomainsCol()).findOne({
+  const domains = await businessDomainsCol()
+  const direct = await domains.findOne({
     businessId,
     verifiedAt: { $exists: true },
     releasedAt: { $exists: false },
   })
-  if (!domain || typeof domain.verifiedAt !== "number") return null
-  return typeof domain.hostname === "string" ? domain.hostname : null
+  if (direct) {
+    return typeof direct.verifiedAt === "number" && typeof direct.hostname === "string" ? direct.hostname : null
+  }
+
+  // A claim written before the business stamp existed still belongs to this
+  // business's anchor project. Use it only when the business has exactly one
+  // anchor, so an ambiguous link is never guessed.
+  const projectIds = await anchorProjectIdsForBusiness(businessId)
+  if (projectIds.length !== 1) return null
+  const fallback = await domains.findOne({
+    projectId: projectIds[0],
+    verifiedAt: { $exists: true },
+    releasedAt: { $exists: false },
+  })
+  if (!fallback || typeof fallback.verifiedAt !== "number") return null
+  return typeof fallback.hostname === "string" ? fallback.hostname : null
 }
 
 /**
