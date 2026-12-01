@@ -58,6 +58,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
             findings: latest.findings,
             recommendations: latest.recommendations ?? [],
             recommendationsMeta: latest.recommendationsMeta ?? null,
+            searchVisibility: latest.searchVisibility ?? null,
             refund: latest.refund ?? null,
             error: latest.error ?? null,
             fromCache: latest.fromCache,

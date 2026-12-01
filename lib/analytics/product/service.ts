@@ -3,6 +3,7 @@ import "server-only"
 import { analyticsEventsCol } from "@/lib/db/collections"
 import type { AnalyticsEventDoc } from "@/lib/types/db"
 import { summariseProduct, type ProductSummary } from "./summary"
+import { buildPageDiagnostics, type ProductPageDiagnostic } from "./page-diagnostics"
 import {
   buildFunnel,
   buildRetention,
@@ -126,6 +127,39 @@ export async function getProductAnalytics(
 ): Promise<ProductSummary> {
   const read = await readProductEvents(projectId, { windowDays, now, filter })
   return summariseProduct(read.events, { windowDays: read.windowDays, since: read.since, sampled: read.sampled })
+}
+
+export interface ProductAnalyticsReport {
+  summary: ProductSummary
+  pages: ProductPageDiagnostic[]
+  sampled: boolean
+  since: number
+  until: number
+  windowDays: number
+}
+
+/**
+ * One read for the surfaces that need both the site summary and page-level
+ * diagnosis. Reading the events twice would let the two halves disagree.
+ */
+export async function getProductAnalyticsReport(
+  projectId: string,
+  windowDays: number = DEFAULT_WINDOW_DAYS,
+  now: number = Date.now(),
+): Promise<ProductAnalyticsReport> {
+  const read = await readProductEvents(projectId, { windowDays, now })
+  return {
+    summary: summariseProduct(read.events, {
+      windowDays: read.windowDays,
+      since: read.since,
+      sampled: read.sampled,
+    }),
+    pages: buildPageDiagnostics(read.events),
+    sampled: read.sampled,
+    since: read.since,
+    until: read.until,
+    windowDays: read.windowDays,
+  }
 }
 
 export async function getProductComparison(

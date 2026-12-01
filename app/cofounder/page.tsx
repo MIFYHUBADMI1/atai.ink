@@ -40,9 +40,9 @@ export const dynamic = "force-dynamic"
 export default async function CofounderPage({
   searchParams,
 }: {
-  searchParams: Promise<{ scope?: string; scopeId?: string }>
+  searchParams: Promise<{ scope?: string; scopeId?: string; prompt?: string }>
 }) {
-  const { scope: requestedScope, scopeId: requestedScopeId } = await searchParams
+  const { scope: requestedScope, scopeId: requestedScopeId, prompt: requestedPrompt } = await searchParams
   const user = await getCurrentUser()
   if (!user) redirect("/login?next=%2Fcofounder")
   if (!user.emailVerified) redirect("/verify-email-required?next=%2Fcofounder")
@@ -116,6 +116,9 @@ export default async function CofounderPage({
     initialScope,
     initialConversationId: initialConversation?.id ?? null,
     initialMessages: initialConversation?.messages ?? [],
+    ...(typeof requestedPrompt === "string" && requestedPrompt.trim()
+      ? { initialPrompt: requestedPrompt.slice(0, 1800) }
+      : {}),
     limits: {
       name: MAX_COFOUNDER_NAME_LENGTH,
       instructions: MAX_COFOUNDER_INSTRUCTIONS_LENGTH,

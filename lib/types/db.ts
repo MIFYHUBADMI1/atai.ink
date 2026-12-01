@@ -722,6 +722,26 @@ export interface SeoRecommendationsMeta {
 
 export type SeoAuditStatus = "completed" | "failed"
 
+/** One page returned by the built-in search provider for `site:<host>`. */
+export interface SeoSearchVisibilityResult {
+  title: string
+  url: string
+  description?: string
+}
+
+/**
+ * A bounded sample of what the built-in search provider returns for a site.
+ * It is not Google Search Console, a ranking position, or an index-status API;
+ * an empty sample is never treated as proof that a page is missing.
+ */
+export interface SeoSearchVisibility {
+  status: "observed" | "unavailable"
+  query: string
+  results: SeoSearchVisibilityResult[]
+  note: string
+  checkedAt: number
+}
+
 export interface SeoAuditDoc {
   _id: ObjectId
   /** Business id (`seo_...`) — mirrors _id for callers expecting a string. */
@@ -741,6 +761,8 @@ export interface SeoAuditDoc {
   recommendations?: SeoRecommendation[]
   /** Why recommendations are present/absent — never inferred by the UI. */
   recommendationsMeta?: SeoRecommendationsMeta
+  /** What the built-in search provider returned for this site, when checked. */
+  searchVisibility?: SeoSearchVisibility
   /** Pages the crawl actually covered (breadth). */
   pagesCrawled: number
   /** Credits charged for this run (0 when the run was free). */

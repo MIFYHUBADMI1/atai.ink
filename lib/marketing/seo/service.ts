@@ -28,6 +28,7 @@ import { ObjectId } from "mongodb"
 import { isFirecrawlConfigured, crawlUrlToEvidence } from "./crawl"
 import { auditWebsiteEvidence } from "./auditor"
 import { generateSeoRecommendations, isSeoRecommendationConfigured } from "./recommendations"
+import { checkSearchVisibility } from "./search-visibility"
 import { seoAuditsCol } from "@/lib/db/collections"
 import { cryptoId } from "@/lib/store/store"
 import { AppError } from "@/lib/errors"
@@ -40,6 +41,7 @@ import type {
   SeoRecommendationsMeta,
   SeoRefundInfo,
   SeoRefundStatus,
+  SeoSearchVisibility,
 } from "@/lib/types/db"
 
 /** History page size bounds — the list endpoint never returns an unbounded set. */
@@ -70,6 +72,7 @@ export interface RunSeoAuditOutcome {
   findings: SeoFinding[]
   recommendations: SeoRecommendation[]
   recommendationsMeta: SeoRecommendationsMeta
+  searchVisibility: SeoSearchVisibility
   pagesCrawled: number
   url: string
   completedAt: number
@@ -158,12 +161,16 @@ export async function runSeoAudit({
     throw e
   }
 
-  // 3. AI recommendations — best-effort, grounded in the failing findings.
-  const { recommendations, recommendationsMeta } = await buildRecommendations({
-    projectName: projectName ?? prepared.evidenceUrl,
-    url: prepared.evidenceUrl,
-    findings: prepared.result.findings,
-  })
+  // 3. AI recommendations and the live search sample are independent and
+  //    best-effort. Neither can discard the deterministic crawl.
+  const [{ recommendations, recommendationsMeta }, searchVisibility] = await Promise.all([
+    buildRecommendations({
+      projectName: projectName ?? prepared.evidenceUrl,
+      url: prepared.evidenceUrl,
+      findings: prepared.result.findings,
+    }),
+    checkSearchVisibility(prepared.evidenceUrl),
+  ])
 
   const completedAt = Date.now()
   const doc: SeoAuditDoc = {
@@ -178,6 +185,7 @@ export async function runSeoAudit({
     auditScore: prepared.result.auditScore,
     ...(recommendations.length > 0 ? { recommendations } : {}),
     recommendationsMeta,
+    searchVisibility,
     pagesCrawled: prepared.result.pagesCrawled,
     creditsCharged,
     fromCache: prepared.fromCache,
@@ -207,6 +215,8 @@ export async function runSeoAudit({
     score: prepared.result.auditScore.value,
     recommendations: recommendations.length,
     recommendationsStatus: recommendationsMeta.status,
+    searchVisibility: searchVisibility.status,
+    searchResults: searchVisibility.results.length,
     fromCache: prepared.fromCache,
   })
 
@@ -218,6 +228,7 @@ export async function runSeoAudit({
     findings: prepared.result.findings,
     recommendations,
     recommendationsMeta,
+    searchVisibility,
     pagesCrawled: prepared.result.pagesCrawled,
     url: doc.url,
     completedAt,

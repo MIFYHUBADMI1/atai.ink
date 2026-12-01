@@ -7,18 +7,20 @@ import { GrowthOverviewView } from "@/components/marketing/growth-overview-view"
 import { ProductAnalyticsPanel } from "@/components/marketing/product-analytics"
 import { SiteReadingCard } from "@/components/connected-business/site-reading-card"
 import { SeoAuditPanel } from "@/components/marketing/seo-audit-panel"
+import { SeoOptimizationReportView } from "@/components/connected-business/seo-optimization-report"
 import { buttonVariants } from "@/components/ui/button"
 import { verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
 import { businessPageContext } from "@/lib/connected-business/page-context"
 import { businessNextMoves, businessPriorities } from "@/lib/connected-business/growth"
 import { auditableSiteUrl } from "@/lib/connected-business/site-url"
 import { businessBase } from "@/lib/connected-business/surface"
-import { getProductAnalytics } from "@/lib/analytics/product/service"
+import { getProductAnalyticsReport } from "@/lib/analytics/product/service"
 import { emptyProductSummary } from "@/lib/analytics/product/summary"
 import { getGrowthOverview } from "@/lib/marketing/growth-overview"
 import { isSeoAuditEnabledForUser, isStudioWorkspaceEnabled } from "@/lib/marketing/feature-flags"
 import { getSeoAuditAffordability } from "@/lib/marketing/seo/credits"
 import { getLatestSeoAudit } from "@/lib/marketing/seo/service"
+import { buildSeoOptimizationReport } from "@/lib/connected-business/seo-optimization"
 
 export const dynamic = "force-dynamic"
 
@@ -75,7 +77,19 @@ export default async function BusinessGrowthPage({
   // The collector reports into the anchor project, so the read is the same one
   // the build surface makes — the snippet is the only difference between them.
   // A measurement panel is not worth failing a page over.
-  const product = await getProductAnalytics(project.id, 30).catch(() => emptyProductSummary(30))
+  const analytics = await getProductAnalyticsReport(project.id, 30).catch(() => ({
+    summary: emptyProductSummary(30),
+    pages: [],
+    sampled: false,
+    since: Date.now() - 30 * 24 * 60 * 60 * 1000,
+    until: Date.now(),
+    windowDays: 30,
+  }))
+  const seoReport = buildSeoOptimizationReport({
+    audit: seoLatest,
+    summary: analytics.summary,
+    pages: analytics.pages,
+  })
 
   const priorityTone = (priority: "immediate" | "short_term" | "later") =>
     priority === "immediate" ? "danger" : priority === "short_term" ? "warning" : "muted"
@@ -175,35 +189,40 @@ export default async function BusinessGrowthPage({
         </SectionCard>
       ) : null}
 
-      <SeoAuditPanel
-        apiBase={`/api/businesses/${business.id}`}
-        state={{
-          enabled: seoEnabled,
-          ready: Boolean(site),
-          notReadyMessage:
-            "Prove your domain first — the audit reads only an address you have proved you own. Finish the domain step in Overview.",
-          cost: seoAffordability?.cost ?? 0,
-          available: seoAffordability?.available ?? 0,
-          latest: seoLatest
-            ? {
-                url: seoLatest.url,
-                status: seoLatest.status,
-                score: seoLatest.score,
-                auditScore: seoLatest.auditScore ?? null,
-                pagesCrawled: seoLatest.pagesCrawled,
-                findings: seoLatest.findings,
-                fromCache: seoLatest.fromCache,
-                createdAt: seoLatest.createdAt,
-              }
-            : null,
-        }}
-      />
+      <SeoOptimizationReportView businessId={business.id} report={seoReport} auditStatus={seoLatest?.status ?? null} />
+
+      <div id="seo-audit">
+        <SeoAuditPanel
+          apiBase={`/api/businesses/${business.id}`}
+          state={{
+            enabled: seoEnabled,
+            ready: Boolean(site),
+            notReadyMessage:
+              "Prove your domain first — the audit reads only an address you have proved you own. Finish the domain step in Overview.",
+            cost: seoAffordability?.cost ?? 0,
+            available: seoAffordability?.available ?? 0,
+            latest: seoLatest
+              ? {
+                  url: seoLatest.url,
+                  status: seoLatest.status,
+                  score: seoLatest.score,
+                  auditScore: seoLatest.auditScore ?? null,
+                  pagesCrawled: seoLatest.pagesCrawled,
+                  findings: seoLatest.findings,
+                  searchVisibility: seoLatest.searchVisibility ?? null,
+                  fromCache: seoLatest.fromCache,
+                  createdAt: seoLatest.createdAt,
+                }
+              : null,
+          }}
+        />
+      </div>
 
       <ProductAnalyticsPanel
-        summary={product}
+        summary={analytics.summary}
         keysHref={`/business/${business.id}/settings`}
-        exportHref={`/api/businesses/${business.id}/analytics?format=csv&windowDays=${product.windowDays}`}
-        detailsHref={`/business/${business.id}/analytics?windowDays=${product.windowDays}`}
+        exportHref={`/api/businesses/${business.id}/analytics?format=csv&windowDays=${analytics.summary.windowDays}`}
+        detailsHref={`/business/${business.id}/analytics?windowDays=${analytics.summary.windowDays}`}
       />
 
       <SectionCard

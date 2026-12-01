@@ -40,6 +40,7 @@ function auditView(latest: Awaited<ReturnType<typeof getLatestSeoAudit>>) {
     findings: latest.findings,
     recommendations: latest.recommendations ?? [],
     recommendationsMeta: latest.recommendationsMeta ?? null,
+    searchVisibility: latest.searchVisibility ?? null,
     refund: latest.refund ?? null,
     error: latest.error ?? null,
     fromCache: latest.fromCache,

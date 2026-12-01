@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import {
@@ -18,7 +19,7 @@ import {
 import { SdkSetupCard } from "@/components/connected-business/sdk-setup-card"
 import { SetupKeysCard, type ServerCredential } from "@/components/connected-business/setup-keys-card"
 import { Chip } from "@/components/connected-business/page-ui"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Dialog,
   DialogClose,
@@ -44,10 +45,10 @@ interface GuideResponse {
  * The ten-step "Getting started" roadmap.
  *
  * Progress is shown, not hidden: a founder can see how far they have come and
- * what is next. Step 2 is the only interactive step today — it opens the
- * analytics setup that used to live in Settings — and completion is re-read
- * from the server after a key is created, a brief is downloaded or the founder
- * marks it done by hand.
+ * what is next. Step 2 opens the analytics setup; step 3 opens the combined
+ * SEO and conversion audit. Completion is re-read from the server after a key
+ * is created, a brief is downloaded, an audit finishes or the founder marks a
+ * step done by hand.
  */
 export function OnboardingRoadmapView({
   businessId,
@@ -93,7 +94,12 @@ export function OnboardingRoadmapView({
 
       <ol className="flex flex-col gap-3">
         {roadmap.steps.map((step) => (
-          <StepRow key={step.id} step={step} onOpenAnalytics={() => setAnalyticsOpen(true)} />
+          <StepRow
+            key={step.id}
+            step={step}
+            businessId={businessId}
+            onOpenAnalytics={() => setAnalyticsOpen(true)}
+          />
         ))}
       </ol>
 
@@ -110,7 +116,15 @@ export function OnboardingRoadmapView({
   )
 }
 
-function StepRow({ step, onOpenAnalytics }: { step: RoadmapStep; onOpenAnalytics: () => void }) {
+function StepRow({
+  step,
+  businessId,
+  onOpenAnalytics,
+}: {
+  step: RoadmapStep
+  businessId: string
+  onOpenAnalytics: () => void
+}) {
   const isCompleted = step.state === "completed"
   const isCurrent = step.state === "current"
 
@@ -154,6 +168,14 @@ function StepRow({ step, onOpenAnalytics }: { step: RoadmapStep; onOpenAnalytics
               {isCompleted ? "Review setup" : "Open setup"}
               <ChevronRight className="ml-1 size-4" aria-hidden />
             </Button>
+          ) : step.action === "seo" ? (
+            <Link
+              href={`/business/${businessId}/growth#seo-conversion-audit`}
+              className={`${buttonVariants({ size: "sm", variant: isCompleted ? "outline" : "default" })} mt-3 w-full sm:w-auto`}
+            >
+              {isCompleted ? "Review audit" : "Open audit"}
+              <ChevronRight className="ml-1 size-4" aria-hidden />
+            </Link>
           ) : null}
         </div>
       </div>

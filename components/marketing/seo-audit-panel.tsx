@@ -15,7 +15,7 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Chip, EmptyPanel, SectionCard } from "@/components/connected-business/page-ui"
-import type { SeoAuditScore, SeoFinding } from "@/lib/types/db"
+import type { SeoAuditScore, SeoFinding, SeoSearchVisibility } from "@/lib/types/db"
 
 /**
  * SEO visibility panel (Phase 3 — W2). Client surface on the Growth Overview.
@@ -33,6 +33,7 @@ export interface SeoAuditView {
   auditScore?: SeoAuditScore | null
   pagesCrawled: number
   findings: SeoFinding[]
+  searchVisibility?: SeoSearchVisibility | null
   fromCache: boolean
   createdAt: number
 }
@@ -48,6 +49,27 @@ export interface SeoPanelState {
   /** Destination of the full SEO & Visibility workspace, when one exists. */
   href?: string
   latest: SeoAuditView | null
+}
+
+function SearchVisibilitySample({ visibility }: { visibility: SeoSearchVisibility }) {
+  return (
+    <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
+      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+        Search visibility sample
+      </p>
+      <p className="mt-1 text-xs leading-5 text-muted-foreground">{visibility.note}</p>
+      {visibility.results.length > 0 ? (
+        <ul className="mt-2 flex flex-col gap-1">
+          {visibility.results.slice(0, 5).map((result) => (
+            <li key={result.url} className="min-w-0 truncate text-xs">
+              <span className="font-medium">{result.title}</span>
+              <span className="text-muted-foreground"> · {result.url}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  )
 }
 
 function statusIcon(status: SeoFinding["status"]) {
@@ -163,6 +185,7 @@ export function SeoAuditPanel({ apiBase, state }: { apiBase: string; state: SeoP
         auditScore: d.auditScore ?? null,
         pagesCrawled: d.pagesCrawled,
         findings: d.findings,
+        searchVisibility: d.searchVisibility ?? null,
         fromCache: false,
         createdAt: d.completedAt,
       })
@@ -253,6 +276,8 @@ export function SeoAuditPanel({ apiBase, state }: { apiBase: string; state: SeoP
           <p className="min-w-0 break-all font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
             {latest.url}
           </p>
+
+          {latest.searchVisibility ? <SearchVisibilitySample visibility={latest.searchVisibility} /> : null}
 
           <ul className="flex flex-col gap-2">
             {latest.findings.map((f) => (

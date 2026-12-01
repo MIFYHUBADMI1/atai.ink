@@ -19,6 +19,16 @@ vi.mock("./recommendations", () => ({
   generateSeoRecommendations: recMock,
 }))
 
+vi.mock("./search-visibility", () => ({
+  checkSearchVisibility: async (url: string) => ({
+    status: "observed",
+    query: `site:${new URL(url).hostname}`,
+    results: [{ title: "Pricing", url: `${url}/pricing` }],
+    note: "A sample, not a ranking.",
+    checkedAt: 1,
+  }),
+}))
+
 vi.mock("@/lib/db/collections", () => ({
   seoAuditsCol: async () => ({ insertOne, updateOne }),
 }))
@@ -191,6 +201,9 @@ describe("runSeoAudit failure handling", () => {
     expect(outcome.recommendationsMeta.status).toBe("generated")
     expect(outcome.recommendationsMeta.model).toBe("test-model")
     expect((insertedDoc().recommendations as unknown[]).length).toBe(1)
+    expect(outcome.searchVisibility.status).toBe("observed")
+    expect(outcome.searchVisibility.results).toHaveLength(1)
+    expect(insertedDoc().searchVisibility).toMatchObject({ status: "observed" })
   })
 
   it("skips the model entirely when no check failed", async () => {

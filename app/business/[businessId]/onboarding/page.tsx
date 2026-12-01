@@ -12,6 +12,7 @@ import { hasAnalyticsEvents } from "@/lib/analytics/product/service"
 import { listProjectDomains } from "@/lib/domain/service"
 import { businessSteps } from "@/lib/existing-business/steps"
 import { buildIntakeView } from "@/lib/existing-business/view"
+import { getLatestSeoAudit } from "@/lib/marketing/seo/service"
 import { getAppUrl } from "@/lib/env"
 
 export const dynamic = "force-dynamic"
@@ -57,9 +58,12 @@ export default async function BusinessOnboardingPage({
   // Step 2 is done once Atai has actually recorded an analytics event, or the
   // founder marked it complete by hand. A key alone is not evidence of a visit.
   const analyticsReady = await hasAnalyticsEvents(project.id).catch(() => false)
+  const seoLatest = await getLatestSeoAudit(project.id).catch(() => null)
+  const seoReady = seoLatest?.status === "completed"
   const markedStepIds = onboardingCompletedStepIds(business)
   const roadmap = buildOnboardingRoadmap({
     analyticsReady,
+    seoReady,
     completedStepIds: markedStepIds,
   })
   // Undo only applies to a hand-marked step. Once events exist, the evidence

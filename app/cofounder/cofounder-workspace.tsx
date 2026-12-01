@@ -45,7 +45,7 @@ export function CofounderWorkspace({ config }: { config: CofounderWorkspaceConfi
   const [scope, setScope] = useState<CofounderScope>(config.initialScope)
   const [conversationId, setConversationId] = useState<string | null>(config.initialConversationId)
   const [messages, setMessages] = useState<CofounderConversationMessage[]>(config.initialMessages)
-  const [draft, setDraft] = useState("")
+  const [draft, setDraft] = useState(config.initialPrompt ?? "")
   const [sending, setSending] = useState(false)
   const [loadingScope, setLoadingScope] = useState(false)
   const [savingSettings, setSavingSettings] = useState(false)

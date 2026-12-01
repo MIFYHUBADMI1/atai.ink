@@ -83,6 +83,8 @@ export interface CofounderWorkspaceConfig {
   initialScope: CofounderScope
   initialConversationId: string | null
   initialMessages: CofounderConversationMessage[]
+  /** A prompt prepared by another surface, shown in the composer but not sent. */
+  initialPrompt?: string
   limits: CofounderLimitsView
 }
 

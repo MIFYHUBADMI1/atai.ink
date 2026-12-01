@@ -9,14 +9,16 @@
  * Completion is derived from evidence, never asserted. Step 1 is finished the
  * moment the roadmap is reachable (the connection handshake is what unlocks
  * it). Step 2 is finished when Atai has recorded an analytics event, or when
- * the founder marks it complete by hand. The remaining steps are placeholders
- * until each one is specified; they never mark themselves done.
+ * the founder marks it complete by hand. Step 3 is finished when a completed
+ * SEO audit exists, or when the founder marks it complete by hand. The
+ * remaining steps are placeholders until each one is specified; they never
+ * mark themselves done.
  */
 
 export type RoadmapStepState = "completed" | "current" | "upcoming"
 
 /** The interactive panel a step opens, when it has one. */
-export type RoadmapStepAction = "analytics"
+export type RoadmapStepAction = "analytics" | "seo"
 
 export interface RoadmapStep {
   id: string
@@ -24,7 +26,7 @@ export interface RoadmapStep {
   title: string
   description: string
   state: RoadmapStepState
-  /** Only step 2 has a working panel today. */
+  /** The working surface this step opens, when it has one. */
   action?: RoadmapStepAction
   /** A step whose logic has not been specified yet. Rendered, not clickable. */
   placeholder?: boolean
@@ -38,9 +40,8 @@ export interface OnboardingRoadmap {
   currentId: string | null
 }
 
-// Placeholder titles for steps 3–10. Replaced as each step is specified.
+// Placeholder titles for steps 4–10. Replaced as each step is specified.
 const PLACEHOLDER_STEPS: Array<{ id: string; title: string }> = [
-  { id: "data-sources", title: "Connect your first data source" },
   { id: "goals", title: "Set your growth goals" },
   { id: "plan", title: "Review your co-founder's plan" },
   { id: "campaigns", title: "Launch your first campaign" },
@@ -52,7 +53,7 @@ const PLACEHOLDER_STEPS: Array<{ id: string; title: string }> = [
 
 /** Every step id the roadmap knows. Writes validate against this so a request
  *  can never invent a step key on the business document. */
-export const ROADMAP_STEP_IDS = ["agent", "analytics", ...PLACEHOLDER_STEPS.map((step) => step.id)] as const
+export const ROADMAP_STEP_IDS = ["agent", "analytics", "seo", ...PLACEHOLDER_STEPS.map((step) => step.id)] as const
 
 export function isRoadmapStepId(id: string): id is (typeof ROADMAP_STEP_IDS)[number] {
   return (ROADMAP_STEP_IDS as readonly string[]).includes(id)
@@ -62,10 +63,14 @@ const PLACEHOLDER_DESCRIPTION = "Coming soon — this step opens once the one be
 
 export function buildOnboardingRoadmap(input: {
   analyticsReady: boolean
+  /** True when a completed SEO audit exists for the business. */
+  seoReady?: boolean
   /** Steps a founder marked complete by hand, stored on the business. */
   completedStepIds?: readonly string[]
 }): OnboardingRoadmap {
   const marked = new Set(input.completedStepIds ?? [])
+  const analyticsDone = input.analyticsReady || marked.has("analytics")
+  const seoDone = input.seoReady === true || marked.has("seo")
   const steps: RoadmapStep[] = [
     {
       id: "agent",
@@ -80,12 +85,21 @@ export function buildOnboardingRoadmap(input: {
       title: "Onboard Atai Analytics",
       description:
         "Install the browser snippet and the SDK so Atai can see which pages people reach, where they stop and what they press.",
-      state: input.analyticsReady || marked.has("analytics") ? "completed" : "current",
+      state: analyticsDone ? "completed" : "current",
       action: "analytics",
+    },
+    {
+      id: "seo",
+      number: 3,
+      title: "Run SEO tests & optimizations",
+      description:
+        "Crawl the live site, sample what search returns, and combine both with Atai Analytics. Every weak page gets a plain-language reason and a fix prompt.",
+      state: seoDone ? "completed" : analyticsDone ? "current" : "upcoming",
+      action: "seo",
     },
     ...PLACEHOLDER_STEPS.map((step, index) => ({
       id: step.id,
-      number: index + 3,
+      number: index + 4,
       title: step.title,
       description: PLACEHOLDER_DESCRIPTION,
       state: (marked.has(step.id) ? "completed" : "upcoming") as RoadmapStepState,

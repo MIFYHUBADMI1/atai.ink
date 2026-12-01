@@ -71,6 +71,7 @@ export async function runSeoAuditRequest(input: {
       findings: outcome.findings,
       recommendations: outcome.recommendations,
       recommendationsMeta: outcome.recommendationsMeta,
+      searchVisibility: outcome.searchVisibility,
       completedAt: outcome.completedAt,
       creditsCharged: cost,
     })
