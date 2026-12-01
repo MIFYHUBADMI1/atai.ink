@@ -4,7 +4,6 @@ import { BarChart3, Globe, SearchCheck, Settings2, TrendingUp } from "lucide-rea
 import { NotConnected } from "@/components/connected-business/not-connected"
 import { Chip, PageHero } from "@/components/connected-business/page-ui"
 import { SeoOptimizationReportView } from "@/components/connected-business/seo-optimization-report"
-import { ProductAnalyticsPanel } from "@/components/marketing/product-analytics"
 import { SeoAuditPanel } from "@/components/marketing/seo-audit-panel"
 import { buttonVariants } from "@/components/ui/button"
 import { verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
@@ -169,13 +168,6 @@ export default async function BusinessSeoConversionAuditPage({
           }}
         />
       </div>
-
-      <ProductAnalyticsPanel
-        summary={analytics.summary}
-        keysHref={`/business/${business.id}/settings`}
-        exportHref={`/api/businesses/${business.id}/analytics?format=csv&windowDays=${analytics.summary.windowDays}`}
-        detailsHref={`/business/${business.id}/analytics?windowDays=${analytics.summary.windowDays}`}
-      />
     </div>
   )
 }
