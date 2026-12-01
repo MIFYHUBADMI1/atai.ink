@@ -14,7 +14,7 @@
 
 import type { BusinessObjectiveId } from "@/lib/types/business-intake"
 
-export const INTEGRATION_GUIDE_VERSION = "1.4"
+export const INTEGRATION_GUIDE_VERSION = "1.5"
 
 export const CONNECTION_KEY_SCOPES = ["analytics"] as const
 
@@ -240,7 +240,7 @@ ${plan.map((event) => `- \`${event.name}\` — ${event.when}`).join("\n")}
 await atai.analytics.track({
   events: [
     // A conversion is a thing the business wants to happen. It is counted
-    // separately from ordinary events on the Growth page.
+    // separately from ordinary events on the Analytics page.
     { name: "signup", kind: "conversion", visitorId: visitorId, userId: user.id, path: "/signup", properties: { plan: "trial" } },
     // Revenue is optional, in major units; Atai stores minor units.
     { name: "purchase", kind: "conversion", visitorId: visitorId, userId: user.id, path: "/checkout", revenue: { amount: 49, currency: "USD" } },
@@ -252,8 +252,8 @@ await atai.analytics.track({
 
 Use \`kind: "conversion"\` for signup, purchase, booking, subscription — the
 outcomes the business is judged on. Use \`kind: "custom"\` (or omit it) for
-everything else. Both appear on the Growth page; conversions get their own
-line so a founder can see them without reading a list of every event.
+everything else. Both appear on the business's Analytics page; conversions get
+their own line so a founder can see them without reading a list of every event.
 
 \`visitorId\` is the anonymous device id. \`userId\` is your own user id. Send both
 when you know them; never use the user id as the visitor id.
@@ -330,18 +330,48 @@ your build environment as \`NEXT_PUBLIC_ATAI_PUBLISHABLE_KEY\` and render the
 
 ### Put it on every page, not one page
 
-A snippet on one page measures one page. Put it in the file that wraps every page:
+A snippet on one page measures one page. Put it in the file that renders
+the document \`<head>\` for **every** page:
 
-- **Next.js App Router** — \`app/layout.tsx\`, the root layout. A single route's
-  \`page.tsx\` only measures that route.
-- **Next.js Pages Router** — \`pages/_document.tsx\` inside \`<Head>\`, or
-  \`pages/_app.tsx\` when it renders on every route.
-- **React, Vite, Vue or Svelte SPA** — \`index.html\`. The script records
-  \`history.pushState\` and \`replaceState\` route changes itself.
-- **Plain HTML or another server template** — the shared header, layout or
-  base template that every page renders.
-- **WordPress, Shopify, Webflow or a site builder** — the theme-wide header
-  (\`header.php\`, \`theme.liquid\`) or the site-wide custom-code/header setting.
+| Stack | Where the snippet goes |
+| --- | --- |
+| Next.js App Router | \`app/layout.tsx\` — the root layout, not one route's \`page.tsx\` |
+| Next.js Pages Router | \`pages/_document.tsx\` inside \`<Head>\`, or \`pages/_app.tsx\` |
+| Remix / React Router | \`app/root.tsx\` — the root route |
+| Astro | \`src/layouts/Layout.astro\` inside \`<head>\` |
+| Nuxt | \`nuxt.config.ts\` under \`app.head.script\`, or \`app.vue\` |
+| SvelteKit | \`src/app.html\` inside \`<head>\` |
+| Gatsby | \`gatsby-ssr.js\` with \`onRenderBody\`, or \`src/html.js\` |
+| Angular | \`src/index.html\` |
+| React / Vite / Vue | \`index.html\` |
+| Laravel | \`resources/views/layouts/app.blade.php\` |
+| Ruby on Rails | \`app/views/layouts/application.html.erb\` |
+| Django | the base template, usually \`templates/base.html\` |
+| PHP | the shared \`header.php\` or layout include |
+| ASP.NET Core | \`Views/Shared/_Layout.cshtml\` |
+| WordPress | \`header.php\` in the active theme, or a site-wide header plugin |
+| Shopify | \`theme.liquid\` inside \`<head>\` |
+| Webflow | Project Settings → Custom Code → Head |
+| Wix | Settings → Custom Code → Head |
+| Squarespace | Settings → Advanced → Code Injection → Header |
+| Framer | Site Settings → Custom Code → Head |
+| Ghost | Code Injection → Site Header |
+| HubSpot | Settings → Website → Pages → Site header HTML |
+| Drupal | \`html.html.twig\` or \`page.html.twig\` |
+| Joomla | the template's \`index.php\` |
+| Magento | the theme's \`default_head_blocks.xml\` or head layout |
+| BigCommerce | \`templates/layout/base.html\` |
+| Static site generator | the base layout or template every page extends |
+| Google Tag Manager | a Custom HTML tag on **All Pages**, fired on **DOM Ready** |
+| Consent manager | load the snippet only after consent, or call \`optOut()\` before any event |
+| Native iOS / Android | no browser snippet — send events from your backend with the runtime key |
+
+If your stack is not listed, find the one file that renders the document head
+for every page and put the snippet there. If a platform only lets you edit a
+single page, use its site-wide custom-code setting; a per-page editor cannot
+measure the rest of the site. A native app cannot run the browser snippet and
+must never embed the runtime key: have the app call your own backend, and let
+that backend call Atai.
 
 Load the script from \`https://atai.ink/atai-analytics.js\`. If you copy the file
 into your own app instead, also set
@@ -399,6 +429,42 @@ A single visit cannot fill funnels or retention: those need visitors reaching
 different steps, or returning in a later day or week. One page view is a
 working snippet, not a finished measurement.
 
+### Prove the browser path in 60 seconds
+
+After deploying, open the site and run this in the browser console:
+
+\`\`\`js
+window.ataiAnalytics.track("atai_setup_test", { source: "brief" })
+window.ataiAnalytics.flush()
+\`\`\`
+
+Then check:
+
+1. **DevTools → Network**, filter \`collect\`. A working request is
+   \`POST /api/analytics/collect\` with status 200 and a body like
+   \`{"ok":true,"data":{"accepted":1}}\`.
+2. **Atai → this business → Analytics → Events received** shows
+   \`atai_setup_test\`.
+
+If \`window.ataiAnalytics\` is \`undefined\`, the script did not load: check the
+script URL, CSP, an ad blocker or Do Not Track. If the request is \`401\`, the
+publishable key is missing, mistyped, revoked or a runtime key. If it is
+\`403\`, the key's origin allowlist does not include this site. If
+\`accepted\` is \`0\`, the request was treated as a bot, opted out, or DNT is on.
+
+For the server path, run the health check from Step 4 once and confirm
+\`health.status === "operational"\`. A server event can be checked the same way:
+
+\`\`\`bash
+curl -sS -X POST "${apiBase}/api/runtime/v1" \
+  -H "Authorization: Bearer $ATAI_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{"capability":"analytics","operation":"track","input":{"events":[{"name":"atai_server_test","kind":"custom","path":"/server"}]}}'
+\`\`\`
+
+A working response has \`"ok": true\` and an \`accepted\` count. The same event
+then appears under **Events received** in Atai.
+
 For a conversion that happens in the browser (after a form submit, a plan
 click, a completed signup), call the script — no \`&&\` guard is needed now that
 early calls are queued:
@@ -438,7 +504,7 @@ your server — never from the browser.
 | Overview | \`atai.analytics.summary({ windowDays })\` | sessions, visitors, page views, pages, clicks, devices, referrers, channels, campaigns, geo, revenue, forms, scroll, friction, intent and signals |
 | Drop-off | \`atai.analytics.funnel({ windowDays, steps, scope })\` | how many reach each step of a flow and where they leave |
 | Retention | \`atai.analytics.retention({ windowDays, unit, periods })\` | whether a cohort comes back on later days or weeks |
-| Session replay | \`atai.analytics.timeline({ windowDays, limit })\` | recent visits, event by event, with channel and intent |
+| Session timeline | \`atai.analytics.timeline({ windowDays, limit })\` | recent visits, event by event, with channel and intent |
 | Raw export | \`atai.analytics.query({ windowDays, limit, filters })\` | normalized rows for CSV, a warehouse or custom analysis |
 | Connection proof | \`atai.health.check()\` | the first authenticated call and the key's status |
 
@@ -473,9 +539,124 @@ Read the fields the founder needs, not only \`sessions\`: \`summary.sessions\`,
 \`summary.engagement\`, \`summary.heatmap\`, \`summary.intent\`,
 \`summary.conversions\`, \`summary.customEvents\` and \`summary.signals\`. The same
 numbers appear in this business's Atai
-workspace (Growth → Product analytics) once events land — usually within a
-minute. Both read the same summary, so the SDK and the dashboard cannot
+Analytics page once events land — usually within a minute. Both read the same summary, so the SDK and the dashboard cannot
 disagree for the same window.
+
+## How to get better data
+
+A working snippet is the floor. These choices decide whether the dashboard
+answers a real question.
+
+### 1. Install once, on every page
+
+One snippet, in the shared layout or head. Do not add it to the layout and
+again to individual pages: two copies record two page views for one visit.
+Every route must load it, including the pages behind login.
+
+### 2. Name events for the question, not the click
+
+Use short, stable, snake_case names that describe what happened:
+
+- good: \`signup\`, \`trial_started\`, \`checkout_started\`, \`purchase\`,
+  \`subscription_renewed\`, \`lead_captured\`, \`booking_confirmed\`;
+- avoid: \`clicked_button_2\`, \`blue_cta\`, \`user_123_did_thing\`, or a name
+  that changes with the UI copy.
+
+The same action must use the same name on every page and in every release.
+That is what makes funnels, retention and comparisons work across versions.
+
+### 3. Track the funnel in order
+
+Pick the three to five steps a customer actually takes, and send each one.
+A useful default is:
+
+\`\`\`text
+landing page → pricing page → signup → checkout_started → purchase
+\`\`\`
+
+Page steps come from the snippet; the action steps are events you send. Then
+use \`atai.analytics.funnel\` with those steps. A funnel with only one step, or
+with steps in the wrong order, cannot show drop-off.
+
+### 4. Join the browser and the server
+
+A page view and a purchase are only one journey if they share ids:
+
+1. the snippet sends \`visitorId\`;
+2. after login, call \`window.ataiAnalytics.identify(user.id)\`;
+3. on the server, send both \`visitorId\` and \`userId\`.
+
+If you skip step 2 or 3, the dashboard sees a browser visitor and a separate
+server user, and every conversion looks unattributed.
+
+### 5. Make outcomes conversions, with revenue
+
+Use \`kind: "conversion"\` for signup, purchase, booking, subscription and
+refund. Send \`revenue: { amount, currency }\` in major units when money moves.
+Do not mark every click as a conversion; conversions are the outcomes the
+business is judged on. Do not send revenue twice — one authoritative source
+per payment.
+
+### 6. Tag campaigns
+
+Put UTM parameters on every external link you control:
+
+\`\`\`text
+https://bakery.example/pricing?utm_source=newsletter&utm_medium=email&utm_campaign=spring
+\`\`\`
+
+The snippet stores the first touch once, so a later direct visit does not
+erase the campaign that acquired the customer. Without UTM, privacy-limited
+referrers often arrive as \`direct\` and paid or social traffic becomes
+invisible.
+
+### 7. Send properties, never personal data
+
+Properties are for segmentation, not for identifying a person. Good:
+\`plan\`, \`billing_period\`, \`step\`, \`surface\`, \`experiment\`, \`price\`.
+Never send email, name, phone, address, card data, passwords, tokens, free-text
+form values or anything that identifies a person. Atai strips credential-like
+and PII-shaped keys, but do not rely on that filter; do not send them.
+
+### 8. Avoid duplicates
+
+- one snippet per page;
+- reuse \`eventId\` or \`idempotencyKey\` when retrying a batch;
+- choose one source for each outcome: the browser \`conversion\` call or the
+  server \`analytics.track\`, not both;
+- do not fire the same signup from the form handler and again after the
+  redirect.
+
+### 9. Keep the hot path fast
+
+Do not await \`analytics.track\` inside login, registration or checkout. Send it
+after the response, or use your platform's background primitive. A slow
+analytics call must never delay a customer.
+
+### 10. Verify, then let it accumulate
+
+Use the 60-second test above and the **Events received** list on the analytics
+page. After that:
+
+- a funnel needs at least two steps and real visits to each;
+- retention needs visitors returning on a later day or week;
+- a new site with one visit will show one page view and no cohorts — that is
+  correct, not a bug;
+- when a read is capped, \`sampled: true\` means the number is a floor.
+
+### What to track for your business model
+
+- **SaaS** — \`signup\`, \`trial_started\`, \`subscription_started\`,
+  \`subscription_renewed\`, \`cancellation\`, \`login\`; identify the user after
+  login and send revenue on renewal.
+- **Ecommerce** — \`product_viewed\`, \`add_to_cart\`, \`checkout_started\`,
+  \`purchase\` with revenue, \`refund_issued\`; use the funnel from product to
+  purchase.
+- **Lead generation or services** — \`form_submitted\`, \`lead_captured\`,
+  \`quote_requested\`, \`booking_confirmed\`; send the form name as a property.
+- **Content or marketplace** — page views, \`scroll_depth\`, \`search\`,
+  \`listing_viewed\`, \`contact_seller\`; use paths and properties to separate
+  content groups.
 
 ## Reliability: timeouts, retries and hot paths
 
@@ -552,6 +733,27 @@ ${bullet([
   "The business page still says “Waiting for your app” — the health check has not reached Atai. Confirm outbound HTTPS from your server and that you are calling the origin above.",
   "“Waiting for domain proof” — the application called successfully, but no domain is verified yet.",
 ])}
+
+### If the analytics page is still empty
+
+| What you see | What it usually means | What to do |
+| --- | --- | --- |
+| \`window.ataiAnalytics\` is \`undefined\` | The script did not load | Check the script URL, CSP, an ad blocker and Do Not Track. View source and confirm the \`<script>\` tag is present. |
+| No \`POST /api/analytics/collect\` in Network | Nothing was queued | Check \`data-atai-key\`; open the console and run the 60-second test. |
+| \`401\` from \`/api/analytics/collect\` | Wrong, revoked or non-publishable key | Create a browser key for this business and replace \`data-atai-key\`. |
+| \`403 ORIGIN_NOT_ALLOWED\` | The key's origin allowlist does not include this site | Recreate the key without an allowlist, or add the exact origin including \`https://\`. |
+| \`422\` | The batch is not valid | Run the simple 60-second test. If that works, inspect the event that added a non-scalar property or an over-long field. |
+| \`429\` | Rate limit | Wait and batch; do not loop. |
+| \`200\` with \`accepted: 0\` | Treated as a bot, opted out, or DNT | Check the user agent, \`ataiAnalytics.optOut()\` state and DNT. Only set \`data-atai-dnt="ignore"\` if your policy allows it. |
+| \`200\` with \`accepted > 0\`, but Atai is empty | Wrong business/project, or the wrong window | Confirm the key was created for this business, reload the analytics page and use the 30-day window. |
+| Only one \`page_view\` per visit | The snippet is on one page | Move it to the shared layout/head. |
+| Page views update, clicks and scroll do not | The page has no interactive/scrollable content, the content is in an iframe, or the script is blocked | Click a real button, scroll past 25%, check the \`collect\` request, and check CSP/ad-block. |
+| No \`page_leave\` | The tab is still open | Hide the tab or close it, wait five seconds, then reload Atai. |
+| No \`scroll_depth\` | The page did not scroll | Scroll past 25% on a page taller than the viewport. |
+| Funnel is empty | No step after the first was reached | Track at least two steps and send the action events. |
+| Retention is empty | No returning visitor in a later period | Wait for a later day or week; one visit cannot create a cohort. |
+| Counts look doubled | The snippet is installed twice | Remove the duplicate from the layout or the individual page. |
+| Revenue is zero | A conversion was sent without revenue | Send \`revenue: { amount, currency }\` in major units. |
 
 ## Reference
 

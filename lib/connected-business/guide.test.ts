@@ -112,6 +112,59 @@ describe("the SDK brief", () => {
     expect(text).toContain("POST /api/analytics/collect")
   })
 
+  it("covers the install locations a real founder is likely to use", () => {
+    const text = guide()
+
+    for (const stack of [
+      "Next.js App Router",
+      "Next.js Pages Router",
+      "Remix / React Router",
+      "Astro",
+      "SvelteKit",
+      "Laravel",
+      "Ruby on Rails",
+      "Django",
+      "WordPress",
+      "Shopify",
+      "Webflow",
+      "Squarespace",
+      "HubSpot",
+      "BigCommerce",
+      "Google Tag Manager",
+      "Consent manager",
+      "Native iOS / Android",
+    ]) {
+      expect(text).toContain(stack)
+    }
+    expect(text).toContain("find the one file that renders the document head")
+    expect(text).toContain("must never embed the runtime key")
+  })
+
+  it("gives a smoke test and a better-data playbook, not only tracking calls", () => {
+    const text = guide()
+
+    expect(text).toContain("Prove the browser path in 60 seconds")
+    expect(text).toContain("atai_setup_test")
+    expect(text).toContain("atai_server_test")
+    expect(text).toContain('"accepted":1')
+    expect(text).toContain("Events received")
+
+    expect(text).toContain("How to get better data")
+    expect(text).toContain("Name events for the question, not the click")
+    expect(text).toContain("Track the funnel in order")
+    expect(text).toContain("utm_source=newsletter")
+    expect(text).toContain("Never send email, name, phone")
+    expect(text).toContain("eventId")
+    expect(text).toContain("What to track for your business model")
+    expect(text).toContain("**SaaS**")
+    expect(text).toContain("**Ecommerce**")
+
+    expect(text).toContain("If the analytics page is still empty")
+    expect(text).toContain("ORIGIN_NOT_ALLOWED")
+    expect(text).toContain("accepted: 0")
+    expect(text).toContain("Counts look doubled")
+  })
+
   it("teaches correlation, idempotency and retry-safe usage", () => {
     const text = guide()
 

@@ -155,7 +155,7 @@ as exact.
   and optional conversions, and `BusinessAnalyticsView` shows the card only
   when a core signal is missing. That is how a founder sees that one visit is
   a working snippet installed on one page, not a finished measurement.
-- `lib/connected-business/guide.ts` — the downloaded brief (v1.4) is written
+- `lib/connected-business/guide.ts` — the downloaded brief (v1.5) is written
   for a coding agent. It maps every analytics method (`track`, `identify`,
   `summary`, `funnel`, `retention`, `timeline`, `query`, `health.check`) and
   every browser call (`track`, `conversion`, `identify`, `pageview`, `flush`,

@@ -49,7 +49,8 @@ export function SdkSetupCard({
         <Step index={2} title="Give the brief to your agent">
           <p className="text-sm leading-6 text-muted-foreground">
             Download the brief and follow it for detailed help. Say <em>“follow this brief”</em>; it names every file,
-            command and field, so the agent does not invent an integration of its own.
+            command and field, gives the install location for your stack, a 60-second test, and what to track for
+            better results, so the agent does not invent an integration of its own.
           </p>
         </Step>
         <Step index={3} title="Add the two keys when it finishes">
