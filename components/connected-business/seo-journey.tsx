@@ -694,6 +694,14 @@ export function SeoConversionJourney({
     throw new Error("The site read and assessment did not finish in time. Try again in a moment.")
   }
 
+  function isIntakeInProgress(error: unknown): boolean {
+    return (
+      error instanceof SeoRequestError &&
+      error.status === 409 &&
+      (error.body as { error?: { code?: string } } | null)?.error?.code === "INTAKE_IN_PROGRESS"
+    )
+  }
+
   function newAuditIntent(): string {
     return typeof crypto !== "undefined" && "randomUUID" in crypto
       ? crypto.randomUUID()
@@ -711,12 +719,21 @@ export function SeoConversionJourney({
     let phase: "reading" | "auditing" = "reading"
     setDeepRun({ stage: "reading", message: `Reading ${siteName} and refreshing the business assessment…` })
     try {
-      const started = await requestData<{ started: boolean }>(`/api/businesses/${businessId}/intake`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "reassess" }),
-      })
-      if (!started.started) toast.message("A read is already running — waiting for it to finish.")
+      try {
+        const started = await requestData<{ started: boolean }>(`/api/businesses/${businessId}/intake`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "reassess" }),
+        })
+        if (!started.started) toast.message("A read is already running — waiting for it to finish.")
+      } catch (error) {
+        // A run that has just written its failure can still hold the claim for a
+        // moment while it records the event and releases. Joining that run is
+        // better than telling the founder to wait and giving them no way to.
+        if (!isIntakeInProgress(error)) throw error
+        toast.message("A read is already running — waiting for it to finish.")
+        setDeepRun({ stage: "reading", message: `A read of ${siteName} is already running. Waiting for it to finish…` })
+      }
       await waitForIntake(
         reading?.capturedAt ?? 0,
         assessment?.generatedAt ?? 0,
