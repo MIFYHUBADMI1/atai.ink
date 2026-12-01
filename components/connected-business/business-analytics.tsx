@@ -1,3 +1,5 @@
+import type { ReactNode } from "react"
+
 import Link from "next/link"
 import {
   Activity,
@@ -11,6 +13,9 @@ import {
   Filter,
   Globe2,
   KeyRound,
+  Link2,
+  LogIn,
+  LogOut,
   Minus,
   MinusCircle,
   Monitor,
@@ -30,10 +35,10 @@ import {
   type BarDatum,
   type DonutSlice,
 } from "@/components/connected-business/analytics-charts"
+import { AudiencePanel } from "@/components/connected-business/audience-panel"
+import { EngagementBento } from "@/components/connected-business/engagement-bento"
 import { Chip, SectionCard, StatTile } from "@/components/connected-business/page-ui"
-import { VisitorCountriesList } from "@/components/connected-business/visitor-countries-list"
-import { buildVisitorCountryRows } from "@/components/connected-business/visitor-geo"
-import { VisitorWorldMap } from "@/components/connected-business/visitor-world-map"
+import { SessionExplorer } from "@/components/connected-business/session-explorer"
 import { collectorChecks, missingCollectorSignals, type CollectorCheck } from "@/lib/analytics/product/diagnostics"
 import type {
   ProductComparison,
@@ -70,10 +75,6 @@ function duration(ms?: number): string {
   const minutes = Math.floor(seconds / 60)
   const rest = seconds % 60
   return rest === 0 ? `${minutes}m` : `${minutes}m ${rest}s`
-}
-
-function stamp(ms: number): string {
-  return new Date(ms).toISOString().replace("T", " ").slice(0, 16)
 }
 
 function trendLabel(metric: ProductComparisonMetric): string {
@@ -667,124 +668,182 @@ function RevenueCard({ summary }: { summary: ProductSummary }) {
 }
 
 function AudienceCard({ summary }: { summary: ProductSummary }) {
-  const geoRows = buildVisitorCountryRows(summary.geo.countries, summary.visitors)
-  const hasEvents = summary.conversions.length > 0 || summary.customEvents.length > 0
-
   return (
     <SectionCard
       icon={Globe2}
       title="Audience and paths"
       description="Where visits happen, the routes they take, and the events the app records."
     >
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Where they are</p>
-          <span className="text-[10px] text-muted-foreground">visitors by country</span>
-        </div>
-        {geoRows.length === 0 ? (
-          <p className="mt-2 text-xs text-muted-foreground">No coarse geography was recorded in this window.</p>
-        ) : (
-          <div className="mt-3 grid gap-4 lg:grid-cols-[minmax(0,1fr)_250px]">
-            <div className="min-w-0 rounded-xl border border-border/70 bg-muted/10 p-2">
-              <VisitorWorldMap rows={geoRows} />
-            </div>
-            <VisitorCountriesList rows={geoRows} />
-          </div>
-        )}
-      </div>
-
-      <div className="mt-5 border-t border-border/70 pt-4">
-        <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">The usual paths</p>
-        {summary.journeys.length === 0 ? (
-          <p className="mt-2 text-xs text-muted-foreground">No repeated page sequence yet.</p>
-        ) : (
-          <ul className="mt-2 divide-y divide-border/70">
-            {summary.journeys.slice(0, 6).map((journey) => (
-              <li key={journey.steps.join(">")} className="flex min-w-0 items-center gap-3 py-2 text-xs">
-                <span className="min-w-0 flex-1 truncate font-mono" title={journey.steps.join(" → ")}>
-                  {journey.steps.join(" → ")}
-                </span>
-                <span className="shrink-0 tabular-nums text-muted-foreground">{journey.sessions}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      {hasEvents ? (
-        <div className="mt-4 border-t border-border/70 pt-3">
-          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Events and conversions</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {summary.conversions.map((event) => (
-              <Chip key={`conversion-${event.name}`} tone="success">
-                {event.name} · {event.count} conversion{event.count === 1 ? "" : "s"}
-              </Chip>
-            ))}
-            {summary.customEvents.map((event) => (
-              <Chip key={`event-${event.name}`}>
-                {event.name} · {event.count}
-              </Chip>
-            ))}
-          </div>
-        </div>
-      ) : null}
+      <AudiencePanel
+        countries={summary.geo.countries}
+        visitors={summary.visitors}
+        windowDays={summary.windowDays}
+        journeys={summary.journeys}
+        conversions={summary.conversions}
+        customEvents={summary.customEvents}
+      />
     </SectionCard>
   )
 }
 
-function TrafficDetailCard({ summary }: { summary: ProductSummary }) {
-  const hasDetail = summary.entryPages.length > 0 || summary.exitPages.length > 0 || summary.referrerUrls.length > 0
+type TrafficTone = "entry" | "exit" | "referrer"
+
+const TRAFFIC_TONES: Record<TrafficTone, string> = {
+  entry: "bg-emerald-500/15",
+  exit: "bg-amber-500/15",
+  referrer: "bg-sky-500/15",
+}
+
+const DOMAIN_TONES = [
+  "bg-sky-500/15 text-sky-700 dark:text-sky-400",
+  "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+  "bg-violet-500/15 text-violet-700 dark:text-violet-400",
+  "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+  "bg-rose-500/15 text-rose-700 dark:text-rose-400",
+]
+
+function domainTone(host: string): string {
+  const hash = [...host].reduce((sum, char) => sum + char.charCodeAt(0), 0)
+  return DOMAIN_TONES[hash % DOMAIN_TONES.length]
+}
+
+function DomainMark({ host }: { host: string }) {
+  const letter = host.replace(/^www\./, "").trim().charAt(0).toUpperCase() || "?"
   return (
-    <SectionCard
-      icon={Route}
-      title="Entry, exit and referrers"
-      description="The page a visit started on, the page it ended on, and the full referring address where one exists."
+    <span
+      aria-hidden
+      className={`grid size-5 shrink-0 place-items-center rounded-md text-[10px] font-semibold uppercase ${domainTone(host)}`}
     >
-      {!hasDetail ? (
-        <p className="text-sm text-muted-foreground">No page or referrer detail in this window yet.</p>
-      ) : (
-        <div className="grid gap-6 sm:grid-cols-2">
-          <div className="min-w-0">
-            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Entry pages</p>
-            <ul className="mt-2 divide-y divide-border/70">
-              {summary.entryPages.map((page) => (
-                <li key={`entry-${page.path}`} className="flex min-w-0 items-center gap-3 py-2 text-xs">
-                  <span className="min-w-0 flex-1 truncate font-mono">{page.path}</span>
-                  <span className="shrink-0 tabular-nums text-muted-foreground">{page.sessions}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="min-w-0">
-            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Exit pages</p>
-            <ul className="mt-2 divide-y divide-border/70">
-              {summary.exitPages.map((page) => (
-                <li key={`exit-${page.path}`} className="flex min-w-0 items-center gap-3 py-2 text-xs">
-                  <span className="min-w-0 flex-1 truncate font-mono">{page.path}</span>
-                  <span className="shrink-0 tabular-nums text-muted-foreground">{page.sessions}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="min-w-0 sm:col-span-2">
-            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Referrer addresses</p>
-            {summary.referrerUrls.length === 0 ? (
-              <p className="mt-2 text-xs text-muted-foreground">No external referrer was recorded.</p>
-            ) : (
-              <ul className="mt-2 divide-y divide-border/70">
-                {summary.referrerUrls.slice(0, 8).map((referrer) => (
-                  <li key={`${referrer.host}-${referrer.url}`} className="flex min-w-0 items-start gap-3 py-2 text-xs">
-                    <Globe2 className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                    <span className="min-w-0 flex-1 break-all">{referrer.url}</span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">{referrer.sessions}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+      {letter}
+    </span>
+  )
+}
+
+function ProgressRow({
+  tone,
+  label,
+  value,
+  ratio,
+  leading,
+}: {
+  tone: TrafficTone
+  label: string
+  value: number
+  ratio: number
+  leading?: ReactNode
+}) {
+  const width = Math.min(100, Math.max(0, ratio * 100))
+  return (
+    <li className="relative min-w-0 overflow-hidden rounded-lg">
+      <span
+        aria-hidden
+        className={`absolute inset-y-0 left-0 rounded-lg ${TRAFFIC_TONES[tone]}`}
+        style={{ width: `${width}%` }}
+      />
+      <div className="relative flex min-w-0 items-center gap-2 px-2.5 py-1.5 text-xs">
+        {leading}
+        <span className="min-w-0 flex-1 truncate font-mono" title={label}>
+          {label}
+        </span>
+        <span className="shrink-0 tabular-nums text-muted-foreground">
+          {value.toLocaleString("en-US")}
+          <span aria-hidden className="mx-1 text-muted-foreground/50">
+            •
+          </span>
+          {Math.round(ratio * 100)}%
+        </span>
+      </div>
+    </li>
+  )
+}
+
+function PagePathList({
+  pages,
+  tone,
+  empty,
+}: {
+  pages: ProductSummary["entryPages"]
+  tone: TrafficTone
+  empty: string
+}) {
+  const total = pages.reduce((sum, page) => sum + page.sessions, 0)
+  if (pages.length === 0) return <p className="text-xs text-muted-foreground">{empty}</p>
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {pages.map((page) => (
+        <ProgressRow
+          key={`${tone}-${page.path}`}
+          tone={tone}
+          label={page.path}
+          value={page.sessions}
+          ratio={total > 0 ? page.sessions / total : 0}
+        />
+      ))}
+    </ul>
+  )
+}
+
+function ReferrerList({ referrers }: { referrers: ProductSummary["referrerUrls"] }) {
+  if (referrers.length === 0) {
+    return (
+      <div className="flex flex-col items-start gap-2 rounded-xl border border-dashed border-border/70 bg-muted/10 p-4">
+        <span className="grid size-8 place-items-center rounded-lg bg-muted text-muted-foreground">
+          <Link2 className="size-4" aria-hidden />
+        </span>
+        <p className="text-sm font-medium text-foreground/80">No external referrers</p>
+        <p className="text-xs leading-5 text-muted-foreground">Visitors arrived directly or from untracked sources</p>
+      </div>
+    )
+  }
+
+  const total = referrers.reduce((sum, referrer) => sum + referrer.sessions, 0)
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {referrers.map((referrer) => (
+        <ProgressRow
+          key={`${referrer.host}-${referrer.url}`}
+          tone="referrer"
+          leading={<DomainMark host={referrer.host} />}
+          label={referrer.url}
+          value={referrer.sessions}
+          ratio={total > 0 ? referrer.sessions / total : 0}
+        />
+      ))}
+    </ul>
+  )
+}
+
+function TrafficDetailCard({ summary }: { summary: ProductSummary }) {
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-start gap-3">
+        <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15">
+          <Route className="size-4" aria-hidden />
+        </span>
+        <div className="min-w-0">
+          <h2 className="break-words text-base font-semibold tracking-tight sm:text-lg">Entry, exit and referrers</h2>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
+            The page a visit started on, the page it ended on, and the full referring address where one exists.
+          </p>
         </div>
-      )}
-    </SectionCard>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <SectionCard icon={LogIn} title="Entry pages" description="Share of visits by the page they started on.">
+          <PagePathList pages={summary.entryPages} tone="entry" empty="No entry page was recorded in this window." />
+        </SectionCard>
+        <SectionCard icon={LogOut} title="Exit pages" description="Share of visits by the page they ended on.">
+          <PagePathList pages={summary.exitPages} tone="exit" empty="No exit page was recorded in this window." />
+        </SectionCard>
+        <SectionCard
+          icon={Globe2}
+          title="Referrer addresses"
+          description="Share of referred visits by the full address they arrived from."
+        >
+          <ReferrerList referrers={summary.referrerUrls} />
+        </SectionCard>
+      </div>
+    </section>
   )
 }
 
@@ -799,107 +858,27 @@ function EngagementDetailCard({ summary }: { summary: ProductSummary }) {
     intent.averageScore > 0
 
   return (
-    <SectionCard
-      icon={MousePointerClick}
-      title="Engagement detail"
-      description="How far people read, which forms they finish, where they get stuck, and the zones they press most."
-    >
-      {!hasDetail ? (
-        <p className="text-sm text-muted-foreground">No scroll, form or click detail in this window yet.</p>
-      ) : (
-        <div className="grid gap-6 sm:grid-cols-2">
-          {scroll.byPage.length > 0 ? (
-            <div className="min-w-0">
-              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Scroll by page</p>
-              <ul className="mt-2 divide-y divide-border/70">
-                {scroll.byPage.slice(0, 5).map((page) => (
-                  <li key={`scroll-${page.path}`} className="flex min-w-0 items-center gap-3 py-2 text-xs">
-                    <span className="min-w-0 flex-1 truncate font-mono">{page.path}</span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">{page.averageDepth}% avg</span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">{page.samples} reads</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          {forms.length > 0 ? (
-            <div className="min-w-0">
-              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Forms</p>
-              <div className="mt-2 overflow-x-auto">
-                <table className="w-full min-w-[340px] border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-border/70 text-left text-muted-foreground">
-                      <th className="py-1.5 pr-2 font-medium">Form</th>
-                      <th className="py-1.5 pr-2 font-medium">Start</th>
-                      <th className="py-1.5 pr-2 font-medium">Sent</th>
-                      <th className="py-1.5 pr-2 font-medium">Left</th>
-                      <th className="py-1.5 font-medium">Done</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {forms.slice(0, 5).map((form) => (
-                      <tr key={form.id} className="border-b border-border/50 last:border-0">
-                        <td className="max-w-[10rem] truncate py-1.5 pr-2 font-mono" title={form.id}>{form.id}</td>
-                        <td className="py-1.5 pr-2 tabular-nums">{form.started}</td>
-                        <td className="py-1.5 pr-2 tabular-nums">{form.submitted}</td>
-                        <td className="py-1.5 pr-2 tabular-nums">{form.abandoned}</td>
-                        <td className="py-1.5 tabular-nums">{Math.round(form.completionRate * 100)}%</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ) : null}
-
-          {engagement.topRageTargets.length > 0 || engagement.topDeadTargets.length > 0 ? (
-            <div className="min-w-0">
-              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Friction</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {engagement.topRageTargets.slice(0, 4).map((target) => (
-                  <Chip key={`rage-${target.label}-${target.path}`} tone="warning">
-                    rage · {target.label} · {target.count}
-                  </Chip>
-                ))}
-                {engagement.topDeadTargets.slice(0, 4).map((target) => (
-                  <Chip key={`dead-${target.label}-${target.path}`} tone="danger">
-                    dead · {target.label} · {target.count}
-                  </Chip>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          {heatmap.length > 0 ? (
-            <div className="min-w-0">
-              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Hottest click zones</p>
-              <ul className="mt-2 divide-y divide-border/70">
-                {heatmap.slice(0, 5).map((cell) => (
-                  <li key={`heat-${cell.path}-${cell.xPct}-${cell.yPct}`} className="flex min-w-0 items-center gap-3 py-2 text-xs">
-                    <span className="min-w-0 flex-1 truncate font-mono">{cell.path}</span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">{cell.xPct}% / {cell.yPct}%</span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">{cell.count}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          {intent.averageScore > 0 ? (
-            <div className="min-w-0 sm:col-span-2">
-              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Intent</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <Chip tone="primary">average {intent.averageScore}</Chip>
-                <Chip tone="success">high {intent.high}</Chip>
-                <Chip tone="warning">medium {intent.medium}</Chip>
-                <Chip>low {intent.low}</Chip>
-              </div>
-            </div>
-          ) : null}
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-start gap-3">
+        <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15">
+          <MousePointerClick className="size-4" aria-hidden />
+        </span>
+        <div className="min-w-0">
+          <h2 className="break-words text-base font-semibold tracking-tight sm:text-lg">Engagement detail</h2>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
+            How far people read, which forms they finish, where they get stuck, and the zones they press most.
+          </p>
         </div>
+      </div>
+
+      {hasDetail ? (
+        <EngagementBento scroll={scroll} forms={forms} engagement={engagement} heatmap={heatmap} intent={intent} />
+      ) : (
+        <p className="rounded-2xl border border-dashed border-border/70 bg-card p-5 text-sm text-muted-foreground">
+          No scroll, form or click detail in this window yet.
+        </p>
       )}
-    </SectionCard>
+    </section>
   )
 }
 
@@ -908,48 +887,10 @@ function TimelineCard({ timeline }: { timeline: ProductTimelineSession[] }) {
     <SectionCard
       icon={Activity}
       title="Recent sessions"
-      description="A visit, event by event, in the order it happened. Open one to see the path."
+      description="Newest first. Open a session to replay it page by page, event by event."
+      actions={<Chip>{timeline.length} session{timeline.length === 1 ? "" : "s"}</Chip>}
     >
-      {timeline.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-border bg-background/40 p-4 text-sm leading-6 text-muted-foreground">
-          <span className="font-medium text-foreground">No sessions yet.</span> A session appears after the snippet
-          records the first page view.
-        </p>
-      ) : (
-        <div className="flex flex-col gap-2">
-          {timeline.map((session) => (
-            <details key={session.sessionId} className="group rounded-xl border border-border/70 bg-background/40">
-              <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 p-3 text-xs">
-                <span className="font-mono text-[11px] text-muted-foreground">{stamp(session.startedAt)}</span>
-                <span className="min-w-0 flex-1 break-words font-medium">
-                  {session.visitorId ?? session.userId ?? session.sessionId}
-                </span>
-                {session.channel ? <Chip>{session.channel}</Chip> : null}
-                <span className="tabular-nums text-muted-foreground">{session.events.length} events</span>
-                <span className="tabular-nums text-muted-foreground">intent {session.intentScore}</span>
-              </summary>
-              <ol className="border-t border-border/70 px-3 py-2">
-                {session.events.map((event, index) => (
-                  <li key={`${session.sessionId}-${event.timestamp}-${index}`} className="flex min-w-0 items-baseline gap-3 py-1 text-xs">
-                    <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
-                      {new Date(event.timestamp).toISOString().slice(11, 19)}
-                    </span>
-                    <span className="min-w-0 flex-1 break-words">
-                      {event.name}
-                      {event.path ? <span className="ml-1 font-mono text-muted-foreground">{event.path}</span> : null}
-                    </span>
-                    {event.revenueMinor && event.currency ? (
-                      <span className="shrink-0 tabular-nums text-emerald-700 dark:text-emerald-400">
-                        {money(event.revenueMinor, event.currency)}
-                      </span>
-                    ) : null}
-                  </li>
-                ))}
-              </ol>
-            </details>
-          ))}
-        </div>
-      )}
+      <SessionExplorer sessions={timeline} />
     </SectionCard>
   )
 }

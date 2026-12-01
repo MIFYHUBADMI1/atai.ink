@@ -59,6 +59,17 @@ export function formatVisitorShare(share: number): string {
   return share.toFixed(share >= 10 ? 0 : 1)
 }
 
+/**
+ * The country flag from its ISO code, as regional-indicator emoji. No sprite,
+ * no dependency, and an empty string for anything that is not two letters so
+ * an unknown country keeps its name instead of a broken glyph.
+ */
+export function flagEmoji(code: string): string {
+  const value = code.trim().toUpperCase()
+  if (!/^[A-Z]{2}$/.test(value)) return ""
+  return String.fromCodePoint(...[...value].map((char) => 0x1f1e6 + char.charCodeAt(0) - 65))
+}
+
 const VISITOR_NUMBER = new Intl.NumberFormat("en-US")
 
 /** Fixed locale so the server-rendered map and the hydrated browser agree. */

@@ -1,22 +1,78 @@
 "use client"
 
-import { geoCentroid } from "d3-geo"
+import { geoCentroid, geoGraticule10, geoOrthographic, geoPath } from "d3-geo"
 import { Minus, Plus, RotateCcw } from "lucide-react"
-import { useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react"
-import { ComposableMap, Geographies, Geography, Marker, Sphere, ZoomableGroup } from "react-simple-maps"
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { feature } from "topojson-client"
 import worldAtlas from "world-atlas/countries-110m.json"
 
+import { cn } from "@/lib/utils"
+
+import {
+  clampLatitude,
+  clampSpin,
+  clampZoom,
+  IDLE_DEGREES_PER_SECOND,
+  inertiaStep,
+  isFrontFacing,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  nearestMarker,
+  pulseOpacity,
+  pulseProgress,
+  pulseRadius,
+  spikeHeight,
+  wrapLongitude,
+  type ProjectedMarker,
+} from "./globe-physics"
 import { formatVisitorCount, formatVisitorShare, normalizeCountryId, type VisitorCountryRow } from "./visitor-geo"
 
-const worldGeography = worldAtlas as unknown as ComponentProps<typeof Geographies>["geography"]
+interface WorldFeature {
+  id?: string | number
+  properties?: { name?: string } | null
+  geometry: unknown
+}
 
-const MAP_WIDTH = 800
-const MAP_HEIGHT = 400
-const MIN_ZOOM = 1
-const MAX_ZOOM = 4
+const topology = worldAtlas as unknown as { objects: { countries: unknown } }
+const world = feature(topology as never, topology.objects.countries as never) as unknown as {
+  features: WorldFeature[]
+}
+const worldFeatures: WorldFeature[] = world.features
 
-interface HoverState {
-  key: string
+const featureById = new Map<string, WorldFeature>()
+const centroidById = new Map<string, [number, number]>()
+for (const item of worldFeatures) {
+  const id = normalizeCountryId(item.id)
+  if (!id) continue
+  featureById.set(id, item)
+  const centroid = geoCentroid(item as unknown as Parameters<typeof geoCentroid>[0])
+  if (Number.isFinite(centroid[0]) && Number.isFinite(centroid[1])) centroidById.set(id, centroid)
+}
+
+const TAU = Math.PI * 2
+
+/**
+ * The globe is a lit surface, not a flat map with pins on it. The land is a dot
+ * matrix, traffic countries glow in solid cyan, spikes stand up from the
+ * surface, and the whole sphere is draggable with weight: momentum, damping and
+ * a slow idle spin. Everything is drawn on a canvas so rotation stays smooth.
+ */
+const GLOBE = {
+  land: "#16283d",
+  border: "rgba(120,170,220,0.34)",
+  dot: "rgba(158,203,255,0.42)",
+  accent: "#22d3ee",
+  accentHot: "#e0f2fe",
+} as const
+
+function visitorFill(ratio: number): string {
+  const clamped = Math.max(0, Math.min(1, ratio))
+  const lightness = Math.round(24 + 48 * Math.pow(clamped, 0.65))
+  return `hsl(188 85% ${lightness}%)`
+}
+
+interface TooltipState {
+  code: string
   name: string
   visitors: number
   share: number
@@ -24,223 +80,543 @@ interface HoverState {
   y: number
 }
 
-interface TooltipTarget {
-  key: string
+interface Marker extends ProjectedMarker {
+  tipY: number
   name: string
   visitors: number
   share: number
 }
 
-function featureNameOf(geography: { properties?: unknown }): string | undefined {
-  const properties = geography.properties as { name?: string } | undefined
-  return properties?.name
-}
-
-function centroidOf(geography: unknown): [number, number] | undefined {
-  const centroid = geoCentroid(geography as Parameters<typeof geoCentroid>[0])
-  if (!Number.isFinite(centroid[0]) || !Number.isFinite(centroid[1])) return undefined
-  return centroid
-}
-
-/**
- * Choropleth world map for visitor countries. Shading is the visitor volume;
- * pins mark the same hotspots so small countries stay visible. The map is
- * presentation only — it reads the rows built by `buildVisitorCountryRows`.
- */
-export function VisitorWorldMap({ rows }: { rows: VisitorCountryRow[] }) {
-  const [hovered, setHovered] = useState<HoverState | null>(null)
-  const [zoom, setZoom] = useState(MIN_ZOOM)
-  const [center, setCenter] = useState<[number, number]>([0, 0])
+export function VisitorWorldMap({
+  rows,
+  activeCode,
+  selectedCode,
+  onHover,
+  onSelect,
+}: {
+  rows: VisitorCountryRow[]
+  activeCode?: string | null
+  selectedCode?: string | null
+  onHover?: (code: string | null) => void
+  onSelect?: (code: string) => void
+}) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [tooltip, setTooltip] = useState<TooltipState | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const [zoom, setZoom] = useState(MIN_ZOOM)
 
-  const maxVisitors = Math.max(1, ...rows.map((row) => row.visitors))
-  const rowById = useMemo(() => {
-    const map = new Map<string, VisitorCountryRow>()
-    for (const row of rows) {
-      if (row.numericId) map.set(row.numericId, row)
-    }
-    return map
+  const rowsRef = useRef(rows)
+  const activeRef = useRef<string | null>(null)
+  const selectedRef = useRef<string | null>(null)
+  const zoomRef = useRef(MIN_ZOOM)
+  const hoverRef = useRef(false)
+  const hoverCodeRef = useRef<string | null>(null)
+  const markersRef = useRef<Marker[]>([])
+  const rotationRef = useRef({ lambda: -12, phi: 14 })
+  const velocityRef = useRef({ lambda: 0, phi: 0 })
+  const dragRef = useRef({ active: false, pointerId: -1, x: 0, y: 0, last: 0, moved: 0 })
+  const lastActiveRef = useRef(0)
+  const visibleRef = useRef(true)
+  const reducedRef = useRef(false)
+  const sizeRef = useRef({ width: 0, height: 0 })
+  const onHoverRef = useRef(onHover)
+  const onSelectRef = useRef(onSelect)
+
+  useEffect(() => {
+    rowsRef.current = rows
   }, [rows])
+  useEffect(() => {
+    activeRef.current = activeCode ?? null
+  }, [activeCode])
+  useEffect(() => {
+    selectedRef.current = selectedCode ?? null
+  }, [selectedCode])
+  useEffect(() => {
+    onHoverRef.current = onHover
+    onSelectRef.current = onSelect
+  }, [onHover, onSelect])
 
-  function showTooltip(target: TooltipTarget, event: { clientX: number; clientY: number }) {
-    const rect = containerRef.current?.getBoundingClientRect()
-    if (!rect) return
-    const x = Math.min(Math.max(event.clientX - rect.left, 100), Math.max(100, rect.width - 100))
-    const y = Math.max(event.clientY - rect.top, 84)
-    setHovered({ ...target, x, y })
+  const changeZoom = useCallback((next: number) => {
+    const value = clampZoom(next)
+    zoomRef.current = value
+    setZoom(value)
+  }, [])
+
+  const resetView = useCallback(() => {
+    rotationRef.current = { lambda: -12, phi: 14 }
+    velocityRef.current = { lambda: 0, phi: 0 }
+    changeZoom(MIN_ZOOM)
+  }, [changeZoom])
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const container = containerRef.current
+    if (!canvas || !container) return
+    const ctx = canvas.getContext("2d")
+    if (!ctx) return
+
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)")
+    reducedRef.current = media.matches
+    const onMediaChange = () => {
+      reducedRef.current = media.matches
+    }
+    media.addEventListener("change", onMediaChange)
+
+    const projection = geoOrthographic().clipAngle(90).precision(0.4)
+    const path = geoPath(projection, ctx)
+    const graticule = geoGraticule10()
+
+    const dotCanvas = document.createElement("canvas")
+    dotCanvas.width = 6
+    dotCanvas.height = 6
+    const dotCtx = dotCanvas.getContext("2d")
+    if (dotCtx) {
+      dotCtx.fillStyle = GLOBE.dot
+      dotCtx.beginPath()
+      dotCtx.arc(3, 3, 1.15, 0, TAU)
+      dotCtx.fill()
+    }
+    const dotPattern = ctx.createPattern(dotCanvas, "repeat")
+
+    const resize = () => {
+      const rect = container.getBoundingClientRect()
+      const dpr = Math.min(2, window.devicePixelRatio || 1)
+      sizeRef.current = { width: Math.max(1, rect.width), height: Math.max(1, rect.height) }
+      canvas.width = Math.round(rect.width * dpr)
+      canvas.height = Math.round(rect.height * dpr)
+      canvas.style.width = `${rect.width}px`
+      canvas.style.height = `${rect.height}px`
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    }
+    resize()
+    const observer = new ResizeObserver(resize)
+    observer.observe(container)
+
+    const visibility = new IntersectionObserver(
+      (entries) => {
+        visibleRef.current = entries[0]?.isIntersecting ?? true
+      },
+      { threshold: 0.05 },
+    )
+    visibility.observe(container)
+
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey) return
+      event.preventDefault()
+      changeZoom(zoomRef.current * (event.deltaY > 0 ? 0.92 : 1.08))
+    }
+    canvas.addEventListener("wheel", onWheel, { passive: false })
+
+    const draw = (now: number) => {
+      const { width, height } = sizeRef.current
+      if (width < 2 || height < 2) return
+      ctx.clearRect(0, 0, width, height)
+
+      const cx = width / 2
+      const cy = height / 2
+      const radius = Math.max(40, Math.min(width, height) / 2 - 24)
+      const zoomLevel = zoomRef.current
+      const rotation = rotationRef.current
+      projection
+        .translate([cx, cy])
+        .scale(radius * zoomLevel)
+        .rotate([rotation.lambda, rotation.phi, 0])
+
+      const halo = ctx.createRadialGradient(cx, cy, radius * 0.86, cx, cy, radius * 1.22)
+      halo.addColorStop(0, "rgba(34,211,238,0.30)")
+      halo.addColorStop(0.45, "rgba(34,211,238,0.10)")
+      halo.addColorStop(1, "rgba(34,211,238,0)")
+      ctx.fillStyle = halo
+      ctx.beginPath()
+      ctx.arc(cx, cy, radius * 1.22, 0, TAU)
+      ctx.fill()
+
+      const ocean = ctx.createRadialGradient(cx - radius * 0.35, cy - radius * 0.42, radius * 0.05, cx, cy, radius)
+      ocean.addColorStop(0, "#123a52")
+      ocean.addColorStop(0.5, "#0a2033")
+      ocean.addColorStop(1, "#040b16")
+      ctx.beginPath()
+      ctx.arc(cx, cy, radius, 0, TAU)
+      ctx.fillStyle = ocean
+      ctx.fill()
+
+      ctx.beginPath()
+      path(graticule)
+      ctx.strokeStyle = "rgba(56,189,248,0.14)"
+      ctx.lineWidth = 0.6
+      ctx.stroke()
+
+      const rowsNow = rowsRef.current
+      const rowById = new Map<string, VisitorCountryRow>()
+      for (const row of rowsNow) if (row.numericId) rowById.set(row.numericId, row)
+      const maxVisitors = Math.max(1, ...rowsNow.map((row) => row.visitors))
+      const active = hoverCodeRef.current ?? activeRef.current ?? selectedRef.current
+      const activeRow = active ? rowsNow.find((row) => row.code === active) : undefined
+
+      ctx.beginPath()
+      for (const item of worldFeatures) path(item as unknown as Parameters<typeof path>[0])
+      ctx.fillStyle = GLOBE.land
+      ctx.fill()
+
+      if (dotPattern) {
+        ctx.save()
+        ctx.beginPath()
+        for (const item of worldFeatures) {
+          const id = normalizeCountryId(item.id)
+          if (id && rowById.has(id)) continue
+          path(item as unknown as Parameters<typeof path>[0])
+        }
+        ctx.clip()
+        ctx.fillStyle = dotPattern
+        ctx.fillRect(0, 0, width, height)
+        ctx.restore()
+      }
+
+      ctx.beginPath()
+      for (const item of worldFeatures) path(item as unknown as Parameters<typeof path>[0])
+      ctx.strokeStyle = GLOBE.border
+      ctx.lineWidth = 0.45
+      ctx.stroke()
+
+      for (const row of rowsNow) {
+        if (!row.numericId) continue
+        const item = featureById.get(row.numericId)
+        if (!item) continue
+        ctx.beginPath()
+        path(item as unknown as Parameters<typeof path>[0])
+        ctx.fillStyle = visitorFill(row.visitors / maxVisitors)
+        ctx.fill()
+        ctx.strokeStyle = "rgba(207,250,254,0.35)"
+        ctx.lineWidth = 0.5
+        ctx.stroke()
+      }
+
+      if (activeRow?.numericId) {
+        const item = featureById.get(activeRow.numericId)
+        if (item) {
+          ctx.save()
+          ctx.beginPath()
+          path(item as unknown as Parameters<typeof path>[0])
+          ctx.fillStyle = "rgba(165,243,252,0.55)"
+          ctx.shadowColor = GLOBE.accent
+          ctx.shadowBlur = 16
+          ctx.fill()
+          ctx.shadowBlur = 0
+          ctx.strokeStyle = GLOBE.accentHot
+          ctx.lineWidth = 1.2
+          ctx.stroke()
+          ctx.restore()
+        }
+      }
+
+      ctx.save()
+      ctx.beginPath()
+      ctx.arc(cx, cy, radius, 0, TAU)
+      ctx.clip()
+      const sun = ctx.createRadialGradient(
+        cx - radius * 0.45,
+        cy - radius * 0.5,
+        radius * 0.05,
+        cx - radius * 0.45,
+        cy - radius * 0.5,
+        radius * 1.05,
+      )
+      sun.addColorStop(0, "rgba(186,230,253,0.16)")
+      sun.addColorStop(0.6, "rgba(186,230,253,0.03)")
+      sun.addColorStop(1, "rgba(186,230,253,0)")
+      ctx.fillStyle = sun
+      ctx.fillRect(0, 0, width, height)
+      const night = ctx.createRadialGradient(
+        cx + radius * 0.75,
+        cy + radius * 0.7,
+        radius * 0.1,
+        cx + radius * 0.75,
+        cy + radius * 0.7,
+        radius * 1.35,
+      )
+      night.addColorStop(0, "rgba(2,6,12,0.52)")
+      night.addColorStop(0.55, "rgba(2,6,12,0.26)")
+      night.addColorStop(1, "rgba(2,6,12,0)")
+      ctx.fillStyle = night
+      ctx.fillRect(0, 0, width, height)
+      ctx.restore()
+
+      ctx.beginPath()
+      ctx.arc(cx, cy, radius, 0, TAU)
+      ctx.strokeStyle = "rgba(103,232,249,0.6)"
+      ctx.lineWidth = 1.4
+      ctx.shadowColor = GLOBE.accent
+      ctx.shadowBlur = 14
+      ctx.stroke()
+      ctx.shadowBlur = 0
+
+      const markers: Marker[] = []
+      rowsNow.forEach((row, index) => {
+        if (!row.numericId) return
+        const coordinate = centroidById.get(row.numericId)
+        if (!coordinate) return
+        if (!isFrontFacing(coordinate, rotation.lambda, rotation.phi)) return
+        const point = projection(coordinate)
+        if (!point) return
+        const [x, y] = point
+        const ratio = row.visitors / maxVisitors
+        const isActive = active === row.code
+        const spike = spikeHeight(row.visitors, maxVisitors, zoomLevel)
+        const tipY = y - spike
+        markers.push({ code: row.code, x, y, tipY, name: row.name, visitors: row.visitors, share: row.share })
+
+        if (isActive || index < 3) {
+          for (let ring = 0; ring < 2; ring += 1) {
+            const progress = pulseProgress(now, 2400, index * 0.17 + ring * 0.5)
+            ctx.beginPath()
+            ctx.arc(x, y, pulseRadius(progress, 3, 18), 0, TAU)
+            ctx.strokeStyle = `rgba(103,232,249,${pulseOpacity(progress).toFixed(3)})`
+            ctx.lineWidth = 1
+            ctx.stroke()
+          }
+        }
+
+        ctx.beginPath()
+        ctx.arc(x, y, 6 + 3 * Math.sqrt(ratio), 0, TAU)
+        ctx.fillStyle = "rgba(34,211,238,0.16)"
+        ctx.fill()
+
+        ctx.beginPath()
+        ctx.arc(x, y, 2 + 2.4 * Math.sqrt(ratio), 0, TAU)
+        ctx.fillStyle = isActive ? GLOBE.accentHot : "rgba(224,242,254,0.9)"
+        ctx.shadowColor = GLOBE.accent
+        ctx.shadowBlur = isActive ? 14 : 7
+        ctx.fill()
+        ctx.shadowBlur = 0
+
+        if (spike > 0) {
+          const stem = ctx.createLinearGradient(x, y, x, tipY)
+          stem.addColorStop(0, "rgba(34,211,238,0.10)")
+          stem.addColorStop(1, "rgba(224,242,254,0.9)")
+          ctx.beginPath()
+          ctx.moveTo(x, y)
+          ctx.lineTo(x, tipY)
+          ctx.strokeStyle = stem
+          ctx.lineWidth = isActive ? 2.4 : 1.5
+          ctx.stroke()
+
+          ctx.beginPath()
+          ctx.arc(x, tipY, isActive ? 3.2 : 2.1, 0, TAU)
+          ctx.fillStyle = GLOBE.accentHot
+          ctx.shadowColor = GLOBE.accent
+          ctx.shadowBlur = 8
+          ctx.fill()
+          ctx.shadowBlur = 0
+        }
+
+        if (isActive) {
+          ctx.font = "600 11px ui-sans-serif, system-ui, -apple-system, sans-serif"
+          ctx.textAlign = "center"
+          ctx.lineWidth = 3
+          ctx.strokeStyle = "rgba(3,10,20,0.9)"
+          ctx.strokeText(row.name, x, tipY - 8)
+          ctx.fillStyle = GLOBE.accentHot
+          ctx.fillText(row.name, x, tipY - 8)
+        }
+      })
+      markersRef.current = markers
+    }
+
+    let raf = 0
+    let last = performance.now()
+    let lastDraw = 0
+
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick)
+      const dt = Math.min(48, Math.max(0, now - last))
+      last = now
+      if (!visibleRef.current || document.hidden) return
+
+      const rotation = rotationRef.current
+      const velocity = velocityRef.current
+      const draggingNow = dragRef.current.active
+      const settled = Math.abs(velocity.lambda) < 1 && Math.abs(velocity.phi) < 1
+
+      if (!draggingNow && !settled) {
+        rotation.lambda = wrapLongitude(rotation.lambda + (velocity.lambda * dt) / 1000)
+        rotation.phi = clampLatitude(rotation.phi + (velocity.phi * dt) / 1000)
+        velocity.lambda = inertiaStep(velocity.lambda, dt)
+        velocity.phi = inertiaStep(velocity.phi, dt)
+      } else if (!draggingNow && !hoverRef.current && !reducedRef.current && now - lastActiveRef.current > 900) {
+        rotation.lambda = wrapLongitude(rotation.lambda + (IDLE_DEGREES_PER_SECOND * dt) / 1000)
+      }
+
+      if (draggingNow || now - lastDraw >= 32) {
+        draw(now)
+        lastDraw = now
+      }
+    }
+    raf = requestAnimationFrame(tick)
+
+    return () => {
+      cancelAnimationFrame(raf)
+      observer.disconnect()
+      visibility.disconnect()
+      media.removeEventListener("change", onMediaChange)
+      canvas.removeEventListener("wheel", onWheel)
+    }
+  }, [changeZoom])
+
+  function handlePointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      // A synthetic or already-released pointer cannot be captured; dragging still works.
+    }
+    dragRef.current = {
+      active: true,
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      last: performance.now(),
+      moved: 0,
+    }
+    velocityRef.current = { lambda: 0, phi: 0 }
+    lastActiveRef.current = performance.now()
+    setDragging(true)
   }
 
-  function hideTooltip(key: string) {
-    setHovered((current) => (current?.key === key ? null : current))
+  function handlePointerMove(event: ReactPointerEvent<HTMLCanvasElement>) {
+    const rect = event.currentTarget.getBoundingClientRect()
+    const x = event.clientX - rect.left
+    const y = event.clientY - rect.top
+    const drag = dragRef.current
+
+    if (drag.active) {
+      const dx = event.clientX - drag.x
+      const dy = event.clientY - drag.y
+      const now = performance.now()
+      const dt = Math.max(8, now - drag.last)
+      const rotation = rotationRef.current
+      rotation.lambda = wrapLongitude(rotation.lambda + dx * 0.28)
+      rotation.phi = clampLatitude(rotation.phi - dy * 0.24)
+      velocityRef.current = {
+        lambda: clampSpin(((dx * 0.28) / dt) * 1000 * 0.55),
+        phi: clampSpin(((-dy * 0.24) / dt) * 1000 * 0.55),
+      }
+      drag.x = event.clientX
+      drag.y = event.clientY
+      drag.last = now
+      drag.moved += Math.abs(dx) + Math.abs(dy)
+      lastActiveRef.current = now
+      return
+    }
+
+    const code = nearestMarker(markersRef.current, x, y, 18)
+    if (code !== hoverCodeRef.current) {
+      hoverCodeRef.current = code
+      onHoverRef.current?.(code)
+      const marker = markersRef.current.find((item) => item.code === code)
+      setTooltip(
+        marker
+          ? { code: marker.code, name: marker.name, visitors: marker.visitors, share: marker.share, x: marker.x, y: marker.tipY }
+          : null,
+      )
+    }
   }
 
-  function zoomIn() {
-    setZoom(Math.min(MAX_ZOOM, Math.round((zoom + 0.5) * 10) / 10))
+  function handlePointerUp(event: ReactPointerEvent<HTMLCanvasElement>) {
+    const drag = dragRef.current
+    drag.active = false
+    setDragging(false)
+    lastActiveRef.current = performance.now()
+    try {
+      if (drag.pointerId >= 0 && event.currentTarget.hasPointerCapture(drag.pointerId)) {
+        event.currentTarget.releasePointerCapture(drag.pointerId)
+      }
+    } catch {
+      // Capture was never taken, nothing to release.
+    }
+    drag.pointerId = -1
+    if (drag.moved < 6) {
+      const rect = event.currentTarget.getBoundingClientRect()
+      const code = nearestMarker(markersRef.current, event.clientX - rect.left, event.clientY - rect.top, 18)
+      if (code) onSelectRef.current?.(code)
+    }
   }
 
-  function zoomOut() {
-    const next = Math.max(MIN_ZOOM, Math.round((zoom - 0.5) * 10) / 10)
-    setZoom(next)
-    if (next === MIN_ZOOM) setCenter([0, 0])
+  function handlePointerEnter() {
+    hoverRef.current = true
+    lastActiveRef.current = performance.now()
   }
 
-  function resetView() {
-    setZoom(MIN_ZOOM)
-    setCenter([0, 0])
+  function handlePointerLeave() {
+    hoverRef.current = false
+    hoverCodeRef.current = null
+    setTooltip(null)
+    onHoverRef.current?.(null)
   }
-
-  const isReset = zoom === MIN_ZOOM && center[0] === 0 && center[1] === 0
 
   return (
-    <div ref={containerRef} className="relative w-full">
-      <ComposableMap
-        width={MAP_WIDTH}
-        height={MAP_HEIGHT}
-        projection="geoEqualEarth"
-        projectionConfig={{ scale: 145 }}
-        className="h-auto w-full"
-        aria-label="World map of visitors by country"
-      >
-        <Sphere id="atai-visitor-map-sphere" fill="var(--muted)" fillOpacity={0.18} stroke="var(--border)" strokeWidth={0.5} />
-        <ZoomableGroup
-          center={center}
-          zoom={zoom}
-          minZoom={MIN_ZOOM}
-          maxZoom={MAX_ZOOM}
-          filterZoomEvent={(event) => event.type === "mousedown" || event.type === "mousemove" || event.type === "mouseup"}
-          onMoveEnd={({ coordinates, zoom: nextZoom }) => {
-            if (coordinates) setCenter(coordinates)
-            if (nextZoom !== undefined) setZoom(nextZoom)
-          }}
-        >
-          <Geographies geography={worldGeography}>
-            {({ geographies }) => {
-              const centroids = new Map<string, [number, number]>()
-              for (const geography of geographies) {
-                const id = normalizeCountryId(geography.id)
-                if (!id || !rowById.has(id)) continue
-                const centroid = centroidOf(geography)
-                if (centroid) centroids.set(id, centroid)
-              }
+    <div className="relative w-full">
+      <div ref={containerRef} className="relative h-[300px] sm:h-[360px] lg:h-[420px]">
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label="World map of visitors by country"
+          className={cn(
+            "block h-full w-full touch-pan-y select-none rounded-xl",
+            dragging ? "cursor-grabbing" : "cursor-grab",
+          )}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onPointerEnter={handlePointerEnter}
+          onPointerLeave={handlePointerLeave}
+        />
 
-              return (
-                <>
-                  {geographies.map((geography) => {
-                    const featureId = normalizeCountryId(geography.id)
-                    const row = featureId ? rowById.get(featureId) : undefined
-                    const featureName = featureNameOf(geography)
-                    const key = featureId ? `id:${featureId}` : `name:${featureName ?? "unknown"}`
-                    const isHovered = hovered?.key === key
-                    const ratio = row ? row.visitors / maxVisitors : 0
-                    const fillOpacity = row ? (isHovered ? 0.95 : 0.24 + 0.7 * ratio) : isHovered ? 0.62 : 0.42
+        <div className="absolute right-2 top-2 z-10 flex flex-col gap-1">
+          <MapControl label="Zoom in" onClick={() => changeZoom(zoomRef.current * 1.15)} disabled={zoom >= MAX_ZOOM}>
+            <Plus className="size-3.5" />
+          </MapControl>
+          <MapControl label="Zoom out" onClick={() => changeZoom(zoomRef.current / 1.15)} disabled={zoom <= MIN_ZOOM}>
+            <Minus className="size-3.5" />
+          </MapControl>
+          <MapControl label="Reset map" onClick={resetView} disabled={zoom === MIN_ZOOM}>
+            <RotateCcw className="size-3.5" />
+          </MapControl>
+        </div>
 
-                    return (
-                      <Geography
-                        key={key}
-                        geography={geography}
-                        fill={row ? "var(--primary)" : "var(--muted)"}
-                        fillOpacity={fillOpacity}
-                        stroke={isHovered ? "var(--foreground)" : "var(--border)"}
-                        strokeWidth={isHovered ? 0.9 : 0.4}
-                        strokeLinejoin="round"
-                        style={{ outline: "none", cursor: "pointer", transition: "fill-opacity 120ms ease" }}
-                        onMouseEnter={(event) =>
-                          showTooltip(
-                            {
-                              key,
-                              name: row?.name ?? featureName ?? "Unknown country",
-                              visitors: row?.visitors ?? 0,
-                              share: row?.share ?? 0,
-                            },
-                            event,
-                          )
-                        }
-                        onMouseLeave={() => hideTooltip(key)}
-                      />
-                    )
-                  })}
+        {tooltip ? (
+          <div
+            role="tooltip"
+            className="pointer-events-none absolute z-20 w-48 rounded-xl border border-cyan-400/20 bg-[#061321]/95 p-3 text-xs text-cyan-50 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.8)] backdrop-blur"
+            style={{ left: tooltip.x, top: tooltip.y, transform: "translate(-50%, calc(-100% - 10px))" }}
+          >
+            <p className="break-words font-medium">{tooltip.name}</p>
+            <dl className="mt-1.5 space-y-1 text-cyan-100/60">
+              <div className="flex items-center justify-between gap-3">
+                <dt>Visitors</dt>
+                <dd className="font-medium tabular-nums text-cyan-50">{formatVisitorCount(tooltip.visitors)}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt>Share</dt>
+                <dd className="font-medium tabular-nums text-cyan-50">{formatVisitorShare(tooltip.share)}%</dd>
+              </div>
+            </dl>
+          </div>
+        ) : null}
 
-                  {rows.map((row) => {
-                    if (!row.numericId) return null
-                    const centroid = centroids.get(row.numericId)
-                    if (!centroid) return null
-
-                    const key = `id:${row.numericId}`
-                    const isHovered = hovered?.key === key
-                    const ratio = row.visitors / maxVisitors
-                    const dot = 2.6 + 3.2 * Math.sqrt(ratio)
-                    const halo = dot * 2.4
-
-                    return (
-                      <Marker key={`marker-${row.code}`} coordinates={centroid}>
-                        <g
-                          style={{ cursor: "pointer" }}
-                          onMouseEnter={(event) =>
-                            showTooltip(
-                              { key, name: row.name, visitors: row.visitors, share: row.share },
-                              event,
-                            )
-                          }
-                          onMouseLeave={() => hideTooltip(key)}
-                        >
-                          <circle r={halo} fill="var(--primary)" fillOpacity={isHovered ? 0.3 : 0.16} />
-                          <circle
-                            r={dot}
-                            fill="var(--primary)"
-                            fillOpacity={isHovered ? 1 : 0.85}
-                            stroke="var(--background)"
-                            strokeWidth={1.1}
-                          />
-                        </g>
-                      </Marker>
-                    )
-                  })}
-                </>
-              )
-            }}
-          </Geographies>
-        </ZoomableGroup>
-      </ComposableMap>
-
-      <div className="absolute right-2 top-2 z-10 flex flex-col gap-1">
-        <MapControl label="Zoom in" onClick={zoomIn} disabled={zoom >= MAX_ZOOM}>
-          <Plus className="size-3.5" />
-        </MapControl>
-        <MapControl label="Zoom out" onClick={zoomOut} disabled={zoom <= MIN_ZOOM}>
-          <Minus className="size-3.5" />
-        </MapControl>
-        <MapControl label="Reset map" onClick={resetView} disabled={isReset}>
-          <RotateCcw className="size-3.5" />
-        </MapControl>
       </div>
 
-      {hovered ? (
-        <div
-          role="tooltip"
-          className="pointer-events-none absolute z-20 w-44 rounded-xl border border-border bg-card/95 p-3 text-xs shadow-xl backdrop-blur"
-          style={{ left: hovered.x, top: hovered.y, transform: "translate(-50%, calc(-100% - 10px))" }}
-        >
-          <p className="break-words font-medium text-foreground">{hovered.name}</p>
-          <dl className="mt-1.5 space-y-1 text-muted-foreground">
-            <div className="flex items-center justify-between gap-3">
-              <dt>Visitors</dt>
-              <dd className="font-medium tabular-nums text-foreground">{formatVisitorCount(hovered.visitors)}</dd>
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <dt>Share</dt>
-              <dd className="font-medium tabular-nums text-foreground">{formatVisitorShare(hovered.share)}%</dd>
-            </div>
-          </dl>
-        </div>
-      ) : null}
-
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-1 text-[10px] text-cyan-100/50">
         <span className="inline-flex items-center gap-1.5">
           <span>Fewer</span>
-          <span className="h-1.5 w-20 rounded-full bg-gradient-to-r from-primary/20 to-primary" aria-hidden />
+          <span
+            className="h-1.5 w-20 rounded-full"
+            style={{ background: `linear-gradient(to right, ${visitorFill(0)}, ${visitorFill(0.55)}, ${visitorFill(1)})` }}
+            aria-hidden
+          />
           <span>More visitors</span>
         </span>
-        <span>Drag to pan · use the controls to zoom</span>
+        <span>Drag to spin · scroll to zoom</span>
       </div>
     </div>
   )
@@ -263,7 +639,11 @@ function MapControl({
       aria-label={label}
       onClick={onClick}
       disabled={disabled}
-      className="grid size-7 place-items-center rounded-lg border border-border bg-card/95 text-muted-foreground shadow-sm backdrop-blur transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-40"
+      className={cn(
+        "grid size-7 place-items-center rounded-lg border border-cyan-300/20 bg-[#0a1a2c]/90 text-cyan-100/70 shadow-sm backdrop-blur transition-colors",
+        "hover:border-cyan-300/40 hover:text-cyan-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/40",
+        "disabled:cursor-not-allowed disabled:opacity-30",
+      )}
     >
       {children}
     </button>

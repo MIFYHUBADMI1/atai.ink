@@ -129,13 +129,18 @@ describe("BusinessAnalyticsView", () => {
     expect(html).toContain("Do they come back?")
     expect(html).toContain("2026-W20")
     expect(html).toContain("Recent sessions")
+    expect(html).toContain("#s1")
+    expect(html).toContain("Nov 20, 2026 • 10:00")
+    expect(html).toContain("1 action")
     expect(html).toContain("19.99 USD")
     expect(html).toContain("Entry, exit and referrers")
     expect(html).toContain("https://google.com/search?q=atai")
     expect(html).toContain("Engagement detail")
     expect(html).toContain("Scroll by page")
     expect(html).toContain("checkout")
-    expect(html).toContain("average 70")
+    expect(html).toContain("High intent")
+    expect(html).toContain("Average intent score 70 out of 100")
+    expect(html).toContain("Hottest click zones")
     expect(html).toContain("Export CSV")
     expect(html).not.toContain("Only part of the visit is arriving")
   })
@@ -213,5 +218,60 @@ describe("BusinessAnalyticsView", () => {
     expect(html).toContain("Create a browser key")
     expect(html).not.toContain("Where they drop off")
     expect(html).not.toContain("Traffic over time")
+  })
+
+  it("renders entry and exit pages as ranked progress rows with a count and share", () => {
+    const html = render({
+      summary: {
+        ...summary,
+        entryPages: [
+          { path: "/", sessions: 3 },
+          { path: "/pricing", sessions: 1 },
+        ],
+        exitPages: [
+          { path: "/pricing", sessions: 2 },
+          { path: "/checkout/success", sessions: 2 },
+        ],
+      },
+    })
+
+    expect(html).toContain("Entry pages")
+    expect(html).toContain("Exit pages")
+    expect(html).toContain("width:75%")
+    expect(html).toContain("width:25%")
+    expect(html).toContain("3")
+    expect(html).toContain("75%")
+    expect(html).toContain("25%")
+    expect(html).toContain("50%")
+    // the full path is available on hover even when the row truncates it
+    expect(html).toContain('title="/checkout/success"')
+    expect(html).toContain("bg-emerald-500/15")
+    expect(html).toContain("bg-amber-500/15")
+  })
+
+  it("shows a styled empty state when no external referrer was recorded", () => {
+    const html = render({ summary: { ...summary, referrerUrls: [] } })
+
+    expect(html).toContain("Referrer addresses")
+    expect(html).toContain("No external referrers")
+    expect(html).toContain("Visitors arrived directly or from untracked sources")
+    expect(html).not.toContain("No external referrer was recorded.")
+  })
+
+  it("shows each referrer with a domain mark and its full address", () => {
+    const html = render({
+      summary: {
+        ...summary,
+        referrerUrls: [
+          { host: "google.com", url: "https://google.com/search?q=atai", sessions: 3, visitors: 3 },
+          { host: "news.ycombinator.com", url: "https://news.ycombinator.com/item?id=1", sessions: 1, visitors: 1 },
+        ],
+      },
+    })
+
+    expect(html).toContain("https://google.com/search?q=atai")
+    expect(html).toContain('title="https://news.ycombinator.com/item?id=1"')
+    expect(html).toContain("75%")
+    expect(html).toContain("bg-sky-500/15")
   })
 })

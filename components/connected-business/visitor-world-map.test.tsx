@@ -23,6 +23,7 @@ describe("VisitorWorldMap", () => {
     expect(html).toContain("Zoom out")
     expect(html).toContain("Reset map")
     expect(html).toContain("More visitors")
+    expect(html).toContain("<canvas")
   })
 })
 
@@ -36,5 +37,17 @@ describe("VisitorCountriesList", () => {
     expect(html).toContain("Germany")
     expect(html).toContain("10")
     expect(html).toContain("50%")
+    expect(html).toContain(String.fromCodePoint(0x1f1fa, 0x1f1f8))
+  })
+
+  it("focuses a country and offers a way back", () => {
+    const html = renderToStaticMarkup(
+      <VisitorCountriesList rows={rows} selectedCode="US" onSelect={() => {}} onHover={() => {}} />,
+    )
+
+    expect(html).toContain('aria-pressed="true"')
+    expect(html).toContain("Focused on")
+    expect(html).toContain("Clear")
+    expect(html).toContain("United States: 10 visitors, 50 percent")
   })
 })

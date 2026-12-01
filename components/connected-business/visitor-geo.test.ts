@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { buildVisitorCountryRows, formatVisitorCount, formatVisitorShare, normalizeCountryId } from "./visitor-geo"
+import { buildVisitorCountryRows, flagEmoji, formatVisitorCount, formatVisitorShare, normalizeCountryId } from "./visitor-geo"
 
 const countries = [
   { name: "us", sessions: 12, visitors: 10 },
@@ -43,6 +43,19 @@ describe("normalizeCountryId", () => {
     expect(normalizeCountryId(840)).toBe("840")
     expect(normalizeCountryId("-99")).toBeUndefined()
     expect(normalizeCountryId(undefined)).toBeUndefined()
+  })
+})
+
+describe("flagEmoji", () => {
+  it("builds the regional-indicator flag from an ISO code", () => {
+    expect(flagEmoji("US")).toBe(String.fromCodePoint(0x1f1fa, 0x1f1f8))
+    expect(flagEmoji("gb")).toBe(String.fromCodePoint(0x1f1ec, 0x1f1e7))
+  })
+
+  it("returns nothing rather than a broken glyph", () => {
+    expect(flagEmoji("USA")).toBe("")
+    expect(flagEmoji("")).toBe("")
+    expect(flagEmoji("7")).toBe("")
   })
 })
 
