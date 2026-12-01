@@ -12,6 +12,7 @@ import {
   refundSeoAuditCredits,
 } from "./credits"
 import { getSeoAuditById, markSeoAuditRefund, markSeoAuditReportRefund, regenerateSeoAnalysis, runSeoAudit } from "./service"
+import { logger } from "@/lib/logging/logger"
 import { isSeoRecommendationConfigured, type SeoAnalysisContext } from "./recommendations"
 
 /**
@@ -219,6 +220,11 @@ export async function runSeoReportRequest(input: {
       })
     } catch (error) {
       await refundSeoAuditAnalysisCredits(userId, projectId, analysisCost, intentKey)
+      logger.warn("marketing.seo.request", "report retry failed", {
+        projectId,
+        auditId,
+        message: error instanceof Error ? error.message.slice(0, 240) : String(error),
+      })
       return handleRouteError(input.logTag, error)
     }
   } catch (error) {

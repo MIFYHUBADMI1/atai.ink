@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
+const generateTextMock = vi.hoisted(() => vi.fn())
+vi.mock("ai", () => ({ generateText: generateTextMock }))
+
 import {
   buildSeoRecommendationMessages,
   claimsUnmeasuredMetric,
@@ -11,6 +14,7 @@ import {
   parseSeoRecommendations,
   isSeoRecommendationConfigured,
 } from "./recommendations"
+import { DEFAULT_FALLBACK_MODEL_ID, MODEL_ID } from "@/lib/analysis/model"
 import type { SeoFinding } from "@/lib/types/db"
 
 /**
@@ -245,5 +249,75 @@ describe("generateSeoRecommendations guards", () => {
     await expect(
       generateSeoRecommendations({ projectName: "Acme", url: "https://acme.example.com", findings }),
     ).rejects.toMatchObject({ code: "AI_UNAVAILABLE" })
+  })
+})
+
+describe("generateSeoRecommendations — engine fallback", () => {
+  const previousKey = process.env.OPENROUTER_API_KEY
+
+  beforeEach(() => {
+    process.env.OPENROUTER_API_KEY = "test-key"
+    generateTextMock.mockReset()
+  })
+
+  afterEach(() => {
+    if (previousKey === undefined) delete process.env.OPENROUTER_API_KEY
+    else process.env.OPENROUTER_API_KEY = previousKey
+  })
+
+  it("falls back to the known-cheap engine when the selected engine fails", async () => {
+    generateTextMock
+      .mockRejectedValueOnce(new Error("selected engine timed out"))
+      .mockResolvedValueOnce({ text: analysisPayload() })
+
+    const result = await generateSeoRecommendations({
+      projectName: "Acme",
+      url: "https://acme.example.com",
+      findings,
+    })
+
+    expect(generateTextMock).toHaveBeenCalledTimes(2)
+    expect(result.model).toBe(DEFAULT_FALLBACK_MODEL_ID)
+    expect(result.analysis?.headline).toBe(analysisItem.headline)
+  })
+
+  it("uses the selected engine without calling the fallback when it succeeds", async () => {
+    generateTextMock.mockResolvedValueOnce({ text: analysisPayload() })
+
+    const result = await generateSeoRecommendations({
+      projectName: "Acme",
+      url: "https://acme.example.com",
+      findings,
+    })
+
+    expect(generateTextMock).toHaveBeenCalledTimes(1)
+    expect(result.model).toBe(MODEL_ID)
+  })
+
+  it("asks the same engine once for the missing strict analysis", async () => {
+    generateTextMock
+      .mockResolvedValueOnce({ text: payload([validItem]) })
+      .mockResolvedValueOnce({ text: analysisPayload() })
+
+    const result = await generateSeoRecommendations({
+      projectName: "Acme",
+      url: "https://acme.example.com",
+      findings,
+    })
+
+    expect(generateTextMock).toHaveBeenCalledTimes(2)
+    expect(result.model).toBe(MODEL_ID)
+    expect(result.analysis?.headline).toBe(analysisItem.headline)
+  })
+
+  it("reports AI_UNAVAILABLE only after both engines fail", async () => {
+    generateTextMock
+      .mockRejectedValueOnce(new Error("selected engine failed"))
+      .mockRejectedValueOnce(new Error("fallback engine failed"))
+
+    await expect(
+      generateSeoRecommendations({ projectName: "Acme", url: "https://acme.example.com", findings }),
+    ).rejects.toMatchObject({ code: "AI_UNAVAILABLE" })
+    expect(generateTextMock).toHaveBeenCalledTimes(2)
   })
 })

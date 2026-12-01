@@ -20,6 +20,13 @@ const modelName = process.env.OPENROUTER_MODEL
 
 export const MODEL = openrouter.chatModel(modelName)
 
+/**
+ * Last-resort engine. When the selected engine cannot return usable JSON, try
+ * one known-cheap model before declaring the step failed. A second failure
+ * means the request or the evidence is the problem, not the model.
+ */
+export const DEFAULT_FALLBACK_MODEL_ID = "baidu/ernie-5.5-flash-preview:free"
+
 /** The resolved id, for callers that need the raw HTTP shape (see raw-chat). */
 export const MODEL_ID = modelName
 

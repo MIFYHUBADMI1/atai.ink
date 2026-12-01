@@ -5,6 +5,7 @@ vi.mock("ai", () => ({ generateText: vi.fn() }))
 vi.mock("@/lib/analysis/model", () => ({
   MODEL: "test-model",
   MODEL_ID: "test-model",
+  DEFAULT_FALLBACK_MODEL_ID: "baidu/ernie-5.5-flash-preview:free",
   openRouterChatModel: (id: string) => `fallback-handle:${id}`,
 }))
 vi.mock("@/lib/api/ai-context", () => ({ aiSignal: (signal: unknown) => signal }))

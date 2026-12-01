@@ -24,7 +24,7 @@ import "server-only"
  */
 
 import { generateText, type LanguageModel } from "ai"
-import { MODEL, MODEL_ID, openRouterChatModel } from "@/lib/analysis/model"
+import { DEFAULT_FALLBACK_MODEL_ID, MODEL, MODEL_ID, openRouterChatModel } from "@/lib/analysis/model"
 import { aiSignal } from "@/lib/api/ai-context"
 import { logger } from "@/lib/logging/logger"
 import { getExistingBusinessCosts } from "@/lib/billing/runtime-config"
@@ -58,7 +58,7 @@ const TIMEOUT_MS = 90_000
  * failed. A second failure means the problem is the request or the evidence,
  * not the model, and the console log names both engines.
  */
-export const FALLBACK_MODEL_ID = "baidu/ernie-5.5-flash-preview:free"
+export const FALLBACK_MODEL_ID = DEFAULT_FALLBACK_MODEL_ID
 const MAX_PRIORITIES = 6
 const MAX_FINDINGS_PER_SECTION = 6
 const MAX_PLAN_ITEMS = 5

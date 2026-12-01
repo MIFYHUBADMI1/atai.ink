@@ -24,9 +24,9 @@ import "server-only"
  *    generated application.
  */
 
-import { generateText } from "ai"
+import { generateText, type LanguageModel } from "ai"
 import { z } from "zod"
-import { MODEL } from "@/lib/analysis/model"
+import { DEFAULT_FALLBACK_MODEL_ID, MODEL, MODEL_ID, openRouterChatModel } from "@/lib/analysis/model"
 import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logging/logger"
 import type {
@@ -40,7 +40,7 @@ import type {
 export const SEO_RECOMMENDATION_LIMIT = 5
 const MAX_FINDINGS_IN_PROMPT = 20
 const MAX_OBSERVED_CHARS = 300
-const MAX_OUTPUT_TOKENS = 3200
+const MAX_OUTPUT_TOKENS = 8_000
 const TIMEOUT_MS = 60_000
 
 /** Founder-supplied context for the strict analysis. Never credentials. */
@@ -413,11 +413,86 @@ export function parseSeoAnalysis(raw: string, allowedFindingIds: string[]): SeoA
   }
 }
 
+function failureFields(error: unknown, modelId: string, elapsedMs: number) {
+  const asError = error as { name?: string; message?: string; statusCode?: number; status?: number } | null
+  const status = typeof asError?.statusCode === "number" ? asError.statusCode : asError?.status
+  return {
+    model: modelId,
+    elapsedMs,
+    ...(typeof status === "number" ? { status } : {}),
+    name: asError?.name ?? "Error",
+    message: (asError?.message ?? String(error)).replace(/\s+/g, " ").slice(0, 240),
+  }
+}
+
+async function generateWithModel(
+  model: LanguageModel,
+  modelId: string,
+  system: string,
+  prompt: string,
+  allowed: string[],
+): Promise<{ recommendations: SeoRecommendation[]; analysis: SeoAnalysisReport; model: string }> {
+  const started = Date.now()
+  try {
+    const call = async (nextPrompt: string) =>
+      generateText({
+        model,
+        system,
+        prompt: nextPrompt,
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        temperature: 0.2,
+        abortSignal: (await import("@/lib/api/ai-context")).aiSignal(AbortSignal.timeout(TIMEOUT_MS)),
+      })
+
+    const first = await call(prompt)
+    let text = first.text ?? ""
+    let recommendations: SeoRecommendation[] = []
+    try {
+      recommendations = parseSeoRecommendations(text, allowed)
+    } catch {
+      // A malformed recommendation must not discard a valid strict analysis.
+    }
+    let analysis = parseSeoAnalysis(text, allowed)
+    if (!analysis) {
+      logger.warn("marketing.seo.recommendations", "strict analysis missing; repairing", {
+        model: modelId,
+        textLength: text.length,
+        finishReason: first.finishReason,
+      })
+      // A model can answer with recommendations only. The journey needs the
+      // strict report, so ask the same engine once to complete the object
+      // before spending the fallback engine.
+      text =
+        (await call(
+          `${prompt}\n\nYour previous reply did not include a usable strict "analysis" object. ` +
+            'Return ONLY the JSON object. The "analysis" object must include headline, verdict, scoreExplanation, ' +
+            'mostCriticalFinding with at least one allowed finding id, and at least one issue with an allowed finding id. ' +
+            'Use only finding ids from AUDIT_FINDINGS.',
+        )).text ?? ""
+      try {
+        recommendations = parseSeoRecommendations(text, allowed)
+      } catch {
+        // Keep the first recommendations if the repair reply is worse.
+      }
+      analysis = parseSeoAnalysis(text, allowed)
+    }
+    if (!analysis) throw new Error("no grounded strict analysis in model output")
+    return { recommendations, analysis, model: modelId }
+  } catch (e) {
+    logger.warn("marketing.seo.recommendations", "model attempt failed", failureFields(e, modelId, Date.now() - started))
+    throw e
+  }
+}
+
 /**
  * The single network boundary. Throws AppError(AI_UNAVAILABLE) when the model
  * is unconfigured, the call fails, or nothing grounded survives validation.
  * The caller must treat this as "recommendations unavailable" and keep the
  * completed deterministic audit.
+ *
+ * The selected engine gets one attempt; a known-cheap fallback gets one more.
+ * Both failures are logged with the model id, status and elapsed time, so the
+ * next 503 can be diagnosed instead of guessed.
  */
 export async function generateSeoRecommendations(input: {
   projectName: string
@@ -430,32 +505,33 @@ export async function generateSeoRecommendations(input: {
   if (!isSeoRecommendationConfigured()) throw new AppError("AI_UNAVAILABLE")
 
   const { system, prompt } = buildSeoRecommendationMessages(input)
+  const attempts =
+    MODEL_ID === DEFAULT_FALLBACK_MODEL_ID
+      ? [{ model: MODEL, id: MODEL_ID }]
+      : [
+          { model: MODEL, id: MODEL_ID },
+          { model: openRouterChatModel(DEFAULT_FALLBACK_MODEL_ID), id: DEFAULT_FALLBACK_MODEL_ID },
+        ]
 
-  try {
-    const result = await generateText({
-      model: MODEL,
-      system,
-      prompt,
-      maxOutputTokens: MAX_OUTPUT_TOKENS,
-      temperature: 0.2,
-      abortSignal: (await import("@/lib/api/ai-context")).aiSignal(AbortSignal.timeout(TIMEOUT_MS)),
-    })
-    let recommendations: SeoRecommendation[] = []
+  let lastError: unknown
+  for (const attempt of attempts) {
     try {
-      recommendations = parseSeoRecommendations(result.text ?? "", allowed)
-    } catch {
-      // A malformed recommendation must not discard a valid strict analysis.
+      return await generateWithModel(attempt.model, attempt.id, system, prompt, allowed)
+    } catch (e) {
+      lastError = e
     }
-    const analysis = parseSeoAnalysis(result.text ?? "", allowed)
-    if (recommendations.length === 0 && !analysis) throw new Error("no grounded recommendations or analysis in model output")
-    return { recommendations, ...(analysis ? { analysis } : {}), model: currentModelName() }
-  } catch (e) {
-    if (e instanceof AppError) throw e
-    logger.warn("marketing.seo.recommendations", "recommendation generation failed", {
-      message: e instanceof Error ? e.message : String(e),
-    })
-    throw new AppError("AI_UNAVAILABLE")
   }
+  logger.error("marketing.seo.recommendations", "all model attempts failed", {
+    models: attempts.map((attempt) => attempt.id),
+    message: lastError instanceof Error ? lastError.message.slice(0, 240) : String(lastError),
+  })
+  throw lastError instanceof AppError
+    ? lastError
+    : new AppError(
+        "AI_UNAVAILABLE",
+        "The AI report engine did not return a usable report. The crawl is saved — try again, or switch your AI model in Settings → AI.",
+        503,
+      )
 }
 
 function truncate(s: string, max: number): string {

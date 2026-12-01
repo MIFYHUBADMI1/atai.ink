@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, useTransition } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import ReactMarkdown from "react-markdown"
@@ -588,6 +588,10 @@ export function SeoConversionJourney({
   )
   const auditIntentRef = useRef<string | null>(null)
   const lastEvidenceRefresh = useRef(0)
+  const refreshFloorTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [isRefreshPending, startRefresh] = useTransition()
+  const [refreshFloor, setRefreshFloor] = useState(false)
+  const refreshingEvidence = isRefreshPending || refreshFloor
   const goToRef = useRef<(id: SeoJourneyStageId) => boolean>(() => false)
   const completionHydrated = useRef(false)
   const completedKey = `atai:seo-journey:completed:${businessId}`
@@ -644,6 +648,16 @@ export function SeoConversionJourney({
     requestAnimationFrame(() => document.getElementById("seo-journey")?.scrollIntoView({ block: "start" }))
   }, [deepRun.stage, understandAvailable])
 
+  function refreshEvidence() {
+    if (refreshFloorTimer.current) clearTimeout(refreshFloorTimer.current)
+    lastEvidenceRefresh.current = Date.now()
+    setRefreshFloor(true)
+    startRefresh(() => router.refresh())
+    // A server refresh can finish before React paints the pending state. Keep
+    // the control visibly busy for a moment so the click is never silent.
+    refreshFloorTimer.current = setTimeout(() => setRefreshFloor(false), 1_200)
+  }
+
   // The evidence cards are server data: the reading, crawl, search sample and
   // analytics are snapshots with their own observed timestamps. Refresh them
   // when the founder returns to the tab or after a quiet interval, so a card
@@ -665,6 +679,7 @@ export function SeoConversionJourney({
       window.clearInterval(timer)
       window.removeEventListener("focus", refresh)
       document.removeEventListener("visibilitychange", refresh)
+      if (refreshFloorTimer.current) clearTimeout(refreshFloorTimer.current)
     }
   }, [router])
 
@@ -1138,16 +1153,18 @@ export function SeoConversionJourney({
                   type="button"
                   size="sm"
                   variant="ghost"
-                  onClick={() => {
-                    lastEvidenceRefresh.current = Date.now()
-                    router.refresh()
-                  }}
-                  disabled={deepBusy || reportBusy}
+                  onClick={refreshEvidence}
+                  disabled={refreshingEvidence || deepBusy || reportBusy}
+                  aria-busy={refreshingEvidence}
                   className="w-full sm:w-auto"
                   aria-label={`Refresh the latest evidence for ${siteName}`}
                 >
-                  <RefreshCw className="mr-2 size-3.5" aria-hidden />
-                  Refresh evidence
+                  {refreshingEvidence ? (
+                    <Loader2 className="mr-2 size-3.5 animate-spin" aria-hidden />
+                  ) : (
+                    <RefreshCw className="mr-2 size-3.5" aria-hidden />
+                  )}
+                  {refreshingEvidence ? "Refreshing…" : "Refresh evidence"}
                 </Button>
               </div>
             }
