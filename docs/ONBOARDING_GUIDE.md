@@ -424,6 +424,7 @@ Product analytics shows what visitors actually do inside your app — sessions, 
 
 - Install the analytics snippet or create a publishable browser key.
 - Server code can report the same events with `@atai-group/sdk` 1.1.1 (`atai.analytics.track`) and read the same summary (`atai.analytics.summary`).
+- You are responsible for your own visitors' privacy notice and any consent required before the snippet or SDK collects analytics. Atai does not obtain that consent for you.
 - A site Atai does not host shows an **install step**, not a grid of zeroes. A number appears only when a real visitor reported one.
 - Below three sessions, Atai says it does not have enough data rather than guessing.
 

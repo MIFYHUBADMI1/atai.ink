@@ -294,6 +294,8 @@ conversion is not counted twice.
 
 ## Step 6 — Measure the pages in the browser
 
+Before you install this, make sure your application's privacy notice tells visitors what is measured and that you have any consent or other lawful basis your jurisdiction requires. Atai does not obtain consent for your visitors and cannot verify that you have it; installing the snippet is your confirmation that you do. If consent is refused, call \`optOut()\` before any event is recorded.
+
 Page views, route changes, clicks and time on page come from a small script,
 using the **publishable** key. Install the queue bootstrap first, then the
 deferred script — this is what stops a conversion fired before the script
@@ -338,10 +340,12 @@ early calls are queued:
 </script>
 \`\`\`
 
-Consent and privacy: the snippet respects Do Not Track by default, stores no
-cookies, no IP and no user agent, and offers \`window.ataiAnalytics.optOut()\`
-and \`optIn()\`. Call \`optOut()\` before any event when consent is refused. If
-your policy requires measuring despite DNT, set \`data-atai-dnt="ignore"\` on the
+Consent and privacy: you are responsible for obtaining and honouring end-user
+consent for analytics in your application; Atai does not obtain it for you.
+The snippet respects Do Not Track by default, stores no cookies, no IP and no
+user agent, and offers \`window.ataiAnalytics.optOut()\` and \`optIn()\`. Call
+\`optOut()\` before any event when consent is refused or withdrawn. If your
+policy requires measuring despite DNT, set \`data-atai-dnt="ignore"\` on the
 script tag. The publishable key only appends events; it cannot read a summary,
 call a provider or spend a credit.
 

@@ -193,6 +193,14 @@ The snippet also exposes `window.ataiAnalytics.conversion(name, properties)`,
 events and user correlation. A publishable key can only append events; reading
 a summary needs the server-side runtime key.
 
+**Consent is the application owner's responsibility.** Before the snippet or SDK
+collects anything, your application must have the privacy notice and any
+end-user consent or other lawful basis your jurisdiction requires. Atai does not
+obtain that consent for your visitors and cannot verify it; installing the
+snippet is your representation that you have it. Call
+`window.ataiAnalytics.optOut()` before any event when consent is refused or
+withdrawn, and stop sending server-side events for that user.
+
 ### Handling failures properly
 
 Network calls fail. The difference between a hobby project and a real app is what happens next.

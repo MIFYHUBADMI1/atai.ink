@@ -722,6 +722,13 @@ await atai.db.delete({ tableName: "orders", recordId: created.id! })`}
                 <code className="rounded bg-muted px-1 font-mono text-xs">track</code>; reading a summary
                 needs a server-side runtime key. The server client refuses a <code>_pk_</code> key at construction.
               </p>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                <strong className="text-foreground">Consent is yours to obtain.</strong> Before the snippet or SDK collects
+                anything, your application needs the privacy notice and any end-user consent or other lawful basis your
+                jurisdiction requires. Atai does not obtain that consent for your visitors and cannot verify it. Call{" "}
+                <code className="rounded bg-muted px-1 font-mono text-xs">window.ataiAnalytics.optOut()</code> before any
+                event when consent is refused or withdrawn, and stop sending server-side events for that user.
+              </p>
               <CodeBlock
                 lang="ts"
                 code={`await atai.analytics.track({

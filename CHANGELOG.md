@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Analytics correlation:** `atai.analytics.identify()`, `events[].userId`, `events[].eventId` and batch `idempotencyKey`; the browser snippet gains a queue bootstrap and `identify(user.id)`.
 - **Calendar matches the Runtime API:** `listBookings({ limit, status })` and `createBooking({ start, eventTypeId?, attendee })`; the old title/startTime/endTime shape never matched the Cal.com mapper.
 - **The connection brief never carries a credential.** `POST /api/…/integration-guide` returns the one-time key in JSON for `CopyField`; the markdown uses a placeholder. Re-issuing revokes the previous key.
+- **End-user consent is the founder's responsibility, and the copy says so.** The privacy policy, terms, integration brief and SDK docs state that the application owner must provide the privacy notice and obtain any consent or lawful basis before the snippet or SDK collects data, and that Atai does not obtain or verify it. `optOut()`/`optIn()` and DNT remain technical controls, not a consent manager.
 - **Docs corrected:** the claim that "there is no browser-safe key type" is replaced with the runtime-vs-publishable distinction across the SDK page, developer pages, tours, README and runtime docs.
 
 ### Added — Product analytics, end to end

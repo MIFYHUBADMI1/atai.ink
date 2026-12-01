@@ -63,7 +63,8 @@ export function SdkSetupCard({
           <p className="text-sm leading-6 text-muted-foreground">
             The browser snippet from <strong>Measure your site</strong> above covers page views, route changes, clicks,
             time on page and referral vs direct traffic. The brief covers the events and conversions your server should
-            send.
+            send. Only add it once your privacy notice and any required end-user consent are in place — Atai does not
+            obtain consent for your visitors.
           </p>
         </Step>
         <Step index={5} title="Check it arrived">

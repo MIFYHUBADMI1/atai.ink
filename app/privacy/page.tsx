@@ -219,7 +219,7 @@ export default function PrivacyPage() {
           <p className="mt-5 text-lg leading-8 text-muted-foreground max-w-2xl">
             This Privacy Policy explains how Atai collects, uses, stores, protects, and shares information when you use our platform to build and grow your business.
           </p>
-          <p className="mt-3 font-mono text-sm text-muted-foreground">Last Updated: September 21, 2026</p>
+          <p className="mt-3 font-mono text-sm text-muted-foreground">Last Updated: November 30, 2026</p>
         </section>
 
         {/* PRIVACY AT A GLANCE */}
@@ -234,6 +234,7 @@ export default function PrivacyPage() {
               <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-0.5 shrink-0" /> We use your data to provide the service — not to sell it.</li>
               <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-0.5 shrink-0" /> We do not sell your personal information. Ever.</li>
               <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-0.5 shrink-0" /> Your projects, ideas, and business content belong to you.</li>
+              <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-0.5 shrink-0" /> If you enable Atai analytics in your application, you are responsible for your visitors&apos; privacy notice and any consent they must give.</li>
               <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-0.5 shrink-0" /> Third-party providers may process some information to deliver platform features.</li>
               <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-0.5 shrink-0" /> You can access, correct, and delete your data at any time.</li>
               <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-0.5 shrink-0" /> Read this Policy alongside the <Link href="/terms" className="text-primary hover:underline">Terms of Service</Link> for the complete picture.</li>
@@ -454,6 +455,26 @@ export default function PrivacyPage() {
                 <li>Error and performance data</li>
               </ul>
               <p>This information is used to operate the platform securely, diagnose technical issues, prevent abuse, and improve performance and user experience.</p>
+
+              <h3 className="text-lg font-semibold text-foreground pt-2">Analytics in applications you build or connect</h3>
+              <p>
+                Atai also offers first-party product analytics for applications you build or connect. When you install the Atai browser snippet or call the Atai analytics SDK, Atai processes event data about <em>your</em> application&apos;s visitors on your behalf. That data can include page views, route changes, click labels, referrer host, device class, session and visitor identifiers, an optional user identifier you choose, event properties, and timestamps. The browser snippet does not set cookies, does not fingerprint visitors, and Atai does not store the visitor&apos;s IP address or user agent for this purpose.
+              </p>
+              <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-4 flex items-start gap-3">
+                <AlertTriangle className="size-4 text-amber-500 mt-0.5 shrink-0" />
+                <div className="space-y-2 text-sm">
+                  <p className="font-medium text-foreground">You are responsible for end-user consent.</p>
+                  <p>
+                    You control the application and its visitors, so you are responsible for providing any privacy notice and obtaining any consent or other lawful basis required in your jurisdiction before the snippet or SDK collects analytics data. Atai does not obtain that consent for you and cannot verify that you have it.
+                  </p>
+                  <p>
+                    By installing the snippet or calling the analytics SDK, you represent and warrant that you have the notices, permissions, and lawful basis required to collect and share this data with Atai. If you do not, do not enable Atai analytics.
+                  </p>
+                </div>
+              </div>
+              <p>
+                The snippet respects Do Not Track by default and exposes <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">optOut()</code> and <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">optIn()</code>. Call <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">optOut()</code> before any event when consent is refused or withdrawn.
+              </p>
             </div>
           </section>
 
@@ -470,7 +491,7 @@ export default function PrivacyPage() {
               </div>
               <div className="rounded-lg border border-border bg-card p-5">
                 <p className="text-sm font-medium text-foreground mb-2">Analytics</p>
-                <p className="text-sm text-muted-foreground">Atai uses analytics tools (including Vercel Analytics and PostHog) in production to understand how the platform is used. Analytics data helps us improve the experience for every user. This data is collected at an aggregate level and is not used to identify individual users.</p>
+                <p className="text-sm text-muted-foreground">Atai uses Vercel Analytics and its own first-party product analytics to understand how the platform is used. Platform analytics are collected at an aggregate level and are not used to identify individual users. Analytics in an application you build or connect is separate: it is described in section 9 above, and you are responsible for your visitors&apos; consent.</p>
               </div>
               <div className="rounded-lg border border-border bg-card p-5">
                 <p className="text-sm font-medium text-foreground mb-2">Preferences</p>
@@ -555,7 +576,7 @@ export default function PrivacyPage() {
                   { category: "Website Analysis", desc: "Firecrawl (website crawling and analysis)" },
                   { category: "Payment Processing", desc: "Dodo Payments (payments)" },
                   { category: "Email", desc: "Resend (transactional email delivery)" },
-                  { category: "Analytics", desc: "Vercel Analytics, PostHog (usage analytics)" },
+                  { category: "Analytics", desc: "Vercel Analytics, Atai first-party product analytics" },
                   { category: "Authentication", desc: "Atai platform auth (session management)" },
                   { category: "Storage", desc: "Cloudflare R2 / S3-compatible (file storage)" },
                 ].map(({ category, desc }) => (

@@ -111,9 +111,18 @@ as exact.
 
 ## What is deliberately not here
 
-- **No per-person identity.** A `visitorId` is a random id in `localStorage`;
-  nothing links it to an Atai account, and no IP, user agent or cookie is
-  stored. Per-user funnels would need consent this product does not ask for.
+- **No automatic per-person identity.** A `visitorId` is a random id in
+  `localStorage`; nothing links it to an Atai account, and no IP, user agent or
+  cookie is stored. An application may send its own opaque `userId` to join a
+  browser visitor to a server conversion, but Atai never derives one. Per-user
+  funnels are not built yet.
+- **Consent belongs to the application owner.** The snippet and SDK are
+  collection tools, not a consent manager. Before either collects anything, the
+  founder must have the privacy notice and any end-user consent or other lawful
+  basis their jurisdiction requires; installing the snippet is their
+  representation that they do. Atai does not obtain or verify that consent. The
+  snippet exposes `optOut()`/`optIn()` and respects DNT, and server-side sends
+  must stop when consent is withdrawn.
 - **No third-party analytics.** Events stay in `analytics_events`; there is no
   external key to configure and nothing to leak.
 - **The rate limit is in-process.** `checkRateLimit` is a per-instance bucket,

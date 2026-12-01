@@ -94,6 +94,13 @@ describe("the SDK brief", () => {
     expect(text).toContain("https://atai.ink/sdk")
   })
 
+  it("makes the founder responsible for end-user consent", () => {
+    const text = guide()
+
+    expect(text).toContain("Atai does not obtain consent for your visitors")
+    expect(text).toContain("installing the snippet is your confirmation that you do")
+  })
+
   it("warns that an unverified domain is not a connection yet", () => {
     expect(guide()).toContain("Domain ownership is not verified yet")
     expect(guide({ verifiedHostname: "bakery.example" })).toContain("Domain ownership verified: **bakery.example**")

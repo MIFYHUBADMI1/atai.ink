@@ -274,7 +274,7 @@ export default async function TermsPage() {
           <p className="mt-5 text-lg leading-8 text-muted-foreground max-w-2xl">
             These Terms govern your access to and use of Atai — the AI-powered platform that helps you turn ideas into real, live businesses.
           </p>
-          <p className="mt-3 font-mono text-sm text-muted-foreground">Last Updated: September 21, 2026</p>
+          <p className="mt-3 font-mono text-sm text-muted-foreground">Last Updated: November 30, 2026</p>
         </section>
 
         {/* QUICK SUMMARY */}
@@ -451,6 +451,13 @@ export default async function TermsPage() {
               <li>Atai does not take a share of your business revenue</li>
               <li>You are responsible for the legal compliance of your business and application</li>
             </ul>
+            <h3 className="text-lg font-semibold text-foreground pt-2">Analytics and end-user consent</h3>
+            <p>
+              If you enable Atai product analytics in an application you build or connect — by installing the Atai browser snippet or calling the Atai analytics SDK — you are responsible for your application&apos;s visitors and their data. Before analytics data is collected, you must provide any privacy notice and obtain any consent or other lawful basis required in your jurisdiction, and your notice must accurately describe the collection and sharing described in our <Link href="/privacy" className="text-primary hover:underline">Privacy Policy</Link>.
+            </p>
+            <p>
+              Atai does not obtain end-user consent on your behalf and cannot verify that you have it. By installing the snippet or calling the analytics SDK, you represent and warrant that you have all required notices, permissions, and a lawful basis to collect and share that data with Atai. If you cannot meet that obligation, do not enable Atai analytics. You are responsible for honouring withdrawal of consent, including calling the snippet&apos;s <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">optOut()</code> and disabling server-side tracking when consent is refused.
+            </p>
             <p>Atai may retain project data for service operation, backups, and support as described in the <Link href="/privacy" className="text-primary hover:underline">Privacy Policy</Link>.</p>
           </Section>
 
@@ -588,7 +595,7 @@ export default async function TermsPage() {
               <li>File storage and asset management</li>
               <li>Email delivery (Resend)</li>
               <li>Application hosting and deployment</li>
-              <li>Analytics and monitoring (PostHog)</li>
+              <li>Analytics and monitoring (Vercel Analytics; Atai first-party product analytics)</li>
             </ul>
             <p>Third-party services have their own terms and privacy policies. Atai is not responsible for their practices or availability, but we carefully select providers that meet high standards of reliability, security, and data protection.</p>
           </Section>
@@ -607,6 +614,7 @@ export default async function TermsPage() {
             <p>You remain responsible for:</p>
             <ul className="list-disc list-inside space-y-1 ml-4">
               <li>Your application&apos;s content and legal compliance</li>
+              <li>Privacy notices and any end-user consent required for analytics or tracking in your application</li>
               <li>Secrets management and configuration</li>
               <li>Access permissions and security settings</li>
               <li>Third-party integrations you add</li>
