@@ -31,6 +31,9 @@ import {
   type DonutSlice,
 } from "@/components/connected-business/analytics-charts"
 import { Chip, SectionCard, StatTile } from "@/components/connected-business/page-ui"
+import { VisitorCountriesList } from "@/components/connected-business/visitor-countries-list"
+import { buildVisitorCountryRows } from "@/components/connected-business/visitor-geo"
+import { VisitorWorldMap } from "@/components/connected-business/visitor-world-map"
 import { collectorChecks, missingCollectorSignals, type CollectorCheck } from "@/lib/analytics/product/diagnostics"
 import type {
   ProductComparison,
@@ -664,9 +667,7 @@ function RevenueCard({ summary }: { summary: ProductSummary }) {
 }
 
 function AudienceCard({ summary }: { summary: ProductSummary }) {
-  const geoData: BarDatum[] = summary.geo.countries
-    .slice(0, 8)
-    .map((country) => ({ label: country.name, value: country.sessions }))
+  const geoRows = buildVisitorCountryRows(summary.geo.countries, summary.visitors)
   const hasEvents = summary.conversions.length > 0 || summary.customEvents.length > 0
 
   return (
@@ -675,35 +676,39 @@ function AudienceCard({ summary }: { summary: ProductSummary }) {
       title="Audience and paths"
       description="Where visits happen, the routes they take, and the events the app records."
     >
-      <div className="grid gap-6 sm:grid-cols-2">
-        <div className="min-w-0">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Where they are</p>
-          {geoData.length === 0 ? (
-            <p className="mt-2 text-xs text-muted-foreground">No coarse geography was recorded in this window.</p>
-          ) : (
-            <div className="mt-2">
-              <HorizontalBarChart data={geoData} color="var(--color-sky-500)" unit="visits" />
+          <span className="text-[10px] text-muted-foreground">visitors by country</span>
+        </div>
+        {geoRows.length === 0 ? (
+          <p className="mt-2 text-xs text-muted-foreground">No coarse geography was recorded in this window.</p>
+        ) : (
+          <div className="mt-3 grid gap-4 lg:grid-cols-[minmax(0,1fr)_250px]">
+            <div className="min-w-0 rounded-xl border border-border/70 bg-muted/10 p-2">
+              <VisitorWorldMap rows={geoRows} />
             </div>
-          )}
-        </div>
+            <VisitorCountriesList rows={geoRows} />
+          </div>
+        )}
+      </div>
 
-        <div className="min-w-0">
-          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">The usual paths</p>
-          {summary.journeys.length === 0 ? (
-            <p className="mt-2 text-xs text-muted-foreground">No repeated page sequence yet.</p>
-          ) : (
-            <ul className="mt-2 divide-y divide-border/70">
-              {summary.journeys.slice(0, 6).map((journey) => (
-                <li key={journey.steps.join(">")} className="flex min-w-0 items-center gap-3 py-2 text-xs">
-                  <span className="min-w-0 flex-1 truncate font-mono" title={journey.steps.join(" → ")}>
-                    {journey.steps.join(" → ")}
-                  </span>
-                  <span className="shrink-0 tabular-nums text-muted-foreground">{journey.sessions}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+      <div className="mt-5 border-t border-border/70 pt-4">
+        <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">The usual paths</p>
+        {summary.journeys.length === 0 ? (
+          <p className="mt-2 text-xs text-muted-foreground">No repeated page sequence yet.</p>
+        ) : (
+          <ul className="mt-2 divide-y divide-border/70">
+            {summary.journeys.slice(0, 6).map((journey) => (
+              <li key={journey.steps.join(">")} className="flex min-w-0 items-center gap-3 py-2 text-xs">
+                <span className="min-w-0 flex-1 truncate font-mono" title={journey.steps.join(" → ")}>
+                  {journey.steps.join(" → ")}
+                </span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">{journey.sessions}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {hasEvents ? (
