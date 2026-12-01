@@ -163,6 +163,58 @@ describe("SeoConversionJourney", () => {
     expect(html).not.toContain("No audit yet")
   })
 
+  it("shows the raw AI reply when it could not be parsed into the strict report", () => {
+    const analytics = emptyProductSummary(30)
+    const raw = "The homepage has no title. Add a clear title and a meta description before re-running the crawl."
+    const journey = buildSeoJourney({
+      businessId: "biz_1",
+      hostname: "example.com",
+      verified: true,
+      reading,
+      assessment,
+      auditStatus: "completed",
+      report: null,
+      analysisRaw: raw,
+      analysisParseIssue: "The AI reply could not be parsed into the strict report schema.",
+      analysisModel: "openrouter/auto",
+      analytics,
+      auditEnabled: true,
+      auditReady: true,
+    })
+    const html = renderToStaticMarkup(
+      <SeoConversionJourney
+        businessId="biz_1"
+        journey={journey}
+        reading={reading}
+        assessment={assessment}
+        auditPanel={{
+          enabled: true,
+          ready: true,
+          notReadyMessage: "",
+          cost: 10,
+          available: 100,
+          latest: {
+            id: "audit-1",
+            url: "https://example.com/",
+            status: "completed",
+            score: { pass: 4, fail: 1, notObserved: 0 },
+            pagesCrawled: 1,
+            findings: [{ id: "title", label: "Title tag", status: "fail", observed: "Home" }],
+            analysisRaw: raw,
+            analysisParseIssue: "The AI reply could not be parsed into the strict report schema.",
+            fromCache: false,
+            createdAt: 5_000,
+          },
+        }}
+      />,
+    )
+
+    expect(html).toContain("Raw AI reply")
+    expect(html).toContain("shown exactly as")
+    expect(html).toContain("The homepage has no title.")
+    expect(html).not.toContain("The AI report is not ready yet")
+  })
+
   it("offers a report-only retry when the crawl completed without an AI report", () => {
     const analytics = emptyProductSummary(30)
     const journey = buildSeoJourney({

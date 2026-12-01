@@ -35,6 +35,8 @@ export interface SeoAuditView {
   pagesCrawled: number
   findings: SeoFinding[]
   searchVisibility?: SeoSearchVisibility | null
+  analysisRaw?: string | null
+  analysisParseIssue?: string | null
   fromCache: boolean
   createdAt: number
 }

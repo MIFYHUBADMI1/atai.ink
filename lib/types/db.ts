@@ -762,7 +762,7 @@ export interface SeoRefundInfo {
  * step was skipped or failed while the deterministic audit succeeded.
  */
 export interface SeoRecommendationsMeta {
-  status: "generated" | "no_findings" | "unavailable"
+  status: "generated" | "raw" | "no_findings" | "unavailable"
   model?: string
   generatedAt?: number
 }
@@ -810,6 +810,11 @@ export interface SeoAuditDoc {
   recommendationsMeta?: SeoRecommendationsMeta
   /** Strict analysis generated from the findings, analytics and business context. */
   analysis?: SeoAnalysisReport
+  /** The model's reply when it could not be parsed into `analysis`. Shown
+   * verbatim rather than discarded, so a usable AI answer is never hidden. */
+  analysisRaw?: string
+  /** Why `analysisRaw` was kept instead of a structured report. */
+  analysisParseIssue?: string
   /** What the built-in search provider returned for this site, when checked. */
   searchVisibility?: SeoSearchVisibility
   /** Pages the crawl actually covered (breadth). */

@@ -25,7 +25,6 @@ import "server-only"
  */
 
 import { generateText, type LanguageModel } from "ai"
-import { z } from "zod"
 import { DEFAULT_FALLBACK_MODEL_ID, MODEL, MODEL_ID, openRouterChatModel } from "@/lib/analysis/model"
 import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logging/logger"
@@ -84,60 +83,6 @@ export interface SeoAnalysisContext {
   searchVisibility?: SeoSearchVisibility | null
   score?: { value: number | null; pass: number; fail: number; notObserved: number }
 }
-
-const recommendationSchema = z.object({
-  title: z.string().trim().min(3).max(120),
-  whyItMatters: z.string().trim().min(3).max(500),
-  action: z.string().trim().min(3).max(700),
-  findingIds: z.array(z.string().trim().min(1)).min(1).max(4),
-  priority: z.enum(["high", "medium", "low"]),
-  requiresDeveloper: z.boolean(),
-  pageUrl: z.string().trim().max(500).optional(),
-})
-
-const issueSchema = z.object({
-  title: z.string().trim().min(3).max(160),
-  severity: z.enum(["critical", "high", "medium", "low"]),
-  evidence: z.string().trim().min(3).max(500),
-  whyItMatters: z.string().trim().min(3).max(500),
-  action: z.string().trim().min(3).max(600),
-  findingIds: z.array(z.string().trim().min(1)).min(1).max(4),
-  pages: z.array(z.string().trim().max(500)).max(5).optional(),
-})
-
-const analysisSchema = z.object({
-  headline: z.string().trim().min(3).max(180),
-  verdict: z.string().trim().min(3).max(700),
-  scoreExplanation: z.string().trim().min(3).max(700),
-  mostCriticalFinding: z.object({
-    title: z.string().trim().min(3).max(160),
-    whyItMatters: z.string().trim().min(3).max(600),
-    evidence: z.string().trim().min(3).max(500),
-    action: z.string().trim().min(3).max(600),
-    findingIds: z.array(z.string().trim().min(1)).min(1).max(4),
-  }),
-  issues: z.array(issueSchema).min(1).max(10),
-  risks: z.array(z.string().trim().min(3).max(400)).max(8),
-  whereToWork: z
-    .array(
-      z.object({
-        area: z.string().trim().min(3).max(120),
-        why: z.string().trim().min(3).max(400),
-        action: z.string().trim().min(3).max(500),
-        findingIds: z.array(z.string().trim().min(1)).min(1).max(4),
-      }),
-    )
-    .max(6),
-  nextSteps: z.array(z.string().trim().min(3).max(400)).min(1).max(10),
-})
-
-const recommendationsResponseSchema = z.object({
-  recommendations: z.array(recommendationSchema).max(10),
-})
-
-const analysisResponseSchema = z.object({
-  analysis: analysisSchema,
-})
 
 export function isSeoRecommendationConfigured(): boolean {
   return !!process.env.OPENROUTER_API_KEY
@@ -269,49 +214,191 @@ export function claimsUnmeasuredMetric(text: string): boolean {
   return patterns.some((re) => re.test(text))
 }
 
-function extractJsonObject(raw: string): unknown {
-  let text = raw.trim()
-  const fence = text.match(/^```(?:json)?\s*([\s\S]*?)```$/i)
-  if (fence) text = fence[1].trim()
-  const start = text.indexOf("{")
-  const end = text.lastIndexOf("}")
-  if (start === -1 || end === -1 || end <= start) {
-    throw new Error("no JSON object in model output")
+type JsonRecord = Record<string, unknown>
+
+function asRecord(value: unknown): JsonRecord | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as JsonRecord) : null
+}
+
+function asList(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value
+  const record = asRecord(value)
+  if (record) return Object.values(record)
+  return value == null ? [] : [value]
+}
+
+function pick(record: JsonRecord, keys: string[]): unknown {
+  for (const key of keys) {
+    if (record[key] !== undefined && record[key] !== null) return record[key]
   }
-  return JSON.parse(text.slice(start, end + 1))
+  return undefined
+}
+
+function textValue(value: unknown, fallback: string, max: number): string {
+  const text =
+    typeof value === "string"
+      ? value.trim()
+      : typeof value === "number" || typeof value === "boolean"
+        ? String(value)
+        : ""
+  return (text.length >= 3 ? text : fallback).slice(0, max)
+}
+
+function normalizedIds(value: unknown, allowed: Set<string>, fallback: string[] = []): string[] {
+  const raw =
+    Array.isArray(value)
+      ? value
+      : typeof value === "string"
+        ? value.split(/[,\s]+/)
+        : value == null
+          ? []
+          : [value]
+  const ids = raw
+    .map((item) => (typeof item === "string" ? item.trim() : ""))
+    .filter(Boolean)
+    .filter((id) => allowed.has(id))
+  const unique = [...new Set(ids)].slice(0, 4)
+  if (unique.length > 0) return unique
+  return [...new Set(fallback.filter((id) => allowed.has(id)))].slice(0, 4)
+}
+
+function severityValue(value: unknown): SeoAnalysisIssue["severity"] {
+  const text = typeof value === "string" ? value.trim().toLowerCase() : ""
+  if (text === "critical" || text === "urgent" || text === "blocker") return "critical"
+  if (text === "high" || text === "major" || text === "serious") return "high"
+  if (text === "low" || text === "minor" || text === "small") return "low"
+  return "medium"
+}
+
+function priorityValue(value: unknown): SeoRecommendation["priority"] {
+  const text = typeof value === "string" ? value.trim().toLowerCase() : ""
+  if (text === "high" || text === "urgent" || text === "critical") return "high"
+  if (text === "low" || text === "minor" || text === "later") return "low"
+  return "medium"
+}
+
+function booleanValue(value: unknown): boolean {
+  if (typeof value === "boolean") return value
+  if (typeof value === "string") return /^(true|yes|y|1|required)$/i.test(value.trim())
+  return false
+}
+
+function stringList(value: unknown, max: number): string[] {
+  const raw = asList(value)
+  return raw
+    .map((item) => (typeof item === "string" ? item.trim() : ""))
+    .filter((item) => item.length >= 3)
+    .slice(0, max)
+}
+
+function sanitizeJsonText(text: string): string {
+  return text
+    .replace(/^\uFEFF/, "")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/,\s*([}\]])/g, "$1")
+}
+
+function balancedJson(text: string): string | null {
+  const objectStart = text.indexOf("{")
+  const arrayStart = text.indexOf("[")
+  const candidates = [objectStart, arrayStart].filter((index) => index !== -1)
+  if (candidates.length === 0) return null
+  const start = Math.min(...candidates)
+  const open = text[start]
+  const close = open === "{" ? "}" : "]"
+  let depth = 0
+  let inString = false
+  let escaped = false
+  for (let i = start; i < text.length; i += 1) {
+    const char = text[i]
+    if (inString) {
+      if (escaped) escaped = false
+      else if (char === "\\") escaped = true
+      else if (char === '"') inString = false
+      continue
+    }
+    if (char === '"') inString = true
+    else if (char === open) depth += 1
+    else if (char === close) {
+      depth -= 1
+      if (depth === 0) return text.slice(start, i + 1)
+    }
+  }
+  return null
+}
+
+function extractJsonObject(raw: string): unknown {
+  const cleaned = sanitizeJsonText(raw.trim())
+  const fenced = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1]
+  const candidates = [...(fenced ? [fenced] : []), cleaned]
+  for (const candidate of candidates) {
+    const trimmed = candidate.trim()
+    try {
+      return JSON.parse(trimmed)
+    } catch {
+      // Try the balanced object inside prose or a partly fenced reply.
+    }
+    const objectText = balancedJson(trimmed)
+    if (!objectText) continue
+    try {
+      return JSON.parse(sanitizeJsonText(objectText))
+    } catch {
+      // The caller keeps the raw text when this is still not JSON.
+    }
+  }
+  throw new Error("no valid JSON object in model output")
 }
 
 /**
- * Validate model output and enforce grounding. Throws when the payload is not
- * valid JSON/schema (the caller treats that as AI unavailable). Drops
- * individual recommendations that reference unknown findings or claim
- * unmeasured metrics. Returns an empty array when nothing survives.
+ * Validate model output and enforce grounding. Accepts the common shapes a
+ * model actually returns (markdown fences, `actions`/`suggestions`, renamed
+ * keys, a single string id). Drops recommendations that reference unknown
+ * findings or claim unmeasured metrics.
  */
 export function parseSeoRecommendations(raw: string, allowedFindingIds: string[]): SeoRecommendation[] {
-  const parsed = recommendationsResponseSchema.parse(extractJsonObject(raw))
   const allowed = new Set(allowedFindingIds)
+  const parsed = extractJsonObject(raw)
+  const root = asRecord(parsed)
+  const items = asList(root ? pick(root, ["recommendations", "recommendation", "actions", "items", "suggestions"]) ?? root : parsed)
   const seen = new Set<string>()
   const out: SeoRecommendation[] = []
 
-  for (const item of parsed.recommendations) {
-    const findingIds = item.findingIds.filter((id) => allowed.has(id))
+  for (const item of items) {
+    const record = asRecord(item)
+    if (!record) continue
+    const title = textValue(pick(record, ["title", "name", "recommendation", "issue"]), "", 120)
+    if (!title) continue
+    const findingIds = normalizedIds(
+      pick(record, ["findingIds", "finding_ids", "findings", "ids", "findingId", "finding_id"]),
+      allowed,
+    )
     if (findingIds.length === 0) continue
+    const whyItMatters = textValue(
+      pick(record, ["whyItMatters", "why_it_matters", "why", "impact", "reason"]),
+      "This finding can limit whether the site is found or chosen.",
+      500,
+    )
+    const action = textValue(
+      pick(record, ["action", "fix", "whatToDo", "what_to_do", "recommendation"]),
+      "Fix the finding and re-run the crawl.",
+      700,
+    )
+    if (claimsUnmeasuredMetric(`${title}\n${whyItMatters}\n${action}`)) continue
 
-    const combined = `${item.title}\n${item.whyItMatters}\n${item.action}`
-    if (claimsUnmeasuredMetric(combined)) continue
-
-    const key = item.title.toLowerCase()
+    const key = title.toLowerCase()
     if (seen.has(key)) continue
     seen.add(key)
-
+    const pageUrl = pick(record, ["pageUrl", "page_url", "url", "path"])
     out.push({
-      title: item.title,
-      whyItMatters: item.whyItMatters,
-      action: item.action,
-      findingIds: [...new Set(findingIds)],
-      priority: item.priority,
-      requiresDeveloper: item.requiresDeveloper,
-      ...(item.pageUrl ? { pageUrl: item.pageUrl } : {}),
+      title,
+      whyItMatters,
+      action,
+      findingIds,
+      priority: priorityValue(pick(record, ["priority", "severity", "importance"])),
+      requiresDeveloper: booleanValue(pick(record, ["requiresDeveloper", "requires_developer", "developer"])),
+      ...(typeof pageUrl === "string" && pageUrl.trim() ? { pageUrl: pageUrl.trim().slice(0, 500) } : {}),
       origin: "ai_generated_from_observed_findings",
     })
     if (out.length >= SEO_RECOMMENDATION_LIMIT) break
@@ -339,77 +426,186 @@ function safeStrictText(value: string, fallback: string): string {
 }
 
 /**
- * Validate the strict analysis and enforce grounding. Returns null when the
- * model did not produce a usable analysis; the deterministic audit and the
- * recommendations are kept either way. Every issue/priority must reference a
- * finding that actually failed, and claims of a perfect site are replaced.
+ * Validate the strict analysis and enforce grounding. Accepts the shapes models
+ * actually return: nested under `report`/`result`, renamed keys, an issue list
+ * with no `mostCriticalFinding`, or a critical finding with no issue list. It
+ * returns null only when no allowed finding can be grounded; the caller then
+ * keeps the model's raw reply instead of hiding it.
  */
 export function parseSeoAnalysis(raw: string, allowedFindingIds: string[]): SeoAnalysisReport | null {
-  let parsed: z.infer<typeof analysisResponseSchema>
+  let root: JsonRecord | null = null
   try {
-    parsed = analysisResponseSchema.parse(extractJsonObject(raw))
+    const parsed = extractJsonObject(raw)
+    root = asRecord(parsed) ?? (Array.isArray(parsed) ? asRecord(parsed[0]) : null)
   } catch {
     return null
   }
+  if (!root) return null
+
+  const nested = pick(root, ["analysis", "report", "seo_analysis", "strict_analysis", "result", "data"])
+  const analysis =
+    asRecord(nested) ??
+    asRecord(Array.isArray(nested) ? nested[0] : null) ??
+    (("headline" in root ||
+      "verdict" in root ||
+      "issues" in root ||
+      "mostCriticalFinding" in root ||
+      "most_critical_finding" in root)
+      ? root
+      : null)
+  if (!analysis) return null
 
   const allowed = new Set(allowedFindingIds)
-  const cleanIds = (ids: string[]) => [...new Set(ids.filter((id) => allowed.has(id)))].slice(0, 4)
-  const mostCriticalIds = cleanIds(parsed.analysis.mostCriticalFinding.findingIds)
-  if (mostCriticalIds.length === 0) return null
-  const critical = parsed.analysis.mostCriticalFinding
+  const idKeys = ["findingIds", "finding_ids", "findings", "ids", "findingId", "finding_id"]
+  const rawIssues = asList(pick(analysis, ["issues", "problems", "findings", "criticalIssues", "critical_issues"]))
+    .map(asRecord)
+    .filter((item): item is JsonRecord => Boolean(item))
+  const criticalValue = pick(analysis, [
+    "mostCriticalFinding",
+    "most_critical_finding",
+    "criticalFinding",
+    "critical_finding",
+    "mostCritical",
+    "topIssue",
+    "primaryIssue",
+  ])
+  const criticalRaw =
+    asRecord(criticalValue) ??
+    asRecord(Array.isArray(criticalValue) ? criticalValue[0] : null) ??
+    rawIssues[0] ??
+    null
+  if (!criticalRaw) return null
+
+  const firstIssueIds = rawIssues[0] ? normalizedIds(pick(rawIssues[0], idKeys), allowed) : []
+  let criticalIds = normalizedIds(pick(criticalRaw, idKeys), allowed, firstIssueIds)
+  if (criticalIds.length === 0 && allowed.size === 1) criticalIds = [...allowed]
+  if (criticalIds.length === 0) return null
+
+  const headline = textValue(pick(analysis, ["headline", "title", "summary"]), "The site is not SEO-ready yet", 180)
+  const verdict = textValue(
+    pick(analysis, ["verdict", "conclusion", "assessment", "summary"]),
+    "This site is not proven SEO-ready. The audit found problems and unverified signals that must be fixed before it can be treated as optimized.",
+    700,
+  )
+  const scoreExplanation = textValue(
+    pick(analysis, ["scoreExplanation", "score_explanation", "scoreNote", "score_note", "scoring"]),
+    "The score reflects only what this bounded crawl could observe. Unverified required checks are treated as risks, so this is not a perfect score.",
+    700,
+  )
+  const critical = {
+    title: safeStrictText(
+      textValue(pick(criticalRaw, ["title", "issue", "name", "headline"]), "The most critical problem could not be ranked safely", 160),
+      "The most critical problem could not be ranked safely",
+    ),
+    whyItMatters: textValue(
+      pick(criticalRaw, ["whyItMatters", "why_it_matters", "why", "impact"]),
+      "This finding can limit whether the site is found or chosen.",
+      600,
+    ),
+    evidence: textValue(
+      pick(criticalRaw, ["evidence", "observed", "detail", "finding"]),
+      "The audit observed this failing check.",
+      500,
+    ),
+    action: textValue(
+      pick(criticalRaw, ["action", "fix", "whatToDo", "what_to_do"]),
+      "Fix the finding and re-run the crawl.",
+      600,
+    ),
+    findingIds: criticalIds,
+  }
   if (
     claimsSearchMetric(
-      [parsed.analysis.headline, parsed.analysis.verdict, parsed.analysis.scoreExplanation, critical.title, critical.whyItMatters, critical.evidence, critical.action].join(
-        "\n",
-      ),
+      [headline, verdict, scoreExplanation, critical.title, critical.whyItMatters, critical.evidence, critical.action].join("\n"),
     )
   ) {
     return null
   }
 
   const issues: SeoAnalysisIssue[] = []
-  for (const item of parsed.analysis.issues) {
-    const findingIds = cleanIds(item.findingIds)
+  for (const item of rawIssues.length > 0 ? rawIssues : [criticalRaw]) {
+    const findingIds = normalizedIds(pick(item, idKeys), allowed, criticalIds)
     if (findingIds.length === 0) continue
-    const combined = `${item.title}\n${item.evidence}\n${item.whyItMatters}\n${item.action}`
-    if (claimsSearchMetric(combined)) continue
+    const title = textValue(pick(item, ["title", "issue", "name"]), "An unverified SEO problem needs checking", 160)
+    const evidence = textValue(pick(item, ["evidence", "observed", "detail"]), "The audit observed this failing check.", 500)
+    const whyItMatters = textValue(
+      pick(item, ["whyItMatters", "why_it_matters", "why", "impact"]),
+      "This finding can limit whether the site is found or chosen.",
+      500,
+    )
+    const action = textValue(pick(item, ["action", "fix", "whatToDo", "what_to_do"]), "Fix the finding and re-run the crawl.", 600)
+    if (claimsSearchMetric(`${title}\n${evidence}\n${whyItMatters}\n${action}`)) continue
+    const pages = stringList(pick(item, ["pages", "affectedPages", "affected_pages"]), 5)
     issues.push({
-      title: safeStrictText(item.title, "An unverified SEO problem needs checking"),
-      severity: item.severity,
-      evidence: item.evidence,
-      whyItMatters: item.whyItMatters,
-      action: item.action,
+      title: safeStrictText(title, "An unverified SEO problem needs checking"),
+      severity: severityValue(pick(item, ["severity", "priority", "importance"])),
+      evidence,
+      whyItMatters,
+      action,
       findingIds,
-      ...(item.pages?.length ? { pages: item.pages.slice(0, 5) } : {}),
+      ...(pages.length > 0 ? { pages } : {}),
     })
   }
-  if (issues.length === 0) return null
+  if (issues.length === 0) {
+    issues.push({
+      title: critical.title,
+      severity: "high",
+      evidence: critical.evidence,
+      whyItMatters: critical.whyItMatters,
+      action: critical.action,
+      findingIds: criticalIds,
+    })
+  }
 
-  const whereToWork = parsed.analysis.whereToWork
-    .map((item) => ({ ...item, findingIds: cleanIds(item.findingIds) }))
-    .filter((item) => item.findingIds.length > 0)
+  const whereRecords = asList(
+    pick(analysis, ["whereToWork", "where_to_work", "priorities", "focusAreas", "focus_areas", "areas"]),
+  )
+    .map(asRecord)
+    .filter((item): item is JsonRecord => Boolean(item))
+  const whereToWork = whereRecords
+    .map((item) => {
+      const area = textValue(pick(item, ["area", "title", "focus", "name"]), "", 120)
+      const why = textValue(pick(item, ["why", "whyItMatters", "why_it_matters", "reason"]), "This area limits the site.", 400)
+      const action = textValue(pick(item, ["action", "fix", "whatToDo", "what_to_do"]), "Fix this area and re-run the crawl.", 500)
+      const findingIds = normalizedIds(pick(item, idKeys), allowed, issues[0]?.findingIds ?? criticalIds)
+      return { area, why, action, findingIds }
+    })
+    .filter((item) => item.area.length > 0 && item.findingIds.length > 0)
     .filter((item) => !claimsSearchMetric(`${item.area}\n${item.why}\n${item.action}`))
     .slice(0, 6)
+  if (whereToWork.length === 0) {
+    whereToWork.push({
+      area: issues[0].title,
+      why: issues[0].whyItMatters,
+      action: issues[0].action,
+      findingIds: issues[0].findingIds,
+    })
+  }
+
+  const risks = stringList(pick(analysis, ["risks", "risk", "warnings"]), 8).filter(
+    (risk) => !claimsSearchMetric(risk) && !claimsPerfect(risk),
+  )
+  let nextSteps = stringList(
+    pick(analysis, ["nextSteps", "next_steps", "nextActions", "next_actions", "actions", "steps"]),
+    10,
+  ).filter((step) => !claimsSearchMetric(step))
+  if (nextSteps.length === 0) nextSteps = issues.map((issue) => issue.action).slice(0, 10)
 
   return {
-    headline: safeStrictText(parsed.analysis.headline, "The site is not SEO-ready yet"),
+    headline: safeStrictText(headline, "The site is not SEO-ready yet"),
     verdict: safeStrictText(
-      parsed.analysis.verdict,
+      verdict,
       "This site is not proven SEO-ready. The audit found problems and unverified signals that must be fixed before it can be treated as optimized.",
     ),
     scoreExplanation: safeStrictText(
-      parsed.analysis.scoreExplanation,
+      scoreExplanation,
       "The score reflects only what this bounded crawl could observe. Unverified required checks are treated as risks, so this is not a perfect score.",
     ),
-    mostCriticalFinding: {
-      ...parsed.analysis.mostCriticalFinding,
-      title: safeStrictText(parsed.analysis.mostCriticalFinding.title, "The most critical problem could not be ranked safely"),
-      findingIds: mostCriticalIds,
-    },
+    mostCriticalFinding: critical,
     issues,
-    risks: parsed.analysis.risks.filter((risk) => !claimsSearchMetric(risk) && !claimsPerfect(risk)).slice(0, 8),
+    risks,
     whereToWork,
-    nextSteps: parsed.analysis.nextSteps.filter((step) => !claimsSearchMetric(step)).slice(0, 10),
+    nextSteps,
   }
 }
 
@@ -425,13 +621,17 @@ function failureFields(error: unknown, modelId: string, elapsedMs: number) {
   }
 }
 
+type ModelAttempt =
+  | { kind: "structured"; recommendations: SeoRecommendation[]; analysis: SeoAnalysisReport; model: string }
+  | { kind: "raw"; recommendations: SeoRecommendation[]; rawAnalysis: string; parseIssue: string; model: string }
+
 async function generateWithModel(
   model: LanguageModel,
   modelId: string,
   system: string,
   prompt: string,
   allowed: string[],
-): Promise<{ recommendations: SeoRecommendation[]; analysis: SeoAnalysisReport; model: string }> {
+): Promise<ModelAttempt> {
   const started = Date.now()
   try {
     const call = async (nextPrompt: string) =>
@@ -462,13 +662,14 @@ async function generateWithModel(
       // A model can answer with recommendations only. The journey needs the
       // strict report, so ask the same engine once to complete the object
       // before spending the fallback engine.
-      text =
+      const repaired =
         (await call(
           `${prompt}\n\nYour previous reply did not include a usable strict "analysis" object. ` +
             'Return ONLY the JSON object. The "analysis" object must include headline, verdict, scoreExplanation, ' +
             'mostCriticalFinding with at least one allowed finding id, and at least one issue with an allowed finding id. ' +
             'Use only finding ids from AUDIT_FINDINGS.',
         )).text ?? ""
+      if (repaired.trim()) text = repaired
       try {
         recommendations = parseSeoRecommendations(text, allowed)
       } catch {
@@ -476,30 +677,50 @@ async function generateWithModel(
       }
       analysis = parseSeoAnalysis(text, allowed)
     }
-    if (!analysis) throw new Error("no grounded strict analysis in model output")
-    return { recommendations, analysis, model: modelId }
+    if (analysis) return { kind: "structured", recommendations, analysis, model: modelId }
+    if (!text.trim()) throw new Error("model returned an empty reply")
+    // The model answered, but not in a shape the strict parser can ground.
+    // Keep the reply verbatim instead of discarding a real answer.
+    logger.warn("marketing.seo.recommendations", "strict analysis unparsed; keeping raw reply", {
+      model: modelId,
+      textLength: text.length,
+    })
+    return {
+      kind: "raw",
+      recommendations,
+      rawAnalysis: text.trim().slice(0, 20_000),
+      parseIssue: "The AI reply could not be parsed into the strict report schema. It is shown exactly as received.",
+      model: modelId,
+    }
   } catch (e) {
     logger.warn("marketing.seo.recommendations", "model attempt failed", failureFields(e, modelId, Date.now() - started))
     throw e
   }
 }
 
+export interface SeoRecommendationOutput {
+  recommendations: SeoRecommendation[]
+  analysis?: SeoAnalysisReport
+  rawAnalysis?: string
+  parseIssue?: string
+  model: string
+}
+
 /**
- * The single network boundary. Throws AppError(AI_UNAVAILABLE) when the model
- * is unconfigured, the call fails, or nothing grounded survives validation.
- * The caller must treat this as "recommendations unavailable" and keep the
- * completed deterministic audit.
+ * The single network boundary. Throws AppError(AI_UNAVAILABLE) only when no
+ * engine produced any text. A reply that cannot be parsed is returned as
+ * `rawAnalysis` so the founder can still read what the AI wrote.
  *
- * The selected engine gets one attempt; a known-cheap fallback gets one more.
- * Both failures are logged with the model id, status and elapsed time, so the
- * next 503 can be diagnosed instead of guessed.
+ * The selected engine gets one attempt plus one strict-analysis repair; a
+ * known-cheap fallback gets the same. Both failures are logged with the model
+ * id, status and elapsed time, so the next 503 can be diagnosed.
  */
 export async function generateSeoRecommendations(input: {
   projectName: string
   url: string
   findings: SeoFinding[]
   context?: SeoAnalysisContext
-}): Promise<{ recommendations: SeoRecommendation[]; analysis?: SeoAnalysisReport; model: string }> {
+}): Promise<SeoRecommendationOutput> {
   const allowed = groundableFindingIds(input.findings)
   if (allowed.length === 0) return { recommendations: [], model: currentModelName() }
   if (!isSeoRecommendationConfigured()) throw new AppError("AI_UNAVAILABLE")
@@ -514,11 +735,27 @@ export async function generateSeoRecommendations(input: {
         ]
 
   let lastError: unknown
+  let bestRaw: Extract<ModelAttempt, { kind: "raw" }> | null = null
   for (const attempt of attempts) {
     try {
-      return await generateWithModel(attempt.model, attempt.id, system, prompt, allowed)
+      const result = await generateWithModel(attempt.model, attempt.id, system, prompt, allowed)
+      if (result.kind === "structured") return result
+      if (!bestRaw || result.rawAnalysis.length > bestRaw.rawAnalysis.length) bestRaw = result
     } catch (e) {
       lastError = e
+    }
+  }
+  if (bestRaw) {
+    logger.warn("marketing.seo.recommendations", "all engines returned unparsed text; keeping the longest reply", {
+      model: bestRaw.model,
+      models: attempts.map((attempt) => attempt.id),
+      chars: bestRaw.rawAnalysis.length,
+    })
+    return {
+      recommendations: bestRaw.recommendations,
+      rawAnalysis: bestRaw.rawAnalysis,
+      parseIssue: bestRaw.parseIssue,
+      model: bestRaw.model,
     }
   }
   logger.error("marketing.seo.recommendations", "all model attempts failed", {
@@ -529,7 +766,7 @@ export async function generateSeoRecommendations(input: {
     ? lastError
     : new AppError(
         "AI_UNAVAILABLE",
-        "The AI report engine did not return a usable report. The crawl is saved — try again, or switch your AI model in Settings → AI.",
+        "The AI report engine did not return any text. The crawl is saved — try again, or switch your AI model in Settings → AI.",
         503,
       )
 }

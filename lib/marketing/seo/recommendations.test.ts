@@ -110,16 +110,50 @@ describe("parseSeoAnalysis", () => {
     expect(out?.whereToWork[0].findingIds).toEqual(["title"])
   })
 
-  it("returns null when the critical finding is not grounded", () => {
-    expect(
-      parseSeoAnalysis(
-        analysisPayload({
-          ...analysisItem,
-          mostCriticalFinding: { ...analysisItem.mostCriticalFinding, findingIds: ["invented"] },
-        }),
-        allowed,
-      ),
-    ).toBeNull()
+  it("repairs an ungrounded critical finding from the grounded issues", () => {
+    const out = parseSeoAnalysis(
+      analysisPayload({
+        ...analysisItem,
+        mostCriticalFinding: { ...analysisItem.mostCriticalFinding, findingIds: ["invented"] },
+      }),
+      allowed,
+    )
+    expect(out?.mostCriticalFinding.findingIds).toEqual(["title"])
+    expect(out?.issues[0].findingIds).toEqual(["title"])
+  })
+
+  it("accepts a fenced reply wrapped in prose", () => {
+    const out = parseSeoAnalysis(
+      `Here is the report:\n\n\`\`\`json\n${JSON.stringify({ analysis: analysisItem })}\n\`\`\`\nThanks.`,
+      allowed,
+    )
+    expect(out?.headline).toBe(analysisItem.headline)
+  })
+
+  it("accepts a nested report with renamed keys and no issues list", () => {
+    const out = parseSeoAnalysis(
+      JSON.stringify({
+        report: {
+          headline: "The site needs work",
+          verdict: "The site is not ready.",
+          score_explanation: "The crawl covered one page.",
+          most_critical_finding: {
+            title: "No title",
+            why_it_matters: "Search results cannot describe the page.",
+            evidence: "The crawl found no title.",
+            action: "Add a title.",
+            finding_ids: ["title"],
+          },
+          risks: ["Unverified canonical"],
+          where_to_work: [{ area: "Metadata", why: "It is the first signal.", action: "Add a title.", finding_ids: ["title"] }],
+          next_steps: ["Add the title."],
+        },
+      }),
+      allowed,
+    )
+    expect(out?.mostCriticalFinding.findingIds).toEqual(["title"])
+    expect(out?.issues).toHaveLength(1)
+    expect(out?.whereToWork[0].area).toBe("Metadata")
   })
 
   it("allows a measured analytics number but rejects an invented ranking claim", () => {
@@ -203,9 +237,27 @@ describe("parseSeoRecommendations", () => {
     expect(parseSeoRecommendations(payload(items), allowed).length).toBeLessThanOrEqual(5)
   })
 
-  it("throws on malformed JSON and on schema violations", () => {
+  it("throws on malformed JSON but tolerates a schema-shaped miss", () => {
     expect(() => parseSeoRecommendations("not json", allowed)).toThrow()
-    expect(() => parseSeoRecommendations(payload([{ title: "x" }]), allowed)).toThrow()
+    expect(parseSeoRecommendations(payload([{ title: "x" }]), allowed)).toEqual([])
+  })
+
+  it("accepts markdown fences, prose and renamed keys", () => {
+    const raw = `The report:\n\n\`\`\`json\n${JSON.stringify({
+      actions: [
+        {
+          name: "Add a page title",
+          why_it_matters: "Search results need a title.",
+          what_to_do: "Write a unique title.",
+          finding_ids: "title",
+          priority: "urgent",
+        },
+      ],
+    })}\n\`\`\``
+    const out = parseSeoRecommendations(raw, allowed)
+    expect(out).toHaveLength(1)
+    expect(out[0].findingIds).toEqual(["title"])
+    expect(out[0].priority).toBe("high")
   })
 })
 
@@ -319,5 +371,47 @@ describe("generateSeoRecommendations — engine fallback", () => {
       generateSeoRecommendations({ projectName: "Acme", url: "https://acme.example.com", findings }),
     ).rejects.toMatchObject({ code: "AI_UNAVAILABLE" })
     expect(generateTextMock).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe("generateSeoRecommendations — raw reply fallback", () => {
+  const previousKey = process.env.OPENROUTER_API_KEY
+
+  beforeEach(() => {
+    process.env.OPENROUTER_API_KEY = "test-key"
+    generateTextMock.mockReset()
+  })
+
+  afterEach(() => {
+    if (previousKey === undefined) delete process.env.OPENROUTER_API_KEY
+    else process.env.OPENROUTER_API_KEY = previousKey
+  })
+
+  it("keeps a prose reply instead of failing when no engine returns strict JSON", async () => {
+    generateTextMock.mockResolvedValue({
+      text: "The site needs a clearer title and a meta description before it can be found.",
+    })
+
+    const result = await generateSeoRecommendations({
+      projectName: "Acme",
+      url: "https://acme.example.com",
+      findings,
+    })
+
+    expect(result.analysis).toBeUndefined()
+    expect(result.rawAnalysis).toContain("clearer title")
+    expect(result.parseIssue).toMatch(/could not be parsed/i)
+  })
+
+  it("keeps JSON that is valid but not the strict report shape", async () => {
+    generateTextMock.mockResolvedValue({ text: JSON.stringify({ summary: "A readable report in the wrong shape." }) })
+
+    const result = await generateSeoRecommendations({
+      projectName: "Acme",
+      url: "https://acme.example.com",
+      findings,
+    })
+
+    expect(result.rawAnalysis).toContain("wrong shape")
   })
 })

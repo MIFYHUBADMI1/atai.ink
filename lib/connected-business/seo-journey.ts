@@ -255,6 +255,9 @@ export interface SeoJourneyDiagnosis {
 export interface SeoJourneyView {
   businessId: string
   analysis: SeoAnalysisReport | null
+  analysisRaw: string | null
+  analysisParseIssue: string | null
+  analysisModel: string | null
   hostname: string | null
   verified: boolean
   stages: SeoJourneyStage[]
@@ -280,6 +283,9 @@ export interface SeoJourneyInput {
   auditCreatedAt?: number | null
   report: SeoOptimizationReport | null
   analysis?: SeoAnalysisReport | null
+  analysisRaw?: string | null
+  analysisParseIssue?: string | null
+  analysisModel?: string | null
   analytics: ProductSummary
   auditEnabled: boolean
   auditReady: boolean
@@ -801,9 +807,10 @@ function stageSummary(
     return `${counted(summary.pagesRead, "page")} read · ${summary.pagesCrawled === null ? "no crawl" : `${counted(summary.pagesCrawled, "page")} crawled`} · ${summary.completedSources} of ${summary.totalSources} sources ready`
   }
   if (id === "understand") {
-    return input.analysis
-      ? `AI report · ${summary.seoScore === null ? "score not available" : `score ${summary.seoScore}/100`} · ${counted(input.analysis.issues.length, "issue")}`
-      : "Waiting for the AI report"
+    if (input.analysis) {
+      return `AI report · ${summary.seoScore === null ? "score not available" : `score ${summary.seoScore}/100`} · ${counted(input.analysis.issues.length, "issue")}`
+    }
+    return input.analysisRaw ? "Raw AI report · shown as received" : "Waiting for the AI report"
   }
   if (id === "diagnose") {
     return diagnosisView.available
@@ -826,7 +833,7 @@ function stages(
   diagnosisView: SeoJourneyDiagnosis,
   opportunityItems: SeoOpportunity[],
 ): SeoJourneyStage[] {
-  const understandAvailable = Boolean(input.analysis)
+  const understandAvailable = Boolean(input.analysis || input.analysisRaw)
   const diagnoseAvailable = diagnosisView.available
   const opportunitiesAvailable = opportunityItems.length > 0
   const availability: Record<SeoJourneyStageId, { available: boolean; blockedReason?: string }> = {
@@ -860,6 +867,9 @@ export function buildSeoJourney(input: SeoJourneyInput): SeoJourneyView {
   return {
     businessId: input.businessId,
     analysis: input.analysis ?? null,
+    analysisRaw: input.analysisRaw ?? null,
+    analysisParseIssue: input.analysisParseIssue ?? null,
+    analysisModel: input.analysisModel ?? null,
     hostname: input.hostname,
     verified: input.verified,
     stages: stages(input, summary, diagnosisView, opportunityItems),

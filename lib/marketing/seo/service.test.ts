@@ -344,6 +344,37 @@ describe("regenerateSeoAnalysis — report-only retry", () => {
     expect(updateOne).not.toHaveBeenCalled()
   })
 
+  it("stores the raw AI reply when the strict parser cannot use it", async () => {
+    returnStored(storedAudit())
+    recMock.mockResolvedValue({
+      model: "test-model",
+      recommendations: [],
+      rawAnalysis: "The page needs a meta description before search results can describe it.",
+      parseIssue: "The AI reply could not be parsed into the strict report schema.",
+    })
+
+    const outcome = await regenerateSeoAnalysis({
+      projectId: "p1",
+      auditId: "audit-1",
+      projectName: "Acme",
+      creditsCharged: 40,
+    })
+
+    expect(outcome.analysis).toBeUndefined()
+    expect(outcome.analysisRaw).toContain("meta description")
+    expect(outcome.recommendationsMeta.status).toBe("raw")
+    const update = updateOne.mock.calls[0]
+    expect(update[1]).toMatchObject({
+      $set: expect.objectContaining({
+        analysisRaw: expect.stringContaining("meta description"),
+        analysisParseIssue: expect.stringContaining("could not be parsed"),
+        recommendationsMeta: expect.objectContaining({ status: "raw" }),
+      }),
+      $unset: { reportRefund: "", analysis: "" },
+      $inc: { creditsCharged: 40 },
+    })
+  })
+
   it("does not write a partial report when the model returns recommendations only", async () => {
     returnStored(storedAudit())
     recMock.mockResolvedValue({ model: "test-model", recommendations: [{ title: "x" }] })

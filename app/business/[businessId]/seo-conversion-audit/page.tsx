@@ -101,6 +101,8 @@ export default async function BusinessSeoConversionAuditPage({
           pagesCrawled: seoLatest.pagesCrawled,
           findings: seoLatest.findings,
           searchVisibility: seoLatest.searchVisibility ?? null,
+          analysisRaw: seoLatest.analysisRaw ?? null,
+          analysisParseIssue: seoLatest.analysisParseIssue ?? null,
           fromCache: seoLatest.fromCache,
           createdAt: seoLatest.createdAt,
         }
@@ -120,6 +122,9 @@ export default async function BusinessSeoConversionAuditPage({
     auditCreatedAt: seoLatest?.createdAt ?? null,
     report: seoReport,
     analysis: seoLatest?.analysis ?? null,
+    analysisRaw: seoLatest?.analysisRaw ?? null,
+    analysisParseIssue: seoLatest?.analysisParseIssue ?? null,
+    analysisModel: seoLatest?.recommendationsMeta?.model ?? null,
     analytics: analytics.summary,
     auditEnabled: seoEnabled,
     auditReady: Boolean(site),

@@ -32,6 +32,8 @@ export interface SeoAuditView {
   findings: SeoFinding[]
   recommendations?: SeoRecommendation[]
   recommendationsMeta?: SeoRecommendationsMeta | null
+  analysisRaw?: string | null
+  analysisParseIssue?: string | null
   refund?: SeoRefundInfo | null
   fromCache: boolean
   createdAt: number

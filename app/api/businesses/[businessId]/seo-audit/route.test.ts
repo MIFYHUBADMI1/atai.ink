@@ -299,6 +299,39 @@ describe("business SEO audit — the founder's money path", () => {
     expect(String(refund.idempotencyKey)).toMatch(/_analysis_refund$/)
   })
 
+  it("returns a raw AI reply as a successful report instead of a 503", async () => {
+    mocks.getSeoAuditById.mockResolvedValue({
+      id: "audit-1",
+      projectId: PROJECT_ID,
+      url: PROVED_URL,
+      status: "completed",
+      findings: [{ id: "f1", status: "fail" }],
+      score: { pass: 6, fail: 1, notObserved: 0 },
+    })
+    mocks.regenerateSeoAnalysis.mockResolvedValue({
+      auditId: "audit-1",
+      recommendations: [],
+      recommendationsMeta: { status: "raw", model: "test-model", generatedAt: Date.now() },
+      analysisRaw: "The page needs a meta description.",
+      analysisParseIssue: "The AI reply could not be parsed into the strict report schema.",
+      alreadyGenerated: false,
+    })
+
+    const response = await POST(request({ action: "report", auditId: "audit-1", requestId: "report-raw" }), { params })
+    const body = (await response.json()) as {
+      ok: boolean
+      data: { analysis: unknown; analysisRaw: string; analysisParseIssue: string; creditsCharged: number }
+    }
+
+    expect(response.status).toBe(200)
+    expect(body.ok).toBe(true)
+    expect(body.data.analysis).toBeNull()
+    expect(body.data.analysisRaw).toContain("meta description")
+    expect(body.data.analysisParseIssue).toContain("could not be parsed")
+    expect(body.data.creditsCharged).toBe(40)
+    expect(mocks.grantCredits).not.toHaveBeenCalled()
+  })
+
   it("does not charge for a report that already exists", async () => {
     mocks.getSeoAuditById.mockResolvedValue({
       id: "audit-1",

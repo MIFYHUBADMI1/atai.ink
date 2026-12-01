@@ -80,6 +80,8 @@ export interface RunSeoAuditOutcome {
   recommendations: SeoRecommendation[]
   recommendationsMeta: SeoRecommendationsMeta
   analysis?: SeoAnalysisReport
+  analysisRaw?: string
+  analysisParseIssue?: string
   searchVisibility: SeoSearchVisibility
   pagesCrawled: number
   url: string
@@ -181,7 +183,7 @@ export async function runSeoAudit({
 
   // 3. AI recommendations and analysis are best-effort and cannot discard the
   //    deterministic crawl. The live search sample is part of the evidence.
-  const { recommendations, recommendationsMeta, analysis } = await buildRecommendations({
+  const { recommendations, recommendationsMeta, analysis, analysisRaw, analysisParseIssue } = await buildRecommendations({
     projectName: projectName ?? prepared.evidenceUrl,
     url: prepared.evidenceUrl,
     findings: prepared.result.findings,
@@ -210,6 +212,8 @@ export async function runSeoAudit({
     ...(recommendations.length > 0 ? { recommendations } : {}),
     recommendationsMeta,
     ...(analysis ? { analysis } : {}),
+    ...(analysisRaw ? { analysisRaw } : {}),
+    ...(analysisParseIssue ? { analysisParseIssue } : {}),
     searchVisibility,
     pagesCrawled: prepared.result.pagesCrawled,
     creditsCharged,
@@ -254,6 +258,8 @@ export async function runSeoAudit({
     recommendations,
     recommendationsMeta,
     ...(analysis ? { analysis } : {}),
+    ...(analysisRaw ? { analysisRaw } : {}),
+    ...(analysisParseIssue ? { analysisParseIssue } : {}),
     searchVisibility,
     pagesCrawled: prepared.result.pagesCrawled,
     url: doc.url,
@@ -275,6 +281,8 @@ async function buildRecommendations(input: {
   recommendations: SeoRecommendation[]
   recommendationsMeta: SeoRecommendationsMeta
   analysis?: SeoAnalysisReport
+  analysisRaw?: string
+  analysisParseIssue?: string
 }> {
   const failing = input.findings.filter((f) => f.status === "fail")
   if (failing.length === 0) {
@@ -285,13 +293,20 @@ async function buildRecommendations(input: {
   }
   try {
     const generated = await generateSeoRecommendations(input)
-    if (generated.recommendations.length === 0 && !generated.analysis) {
+    if (generated.recommendations.length === 0 && !generated.analysis && !generated.rawAnalysis) {
       return { recommendations: [], recommendationsMeta: { status: "unavailable" } }
     }
     return {
       recommendations: generated.recommendations,
       ...(generated.analysis ? { analysis: generated.analysis } : {}),
-      recommendationsMeta: { status: "generated", model: generated.model, generatedAt: Date.now() },
+      ...(generated.rawAnalysis
+        ? { analysisRaw: generated.rawAnalysis, analysisParseIssue: generated.parseIssue ?? "The AI reply was not valid strict JSON." }
+        : {}),
+      recommendationsMeta: {
+        status: generated.analysis ? "generated" : generated.rawAnalysis ? "raw" : "generated",
+        model: generated.model,
+        generatedAt: Date.now(),
+      },
     }
   } catch (e) {
     logger.warn("marketing.seo", "recommendations unavailable — audit kept", {
@@ -316,6 +331,8 @@ export interface RegenerateSeoAnalysisOutcome {
   recommendations: SeoRecommendation[]
   recommendationsMeta: SeoRecommendationsMeta
   analysis?: SeoAnalysisReport
+  analysisRaw?: string
+  analysisParseIssue?: string
   /** True when the audit already had a report, so nothing was generated or charged. */
   alreadyGenerated: boolean
 }
@@ -338,12 +355,14 @@ export async function regenerateSeoAnalysis({
   if (audit.status !== "completed") {
     throw new AppError("VALIDATION", "The technical crawl must finish before the AI report can be written.", 409)
   }
-  if (audit.analysis) {
+  if (audit.analysis || audit.analysisRaw) {
     return {
       auditId: audit.id,
       recommendations: audit.recommendations ?? [],
-      recommendationsMeta: audit.recommendationsMeta ?? { status: "generated" },
-      analysis: audit.analysis,
+      recommendationsMeta: audit.recommendationsMeta ?? { status: audit.analysis ? "generated" : "raw" },
+      ...(audit.analysis ? { analysis: audit.analysis } : {}),
+      ...(audit.analysisRaw ? { analysisRaw: audit.analysisRaw } : {}),
+      ...(audit.analysisParseIssue ? { analysisParseIssue: audit.analysisParseIssue } : {}),
       alreadyGenerated: true,
     }
   }
@@ -364,20 +383,28 @@ export async function regenerateSeoAnalysis({
     },
     { strict: true },
   )
-  if (!generated.analysis) {
+  if (!generated.analysis && !generated.analysisRaw) {
     throw new AppError("AI_UNAVAILABLE", "The AI report was not produced.", 502)
+  }
+
+  const set: Record<string, unknown> = {
+    recommendations: generated.recommendations,
+    recommendationsMeta: generated.recommendationsMeta,
+  }
+  const unset: Record<string, ""> = { reportRefund: "" }
+  if (generated.analysis) set.analysis = generated.analysis
+  if (generated.analysisRaw) {
+    set.analysisRaw = generated.analysisRaw
+    set.analysisParseIssue = generated.analysisParseIssue
+    if (!generated.analysis) unset.analysis = ""
   }
 
   const col = await seoAuditsCol()
   await col.updateOne(
     { id: audit.id, projectId },
     {
-      $set: {
-        analysis: generated.analysis,
-        recommendations: generated.recommendations,
-        recommendationsMeta: generated.recommendationsMeta,
-      },
-      $unset: { reportRefund: "" },
+      $set: set,
+      $unset: unset,
       ...(creditsCharged > 0 ? { $inc: { creditsCharged } } : {}),
     },
   )
@@ -391,7 +418,9 @@ export async function regenerateSeoAnalysis({
     auditId: audit.id,
     recommendations: generated.recommendations,
     recommendationsMeta: generated.recommendationsMeta,
-    analysis: generated.analysis,
+    ...(generated.analysis ? { analysis: generated.analysis } : {}),
+    ...(generated.analysisRaw ? { analysisRaw: generated.analysisRaw } : {}),
+    ...(generated.analysisParseIssue ? { analysisParseIssue: generated.analysisParseIssue } : {}),
     alreadyGenerated: false,
   }
 }

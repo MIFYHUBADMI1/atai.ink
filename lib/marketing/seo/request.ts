@@ -78,7 +78,10 @@ export async function runSeoAuditRequest(input: {
     // The crawl ran, so its share is kept. If the model did not produce a
     // report, the report share is returned and recorded on the completed audit.
     const aiDelivered =
-      outcome.recommendationsMeta?.status === "generated" || Boolean(outcome.analysis)
+      outcome.recommendationsMeta?.status === "generated" ||
+      outcome.recommendationsMeta?.status === "raw" ||
+      Boolean(outcome.analysis) ||
+      Boolean(outcome.analysisRaw)
     let refundedAnalysis = 0
     let reportRefund: "refunded" | "failed" | "not_charged" = "not_charged"
     if (!aiDelivered && analysisCost > 0) {
@@ -98,6 +101,8 @@ export async function runSeoAuditRequest(input: {
       recommendations: outcome.recommendations,
       recommendationsMeta: outcome.recommendationsMeta,
       analysis: outcome.analysis ?? null,
+      analysisRaw: outcome.analysisRaw ?? null,
+      analysisParseIssue: outcome.analysisParseIssue ?? null,
       searchVisibility: outcome.searchVisibility,
       completedAt: outcome.completedAt,
       creditsCharged: cost - refundedAnalysis,
@@ -143,10 +148,12 @@ export async function runSeoReportRequest(input: {
     }
 
     const availableNow = await getAvailableCredits(userId).catch(() => null)
-    if (audit.analysis) {
+    if (audit.analysis || audit.analysisRaw) {
       return ok({
         auditId: audit.id,
-        analysis: audit.analysis,
+        analysis: audit.analysis ?? null,
+        analysisRaw: audit.analysisRaw ?? null,
+        analysisParseIssue: audit.analysisParseIssue ?? null,
         recommendations: audit.recommendations ?? [],
         recommendationsMeta: audit.recommendationsMeta ?? null,
         reportRefund: "not_charged",
@@ -210,6 +217,8 @@ export async function runSeoReportRequest(input: {
       return ok({
         auditId: outcome.auditId,
         analysis: outcome.analysis ?? null,
+        analysisRaw: outcome.analysisRaw ?? null,
+        analysisParseIssue: outcome.analysisParseIssue ?? null,
         recommendations: outcome.recommendations,
         recommendationsMeta: outcome.recommendationsMeta,
         reportRefund: "not_charged",

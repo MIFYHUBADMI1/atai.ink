@@ -73,6 +73,33 @@ class SeoIntakeError extends Error {
   }
 }
 
+function RawSeoAnalysisPanel({
+  raw,
+  model,
+  parseIssue,
+}: {
+  raw: string
+  model: string | null
+  parseIssue: string | null
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Chip tone="warning">Raw AI reply</Chip>
+        {model ? <span className="font-mono text-[11px] text-muted-foreground">{model}</span> : null}
+      </div>
+      <p className="text-sm leading-6 text-muted-foreground">
+        The AI answered, but the reply could not be parsed into the strict report format. It is shown exactly as
+        received so the answer is not hidden.
+      </p>
+      {parseIssue ? <p className="text-xs leading-5 text-muted-foreground">{parseIssue}</p> : null}
+      <pre className="max-h-[36rem] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-border bg-background/70 p-4 text-xs leading-5 text-foreground">
+        {raw}
+      </pre>
+    </div>
+  )
+}
+
 const FOCUS_REQUESTS = [
   {
     id: "homepage_seo",
@@ -562,9 +589,11 @@ export function SeoConversionJourney({
   assessment: BusinessAssessment | null
   auditPanel: SeoPanelState
 }) {
-  const [active, setActive] = useState<SeoJourneyStageId>(() => (journey.analysis ? "understand" : "discover"))
+  const [active, setActive] = useState<SeoJourneyStageId>(() =>
+    journey.analysis || journey.analysisRaw ? "understand" : "discover",
+  )
   const [completed, setCompleted] = useState<Set<SeoJourneyStageId>>(
-    () => new Set<SeoJourneyStageId>(journey.analysis ? ["discover"] : []),
+    () => new Set<SeoJourneyStageId>(journey.analysis || journey.analysisRaw ? ["discover"] : []),
   )
   const [suggestions, setSuggestions] = useState<SeoSuggestionSummary[]>([])
   const [suggestionsError, setSuggestionsError] = useState<string | null>(null)
@@ -799,19 +828,23 @@ export function SeoConversionJourney({
         reportRefund?: "refunded" | "failed" | "not_charged"
         analysisCost?: number
         analysis?: unknown | null
+        analysisRaw?: string | null
       }>(`/api/businesses/${businessId}/seo-audit`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ requestId: auditIntentRef.current }),
       })
       auditIntentRef.current = null
-      if (!data.analysis) {
+      if (!data.analysis && !data.analysisRaw) {
         setDeepRun({
           stage: "failed",
           failedAt: "report",
           message: "The crawl finished and is saved. The AI report was not produced — retry only the report below.",
         })
         toast.success(`Crawl complete — ${data.score.pass} passed, ${data.score.fail} to improve.`)
+      } else if (data.analysisRaw && !data.analysis) {
+        setDeepRun({ stage: "done", message: "Crawl and AI reply finished. Opening the raw AI report…" })
+        toast.success(`Deep audit complete — the AI reply is shown as received.`)
       } else {
         setDeepRun({ stage: "done", message: "Both steps finished. Opening the strict analysis…" })
         toast.success(`Deep audit complete — ${data.score.pass} passed, ${data.score.fail} to improve.`)
@@ -861,6 +894,7 @@ export function SeoConversionJourney({
     try {
       const data = await requestData<{
         analysis: unknown | null
+        analysisRaw?: string | null
         analysisCost?: number
         availableAfter?: number | null
         recommendationsMeta?: { status?: string } | null
@@ -873,15 +907,20 @@ export function SeoConversionJourney({
           requestId: newAuditIntent(),
         }),
       })
-      if (!data.analysis) {
+      if (!data.analysis && !data.analysisRaw) {
         throw new Error(
           data.recommendationsMeta?.status === "no_findings"
             ? "This crawl has no failing checks, so there is no AI report to write."
             : "The AI report was still not produced. The saved crawl is intact, so you can retry only the report again.",
         )
       }
-      toast.success("AI report ready — the saved crawl was reused.")
-      setDeepRun({ stage: "done", message: "AI report ready. The crawl was reused, not repeated." })
+      if (data.analysisRaw && !data.analysis) {
+        toast.message("The AI reply was saved and is shown exactly as received.")
+        setDeepRun({ stage: "done", message: "Raw AI reply ready. The crawl was reused, not repeated." })
+      } else {
+        toast.success("AI report ready — the saved crawl was reused.")
+        setDeepRun({ stage: "done", message: "AI report ready. The crawl was reused, not repeated." })
+      }
       router.refresh()
     } catch (error) {
       const message = error instanceof Error ? error.message : "The AI report could not be written."
@@ -1125,7 +1164,7 @@ export function SeoConversionJourney({
                 <span className="max-w-full truncate text-[11px] text-muted-foreground" title={siteName}>
                   Reading + audit · {siteName}
                 </span>
-                {auditPanel.latest && !journey.analysis ? (
+                {auditPanel.latest && !journey.analysis && !journey.analysisRaw ? (
                   <Button
                     type="button"
                     size="sm"
@@ -1144,7 +1183,7 @@ export function SeoConversionJourney({
                     {reportCost > 0 ? <span className="ml-1 opacity-80">· {reportCost} credits</span> : null}
                   </Button>
                 ) : null}
-                {auditPanel.latest && !journey.analysis ? (
+                {auditPanel.latest && !journey.analysis && !journey.analysisRaw ? (
                   <span className="max-w-full text-[11px] text-muted-foreground">
                     Uses the saved crawl — no second crawl.
                   </span>
@@ -1304,7 +1343,7 @@ export function SeoConversionJourney({
           title="The strict AI report"
           description="The score, findings, risks and next actions produced from the fresh crawl, search sample, analytics and business context. No previous scan summary is shown here."
         >
-          {!journey.analysis ? (
+          {!journey.analysis && !journey.analysisRaw ? (
             <StageEmpty
               icon={FileText}
               title="The AI report is not ready yet"
@@ -1338,11 +1377,19 @@ export function SeoConversionJourney({
             />
           ) : (
             <div className="flex flex-col gap-5">
-              <SeoAnalysisPanel
-                analysis={journey.analysis}
-                score={journey.evidence.summary.seoScore}
-                pagesCrawled={journey.evidence.summary.pagesCrawled ?? 0}
-              />
+              {journey.analysis ? (
+                <SeoAnalysisPanel
+                  analysis={journey.analysis}
+                  score={journey.evidence.summary.seoScore}
+                  pagesCrawled={journey.evidence.summary.pagesCrawled ?? 0}
+                />
+              ) : (
+                <RawSeoAnalysisPanel
+                  raw={journey.analysisRaw ?? ""}
+                  model={journey.analysisModel}
+                  parseIssue={journey.analysisParseIssue}
+                />
+              )}
 
               <StageFooter
                 next={nextStageFor("understand")}
