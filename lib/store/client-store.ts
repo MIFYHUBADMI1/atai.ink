@@ -42,6 +42,7 @@ import type { ProjectSummary } from "@/lib/types/project"
 import type { BusinessDoc, BusinessMemberDoc, ConnectedApplicationDoc } from "@/lib/types/business"
 import type { BuilderDashboard } from "@/lib/connected-business/builders/service"
 import type { BusinessSnapshot } from "@/lib/connected-business/snapshot"
+import { reuseBuilder, reuseRows, sameValue } from "@/lib/store/reconcile"
 import { BUSINESS_REFRESH_INTERVAL_MS } from "@/lib/connected-business/snapshot"
 import type { Theme } from "@/components/theme-provider"
 import { clearBrowserStorage, readLastUserId, writeLastUserId } from "@/lib/auth/session-storage"
@@ -507,16 +508,28 @@ export const useClientStore = create<ClientStore>((set, get) => ({
   hydrateBusiness: (businessId, snapshot) => {
     const current = get()
     const sameBusiness = current.businessId === businessId
+    // An omitted optional field means "this caller did not ask for it", not
+    // "the server has none". Keep the last builder/view rather than blanking
+    // a page that already loaded it — but never carry one business's builder
+    // into another.
+    const incomingBuilder = snapshot.builder === undefined ? (sameBusiness ? current.businessBuilder : null) : snapshot.builder
+    const reconcileFrom = sameBusiness ? current : null
+    const business =
+      reconcileFrom && sameValue(reconcileFrom.business, snapshot.business) ? reconcileFrom.business : snapshot.business
+
     set({
       businessId,
-      business: snapshot.business,
-      businessApplications: snapshot.applications,
-      businessArchivedApplications: snapshot.archivedApplications,
-      businessMembers: snapshot.members,
-      // An omitted optional field means "this caller did not ask for it", not
-      // "the server has none". Keep the last builder/view rather than blanking
-      // a page that already loaded it.
-      businessBuilder: snapshot.builder === undefined ? (sameBusiness ? current.businessBuilder : null) : snapshot.builder,
+      // A poll that returned the same data keeps every reference, so subscribers
+      // do not re-render for a snapshot that says nothing new.
+      business,
+      businessApplications: reuseRows(reconcileFrom?.businessApplications ?? [], snapshot.applications, (row) => row.id),
+      businessArchivedApplications: reuseRows(
+        reconcileFrom?.businessArchivedApplications ?? [],
+        snapshot.archivedApplications,
+        (row) => row.id,
+      ),
+      businessMembers: reuseRows(reconcileFrom?.businessMembers ?? [], snapshot.members, (row) => row.id),
+      businessBuilder: reuseBuilder(reconcileFrom?.businessBuilder ?? null, incomingBuilder),
       businessLoading: false,
       businessRefreshing: false,
       businessError: null,
@@ -596,15 +609,28 @@ export const useClientStore = create<ClientStore>((set, get) => ({
   },
 
   setBusinessBuilder: (businessId, builder) => {
-    if (get().businessId === businessId) set({ businessBuilder: builder })
+    const current = get()
+    if (current.businessId !== businessId) return
+    const next = reuseBuilder(current.businessBuilder, builder)
+    if (next === current.businessBuilder) return
+    set({ businessBuilder: next })
   },
 
   setBusinessApplications: (businessId, applications, archivedApplications) => {
-    if (get().businessId === businessId) set({ businessApplications: applications, businessArchivedApplications: archivedApplications })
+    const current = get()
+    if (current.businessId !== businessId) return
+    const nextApplications = reuseRows(current.businessApplications, applications, (row) => row.id)
+    const nextArchived = reuseRows(current.businessArchivedApplications, archivedApplications, (row) => row.id)
+    if (nextApplications === current.businessApplications && nextArchived === current.businessArchivedApplications) return
+    set({ businessApplications: nextApplications, businessArchivedApplications: nextArchived })
   },
 
   setBusinessMembers: (businessId, members) => {
-    if (get().businessId === businessId) set({ businessMembers: members })
+    const current = get()
+    if (current.businessId !== businessId) return
+    const next = reuseRows(current.businessMembers, members, (row) => row.id)
+    if (next === current.businessMembers) return
+    set({ businessMembers: next })
   },
 
   startBusinessRefresh: (businessId, includeBuilder = false) => {

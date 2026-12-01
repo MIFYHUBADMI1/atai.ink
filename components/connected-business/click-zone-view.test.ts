@@ -6,9 +6,10 @@ import {
   formatZoneCoordinate,
   groupClickZones,
   isDynamicRoute,
-  isWorkspaceRoute,
   previewBlocker,
+  previewLabel,
   previewScale,
+  previewUrl,
   zoneIntensity,
   zoneKey,
   zoneShare,
@@ -46,13 +47,15 @@ describe("previewBlocker", () => {
     expect(isDynamicRoute("/docs/[...rest]")).toBe(true)
     expect(isDynamicRoute("/learn/getting-ready-to-code/the-tools-you-need")).toBe(false)
     expect(previewBlocker("/troubleshooting/:id")).toBe("dynamic")
+    expect(previewBlocker("/troubleshooting/:id", { siteUrl: "https://shop.example.com" })).toBe("dynamic")
   })
 
-  it("never previews Atai's own workspace inside itself", () => {
-    expect(isWorkspaceRoute("/business/biz_1/analytics")).toBe(true)
-    expect(isWorkspaceRoute("/project/abc/source")).toBe(true)
-    expect(previewBlocker("/business/biz_1/analytics")).toBe("workspace")
-    expect(previewBlocker("/register")).toBeNull()
+  it("never renders a relative preview of this workspace", () => {
+    expect(previewBlocker("/register")).toBe("origin")
+    expect(previewBlocker("/business/biz_1/analytics")).toBe("origin")
+    expect(previewBlocker("/register", { siteUrl: "https://shop.example.com" })).toBeNull()
+    // On the founder's own site, /business/... is an ordinary path.
+    expect(previewBlocker("/business/biz_1/analytics", { siteUrl: "https://shop.example.com" })).toBeNull()
   })
 })
 
@@ -67,6 +70,24 @@ describe("previewScale", () => {
 
   it("never enlarges a small frame", () => {
     expect(previewScale(1200, { width: 390, height: 844 }, 2000)).toBe(1)
+  })
+})
+
+describe("previewUrl", () => {
+  it("loads the founder's own origin, never this workspace", () => {
+    expect(previewUrl("/register", "https://shop.example.com")).toBe("https://shop.example.com/register")
+    expect(previewUrl("/", "https://shop.example.com")).toBe("https://shop.example.com/")
+    expect(previewUrl("/learn/tools", "https://shop.example.com/app")).toBe("https://shop.example.com/learn/tools")
+  })
+
+  it("keeps the relative path when there is no site to point at", () => {
+    expect(previewUrl("/register", null)).toBe("/register")
+    expect(previewUrl("/register", "not a url")).toBe("/register")
+  })
+
+  it("shows the host in the address bar for a remote page", () => {
+    expect(previewLabel("/register", "https://shop.example.com")).toBe("shop.example.com/register")
+    expect(previewLabel("/register")).toBe("/register")
   })
 })
 

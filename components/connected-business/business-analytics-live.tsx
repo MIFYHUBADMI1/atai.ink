@@ -83,11 +83,13 @@ export function BusinessAnalyticsLive({
   endpoint,
   keysHref,
   exportHref,
+  siteUrl,
 }: {
   initial: BusinessAnalyticsLiveData
   endpoint: string
   keysHref: string
   exportHref: string
+  siteUrl?: string | null
 }) {
   const [data, setData] = useState(initial)
   const [auto, setAuto] = useState(true)
@@ -214,6 +216,7 @@ export function BusinessAnalyticsLive({
         funnel={data.funnel}
         retention={data.retention}
         timeline={data.timeline}
+        siteUrl={siteUrl}
         keysHref={keysHref}
         exportHref={exportHref}
       />

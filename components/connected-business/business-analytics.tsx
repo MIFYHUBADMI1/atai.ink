@@ -788,7 +788,13 @@ function TrafficDetailCard({ summary }: { summary: ProductSummary }) {
   )
 }
 
-function EngagementDetailCard({ summary }: { summary: ProductSummary }) {
+function EngagementDetailCard({
+  summary,
+  siteUrl,
+}: {
+  summary: ProductSummary
+  siteUrl?: string | null
+}) {
   const { scroll, forms, engagement, heatmap, intent } = summary
   const hasDetail =
     scroll.byPage.length > 0 ||
@@ -813,7 +819,14 @@ function EngagementDetailCard({ summary }: { summary: ProductSummary }) {
       </div>
 
       {hasDetail ? (
-        <EngagementBento scroll={scroll} forms={forms} engagement={engagement} heatmap={heatmap} intent={intent} />
+        <EngagementBento
+          scroll={scroll}
+          forms={forms}
+          engagement={engagement}
+          heatmap={heatmap}
+          intent={intent}
+          siteUrl={siteUrl}
+        />
       ) : (
         <p className="rounded-2xl border border-dashed border-border/70 bg-card p-5 text-sm text-muted-foreground">
           No scroll, form or click detail in this window yet.
@@ -863,6 +876,7 @@ export function BusinessAnalyticsView({
   timeline,
   keysHref,
   exportHref,
+  siteUrl,
 }: {
   summary: ProductSummary
   comparison: ProductComparison | null
@@ -871,6 +885,8 @@ export function BusinessAnalyticsView({
   timeline: ProductTimelineSession[]
   keysHref: string
   exportHref: string
+  /** The founder's own origin, so the click heatmap previews their pages. */
+  siteUrl?: string | null
 }) {
   if (summary.sessions === 0) {
     return (
@@ -924,7 +940,7 @@ export function BusinessAnalyticsView({
       <AudienceCard summary={summary} />
 
       <TrafficDetailCard summary={summary} />
-      <EngagementDetailCard summary={summary} />
+      <EngagementDetailCard summary={summary} siteUrl={siteUrl} />
       <TimelineCard timeline={timeline} />
     </div>
   )

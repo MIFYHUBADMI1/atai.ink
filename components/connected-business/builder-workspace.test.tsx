@@ -91,6 +91,24 @@ describe("BuilderWorkspace", () => {
   })
 
 
+  it("renders a task brief only once the reviewer opens it", () => {
+    const html = renderToStaticMarkup(
+      createElement(BuilderWorkspace, {
+        businessId: "biz_1",
+        initial: {
+          ...dashboard,
+          prompt: null,
+          tasks: [{ ...dashboard.tasks[0], implementationPrompt: "Reorder the form fields, then ship." }],
+        },
+        businessActive: true,
+        domainVerified: true,
+      }),
+    )
+
+    expect(html).toContain("Review implementation brief")
+    expect(html).not.toContain("Reorder the form fields, then ship.")
+  })
+
   it("renders an honest unconnected state with no fake activity", () => {
     const html = renderToStaticMarkup(
       createElement(BuilderWorkspace, {

@@ -88,6 +88,64 @@ describe("client store business slice", () => {
     expect(useClientStore.getState().businessBuilder).toBeNull()
   })
 
+  it("keeps every reference when a refresh returns the same snapshot", () => {
+    const first = snapshot("biz_1")
+    first.applications = [{ id: "app_1", name: "Site" } as BusinessSnapshot["applications"][number]]
+    first.members = [{ id: "mem_1", userId: "user_1" } as BusinessSnapshot["members"][number]]
+    useClientStore.getState().hydrateBusiness("biz_1", first)
+
+    const before = useClientStore.getState()
+    const business = before.business
+    const applications = before.businessApplications
+    const members = before.businessMembers
+
+    useClientStore.getState().hydrateBusiness("biz_1", { ...snapshot("biz_1"), applications: [{ id: "app_1", name: "Site" } as BusinessSnapshot["applications"][number]], members: [{ id: "mem_1", userId: "user_1" } as BusinessSnapshot["members"][number]] })
+
+    const after = useClientStore.getState()
+    expect(after.business).toBe(business)
+    expect(after.businessApplications).toBe(applications)
+    expect(after.businessMembers).toBe(members)
+  })
+
+  it("replaces only the row that changed in a refresh", () => {
+    const first = snapshot("biz_1")
+    first.applications = [
+      { id: "app_1", name: "Site" } as BusinessSnapshot["applications"][number],
+      { id: "app_2", name: "Shop" } as BusinessSnapshot["applications"][number],
+    ]
+    useClientStore.getState().hydrateBusiness("biz_1", first)
+    const before = useClientStore.getState()
+
+    useClientStore.getState().hydrateBusiness("biz_1", {
+      ...snapshot("biz_1"),
+      applications: [
+        { id: "app_1", name: "Site" } as BusinessSnapshot["applications"][number],
+        { id: "app_2", name: "Shop renamed" } as BusinessSnapshot["applications"][number],
+      ],
+    })
+
+    const after = useClientStore.getState()
+    expect(after.businessApplications).not.toBe(before.businessApplications)
+    expect(after.businessApplications[0]).toBe(before.businessApplications[0])
+    expect(after.businessApplications[1]?.name).toBe("Shop renamed")
+  })
+
+  it("does not write an optimistic update that changes nothing", () => {
+    useClientStore.getState().hydrateBusiness("biz_1", {
+      ...snapshot("biz_1"),
+      applications: [{ id: "app_1", name: "Site" } as BusinessSnapshot["applications"][number]],
+    })
+    const before = useClientStore.getState()
+
+    useClientStore.getState().setBusinessApplications(
+      "biz_1",
+      [{ id: "app_1", name: "Site" } as BusinessSnapshot["applications"][number]],
+      [],
+    )
+
+    expect(useClientStore.getState().businessApplications).toBe(before.businessApplications)
+  })
+
   it("only lets the active business update its builder cache", () => {
     useClientStore.getState().hydrateBusiness("biz_1", snapshot("biz_1"))
     const builder = { businessId: "biz_1", priorities: [], connections: [], tasks: [] } as unknown as Parameters<

@@ -457,7 +457,7 @@ function FrictionCard({ engagement }: { engagement: ProductEngagement }) {
   )
 }
 
-function HeatmapCard({ heatmap }: { heatmap: ProductHeatmapCell[] }) {
+function HeatmapCard({ heatmap, siteUrl }: { heatmap: ProductHeatmapCell[]; siteUrl?: string | null }) {
   return (
     <SectionCard
       icon={Crosshair}
@@ -470,7 +470,7 @@ function HeatmapCard({ heatmap }: { heatmap: ProductHeatmapCell[] }) {
       {heatmap.length === 0 ? (
         <EmptyTile>No click positions were recorded in this window.</EmptyTile>
       ) : (
-        <ClickHeatmap heatmap={heatmap} />
+        <ClickHeatmap heatmap={heatmap} siteUrl={siteUrl} />
       )}
     </SectionCard>
   )
@@ -482,12 +482,14 @@ export function EngagementBento({
   engagement,
   heatmap,
   intent,
+  siteUrl,
 }: {
   scroll: ProductScrollStat
   forms: ProductFormStat[]
   engagement: ProductEngagement
   heatmap: ProductHeatmapCell[]
   intent: ProductIntent
+  siteUrl?: string | null
 }) {
   return (
     <div className="grid gap-4 lg:grid-cols-12">
@@ -495,7 +497,7 @@ export function EngagementBento({
       <ScrollCard scroll={scroll} />
       <FormsCard forms={forms} />
       <FrictionCard engagement={engagement} />
-      <HeatmapCard heatmap={heatmap} />
+      <HeatmapCard heatmap={heatmap} siteUrl={siteUrl} />
     </div>
   )
 }

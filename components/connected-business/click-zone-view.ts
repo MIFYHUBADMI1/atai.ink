@@ -44,18 +44,44 @@ export function isDynamicRoute(path: string): boolean {
 }
 
 /**
- * Atai's own workspace routes are never previewed inside the workspace: the
- * analytics page embedding itself would recurse.
+ * A path is only ever previewed on the site it was recorded on. Without that
+ * origin there is no address to load, and a relative one would render this
+ * workspace's own page — so the frame is not attempted at all.
  */
-export function isWorkspaceRoute(path: string): boolean {
-  return /^\/(business|project|admin|api|cofounder)(\/|$)/.test(path)
+export function previewBlocker(
+  path: string,
+  options: { siteUrl?: string | null } = {},
+): "dynamic" | "origin" | null {
+  if (isDynamicRoute(path)) return "dynamic"
+  if (!options.siteUrl) return "origin"
+  return null
 }
 
-/** The reason a page cannot be shown live, or null when it can. */
-export function previewBlocker(path: string): "dynamic" | "workspace" | null {
-  if (isDynamicRoute(path)) return "dynamic"
-  if (isWorkspaceRoute(path)) return "workspace"
-  return null
+/**
+ * The address the frame loads. A connected business (or a deployed app) lives
+ * on its own origin, so a recorded `/register` means that site's `/register`,
+ * never this workspace's.
+ */
+export function previewUrl(path: string, siteUrl?: string | null): string {
+  if (!siteUrl) return path
+  try {
+    // Recorded paths are root-relative to the site, so resolve against its origin.
+    const origin = new URL(siteUrl).origin
+    return new URL(path, origin).toString()
+  } catch {
+    return path
+  }
+}
+
+/** What the address bar shows: the host as well as the path when the page is remote. */
+export function previewLabel(path: string, siteUrl?: string | null): string {
+  const url = previewUrl(path, siteUrl)
+  try {
+    const parsed = new URL(url)
+    return `${parsed.host}${parsed.pathname}`
+  } catch {
+    return path
+  }
 }
 
 /**

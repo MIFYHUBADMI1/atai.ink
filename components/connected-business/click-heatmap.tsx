@@ -10,7 +10,9 @@ import {
   formatZoneCoordinate,
   groupClickZones,
   previewBlocker,
+  previewLabel,
   previewScale,
+  previewUrl,
   VIEWPORTS,
   zoneIntensity,
   zoneKey,
@@ -38,16 +40,25 @@ type FrameState = "loading" | "ready" | "failed"
  * page, position and count of every click; this component only decides how the
  * page is shown and where the heat lands on it.
  */
-export function ClickHeatmap({ heatmap }: { heatmap: ProductHeatmapCell[] }) {
+export function ClickHeatmap({
+  heatmap,
+  siteUrl,
+}: {
+  heatmap: ProductHeatmapCell[]
+  /** The founder's own origin. Recorded paths belong to that site, not to this workspace. */
+  siteUrl?: string | null
+}) {
   const pages = groupClickZones(heatmap)
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
   const [viewport, setViewport] = useState<ClickViewport>("desktop")
   const [opacity, setOpacity] = useState(85)
   const [frameState, setFrameState] = useState<FrameState>("loading")
   const [tooltip, setTooltip] = useState<TooltipState | null>(null)
+  const [forceWireframe, setForceWireframe] = useState(false)
 
   const active: ClickZonePage | undefined = pages.find((page) => page.path === selectedPath) ?? pages[0]
-  const blocker = active ? previewBlocker(active.path) : null
+  const external = Boolean(siteUrl)
+  const blocker = active ? previewBlocker(active.path, { siteUrl }) : null
   const previewable = Boolean(active) && blocker === null
   const size = VIEWPORTS[viewport]
 
@@ -78,7 +89,8 @@ export function ClickHeatmap({ heatmap }: { heatmap: ProductHeatmapCell[] }) {
 
   const max = Math.max(1, ...active.cells.map((cell) => cell.count))
   const total = active.total
-  const live = previewable && frameState !== "failed"
+  const live = previewable && frameState !== "failed" && !forceWireframe
+  const frameSrc = previewUrl(active.path, siteUrl)
 
   function selectPage(path: string) {
     setSelectedPath(path)
@@ -134,6 +146,17 @@ export function ClickHeatmap({ heatmap }: { heatmap: ProductHeatmapCell[] }) {
             ))}
           </div>
 
+          {previewable ? (
+            <button
+              type="button"
+              onClick={() => setForceWireframe((current) => !current)}
+              aria-pressed={forceWireframe}
+              className="rounded-full border border-border/80 px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {forceWireframe ? "Show live page" : "Show wireframe"}
+            </button>
+          ) : null}
+
           <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
             <span className="whitespace-nowrap">Heatmap opacity</span>
             <input
@@ -157,7 +180,9 @@ export function ClickHeatmap({ heatmap }: { heatmap: ProductHeatmapCell[] }) {
             <span className="size-1.5 rounded-full bg-emerald-400/70" aria-hidden />
             <span className="ml-1 flex min-w-0 flex-1 items-center gap-1.5 rounded-md bg-background/70 px-2 py-0.5">
               <AppWindow className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="truncate font-mono text-[10px] text-muted-foreground">{active.path}</span>
+              <span className="truncate font-mono text-[10px] text-muted-foreground">
+                {previewLabel(active.path, siteUrl)}
+              </span>
             </span>
             <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
               {size.width}×{size.height}
@@ -180,8 +205,8 @@ export function ClickHeatmap({ heatmap }: { heatmap: ProductHeatmapCell[] }) {
                   }}
                 >
                   <iframe
-                    key={`${active.path}-${viewport}`}
-                    src={active.path}
+                    key={`${frameSrc}-${viewport}`}
+                    src={frameSrc}
                     title={`Live preview of ${active.path}`}
                     loading="lazy"
                     tabIndex={-1}
@@ -243,6 +268,13 @@ export function ClickHeatmap({ heatmap }: { heatmap: ProductHeatmapCell[] }) {
             </div>
           </div>
         </div>
+
+        {external && live ? (
+          <p className="text-[10px] leading-4 text-muted-foreground">
+            This page is loaded from {previewLabel("/", siteUrl).replace(/\/$/, "")}. Some sites refuse to be embedded —
+            if it stays blank, switch to the wireframe.
+          </p>
+        ) : null}
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
@@ -367,7 +399,7 @@ function PageWireframe({
   onHide,
 }: {
   page: ClickZonePage
-  blocker: "dynamic" | "workspace" | null
+  blocker: "dynamic" | "origin" | null
   max: number
   total: number
   opacity: number
@@ -377,8 +409,8 @@ function PageWireframe({
   const reason =
     blocker === "dynamic"
       ? "This route has a parameter, so there is no single page to load. The heatmap is drawn on a wireframe."
-      : blocker === "workspace"
-        ? "Atai workspace routes are not previewed inside the workspace. The heatmap is drawn on a wireframe."
+      : blocker === "origin"
+        ? "We do not know which site these pages belong to yet. Prove your domain and this preview will load it."
         : "The page could not be loaded. The heatmap is drawn on a wireframe."
 
   return (

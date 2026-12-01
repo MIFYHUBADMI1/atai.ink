@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import {
   ArrowRight,
@@ -28,6 +28,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { jsonFetcher, patchJson, postJson } from "@/lib/client/api"
+import { formatTimestamp } from "@/lib/client/format"
 import { cn } from "@/lib/utils"
 import { useClientStore } from "@/lib/store/client-store"
 import type {
@@ -585,7 +586,7 @@ function ProviderConnectionDialog({
           {connection.lovableProjectId ? (
             <Detail label="Lovable project" value={connection.lovableProjectName ?? connection.lovableProjectId} />
           ) : null}
-          <Detail label="Connected" value={new Date(connection.connectedAt).toLocaleDateString()} />
+          <Detail label="Connected" value={formatTimestamp(connection.connectedAt, { dateStyle: "medium" })} />
         </dl>
       </div>
 
@@ -803,16 +804,18 @@ export function BuilderWorkspace({
   const [localData, setLocalData] = useState(initial)
   const storeBuilder = useClientStore((s) => (s.businessId === businessId ? s.businessBuilder : null))
   const data = storeBuilder ?? localData
-  const setData = (next: BuilderDashboard) => {
-    setLocalData(next)
-    useClientStore.getState().setBusinessBuilder(businessId, next)
-  }
+  const setData = useCallback(
+    (next: BuilderDashboard) => {
+      setLocalData(next)
+      useClientStore.getState().setBusinessBuilder(businessId, next)
+    },
+    [businessId],
+  )
   // A server refresh or the shared snapshot is adopted instead of leaving the
   // first render's dashboard on screen.
   useEffect(() => {
     setData(initial)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- setData is stable enough for this prop sync
-  }, [initial])
+  }, [initial, setData])
   const [selectedProvider, setSelectedProvider] = useState<BuilderProvider | null>(null)
   const [priorityIndex, setPriorityIndex] = useState(
     () => initial.priorities.find((priority) => priority.priority === "immediate")?.index ?? 0,
@@ -822,13 +825,13 @@ export function BuilderWorkspace({
   const [lovableError, setLovableError] = useState<string | null>(null)
   const api = `/api/businesses/${businessId}/builders`
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     try {
       setData(await jsonFetcher<BuilderDashboard>(`${api}?priority=${priorityIndex}`))
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not refresh the builder workspace.")
     }
-  }
+  }, [api, priorityIndex, setData])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -864,8 +867,7 @@ export function BuilderWorkspace({
     if (!active) return
     const timer = setInterval(() => void refresh(), 15_000)
     return () => clearInterval(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh closes over the current API path
-  }, [data.tasks, api, priorityIndex])
+  }, [data.tasks, refresh])
 
   async function selectPriority(index: number) {
     setPriorityIndex(index)
@@ -890,44 +892,53 @@ export function BuilderWorkspace({
     }
   }
 
-  async function taskAction(taskId: string, action: "approve" | "dispatch" | "cancel" | "retry" | "complete") {
-    setBusy(`${action}:${taskId}`)
-    setError(null)
-    try {
-      await postJson(`${api}/tasks/${taskId}/${action}`)
-      await refresh()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "That task action failed.")
-    } finally {
-      setBusy(null)
-    }
-  }
+  const taskAction = useCallback(
+    async (taskId: string, action: "approve" | "dispatch" | "cancel" | "retry" | "complete") => {
+      setBusy(`${action}:${taskId}`)
+      setError(null)
+      try {
+        await postJson(`${api}/tasks/${taskId}/${action}`)
+        await refresh()
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "That task action failed.")
+      } finally {
+        setBusy(null)
+      }
+    },
+    [api, refresh],
+  )
 
-  async function followUpTask(taskId: string, prompt: string) {
-    setBusy(`follow-up:${taskId}`)
-    setError(null)
-    try {
-      await postJson(`${api}/tasks/${taskId}/follow-up`, { prompt })
-      await refresh()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not send the follow-up.")
-    } finally {
-      setBusy(null)
-    }
-  }
+  const followUpTask = useCallback(
+    async (taskId: string, prompt: string) => {
+      setBusy(`follow-up:${taskId}`)
+      setError(null)
+      try {
+        await postJson(`${api}/tasks/${taskId}/follow-up`, { prompt })
+        await refresh()
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not send the follow-up.")
+      } finally {
+        setBusy(null)
+      }
+    },
+    [api, refresh],
+  )
 
-  async function refreshTask(taskId: string) {
-    setBusy(`refresh:${taskId}`)
-    setError(null)
-    try {
-      await jsonFetcher(`${api}/tasks/${taskId}`)
-      await refresh()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not refresh the task.")
-    } finally {
-      setBusy(null)
-    }
-  }
+  const refreshTask = useCallback(
+    async (taskId: string) => {
+      setBusy(`refresh:${taskId}`)
+      setError(null)
+      try {
+        await jsonFetcher(`${api}/tasks/${taskId}`)
+        await refresh()
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not refresh the task.")
+      } finally {
+        setBusy(null)
+      }
+    },
+    [api, refresh],
+  )
 
   function scrollToId(id: string) {
     requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }))
@@ -1195,7 +1206,7 @@ export function BuilderWorkspace({
   )
 }
 
-function TaskRow({
+const TaskRow = memo(function TaskRow({
   task,
   businessId,
   taskCost,
@@ -1216,6 +1227,7 @@ function TaskRow({
   const working = busy?.endsWith(`:${task.id}`)
   const [followUp, setFollowUp] = useState("")
   const [followUpOpen, setFollowUpOpen] = useState(false)
+  const [briefOpen, setBriefOpen] = useState(false)
   const [history, setHistory] = useState<Array<{ id: string; eventType: string; newStatus: string; createdAt: number; actorId: string }> | null>(null)
   const [historyLoading, setHistoryLoading] = useState(false)
 
@@ -1280,11 +1292,16 @@ function TaskRow({
         </p>
       ) : null}
       {task.failureReason ? <p className="text-xs text-destructive">{task.failureReason}</p> : null}
-      <details className="rounded-xl border border-border/70 p-3">
+      <details
+        className="rounded-xl border border-border/70 p-3"
+        onToggle={(event) => setBriefOpen(event.currentTarget.open)}
+      >
         <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Review implementation brief</summary>
-        <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-5 text-foreground">
-          {task.implementationPrompt}
-        </pre>
+        {briefOpen ? (
+          <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-5 text-foreground">
+            {task.implementationPrompt}
+          </pre>
+        ) : null}
       </details>
       <details
         className="rounded-xl border border-border/70 p-3"
@@ -1298,7 +1315,7 @@ function TaskRow({
           <ol className="mt-2 flex flex-col gap-1.5">
             {history.map((event) => (
               <li key={event.id} className="flex flex-wrap items-baseline gap-2 text-[11px] text-muted-foreground">
-                <span className="font-mono">{new Date(event.createdAt).toLocaleString()}</span>
+                <span className="font-mono">{formatTimestamp(event.createdAt)}</span>
                 <span className="font-medium text-foreground">{event.eventType}</span>
                 <span>→ {event.newStatus}</span>
                 <span className="font-mono">{event.actorId}</span>
@@ -1381,4 +1398,4 @@ function TaskRow({
       ) : null}
     </li>
   )
-}
+})
