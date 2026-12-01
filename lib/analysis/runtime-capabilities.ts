@@ -137,7 +137,7 @@ Whenever anything you write or review touches payments, checkout, subscriptions 
 
 HOW TO CALL ATAI (never invent alternatives):
 - Package: @atai-group/sdk — import { Atai } from "@atai-group/sdk"
-- Client: new Atai({ apiKey: process.env.ATAI_API_KEY }) — Atai provisions ATAI_API_KEY. Never ask for provider keys such as OpenAI, Stripe, or Resend.
+- Client: Atai.fromEnv() — lazy, so a build without ATAI_API_KEY does not crash; the first call reports 'atai_missing_api_key'. Atai provisions ATAI_API_KEY. Never ask for provider keys such as OpenAI, Stripe, or Resend.
 - Default origin https://atai.ink, path /api/runtime/v1 (the SDK sets this). Do not hardcode api.openai.com, stripe.com, or any other provider URL.
 - Auth header: Authorization: Bearer atai_<environment>_<secret>
 - Call capabilities only from server-side code. Full contract: https://atai.ink/sdk
@@ -153,21 +153,15 @@ The "Runtime & Integrations" section is this product's Atai runtime contract. It
 export const RUNTIME_CAPABILITY_CONFIG_BLOCK = [
   "═══ CAPABILITY CONFIGURATION — TESTED REQUEST SHAPES (FOLLOW EXACTLY) ═══",
   "These are the tested request shapes for each capability, exactly as proven in the Atai playground (https://atai.ink/developers/playground). Use them verbatim — never invent parameters, models, or provider endpoints, and never send a model field unless a line below says one is expected.",
-  `- atai.ai chat/completion — chat: { messages: [{ role: "user", content }] }; completion: { prompt }. The platform model applies server-side; do not send a model.`,
-  "- atai.ai embed — { input: string | string[] } → embeddings; feed these straight into atai.vectors upsert.",
-  `- atai.vision visionInput — messages[] whose content mixes { type: "text", text } and { type: "image_url", image_url: { url } } parts; url may be a public image or a data:image/…;base64 URI. Set max_tokens: 1024 — tighter budgets can return empty answers on reasoning models.`,
+  `- atai.ai chat — { messages: [{ role: "user", content }] }. The platform model applies server-side; do not send a model.`,
   `- atai.voice synthesize — { text } (1–5,000 chars) → base64 MP3 in the response. Convert with atai.voice.toDataUrl() (client) or Buffer.from(audioBase64, "base64") (server); never render the raw base64 string.`,
-  '- atai.speech speak — { input } (≤10,000 chars), optional voice and response_format ("mp3" | "pcm"); calls without a model get a working platform default with an explicit voice. Returns audioBase64 + mimeType/model/bytes.',
-  "- ai.transcribe transcribe — { input_audio: { data: \"<base64 audio>\", format: \"wav\"|\"mp3\" } }. NEVER send a model field — the transcription model is pinned platform-side and any caller-supplied model is rejected.",
-  "- atai.image generateImage — { prompt, aspect_ratio? } → images[] as base64 + mediaType; the platform image model applies server-side.",
-  "- atai.video generateVideo — { prompt, duration? } → { jobId, status }; poll the SAME operation with { jobId } until finished.",
   "- atai.search web — { query, limit? } → normalized { title, url, snippet } results.",
   "- atai.web scrape — { url } → the page as markdown/text.",
   '- atai.email send — { to: [...], subject, text and/or html }. NEVER send a "from" — the platform sender is injected server-side.',
   "- atai.notifications send — { channel, event?, title, body, data? }. The channel is automatically scoped to this project; realtime clients subscribe to the same channel for live delivery.",
-  "- atai.maps — geocode { query, limit? } · reverseGeocode { longitude, latitude } · search { query, limit?, longitude?, latitude? } · placeDetails { poiId } (a feature id taken from search/geocode results) · isochrone { coordinates: [lng,lat], profile, minutes[] } · directions { coordinates: [[lng,lat],…], profile } → routes carry GeoJSON geometry for map drawing · matrix { coordinates, annotations[] } (result under payload) · staticImage { longitude, latitude, zoom, width, height, marker? }.",
+  "- atai.maps — geocode { query, limit? } · reverseGeocode { longitude, latitude }.",
   "- atai.calendar — listBookings { limit?, status? } (read-only) · createBooking { start: <future ISO timestamp>, eventTypeId, attendee: { name, email, timeZone } }. Attendee emails must be real addresses — placeholder domains are rejected by the provider.",
-  "- atai.vectors — upsert { vectors: [{ id, values }] } with 768-dimension values (the deployment's index) · search { vector, topK?, returnMetadata? } · delete { ids }. Pipe atai.ai embed output straight into upsert; freshly upserted vectors can take up to ~2 minutes to become searchable.",
+  "- atai.vectors — upsert { vectors: [{ id, values }] } with 768-dimension values (the deployment's index) · search { vector, topK?, returnMetadata? } · delete { ids }. Compute embeddings before upserting; the SDK 1.1.1 exposes no embed helper. Freshly upserted vectors can take up to ~2 minutes to become searchable.",
   "- atai.payments — createCheckout { items: [{ productId }], idempotencyKey, successUrl, customerEmail?, currency? } → hosted checkoutUrl. productId is a catalog product id (pdt_…): the charged amount comes from that catalog product, never from the request. createSubscription { productId, quantity, customer: { email, name }, billing: { country } }. listPayments is a read-only feed of THIS app's own payments (platform-attributed; other projects' records are never returned).",
   "- atai.db — query { tableName, … } · create/edit/delete { tableName, data?/recordId? }. This is the same database the Totalum SDK serves — use it for cross-cutting server reads (e.g. the admin console).",
   "- atai.analytics — track { events: [{ name, visitorId?, properties?, timestamp? }] } (1–100 events; properties are bounded scalar app data, never secrets) → { accepted }. summary { windowDays? } (1–90, default 7) → { totalEvents, uniqueVisitors, returningVisitors, newVisitors, topEvents[], daily[] }. First-party: events stay inside Atai and are scoped to this project — no external analytics provider or key. Send a stable anonymous visitorId (e.g. a localStorage id) with events so retention can be measured. Call track from the server; never block core app flows on it.",

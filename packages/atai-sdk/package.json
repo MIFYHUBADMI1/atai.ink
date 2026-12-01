@@ -1,6 +1,6 @@
 {
   "name": "@atai-group/sdk",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Official Atai Runtime SDK — the typed client for the Atai Runtime API. AI, voice, search, scraping, email, notifications, maps, calendar, vectors, database, payments and first-party product analytics behind one API key.",
   "license": "UNLICENSED",
   "author": {
@@ -10,11 +10,11 @@
   "homepage": "https://atai.ink/sdk",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/MIFYHUBADMI1/vettcode-openlovable.git",
+    "url": "git+https://github.com/MIFYHUBADMI1/atai.ink.git",
     "directory": "packages/atai-sdk"
   },
   "bugs": {
-    "url": "https://github.com/MIFYHUBADMI1/vettcode-openlovable/issues"
+    "url": "https://github.com/MIFYHUBADMI1/atai.ink/issues"
   },
   "keywords": [
     "atai",
@@ -50,7 +50,8 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",

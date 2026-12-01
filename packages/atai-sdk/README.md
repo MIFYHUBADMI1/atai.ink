@@ -10,23 +10,36 @@ and storage are Atai infrastructure concerns and never appear in the SDK.
 ## Installation
 
 ```bash
-npm install @atai-group/sdk@^1.1.0
+npm install @atai-group/sdk@^1.1.1
 ```
 
-Analytics requires **1.1.0 or newer**. Older 1.0.x packages do not ship
-`atai.analytics`.
+Analytics requires **1.1.0 or newer**; **1.1.1** fixes the health response
+shape and adds lazy construction, retries, timeouts, `userId` correlation and
+local validation. The package is **ESM-only**.
 
 ## Initialization
 
 ```ts
 import { Atai } from "@atai-group/sdk"
 
-const atai = new Atai({
+// Lazy: importing this module never throws without ATAI_API_KEY. The first
+// call reports `atai_missing_api_key` if the key was never set.
+export const atai = Atai.fromEnv()
+
+// Explicit form, when you want options:
+export const atai = new Atai({
   apiKey: process.env.ATAI_API_KEY!, // atai_<environment>_<secret>
+  timeoutMs: 10_000,
+  retry: { attempts: 2, baseDelayMs: 250, maxDelayMs: 4_000 },
   // baseUrl is optional; it defaults to Atai's production runtime origin.
-  // Configure it only when pointing at a non-production runtime.
 })
 ```
+
+A module-level `new Atai({ apiKey: process.env.ATAI_API_KEY! })` throws during
+`next build`, a preview deploy, or a test run where the key is absent. Use
+`Atai.fromEnv()` (or construct inside a request) instead.
+`Atai.fromEnv().isConfigured()` reports whether a key was found without
+throwing.
 
 The client is an instance model — create one per credential/environment:
 
@@ -95,12 +108,16 @@ console.log(health.status)                 // "operational"
 console.log(health.requestId)              // correlation ID for support
 console.log(health.identity.projectId)     // your project, from the key record
 console.log(health.identity.environment)   // "development" | "production"
+console.log(health.key.status)             // "active"
+console.log(health.key.lastUsedAt)         // epoch ms, or undefined before first use
 ```
 
-The health check is Bearer-authenticated with your runtime key and shares the
-invocation path's authentication, so a successful check proves the key is
-active and unexpired. It never exposes the key, any hash, or provider details.
-An invalid/revoked/expired key throws a normalized `AtaiError` (401) instead.
+The health endpoint returns `{ ok: true, data: { status, requestId, identity,
+key, lifecycle } }` — not the `capability`/`operation` envelope used by
+invocations. The SDK normalizes it, so `health.check()` resolves the
+`AtaiHealthResult` directly. `lifecycle` is the static list of runtime stages,
+not per-request state. Health has a 5-second default timeout; pass
+`{ timeoutMs: 2_500 }` for a tighter deploy probe.
 
 ## Product analytics
 
@@ -111,12 +128,17 @@ the key; no third-party analytics account is involved.
 ```ts
 await atai.analytics.track({
   events: [
-    // Conversions are counted separately from ordinary events.
-    { name: "signup", kind: "conversion", visitorId: userId, path: "/signup" },
-    { name: "purchase", kind: "conversion", visitorId: userId, path: "/checkout", properties: { value: 49, currency: "USD" } },
-    { name: "opened_pricing", kind: "custom", visitorId: userId, path: "/pricing" },
+    // visitorId is the anonymous device; userId is your own user id.
+    { name: "signup", kind: "conversion", visitorId: visitorId, userId: user.id, path: "/signup" },
+    { name: "purchase", kind: "conversion", visitorId: visitorId, userId: user.id, path: "/checkout", properties: { value: 49, currency: "USD" } },
+    { name: "opened_pricing", kind: "custom", visitorId: visitorId, path: "/pricing" },
   ],
+  // Optional batch idempotency key: a retry with the same key is dropped.
+  idempotencyKey: "order-8291",
 })
+
+// Link an anonymous browser visitor to a signed-in user.
+await atai.analytics.identify({ userId: user.id, visitorId: visitorId })
 
 const summary = await atai.analytics.summary({ windowDays: 7 })
 
@@ -127,19 +149,34 @@ console.log(summary.referrers, summary.directSessions)
 console.log(summary.conversions, summary.customEvents)
 ```
 
+A batch is 1–100 events; each event's `eventId` is its idempotency id, so a
+retry that reuses it is not counted twice. The SDK validates name length,
+property count, scalar values and payload size locally before the request.
+
 For page views, route changes, clicks, time on page and referral/direct
 attribution without extra code, install the browser snippet with a
-**publishable** key:
+**publishable** key. Put the queue bootstrap first so an early conversion is
+not dropped while the deferred script loads:
 
 ```html
+<script>
+  window.ataiAnalytics = window.ataiAnalytics || { q: [] };
+  ["track", "event", "conversion", "identify", "pageview", "flush", "optOut", "optIn"].forEach(function (m) {
+    window.ataiAnalytics[m] = window.ataiAnalytics[m] || function () {
+      window.ataiAnalytics.q.push([m, arguments]);
+    };
+  });
+</script>
 <script defer src="https://atai.ink/atai-analytics.js"
         data-atai-key="atai_production_pk_..."></script>
 ```
 
-The snippet also exposes `window.ataiAnalytics.conversion(name, properties)`
-and `window.ataiAnalytics.track(name, properties)` for browser-side
-conversions and custom events. The publishable key is write-only: reading a
-summary needs the server-side runtime key.
+After login, call `window.ataiAnalytics.identify(user.id)` so later browser
+events carry the same `userId` as your server conversions. The snippet also
+exposes `window.ataiAnalytics.conversion(name, properties)` and
+`window.ataiAnalytics.track(name, properties)`, and honours Do Not Track by
+default; `optOut()` / `optIn()` are available for consent. The publishable key
+is write-only: reading a summary needs the server-side runtime key.
 
 ## Errors
 
@@ -147,17 +184,21 @@ Every failure is an `AtaiError` with a normalized code, the HTTP status when
 one exists, and the server-provided `requestId` for support correlation:
 
 ```ts
-import { AtaiError, isAuthenticationError, isRateLimitError } from "@atai-group/sdk"
+import { AtaiError, isAuthenticationError, isRateLimitError, isRetryable } from "@atai-group/sdk"
 
 try {
   await atai.ai.chat({ messages: [{ role: "user", content: "Hello" }] })
 } catch (e) {
   if (e instanceof AtaiError) {
-    console.error(e.code)      // runtime_* (from Atai) or atai_* (from the SDK)
-    console.error(e.status)    // e.g. 401, 403, 429, 502
-    console.error(e.requestId) // correlation ID for support/debugging
+    console.error(e.code)        // runtime_* (from Atai) or atai_* (from the SDK)
+    console.error(e.status)      // e.g. 401, 403, 429, 502
+    console.error(e.requestId)   // correlation ID for support/debugging
+    console.error(e.capability, e.operation) // e.g. "ai.text" / "chat"
     if (isRateLimitError(e)) {
       const waitMs = e.retry?.afterMs // safe retry metadata when provided
+    }
+    if (isRetryable(e)) {
+      // back off, then retry once with the same eventId / idempotencyKey
     }
   }
 }
@@ -167,6 +208,23 @@ try {
 upstream arrives as, e.g., `runtime_provider_error` (502). The SDK never
 reveals which provider Atai used, and there is nothing provider-specific to
 handle.
+
+## Retries and timeouts
+
+Retries are opt-in and only apply to GET calls or calls that carry an
+`idempotencyKey`, because retrying `analytics.track` without one could
+double-count a conversion:
+
+```ts
+const atai = Atai.fromEnv(process.env, {
+  timeoutMs: 10_000,                              // per request; 0 disables it
+  retry: { attempts: 2, baseDelayMs: 250, maxDelayMs: 4_000 },
+})
+```
+
+A `429` honors `Retry-After` in seconds or as an HTTP date. `atai_timeout` and
+`atai_aborted` are distinct from `atai_network_error`, so a slow provider is
+never mistaken for a cancelled request.
 
 ## Cancellation
 

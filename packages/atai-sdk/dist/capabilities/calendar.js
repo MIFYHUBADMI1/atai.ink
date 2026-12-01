@@ -13,28 +13,31 @@ function validateListBookingsInput(input) {
     if (input === null || typeof input !== "object") {
         throw new AtaiError("atai_invalid_request", "List bookings input must be an object.");
     }
-    if (input.startDate !== undefined && typeof input.startDate !== "string") {
-        throw new AtaiError("atai_invalid_request", "`startDate` must be an ISO 8601 string when provided.");
+    if (input.limit !== undefined && (typeof input.limit !== "number" || !Number.isInteger(input.limit) || input.limit < 1 || input.limit > 50)) {
+        throw new AtaiError("atai_invalid_request", "`limit` must be an integer between 1 and 50 when provided.");
     }
-    if (input.endDate !== undefined && typeof input.endDate !== "string") {
-        throw new AtaiError("atai_invalid_request", "`endDate` must be an ISO 8601 string when provided.");
-    }
-    if (input.limit !== undefined && (typeof input.limit !== "number" || !Number.isInteger(input.limit) || input.limit < 1)) {
-        throw new AtaiError("atai_invalid_request", "`limit` must be a positive integer when provided.");
+    if (input.status !== undefined && !["upcoming", "past", "cancelled"].includes(input.status)) {
+        throw new AtaiError("atai_invalid_request", "`status` must be upcoming, past or cancelled when provided.");
     }
 }
 function validateCreateBookingInput(input) {
     if (input === null || typeof input !== "object") {
         throw new AtaiError("atai_invalid_request", "Create booking input must be an object with required fields.");
     }
-    if (typeof input.title !== "string" || input.title.length === 0) {
-        throw new AtaiError("atai_invalid_request", "Create booking requires a non-empty `title`.");
+    if (typeof input.start !== "string" || Number.isNaN(Date.parse(input.start))) {
+        throw new AtaiError("atai_invalid_request", "Create booking requires a parseable `start` (ISO 8601).");
     }
-    if (typeof input.startTime !== "string") {
-        throw new AtaiError("atai_invalid_request", "Create booking requires a `startTime` (ISO 8601).");
+    if (input.eventTypeId !== undefined && (!Number.isInteger(input.eventTypeId) || input.eventTypeId < 1)) {
+        throw new AtaiError("atai_invalid_request", "`eventTypeId` must be a positive integer when provided.");
     }
-    if (typeof input.endTime !== "string") {
-        throw new AtaiError("atai_invalid_request", "Create booking requires an `endTime` (ISO 8601).");
+    if (!input.attendee || typeof input.attendee !== "object") {
+        throw new AtaiError("atai_invalid_request", "Create booking requires an `attendee` object.");
+    }
+    if (typeof input.attendee.name !== "string" || input.attendee.name.length === 0) {
+        throw new AtaiError("atai_invalid_request", "The attendee requires a non-empty `name`.");
+    }
+    if (typeof input.attendee.email !== "string" || !input.attendee.email.includes("@")) {
+        throw new AtaiError("atai_invalid_request", "The attendee requires a valid `email`.");
     }
 }
 /** The Atai calendar capability. Exposed as `atai.calendar` on the client. */
@@ -50,9 +53,8 @@ export class CalendarCapability {
             capability: "calendar",
             operation: "listBookings",
             input: {
-                ...(input.startDate !== undefined ? { startDate: input.startDate } : {}),
-                ...(input.endDate !== undefined ? { endDate: input.endDate } : {}),
                 ...(input.limit !== undefined ? { limit: input.limit } : {}),
+                ...(input.status !== undefined ? { status: input.status } : {}),
             },
         };
         const { envelope } = await execute(this.config, {
@@ -70,10 +72,16 @@ export class CalendarCapability {
             capability: "calendar",
             operation: "createBooking",
             input: {
-                title: input.title,
-                startTime: input.startTime,
-                endTime: input.endTime,
-                ...(input.attendees !== undefined ? { attendees: input.attendees } : {}),
+                start: input.start,
+                ...(input.eventTypeId !== undefined ? { eventTypeId: input.eventTypeId } : {}),
+                attendee: {
+                    name: input.attendee.name,
+                    email: input.attendee.email,
+                    ...(input.attendee.timeZone !== undefined ? { timeZone: input.attendee.timeZone } : {}),
+                    ...(input.attendee.phoneNumber !== undefined ? { phoneNumber: input.attendee.phoneNumber } : {}),
+                    ...(input.attendee.language !== undefined ? { language: input.attendee.language } : {}),
+                },
+                ...(input.metadata !== undefined ? { metadata: input.metadata } : {}),
             },
         };
         const { envelope } = await execute(this.config, {
@@ -97,7 +105,7 @@ function assertCreateBookingResult(payload) {
         throw new AtaiError("atai_invalid_response", "The Atai Runtime API returned an unexpected response shape.");
     }
     const p = payload;
-    if (typeof p.uid !== "string" || typeof p.startTime !== "string" || typeof p.endTime !== "string" || typeof p.status !== "string") {
+    if (typeof p.id !== "string" || typeof p.uid !== "string" || typeof p.start !== "string") {
         throw new AtaiError("atai_invalid_response", "The Atai Runtime API returned an unexpected response shape.");
     }
     return payload;

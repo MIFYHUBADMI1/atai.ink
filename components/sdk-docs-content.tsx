@@ -302,7 +302,7 @@ export function SdkDocsContent() {
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <BrandMark size={32} />
             <p className="font-mono text-xs uppercase tracking-[0.2em] text-primary">SDK &amp; API Reference</p>
-            <span className="rounded-full border border-primary/20 bg-primary/5 px-2.5 py-0.5 font-mono text-[10px] font-medium text-primary">v1.1.0</span>
+            <span className="rounded-full border border-primary/20 bg-primary/5 px-2.5 py-0.5 font-mono text-[10px] font-medium text-primary">v1.1.1</span>
           </div>
           <h1 className="text-balance text-4xl font-semibold tracking-tight sm:text-5xl">
             The @atai-group/sdk and the Atai Runtime API
@@ -523,17 +523,24 @@ atai_development_b2cD4eF6gH8jK1lM3nP5qR7s9tU2vW4x  ← development key`}
           <section id="quickstart" style={{ opacity: isVisible("quickstart") ? 1 : 0.25, transition: "opacity 0.2s" }}>
             <SectionHeader icon={Rocket} title="Quickstart" />
             <div className="space-y-6 leading-7 text-muted-foreground">
-              <p>Initialize the client once per credential and call a capability:</p>
+              <p>Initialize the client lazily, once per credential, and call a capability:</p>
 
               <CodeBlock
                 lang="ts"
                 title="initialize"
                 code={`import { Atai } from "@atai-group/sdk"
 
-const atai = new Atai({
-  apiKey: process.env.ATAI_API_KEY!,   // atai_<environment>_<secret>
-  // baseUrl is optional — defaults to Atai's production runtime origin.
-})`}
+// Lazy: importing this module never throws, even during \`next build\` or a
+// preview deploy where ATAI_API_KEY is absent. The first call reports
+// \`atai_missing_api_key\` if the key was never set.
+export const atai = Atai.fromEnv()
+
+// Equivalent explicit form, when you want to set options:
+// export const atai = new Atai({
+//   apiKey: process.env.ATAI_API_KEY!,   // atai_<environment>_<secret>
+//   timeoutMs: 10_000,
+//   retry: { attempts: 2 },
+// })`}
               />
 
               <CodeBlock
@@ -560,14 +567,17 @@ console.log(result.usage?.totalTokens)  // token usage for this call`}
 
 console.log(health.status)               // "operational"
 console.log(health.identity.projectId)   // your project, from the key record
-console.log(health.identity.environment) // "development" | "production"`}
+console.log(health.identity.environment) // "development" | "production"
+console.log(health.key.status)           // "active"
+console.log(health.key.lastUsedAt)       // epoch ms, or undefined before first use`}
               />
 
               <h3 className="text-lg font-semibold text-foreground">One client per credential</h3>
               <p>
                 The client is an instance model: create one per key/environment. Configuration is validated at
                 construction — requests can never change the credential or the origin afterward. Concurrent calls are
-                safe and fully isolated.
+                safe and fully isolated. <code className="rounded bg-muted px-1 font-mono text-xs">Atai.fromEnv()</code>{" "}
+                defers that validation until the first call, which is what keeps a keyless build from crashing.
               </p>
               <CodeBlock
                 lang="ts"
@@ -707,20 +717,27 @@ await atai.db.delete({ tableName: "orders", recordId: created.id! })`}
               <h3 className="text-lg font-semibold text-foreground">analytics — product analytics</h3>
               <p>
                 Record what visitors and customers do, then read the same summary the Growth page shows.
-                Requires <code className="rounded bg-muted px-1 font-mono text-xs">@atai-group/sdk@^1.1.0</code>.
+                Requires <code className="rounded bg-muted px-1 font-mono text-xs">@atai-group/sdk@^1.1.1</code>.
                 A <strong className="text-foreground">publishable</strong> key may only call{" "}
                 <code className="rounded bg-muted px-1 font-mono text-xs">track</code>; reading a summary
-                needs a server-side runtime key.
+                needs a server-side runtime key. The server client refuses a <code>_pk_</code> key at construction.
               </p>
               <CodeBlock
                 lang="ts"
                 code={`await atai.analytics.track({
   events: [
-    { name: "signup", kind: "conversion", visitorId: userId, path: "/signup" },
-    { name: "purchase", kind: "conversion", visitorId: userId, path: "/checkout", properties: { value: 49, currency: "USD" } },
-    { name: "opened_pricing", kind: "custom", visitorId: userId, path: "/pricing" },
+    // visitorId is the anonymous device; userId is your own user id.
+    { name: "signup", kind: "conversion", visitorId: visitorId, userId: user.id, path: "/signup" },
+    { name: "purchase", kind: "conversion", visitorId: visitorId, userId: user.id, path: "/checkout", properties: { value: 49, currency: "USD" } },
+    { name: "opened_pricing", kind: "custom", visitorId: visitorId, path: "/pricing" },
   ],
+  // Optional batch idempotency key: a retry with the same key is dropped.
+  idempotencyKey: "order-8291",
 })
+
+// Link an anonymous browser visitor to a signed-in user. The browser snippet
+// also exposes window.ataiAnalytics.identify(user.id) after login.
+await atai.analytics.identify({ userId: user.id, visitorId: visitorId })
 
 const summary = await atai.analytics.summary({ windowDays: 7 })
 // → { sessions, pageViews, bounceRate, medianSessionMs,
@@ -732,6 +749,8 @@ const summary = await atai.analytics.summary({ windowDays: 7 })
                   { name: "events", type: "AnalyticsEventInput[]", required: true, description: "1–100 events. Each needs a name; kind is page_view, click, page_leave, session_start, conversion or custom." },
                   { name: "events[].kind", type: "string", description: "Use conversion for signup, purchase or booking; custom for everything else." },
                   { name: "events[].visitorId / sessionId", type: "string", description: "Stable anonymous ids so pages group into visits and returning visitors are counted." },
+                  { name: "events[].userId", type: "string", description: "Your own opaque user id. Joins server conversions to the browser page views for the same visitor." },
+                  { name: "events[].eventId", type: "string", description: "Per-event idempotency id. Reuse it on a retry so a conversion is not counted twice." },
                   { name: "events[].path / referrer", type: "string", description: "Route or URL (grouped server-side) and the referring page; only the referrer host is kept." },
                   { name: "events[].durationMs", type: "number", description: "Time spent, used with page_leave to compute time on page and in a visit." },
                   { name: "events[].properties", type: "Record<string, string | number | boolean>", description: "Bounded scalar app data. Credential-like keys and nested objects are dropped." },
@@ -739,55 +758,24 @@ const summary = await atai.analytics.summary({ windowDays: 7 })
                 ]}
               />
 
-              <h3 className="text-lg font-semibold text-foreground">Multimodal — images, video, speech, transcription, vision</h3>
+              <h3 className="text-lg font-semibold text-foreground">Multimodal — Runtime API only</h3>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                The Runtime API also exposes image generation, video generation, speech,
+                transcription and vision (<code className="rounded bg-muted px-1 font-mono text-xs">ai.image</code>,{" "}
+                <code className="rounded bg-muted px-1 font-mono text-xs">ai.video</code>,{" "}
+                <code className="rounded bg-muted px-1 font-mono text-xs">ai.speech</code>,{" "}
+                <code className="rounded bg-muted px-1 font-mono text-xs">ai.transcribe</code>,{" "}
+                <code className="rounded bg-muted px-1 font-mono text-xs">ai.vision</code>).{" "}
+                <code className="rounded bg-muted px-1 font-mono text-xs">@atai-group/sdk@1.1.1</code> does
+                not ship typed helpers for these operations yet, so they are not part of this SDK
+                reference. Call them with the same envelope as any other capability:
+              </p>
               <CodeBlock
-                lang="ts"
-                code={`// Image generation (text-to-image, or image-to-image via input_references)
-const image = await atai.image.generateImage({
-  prompt: "A red panda astronaut floating in space",
-  model: "google/gemini-2.5-flash-image",   // OpenRouter model id
-  aspect_ratio: "16:9",
-})
-// → { images: [{ b64, mediaType }] } — base64-encoded image bytes
-
-// Video generation (async job — submit, then poll with { jobId })
-const job = await atai.video.generateVideo({
-  prompt: "A timelapse of a city skyline at dusk",
-  model: "google/veo-3.1-fast",
-  duration: 5,
-})
-// → { jobId, status: "submitted" } — poll: generateVideo({ jobId: job.jobId })
-
-// Text-to-speech (returns base64 audio + its real MIME type)
-const speech = await atai.speech.speak({
-  input: "Hello from Atai!",
-  model: "mistralai/voxtral-mini-tts-2603",
-  voice: "en_paul_neutral",
-  response_format: "mp3",   // or "pcm" for PCM-only models
-})
-// → { audioBase64, mimeType, model, voice, format, bytes, generationId? }
-
-// Transcription (speech-to-text; base64 audio in)
-const text = await atai.transcribe.transcribe({
-  input_audio: { data: audioBase64, format: "wav" },
-  language: "en",   // optional hint
-})
-// → { text }
-
-// Vision — multimodal understanding (images, PDFs, audio, video + text)
-const answer = await atai.vision.visionInput({
-  messages: [{
-    role: "user",
-    content: [
-      { type: "text", text: "What is in this image?" },
-      { type: "image_url", image_url: { url: "https://example.com/photo.jpg" } },
-      // Also supported: { type: "file", file: { file_data } } for PDFs,
-      // { type: "input_audio", input_audio: { data, format } },
-      // { type: "video_url", video_url: { url } }
-    ],
-  }],
-})
-// → { content, model? }`}
+                lang="bash"
+                code={`curl -sS https://atai.ink/api/runtime/v1 \\
+  -H "Authorization: Bearer $ATAI_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"capability":"ai.image","operation":"generateImage","input":{"prompt":"A red panda astronaut"}}'`}
               />
 
               <h3 className="text-lg font-semibold text-foreground">Everything else</h3>
@@ -821,8 +809,11 @@ const places = await atai.maps.geocode({ query: "Kampala", limit: 5 })
 const rev = await atai.maps.reverseGeocode({ longitude: 32.58, latitude: 0.34 })
 
 // Calendar
-const bookings = await atai.calendar.listBookings({ startDate: "2026-10-01", limit: 10 })
-await atai.calendar.createBooking({ title: "Consultation", startTime: "2026-10-02T09:00:00Z", endTime: "2026-10-02T10:00:00Z" })
+const bookings = await atai.calendar.listBookings({ limit: 10, status: "upcoming" })
+await atai.calendar.createBooking({
+  start: "2026-10-02T09:00:00Z",
+  attendee: { name: "Ada Lovelace", email: "ada@example.com", timeZone: "Europe/London" },
+})
 
 // Vectors — semantic search
 await atai.vectors.upsert({ vectors: [{ id: "doc-1", values: embedding, metadata: { page: 1 } }] })
@@ -1208,11 +1199,12 @@ try {
             <div className="space-y-6 leading-7 text-muted-foreground">
               <h3 className="text-lg font-semibold text-foreground">Keep keys server-side</h3>
               <p>
-                Atai runtime keys are <strong className="text-foreground">secret credentials — there is no browser-safe
-                  public key type</strong>. If a generated application runs entirely in a public browser, the key can be
-                seen by end users. Call the SDK from your server (or a serverless function) and proxy results to the
-                browser. Never compensate by embedding any provider key in the client — the SDK has no fields for them
-                and never will.
+                Atai has <strong className="text-foreground">two credential types</strong>. A runtime key{" "}
+                (<code className="rounded bg-muted px-1 font-mono text-xs">atai_&lt;env&gt;_&lt;secret&gt;</code>) is a
+                secret: it stays on your server and can call every capability you granted it. A publishable key{" "}
+                (<code className="rounded bg-muted px-1 font-mono text-xs">atai_&lt;env&gt;_pk_&lt;secret&gt;</code>) is
+                meant to ship in a page, and it can only write analytics events for its project. Never put a runtime key
+                in client-side code, and never use a publishable key for <code>analytics.summary</code>.
               </p>
               <CodeBlock
                 lang="ts"
@@ -1220,7 +1212,7 @@ try {
                 code={`// app/api/chat/route.ts (server) — the key never leaves the server
 import { Atai } from "@atai-group/sdk"
 
-const atai = new Atai({ apiKey: process.env.ATAI_API_KEY! })
+const atai = Atai.fromEnv() // lazy; safe at build time
 
 export async function POST(req: Request) {
   const { message } = await req.json()
@@ -1270,8 +1262,9 @@ export async function POST(req: Request) {
                 code={`import { Atai } from "@atai-group/sdk"
 
 // The key arrives via the secret store as ATAI_API_KEY —
-// provisioned automatically at build completion.
-const atai = new Atai({ apiKey: process.env.ATAI_API_KEY! })
+// provisioned automatically at build completion. fromEnv() is lazy, so a
+// build without the key still compiles.
+const atai = Atai.fromEnv()
 
 // Optionally verify the wiring at startup:
 const health = await atai.health.check()

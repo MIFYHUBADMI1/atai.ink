@@ -16,6 +16,16 @@ export declare class AnalyticsCapability {
     constructor(config: ResolvedConfig);
     /** Record a batch of product-analytics events (`analytics`/`track`). */
     track(input: AnalyticsTrackInput, options?: AtaiRequestOptions): Promise<AnalyticsTrackResult>;
+    /**
+     * Link an anonymous browser visitor to a known user. Records one
+     * `identify` event carrying both ids, so conversions sent later with the
+     * same `userId` join the page views recorded with the same `visitorId`.
+     */
+    identify(input: {
+        userId: string;
+        visitorId?: string;
+        sessionId?: string;
+    }, options?: AtaiRequestOptions): Promise<AnalyticsTrackResult>;
     /** Read a retention/activity summary for this project (`analytics`/`summary`). */
     summary(input?: AnalyticsSummaryInput, options?: AtaiRequestOptions): Promise<AnalyticsSummaryResult>;
 }

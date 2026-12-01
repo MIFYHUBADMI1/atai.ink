@@ -110,6 +110,29 @@
     return id
   }
 
+  /** The app's own opaque user id, once `identify(userId)` has been called. */
+  function userId() {
+    var id = readStore(localStorage, "atai_uid")
+    return id ? String(id).slice(0, 200) : undefined
+  }
+
+  function isOptedOut() {
+    return readStore(localStorage, "atai_optout") === "1"
+  }
+
+  function optOut() {
+    readStore(localStorage, "atai_optout", "1")
+    queue.length = 0
+    if (timer) {
+      clearTimeout(timer)
+      timer = null
+    }
+  }
+
+  function optIn() {
+    readStore(localStorage, "atai_optout", null)
+  }
+
   function readSession() {
     var raw = readStore(sessionStorage, "atai_sid")
     if (raw) {
@@ -164,8 +187,11 @@
   }
 
   function push(event) {
-    if (queue.length >= QUEUE_MAX) return
+    if (isOptedOut() || queue.length >= QUEUE_MAX) return
     event.visitorId = visitorId()
+    var knownUser = userId()
+    if (knownUser && !event.userId) event.userId = knownUser
+    event.eventId = event.eventId || randomId()
     event.sessionId = session.id
     event.device = device()
     event.timestamp = now()
@@ -302,8 +328,12 @@
     push(event)
   }
 
+  // Calls made before this deferred script executed were queued by the
+  // inline bootstrap (`window.ataiAnalytics.q`). Replay them now.
+  var pendingCalls = window.ataiAnalytics && window.ataiAnalytics.q ? window.ataiAnalytics.q.slice() : []
+
   window.ataiAnalytics = {
-    version: 2,
+    version: 3,
     track: function (name, properties) {
       trackEvent(name, properties, "custom")
     },
@@ -313,18 +343,39 @@
     conversion: function (name, properties) {
       trackEvent(name, properties, "conversion")
     },
+    identify: function (id) {
+      if (!id) return
+      readStore(localStorage, "atai_uid", String(id).slice(0, 200))
+      trackEvent("identify", undefined, "custom")
+    },
     pageview: pageView,
     flush: function () {
       flush(false)
     },
+    optOut: optOut,
+    optIn: optIn,
+  }
+
+  for (var i = 0; i < pendingCalls.length; i++) {
+    var call = pendingCalls[i]
+    var method = window.ataiAnalytics[call[0]]
+    if (typeof method === "function") {
+      try {
+        method.apply(null, call[1])
+      } catch (e) {
+        /* a queued call must never break the page */
+      }
+    }
   }
 
   try {
-    visitorId()
-    if (sessionIsNew) {
-      push({ name: "session_start", kind: "session_start", path: lastPath })
+    if (!isOptedOut()) {
+      visitorId()
+      if (sessionIsNew) {
+        push({ name: "session_start", kind: "session_start", path: lastPath })
+      }
+      pageView()
     }
-    pageView()
     patchHistory()
     document.addEventListener("click", onClick, true)
     document.addEventListener("visibilitychange", function () {

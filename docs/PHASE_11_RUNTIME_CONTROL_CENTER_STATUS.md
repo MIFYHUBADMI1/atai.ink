@@ -97,7 +97,7 @@ The repository had **14 `tsc` errors** before this phase. All fixed minimally, n
 - Type `AtaiHealthResult` added to `types.ts`; exports added in `client.ts` (as `atai.health`) and `index.ts`.
 - Response payload is structurally validated client-side (`assertHealthResult`) per the SDK's never-trust-the-server pattern.
 - New `packages/atai-sdk/tests/health.test.ts` (9 tests): wire shape (GET to `/api/runtime/v1/health`, Bearer header, no body), normalized response, malformed-payload rejection, 401 propagation, key never leaks outside the Authorization header.
-- README updated: health-check docs, **"Server-side secret"** warning (Atai runtime keys are secret credentials; there is no browser-safe key type), key-hygiene guidance, and pointer to Workspace → Runtime for key management.
+- README updated: health-check docs, **"Server-side secret"** warning (runtime keys are secret credentials; the later publishable analytics key is the one deliberate browser-safe exception), key-hygiene guidance, and pointer to Workspace → Runtime for key management.
 
 ### 3.5 Runtime Overview improvements
 

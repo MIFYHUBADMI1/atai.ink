@@ -405,7 +405,34 @@ function PathButton({
 
 function ManualAnalyticsGuide({ apiBaseUrl }: { apiBaseUrl: string }) {
   const origin = apiBaseUrl.replace(/\/+$/, "")
-  const curl = `curl -s ${origin}/api/runtime/v1 \\\n  -H "Authorization: Bearer $ATAI_API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"capability":"analytics","operation":"track","input":{"events":[{"name":"signup","kind":"conversion"}]}}'`
+  const browserSnippet = `<script>
+  window.ataiAnalytics = window.ataiAnalytics || { q: [] };
+  ["track", "event", "conversion", "identify", "pageview", "flush", "optOut", "optIn"].forEach(function (m) {
+    window.ataiAnalytics[m] = window.ataiAnalytics[m] || function () {
+      window.ataiAnalytics.q.push([m, arguments]);
+    };
+  });
+</script>
+<script defer src="${origin}/atai-analytics.js" data-atai-key="<your publishable key>"></script>`
+
+  const clientCode = `// lib/atai.ts — lazy, so a build without the key does not crash
+import { Atai } from "@atai-group/sdk"
+
+export const atai = Atai.fromEnv()
+
+// later, once at boot or in a deploy health check
+const health = await atai.health.check()
+console.log(health.status, health.identity.projectId, health.key.status)`
+
+  const conversionCode = `// after login
+window.ataiAnalytics.identify(user.id)
+
+// on the server, at the conversion
+await atai.analytics.track({
+  events: [{ name: "signup", kind: "conversion", userId: user.id, visitorId: visitorIdFromCookie }],
+})`
+
+  const curl = `curl -s ${origin}/api/runtime/v1 \\\n  -H "Authorization: Bearer $ATAI_API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"capability":"analytics","operation":"track","input":{"events":[{"name":"signup","kind":"conversion","userId":"user-42","visitorId":"visitor-123","eventId":"evt-1"}]}}'`
 
   return (
     <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4">
@@ -418,10 +445,15 @@ function ManualAnalyticsGuide({ apiBaseUrl }: { apiBaseUrl: string }) {
 
       <ManualStep index={1} title="Add the browser snippet">
         <p className="text-sm leading-6 text-muted-foreground">
-          Create a browser key in <strong>Measure your site</strong> above. Either add it to your build environment as{" "}
-          <code>NEXT_PUBLIC_ATAI_PUBLISHABLE_KEY</code> and redeploy, or paste the snippet into the{" "}
-          <code>&lt;head&gt;</code> of every page. One layout or template file is usually enough. This records page
-          views, route changes, clicks, time on page and where visitors came from — no other code.
+          Create a browser key in <strong>Measure your site</strong> above. Put the queue bootstrap first, then the
+          deferred script, in the <code>&lt;head&gt;</code> of every page — one layout or template file is usually
+          enough. The bootstrap keeps an early conversion from being dropped before the script loads. This records page
+          views, route changes, clicks, time on page and where visitors came from.
+        </p>
+        <CopyLine text={browserSnippet} />
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">
+          You can render <code>data-atai-key</code> from <code>NEXT_PUBLIC_ATAI_PUBLISHABLE_KEY</code> instead of
+          pasting the key. The publishable key is the only credential that belongs in a page.
         </p>
       </ManualStep>
 
@@ -429,17 +461,28 @@ function ManualAnalyticsGuide({ apiBaseUrl }: { apiBaseUrl: string }) {
         <p className="text-sm leading-6 text-muted-foreground">
           Conversions such as signup or purchase need a server call. Generate a runtime key in{" "}
           <strong>Connect your server</strong> above, save it as <code>ATAI_API_KEY</code> in your production secret
-          manager, install the SDK, and call <code>atai.analytics.track</code>.
+          manager, install the SDK, and create the client lazily — never at module load, or a build without the key
+          will crash.
         </p>
-        <CopyLine text="npm install @atai-group/sdk@^1.1.0" />
+        <CopyLine text="npm install @atai-group/sdk@^1.1.1" />
+        <CopyLine text={clientCode} />
         <CopyLine text={curl} />
         <p className="mt-2 text-xs leading-5 text-muted-foreground">
-          Keep the runtime key on the server only — never in the browser. The plain HTTP example above works without the
-          SDK. The brief in <strong>Connect your server</strong> lists every event worth sending.
+          Keep the runtime key on the server only — never in the browser. The plain HTTP example works without the
+          SDK. Send both <code>userId</code> and <code>visitorId</code> so a conversion joins the page views that led
+          to it, and reuse <code>eventId</code> when you retry.
         </p>
       </ManualStep>
 
-      <ManualStep index={3} title="Check it arrived, then mark it done">
+      <ManualStep index={3} title="Link the browser to the signed-in user">
+        <p className="text-sm leading-6 text-muted-foreground">
+          The snippet stores an anonymous visitor id. After login, call <code>identify</code> so later browser events
+          carry your user id too.
+        </p>
+        <CopyLine text={conversionCode} />
+      </ManualStep>
+
+      <ManualStep index={4} title="Check it arrived, then mark it done">
         <p className="text-sm leading-6 text-muted-foreground">
           Open your site and click around. Visits appear on Growth within a minute. When you can see them — or when
           your team confirms the change is live — press <strong>Mark step complete</strong> below. If someone else owns

@@ -19,6 +19,22 @@ import type { AnalyticsSummaryResultData } from "./mapper"
 export async function recordEvents(events: AnalyticsEventDoc[]): Promise<number> {
   if (events.length === 0) return 0
   const col = await analyticsEventsCol()
+
+  // Best-effort idempotency: a retry that carries the same eventId must not
+  // double-count a conversion. A concurrent retry can still race; the unique
+  // index is the follow-up, but this covers the common sequential retry.
+  const withIds = events.filter((event) => event.eventId)
+  if (withIds.length > 0) {
+    const projectId = events[0]?.projectId
+    const ids = [...new Set(withIds.map((event) => event.eventId as string))]
+    const existing = await col
+      .find({ projectId, eventId: { $in: ids } }, { projection: { eventId: 1 } })
+      .toArray()
+    const seen = new Set(existing.map((row) => row.eventId))
+    events = events.filter((event) => !event.eventId || !seen.has(event.eventId))
+    if (events.length === 0) return 0
+  }
+
   const result = await col.insertMany(events, { ordered: false })
   return result.insertedCount
 }

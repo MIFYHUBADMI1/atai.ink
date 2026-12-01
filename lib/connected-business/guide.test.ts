@@ -17,9 +17,10 @@ describe("the SDK brief", () => {
   it("tells the agent how to install the package, not just that one exists", () => {
     const text = guide()
 
-    expect(text).toContain("npm install @atai-group/sdk@^1.1.0")
+    expect(text).toContain("npm install @atai-group/sdk@^1.1.1")
     expect(text).toContain("Node 18 or newer")
     expect(text).toContain('import { Atai } from "@atai-group/sdk"')
+    expect(text).toContain("Atai.fromEnv()")
     expect(text).toContain("atai.health.check()")
   })
 
@@ -53,15 +54,27 @@ describe("the SDK brief", () => {
 
     expect(text).toContain('kind: "conversion"')
     expect(text).toContain("window.ataiAnalytics.conversion")
+    expect(text).toContain("window.ataiAnalytics.identify")
+    expect(text).toContain("window.ataiAnalytics.q.push")
     expect(text).toContain("time on each page")
     expect(text).toContain("direct")
   })
 
-  it("carries the real key only in the downloadable copy", () => {
-    expect(guide()).toContain("atai_production_<your-key>")
-    const downloadable = guide({ keySecret: "atai_production_abc123", keyPrefix: "atai_production_abc" })
-    expect(downloadable).toContain("ATAI_API_KEY=atai_production_abc123")
-    expect(downloadable).not.toContain("<your-key>")
+  it("teaches correlation, idempotency and retry-safe usage", () => {
+    const text = guide()
+
+    expect(text).toContain("userId")
+    expect(text).toContain("visitorId")
+    expect(text).toContain("eventId")
+    expect(text).toContain("idempotencyKey")
+    expect(text).toContain("isRetryable")
+    expect(text).toContain("atai_timeout")
+  })
+
+  it("never carries a real key, not even in the downloadable copy", () => {
+    expect(guide()).toContain("atai_production_<paste-the-runtime-key-from-Atai>")
+    expect(guide()).not.toContain("atai_production_abc123")
+    expect(guide()).toContain("Paste the runtime key from Atai")
   })
 
   it("asks for the events behind the goals the founder picked", () => {

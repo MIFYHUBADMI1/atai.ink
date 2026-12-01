@@ -99,6 +99,24 @@ describe("Health capability", () => {
     }
   })
 
+  it("accepts the live unwrapped /health payload (no capability/operation wrapper)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse(200, {
+          ok: true,
+          data: healthPayload({ key: { status: "active", lastUsedAt: 1_796_082_910_126 } }),
+        }),
+      ),
+    )
+
+    const result = await client().health.check()
+
+    expect(result.identity.projectId).toBe("proj_generated")
+    expect(result.key.status).toBe("active")
+    expect(result.key.lastUsedAt).toBe(1_796_082_910_126)
+  })
+
   it("never sends the API key anywhere but the Authorization header", async () => {
     const fetchMock = vi.fn().mockResolvedValue(okResponse())
     vi.stubGlobal("fetch", fetchMock)

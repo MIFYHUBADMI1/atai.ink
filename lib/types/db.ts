@@ -1146,6 +1146,10 @@ export interface AnalyticsEventDoc {
   kind?: "page_view" | "click" | "page_leave" | "session_start" | "conversion" | "custom"
   /** Stable anonymous visitor identifier supplied by the app, when present. */
   visitorId?: string
+  /** Known end user (the app's own user id), when the event carries one. */
+  userId?: string
+  /** Per-event idempotency id; retries with the same id are dropped. */
+  eventId?: string
   /** One visit (30-minute idle window), so pages can be counted per session. */
   sessionId?: string
   /** Route the event happened on, with id-shaped segments collapsed to `:id`. */

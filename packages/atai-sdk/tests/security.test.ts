@@ -36,7 +36,7 @@ describe("Credential hygiene (§15, §26–27, §88)", () => {
     expect(String(err)).not.toContain(KEY)
     expect(JSON.stringify(err)).not.toContain(KEY)
     // Serialized public shape carries only safe fields.
-    expect(Object.keys(err.toJSON()).sort()).toEqual(["code", "message", "name", "status"])
+    expect(Object.keys(err.toJSON()).sort()).toEqual(["capability", "code", "message", "name", "operation", "status"])
   })
 
   it("27b. configuration errors never echo the key either", () => {

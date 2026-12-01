@@ -4,7 +4,7 @@
  * One class, one constructor, no global state:
  *
  * ```ts
- * const atai = new Atai({ apiKey: process.env.ATAI_API_KEY! })
+ * const atai = Atai.fromEnv()
  * const result = await atai.ai.chat({ messages: [{ role: "user", content: "Hello" }] })
  * ```
  *
@@ -29,6 +29,21 @@ import { AnalyticsCapability } from "./capabilities/analytics.js";
 import { HealthCapability } from "./capabilities/health.js";
 import type { AtaiConfig } from "./types.js";
 export declare class Atai {
+    /** The SDK version, also sent as `x-atai-sdk-version`. */
+    static readonly version = "1.1.1";
+    /**
+     * Create a client from `ATAI_API_KEY` without validating at import time.
+     *
+     * The returned client is lazy: constructing it never throws when the key is
+     * missing, so a Next.js build, a preview, a test or a keyless environment can
+     * import the module. The first capability call throws `atai_missing_api_key`
+     * with an actionable message.
+     */
+    static fromEnv(env?: Record<string, string | undefined>, overrides?: Omit<AtaiConfig, "apiKey">): Atai;
+    /** Create a client, returning null instead of throwing on bad configuration. */
+    static tryCreate(config: AtaiConfig): Atai | null;
+    /** True when this client has a usable key (false for an unconfigured lazy client). */
+    isConfigured(): boolean;
     /** Atai AI capability (`ai.text` operations). */
     readonly ai: AiCapability;
     /** Atai voice capability (`ai.speak` operations). */

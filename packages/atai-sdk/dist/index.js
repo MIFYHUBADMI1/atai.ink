@@ -14,6 +14,7 @@
 // plain Node ESM consumer (extensionless specifiers crash with
 // ERR_MODULE_NOT_FOUND outside a bundler).
 export { Atai } from "./client.js";
+export { SDK_VERSION } from "./version.js";
 export { AiCapability } from "./capabilities/ai.js";
 export { VoiceCapability } from "./capabilities/voice.js";
 export { SearchCapability } from "./capabilities/search.js";
@@ -28,5 +29,5 @@ export { PaymentsCapability } from "./capabilities/payments.js";
 export { AnalyticsCapability } from "./capabilities/analytics.js";
 export { HealthCapability } from "./capabilities/health.js";
 // Normalized error surface.
-export { AtaiError, isAuthenticationError, isAuthorizationError, isRateLimitError } from "./errors.js";
+export { AtaiError, isAuthenticationError, isAuthorizationError, isRateLimitError, isRetryable } from "./errors.js";
 //# sourceMappingURL=index.js.map

@@ -140,29 +140,24 @@ const CAPABILITIES = [
 const CODE_EXAMPLES = {
   ai: `import { Atai } from "@atai-group/sdk"
 
-const atai = new Atai({ apiKey: process.env.ATAI_API_KEY })
+// Lazy: importing this module never throws without ATAI_API_KEY.
+const atai = Atai.fromEnv()
 
-// Generate with AI
 const response = await atai.ai.chat({
   messages: [{ role: "user", content: "Explain quantum computing" }]
 })
 
-// Generate images
-const image = await atai.image.generate({
-  prompt: "A futuristic city at sunset",
-  model: "flux-pro"
-})`,
+console.log(response.content, response.model)`,
 
   maps: `// Geocode an address
 const location = await atai.maps.geocode({
   query: "1600 Amphitheatre Parkway, Mountain View, CA"
 })
 
-// Get directions
-const route = await atai.maps.directions({
-  origin: "New York, NY",
-  destination: "Boston, MA",
-  mode: "driving"
+// Turn coordinates back into an address
+const place = await atai.maps.reverseGeocode({
+  latitude: 37.422,
+  longitude: -122.084
 })`,
 
   payments: `// Create a checkout session (Dodo bills catalog products by id)

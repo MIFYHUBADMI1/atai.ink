@@ -23,6 +23,10 @@ export class AtaiError extends Error {
     status;
     /** Server-provided request ID for support/debugging correlation. */
     requestId;
+    /** Capability involved in the failure, when known. */
+    capability;
+    /** Operation involved in the failure, when known. */
+    operation;
     /** Safe retry metadata when the runtime provides it. */
     retry;
     constructor(code, message, options = {}) {
@@ -34,6 +38,10 @@ export class AtaiError extends Error {
             this.status = options.status;
         if (options.requestId !== undefined)
             this.requestId = options.requestId;
+        if (options.capability !== undefined)
+            this.capability = options.capability;
+        if (options.operation !== undefined)
+            this.operation = options.operation;
         if (options.retry !== undefined)
             this.retry = options.retry;
         // Keep the original cause for debugging without widening the public shape.
@@ -52,6 +60,8 @@ export class AtaiError extends Error {
             message: this.message,
             ...(this.status !== undefined ? { status: this.status } : {}),
             ...(this.requestId !== undefined ? { requestId: this.requestId } : {}),
+            ...(this.capability !== undefined ? { capability: this.capability } : {}),
+            ...(this.operation !== undefined ? { operation: this.operation } : {}),
             ...(this.retry !== undefined ? { retry: this.retry } : {}),
         };
     }
@@ -67,5 +77,18 @@ export function isAuthorizationError(e) {
 /** True when the error is rate-limited (HTTP 429). */
 export function isRateLimitError(e) {
     return e instanceof AtaiError && e.status === 429;
+}
+/**
+ * True when retrying the same request could succeed: 429, 5xx, network
+ * failures and timeouts. 4xx client errors are never retryable.
+ */
+export function isRetryable(e) {
+    if (!(e instanceof AtaiError))
+        return false;
+    if (e.code === "atai_network_error" || e.code === "atai_timeout")
+        return true;
+    if (e.status === 429)
+        return true;
+    return typeof e.status === "number" && e.status >= 500 && e.status <= 599;
 }
 //# sourceMappingURL=errors.js.map

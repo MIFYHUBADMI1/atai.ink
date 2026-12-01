@@ -14,6 +14,7 @@
  */
 import { AtaiError } from "../errors.js";
 import { execute } from "../transport.js";
+import { DEFAULT_HEALTH_TIMEOUT_MS } from "../config.js";
 /** The Atai health capability. Exposed as `atai.health` on the client. */
 export class HealthCapability {
     config;
@@ -28,7 +29,8 @@ export class HealthCapability {
         const { envelope } = await execute(this.config, {
             path: "/health",
             method: "GET",
-            options,
+            // A probe must fail fast; callers can still override it per call.
+            options: { timeoutMs: DEFAULT_HEALTH_TIMEOUT_MS, ...options },
         });
         return assertHealthResult(envelope.data.data);
     }

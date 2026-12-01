@@ -4,7 +4,7 @@
  * One class, one constructor, no global state:
  *
  * ```ts
- * const atai = new Atai({ apiKey: process.env.ATAI_API_KEY! })
+ * const atai = Atai.fromEnv()
  * const result = await atai.ai.chat({ messages: [{ role: "user", content: "Hello" }] })
  * ```
  *
@@ -15,6 +15,8 @@
  * @module client
  */
 import { resolveConfig } from "./config.js";
+import { AtaiError } from "./errors.js";
+import { SDK_VERSION } from "./version.js";
 import { AiCapability } from "./capabilities/ai.js";
 import { VoiceCapability } from "./capabilities/voice.js";
 import { SearchCapability } from "./capabilities/search.js";
@@ -29,6 +31,56 @@ import { PaymentsCapability } from "./capabilities/payments.js";
 import { AnalyticsCapability } from "./capabilities/analytics.js";
 import { HealthCapability } from "./capabilities/health.js";
 export class Atai {
+    /** The SDK version, also sent as `x-atai-sdk-version`. */
+    static version = SDK_VERSION;
+    /**
+     * Create a client from `ATAI_API_KEY` without validating at import time.
+     *
+     * The returned client is lazy: constructing it never throws when the key is
+     * missing, so a Next.js build, a preview, a test or a keyless environment can
+     * import the module. The first capability call throws `atai_missing_api_key`
+     * with an actionable message.
+     */
+    static fromEnv(env = typeof process !== "undefined" ? process.env : {}, overrides = {}) {
+        let client = null;
+        let clientKey;
+        const resolve = () => {
+            const current = env.ATAI_API_KEY;
+            if (!current) {
+                throw new AtaiError("atai_missing_api_key", "ATAI_API_KEY is not set. Add it to the server environment (and your deployment secret manager), then restart or redeploy.");
+            }
+            if (!client || clientKey !== current) {
+                client = new Atai({ apiKey: current, ...overrides });
+                clientKey = current;
+            }
+            return client;
+        };
+        return new Proxy({}, {
+            get(_target, prop) {
+                if (prop === "isConfigured")
+                    return () => Boolean(env.ATAI_API_KEY);
+                // `then` makes an object look like a thenable; a proxy must not.
+                if (prop === "then")
+                    return undefined;
+                return Reflect.get(resolve(), prop);
+            },
+        });
+    }
+    /** Create a client, returning null instead of throwing on bad configuration. */
+    static tryCreate(config) {
+        try {
+            return new Atai(config);
+        }
+        catch (e) {
+            if (e instanceof AtaiError)
+                return null;
+            throw e;
+        }
+    }
+    /** True when this client has a usable key (false for an unconfigured lazy client). */
+    isConfigured() {
+        return true;
+    }
     /** Atai AI capability (`ai.text` operations). */
     ai;
     /** Atai voice capability (`ai.speak` operations). */

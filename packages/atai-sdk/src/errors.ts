@@ -25,6 +25,8 @@
 export type AtaiSdkErrorCode =
   | "atai_missing_api_key" // configuration: no API key provided
   | "atai_invalid_api_key" // configuration: key fails the runtime key shape
+  | "atai_publishable_key" // configuration: a `_pk_` key was passed to the server client
+  | "atai_insecure_base_url" // configuration: plaintext http baseUrl outside localhost
   | "atai_invalid_config" // configuration: malformed baseUrl etc.
   | "atai_invalid_request" // client-side request validation (DX only)
   | "atai_network_error" // fetch failed / DNS / connection failure
@@ -48,13 +50,24 @@ export class AtaiError extends Error {
   readonly status?: number
   /** Server-provided request ID for support/debugging correlation. */
   readonly requestId?: string
+  /** Capability involved in the failure, when known. */
+  readonly capability?: string
+  /** Operation involved in the failure, when known. */
+  readonly operation?: string
   /** Safe retry metadata when the runtime provides it. */
   readonly retry?: AtaiErrorRetry
 
   constructor(
     code: AtaiErrorCode,
     message: string,
-    options: { status?: number; requestId?: string; retry?: AtaiErrorRetry; cause?: unknown } = {},
+    options: {
+      status?: number
+      requestId?: string
+      capability?: string
+      operation?: string
+      retry?: AtaiErrorRetry
+      cause?: unknown
+    } = {},
   ) {
     // Never include the API key or any credential in `message`.
     super(message)
@@ -62,6 +75,8 @@ export class AtaiError extends Error {
     this.code = code
     if (options.status !== undefined) this.status = options.status
     if (options.requestId !== undefined) this.requestId = options.requestId
+    if (options.capability !== undefined) this.capability = options.capability
+    if (options.operation !== undefined) this.operation = options.operation
     if (options.retry !== undefined) this.retry = options.retry
     // Keep the original cause for debugging without widening the public shape.
     if (options.cause !== undefined) {
@@ -79,6 +94,8 @@ export class AtaiError extends Error {
     message: string
     status?: number
     requestId?: string
+    capability?: string
+    operation?: string
     retry?: AtaiErrorRetry
   } {
     return {
@@ -87,6 +104,8 @@ export class AtaiError extends Error {
       message: this.message,
       ...(this.status !== undefined ? { status: this.status } : {}),
       ...(this.requestId !== undefined ? { requestId: this.requestId } : {}),
+      ...(this.capability !== undefined ? { capability: this.capability } : {}),
+      ...(this.operation !== undefined ? { operation: this.operation } : {}),
       ...(this.retry !== undefined ? { retry: this.retry } : {}),
     }
   }
@@ -105,4 +124,15 @@ export function isAuthorizationError(e: unknown): e is AtaiError {
 /** True when the error is rate-limited (HTTP 429). */
 export function isRateLimitError(e: unknown): e is AtaiError {
   return e instanceof AtaiError && e.status === 429
+}
+
+/**
+ * True when retrying the same request could succeed: 429, 5xx, network
+ * failures and timeouts. 4xx client errors are never retryable.
+ */
+export function isRetryable(e: unknown): e is AtaiError {
+  if (!(e instanceof AtaiError)) return false
+  if (e.code === "atai_network_error" || e.code === "atai_timeout") return true
+  if (e.status === 429) return true
+  return typeof e.status === "number" && e.status >= 500 && e.status <= 599
 }

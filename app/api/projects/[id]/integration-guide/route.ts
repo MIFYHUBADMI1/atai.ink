@@ -21,9 +21,10 @@ import {
  * Integration guide for a connected business.
  *
  * GET  — preview without any credential (safe to copy from the page).
- * POST — issues a fresh, scope-restricted connection key and returns the
- *        downloadable guide containing it ONCE. Re-issuing revokes the key the
- *        previous guide carried, so a business never accumulates live keys.
+ * POST — issues a fresh, scope-restricted connection key and returns it ONCE
+ *        in the JSON response (never inside the downloadable brief). Re-issuing
+ *        revokes the key the previous response carried, so a business never
+ *        accumulates live keys.
  * DELETE — disconnects: revokes the key and marks the connection revoked.
  *
  * Owner-gated and existing-business only. No secret is ever logged or returned
@@ -86,13 +87,10 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
       windowMs: 60 * 60_000,
     })
 
-    // One live connection key per business: revoke the previous guide's key
-    // before issuing a replacement.
+    // One live connection key per business: issue the replacement first, then
+    // revoke the previous guide's key. A failed issue must not disconnect a
+    // business that already had a working key.
     const previousKeyId = project.connection?.keyId
-    if (previousKeyId) {
-      await revokeApiKey(user.id, previousKeyId, "connection guide reissued", project.id).catch(() => false)
-    }
-
     const created = await createApiKey(user.id, {
       projectId: project.id,
       name: CONNECTION_KEY_NAME,
@@ -100,11 +98,20 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
       scopes: [...CONNECTION_KEY_SCOPES],
     })
 
-    const status = await markGuideIssued({
-      projectId: project.id,
-      keyId: created.id,
-      guideVersion: INTEGRATION_GUIDE_VERSION,
-    })
+    let status: Awaited<ReturnType<typeof markGuideIssued>>
+    try {
+      status = await markGuideIssued({
+        projectId: project.id,
+        keyId: created.id,
+        guideVersion: INTEGRATION_GUIDE_VERSION,
+      })
+    } catch (e) {
+      await revokeApiKey(user.id, created.id, "connection guide issue failed", project.id).catch(() => false)
+      throw e
+    }
+    if (previousKeyId && previousKeyId !== created.id) {
+      await revokeApiKey(user.id, previousKeyId, "connection guide reissued", project.id).catch(() => false)
+    }
 
     const view = await connectionView(project)
     const markdown = buildIntegrationGuide({
@@ -114,14 +121,14 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
       ...(view.verifiedDomain ? { verifiedHostname: view.verifiedDomain.hostname } : {}),
       apiBaseUrl: getAppUrl(),
       objectives: project.intake?.objectives ?? [],
-      keySecret: created.secret,
-      keyPrefix: created.keyPrefix,
     })
 
     return ok({
       guideVersion: INTEGRATION_GUIDE_VERSION,
       markdown,
       keyPrefix: created.keyPrefix,
+      // Shown once here; the downloaded brief is redacted on purpose.
+      keySecret: created.secret,
       keyId: created.id,
       connection: { status: status ?? view.status, ...(view.connection ?? {}) },
       domainVerified: Boolean(view.verifiedDomain),

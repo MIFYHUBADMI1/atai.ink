@@ -103,7 +103,7 @@ as exact.
   business through `POST /api/businesses/[businessId]/analytics-key`
   (`runtime.keys.manage`), because the operate surface has no project settings
   page and the anchor project id must not reach the browser.
-- The SDK (`packages/atai-sdk` 1.1.0) exposes `atai.analytics.track({ events })`
+- The SDK (`packages/atai-sdk` 1.1.1) exposes `atai.analytics.track({ events })`
   and `atai.analytics.summary({ windowDays })` over the same event shape and
   read model, so server code and the browser report into the same numbers. The
   summary result includes conversions, custom events, direct sessions, median

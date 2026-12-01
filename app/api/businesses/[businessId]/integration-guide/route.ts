@@ -23,9 +23,10 @@ import { createApiKey, revokeApiKey } from "@/lib/runtime/keys/service"
  * Integration guide for a connected business, addressed by business.
  *
  * GET  — preview without any credential (safe to copy from the page).
- * POST — issues a fresh, scope-restricted connection key and returns the
- *        downloadable guide containing it ONCE. Re-issuing revokes the key the
- *        previous guide carried, so a business never accumulates live keys.
+ * POST — issues a fresh, scope-restricted connection key and returns it ONCE
+ *        in the JSON response (never inside the downloadable brief). Re-issuing
+ *        revokes the key the previous response carried, so a business never
+ *        accumulates live keys.
  * DELETE — disconnects: revokes the key and marks the connection revoked.
  *
  * Membership-gated. The key belongs to the account that owns the project, so
@@ -86,13 +87,10 @@ export async function POST(_req: Request, { params }: { params: Promise<{ busine
       windowMs: 60 * 60_000,
     })
 
-    // One live connection key per business: revoke the previous guide's key
-    // before issuing a replacement.
+    // One live connection key per business: issue the replacement first, then
+    // revoke the previous guide's key. A failed issue must not disconnect a
+    // business that already had a working key.
     const previousKeyId = project.connection?.keyId
-    if (previousKeyId) {
-      await revokeApiKey(ownerId, previousKeyId, "connection guide reissued", project.id).catch(() => false)
-    }
-
     const created = await createApiKey(ownerId, {
       projectId: project.id,
       name: CONNECTION_KEY_NAME,
@@ -100,11 +98,21 @@ export async function POST(_req: Request, { params }: { params: Promise<{ busine
       scopes: [...CONNECTION_KEY_SCOPES],
     })
 
-    const status = await markGuideIssued({
-      projectId: project.id,
-      keyId: created.id,
-      guideVersion: INTEGRATION_GUIDE_VERSION,
-    })
+    let status: Awaited<ReturnType<typeof markGuideIssued>>
+    try {
+      status = await markGuideIssued({
+        projectId: project.id,
+        keyId: created.id,
+        guideVersion: INTEGRATION_GUIDE_VERSION,
+      })
+    } catch (e) {
+      // The secret was never returned to the caller; do not leave an orphan key.
+      await revokeApiKey(ownerId, created.id, "connection guide issue failed", project.id).catch(() => false)
+      throw e
+    }
+    if (previousKeyId && previousKeyId !== created.id) {
+      await revokeApiKey(ownerId, previousKeyId, "connection guide reissued", project.id).catch(() => false)
+    }
 
     const view = await connectionView(project)
     const markdown = buildIntegrationGuide({
@@ -114,8 +122,6 @@ export async function POST(_req: Request, { params }: { params: Promise<{ busine
       ...(view.verifiedDomain ? { verifiedHostname: view.verifiedDomain.hostname } : {}),
       apiBaseUrl: getAppUrl(),
       objectives: project.intake?.objectives ?? [],
-      keySecret: created.secret,
-      keyPrefix: created.keyPrefix,
     })
 
     return ok({
@@ -123,8 +129,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ busine
       markdown,
       keyPrefix: created.keyPrefix,
       // The secret is shown once, here, so the founder can copy it into
-      // ATAI_API_KEY without opening the brief. It is the same value the
-      // downloadable guide carries.
+      // ATAI_API_KEY. The downloadable brief is redacted on purpose: a file
+      // that can be committed or shared must never carry a live credential.
       keySecret: created.secret,
       keyId: created.id,
       connection: { status: status ?? view.status, ...(view.connection ?? {}) },

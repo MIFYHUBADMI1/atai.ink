@@ -93,8 +93,10 @@ export function DevelopersOverviewClient() {
           <pre className="mt-2 overflow-x-auto rounded-lg bg-muted/40 p-3 font-mono text-[11px] leading-5">
 {`import { Atai } from "@atai-group/sdk"
 
-const atai = new Atai({ apiKey: process.env.ATAI_API_KEY! })
-const health = await atai.health.check()`}
+// Lazy: no key is needed at import/build time.
+const atai = Atai.fromEnv()
+const health = await atai.health.check()
+console.log(health.status, health.identity.projectId)`}
           </pre>
           <p className="mt-2 text-xs text-muted-foreground">
             Docs: <Link href="/sdk" className="text-primary hover:underline">SDK &amp; API reference</Link>

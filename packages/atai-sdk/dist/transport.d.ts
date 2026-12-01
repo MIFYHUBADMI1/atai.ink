@@ -3,7 +3,7 @@
  *
  * The single place where SDK ↔ Runtime API communication is implemented:
  * URL construction, headers, authorization, JSON serialization/parsing,
- * status handling, request-ID propagation, timeout/cancellation, and
+ * status handling, request-ID propagation, timeout/cancellation, retry and
  * normalized errors. Capability methods never duplicate this logic.
  *
  * SECURITY INVARIANTS (verified by tests):
@@ -24,12 +24,16 @@ interface ExecuteArgs<Body> {
     method: "GET" | "POST";
     /** JSON-serializable request body (POST only). */
     body?: Body;
-    /** Per-call options (signal only). */
+    /** Per-call options. */
     options?: AtaiRequestOptions;
 }
 /**
  * Perform one runtime API call and return the parsed runtime envelope.
  * Throws AtaiError for every failure mode (HTTP, transport, parse).
+ *
+ * Retries are opt-in through `config.retry.attempts`. Only GET requests and
+ * calls that carry an idempotency key are retried automatically, because a
+ * blind retry of `analytics.track` could double-count events.
  */
 export declare function execute<Body, T>(config: ResolvedConfig, args: ExecuteArgs<Body>): Promise<{
     envelope: Extract<RuntimeEnvelopeResult<T>, {
@@ -37,7 +41,5 @@ export declare function execute<Body, T>(config: ResolvedConfig, args: ExecuteAr
     }>;
     requestId?: string;
 }>;
-/** Unused-variable guard for PROTECTED_HEADERS documentation value. */
-export declare function isProtectedHeader(name: string): boolean;
 export {};
 //# sourceMappingURL=transport.d.ts.map

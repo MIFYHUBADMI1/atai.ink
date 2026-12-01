@@ -6,7 +6,7 @@
  *
  * @module config
  */
-import type { AtaiConfig } from "./types.js";
+import type { AtaiConfig, AtaiRetryConfig } from "./types.js";
 /**
  * Canonical Atai Runtime API origin. This is the deployment established by
  * the Atai application itself; it is NOT a provider endpoint and never will
@@ -18,12 +18,20 @@ export declare const DEFAULT_ATAI_BASE_URL = "https://atai.ink";
  * future v2 migration touches exactly one constant.
  */
 export declare const RUNTIME_API_VERSION_PATH = "/api/runtime/v1";
+/** Default timeout for the health probe; it should never hang for 60s. */
+export declare const DEFAULT_HEALTH_TIMEOUT_MS = 5000;
 /** Normalized, immutable configuration used by the transport. */
 export interface ResolvedConfig {
     /** Atai Runtime API key (never logged, never serialized). */
     readonly apiKey: string;
     /** Base origin without trailing slash, e.g. "https://atai.ink". */
     readonly baseUrl: string;
+    /** Per-request timeout in milliseconds (0 disables it). */
+    readonly timeoutMs?: number;
+    /** Opt-in retry policy. */
+    readonly retry?: AtaiRetryConfig;
+    /** Injectable fetch implementation. */
+    readonly fetch?: typeof fetch;
 }
 /** Validate and normalize SDK configuration. Throws AtaiError on bad config. */
 export declare function resolveConfig(config: AtaiConfig): ResolvedConfig;

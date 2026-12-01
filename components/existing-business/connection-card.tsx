@@ -5,6 +5,7 @@ import Link from "next/link"
 import { Check, Copy, Download, KeyRound, Loader2, RefreshCw, ShieldCheck } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { CopyField } from "@/components/connected-business/copy-field"
 import { deleteJson, postJson } from "@/lib/client/api"
 import { formatTimestamp } from "@/lib/client/format"
 import type { IntakeView } from "@/lib/existing-business/view"
@@ -13,6 +14,7 @@ import { cn } from "@/lib/utils"
 interface GuideResponse {
   markdown: string
   keyPrefix?: string
+  keySecret?: string
   connection: { status: string }
   domainVerified: boolean
 }
@@ -46,6 +48,8 @@ export function ConnectionCard({
   const [busy, setBusy] = useState<"guide" | "download" | "disconnect" | "check" | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  // Shown once, from the POST response. The downloaded brief is redacted.
+  const [keySecret, setKeySecret] = useState<string | null>(null)
   // The handshake happens outside this page, so the founder can ask Atai to
   // look again instead of reloading the tab to see it.
   const [checkedAt, setCheckedAt] = useState<number | null>(null)
@@ -66,8 +70,10 @@ export function ConnectionCard({
     if (busy) return
     setBusy("download")
     setError(null)
+    setKeySecret(null)
     try {
       const data = await postJson<GuideResponse>(`${apiBase ?? `/api/projects/${projectId}`}/integration-guide`)
+      setKeySecret(data.keySecret ?? null)
       const blob = new Blob([data.markdown], { type: "text/markdown" })
       const url = URL.createObjectURL(blob)
       const link = document.createElement("a")
@@ -103,6 +109,7 @@ export function ConnectionCard({
     setError(null)
     try {
       await deleteJson(`${apiBase ?? `/api/projects/${projectId}`}/integration-guide`)
+      setKeySecret(null)
       onChanged()
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not disconnect this business.")
@@ -145,6 +152,17 @@ export function ConnectionCard({
           </Button>
         ) : null}
       </div>
+
+      {keySecret ? (
+        <div className="rounded-xl border border-primary/30 bg-primary/5 px-4 py-3">
+          <CopyField
+            label="ATAI_API_KEY"
+            value={keySecret}
+            secret
+            hint="Copy this now — it is shown once. It is never written into the downloaded brief, so a file you commit or share cannot leak it."
+          />
+        </div>
+      ) : null}
 
       <ol className="flex flex-col gap-2">
         <Step
@@ -208,7 +226,7 @@ export function ConnectionCard({
           {snippet}
         </pre>
         <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-          Keep the key on your server. There is no browser-safe key, and Atai never asks for your repository.
+          Keep the runtime key on your server. The publishable key is the only credential that belongs in a page.
         </p>
       </div>
 

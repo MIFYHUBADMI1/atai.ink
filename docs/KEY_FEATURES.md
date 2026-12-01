@@ -334,7 +334,7 @@ At any point → [build_failed] (with error message)
 **Note**: This is page-performance analytics for Atai itself. Product behaviour
 analytics (page views, journeys, clicks, referrers, conversions) is first-party:
 the browser snippet in `public/atai-analytics.js` or the SDK
-(`@atai-group/sdk` 1.1.0, `atai.analytics.track()` / `summary()`) reports into
+(`@atai-group/sdk` 1.1.1, `atai.analytics.track()` / `summary()`) reports into
 `analytics_events`, and `components/marketing/product-analytics.tsx` renders the
 read. No PostHog or Mixpanel key is required.
 

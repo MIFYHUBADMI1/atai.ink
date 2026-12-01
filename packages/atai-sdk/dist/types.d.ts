@@ -8,20 +8,39 @@
  *
  * @module types
  */
+/** Opt-in retry policy for transient failures. Defaults to no automatic retry. */
+export interface AtaiRetryConfig {
+    /** Extra attempts after the first (0–5). Default 0. */
+    attempts?: number;
+    /** First backoff delay in milliseconds. Default 250. */
+    baseDelayMs?: number;
+    /** Maximum backoff delay in milliseconds. Default 4000. */
+    maxDelayMs?: number;
+    /** Add full jitter to each delay. Default true. */
+    jitter?: boolean;
+}
 /** Configuration for constructing an Atai client. */
 export interface AtaiConfig {
     /**
      * Atai Runtime API key (`atai_<environment>_<secret>`). This is the
      * credential a generated application uses to authenticate with Atai —
-     * never a provider credential.
+     * never a provider credential. A publishable (`_pk_`) key is refused:
+     * server reads require the runtime key.
      */
     apiKey: string;
     /**
      * Atai Runtime API base URL. Defaults to Atai's production runtime
      * origin. Configuration-level only: individual requests can never
-     * redirect traffic to another host.
+     * redirect traffic to another host. `http:` is accepted only for
+     * localhost.
      */
     baseUrl?: string;
+    /** Per-request timeout in milliseconds. Health defaults to 5s, others 60s. */
+    timeoutMs?: number;
+    /** Opt-in retry policy for 429/5xx/network/timeout failures. */
+    retry?: AtaiRetryConfig;
+    /** Injectable fetch (tests, proxies). Defaults to the global `fetch`. */
+    fetch?: typeof fetch;
 }
 /** Roles supported by the Atai AI chat operation. */
 export type AiRole = "user" | "assistant" | "system";
@@ -92,16 +111,25 @@ export interface RuntimeErrorEnvelope {
         code: string;
         message: string;
     };
+    /** Present when the runtime can correlate the failure. */
+    requestId?: string;
 }
 /** Anything the Runtime API might return at HTTP level. */
 export type RuntimeEnvelopeResult<T> = RuntimeEnvelope<T> | RuntimeErrorEnvelope;
 /**
- * Per-call options. Deliberately narrow: no `baseUrl`, no headers, no
- * credentials. Cancellation uses the standard `AbortSignal`.
+ * Per-call options. Deliberately narrow: no `baseUrl`, no credentials.
+ * Cancellation uses the standard `AbortSignal`.
  */
 export interface AtaiRequestOptions {
     /** Cancel the in-flight request when the environment supports it. */
     signal?: AbortSignal;
+    /** Override the client timeout for this call (0 disables it). */
+    timeoutMs?: number;
+    /**
+     * Caller-supplied idempotency key, sent as `Idempotency-Key`. With a key,
+     * transient failures can be retried safely even for non-GET calls.
+     */
+    idempotencyKey?: string;
 }
 /** Input for `atai.voice.synthesize()`. */
 export interface VoiceSynthesizeInput {
@@ -196,40 +224,44 @@ export interface MapsResult {
     results: PlaceResult[];
 }
 export interface CalendarListBookingsInput {
-    /** Filter by start date (ISO 8601). */
-    startDate?: string;
-    /** Filter by end date (ISO 8601). */
-    endDate?: string;
-    /** Maximum number of bookings to return. */
+    /** Maximum number of bookings to return (1–50). */
     limit?: number;
+    /** Filter by booking status. */
+    status?: "upcoming" | "past" | "cancelled";
 }
+/** One booking as the runtime returns it (safe metadata only). */
 export interface CalendarBooking {
+    id: string;
     uid: string;
     title?: string;
-    startTime: string;
-    endTime: string;
-    status: string;
+    start: string;
+    end?: string;
+    status?: string;
+    attendeeEmail?: string;
+    attendeeName?: string;
+    location?: string;
 }
 export interface CalendarListBookingsResult {
     bookings: CalendarBooking[];
 }
 export interface CalendarCreateBookingInput {
-    /** Event title. */
-    title: string;
-    /** Start time (ISO 8601). */
-    startTime: string;
-    /** End time (ISO 8601). */
-    endTime: string;
-    /** Optional attendee email(s). */
-    attendees?: string[];
+    /** UTC start timestamp (ISO 8601), e.g. "2026-10-01T09:00:00Z". */
+    start: string;
+    /** Event type to book (the platform default is used when omitted). */
+    eventTypeId?: number;
+    attendee: {
+        name: string;
+        email: string;
+        /** IANA timezone, e.g. "America/New_York". */
+        timeZone?: string;
+        /** E.164 phone number for SMS-reminder event types. */
+        phoneNumber?: string;
+        language?: string;
+    };
+    /** Safe scalar metadata only. */
+    metadata?: Record<string, string | number | boolean>;
 }
-export interface CalendarCreateBookingResult {
-    uid: string;
-    title?: string;
-    startTime: string;
-    endTime: string;
-    status: string;
-}
+export type CalendarCreateBookingResult = CalendarBooking;
 export interface VectorUpsertInput {
     vectors: Array<{
         id: string;
@@ -315,8 +347,10 @@ export interface AtaiHealthResult {
     /** Credential status as evaluated by the runtime. */
     key: {
         status: string;
+        /** Epoch ms of the last authenticated call, when the runtime reports it. */
+        lastUsedAt?: number;
     };
-    /** The runtime's documented request-lifecycle stage names. */
+    /** The runtime's documented request-lifecycle stage names (static, not per-request). */
     lifecycle: string[];
 }
 export interface PaymentsCreateCheckoutInput {
@@ -424,6 +458,17 @@ export interface AnalyticsEventInput {
     kind?: "page_view" | "click" | "page_leave" | "session_start" | "conversion" | "custom";
     /** Stable anonymous visitor identifier (e.g. a localStorage id), when known. */
     visitorId?: string;
+    /**
+     * Known end user for this event (your own user id). Unlike `visitorId` it is
+     * an identity, not a device: send it from the server once the person signs in
+     * so conversions join the page views that led to them.
+     */
+    userId?: string;
+    /**
+     * Optional per-event idempotency id. Retrying a batch with the same ids lets
+     * the runtime drop events it already stored instead of double-counting.
+     */
+    eventId?: string;
     /** One visit (30-minute idle window), so pages can be counted per session. */
     sessionId?: string;
     /** Route or full URL; grouped server-side (`/orders/123` → `/orders/:id`). */
@@ -447,10 +492,17 @@ export interface AnalyticsEventInput {
 /** Input for `atai.analytics.track()` — a batch of 1–100 events. */
 export interface AnalyticsTrackInput {
     events: AnalyticsEventInput[];
+    /**
+     * Batch-level idempotency key. Safe to reuse when retrying the same batch;
+     * it is sent as `Idempotency-Key`.
+     */
+    idempotencyKey?: string;
 }
 export interface AnalyticsTrackResult {
     /** How many events the runtime persisted. */
     accepted: number;
+    /** How many were dropped as duplicates or invalid, when reported. */
+    rejected?: number;
 }
 /** Input for `atai.analytics.summary()`. */
 export interface AnalyticsSummaryInput {
@@ -460,6 +512,8 @@ export interface AnalyticsSummaryInput {
 export interface AnalyticsTopEvent {
     name: string;
     count: number;
+    /** Distinct visitors who recorded the event, when the runtime reports it. */
+    visitors?: number;
 }
 export interface AnalyticsDailyBucket {
     /** UTC calendar day (YYYY-MM-DD). */

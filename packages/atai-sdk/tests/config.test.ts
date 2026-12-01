@@ -37,6 +37,46 @@ describe("Atai configuration", () => {
     expect(() => new Atai({ apiKey: "atai_production_ok" })).not.toThrow()
   })
 
+  it("2d. publishable keys are refused by the server client", () => {
+    try {
+      new Atai({ apiKey: "atai_production_pk_browserKey123" })
+      expect.unreachable("publishable key should be refused")
+    } catch (e) {
+      expect((e as AtaiError).code).toBe("atai_publishable_key")
+    }
+  })
+
+  it("2e. plaintext http is refused outside localhost", () => {
+    expect(() => new Atai({ apiKey: VALID_KEY, baseUrl: "http://atai.ink" })).toThrow(AtaiError)
+    expect(() => new Atai({ apiKey: VALID_KEY, baseUrl: "http://localhost:3000" })).not.toThrow()
+    expect(() => new Atai({ apiKey: VALID_KEY, baseUrl: "http://127.0.0.1:3000" })).not.toThrow()
+  })
+
+  it("2f. fromEnv is lazy and reports a missing key on first use", () => {
+    const lazy = Atai.fromEnv({})
+    expect(lazy.isConfigured()).toBe(false)
+    expect(() => lazy.analytics).toThrow(AtaiError)
+
+    const configured = Atai.fromEnv({ ATAI_API_KEY: VALID_KEY })
+    expect(configured.isConfigured()).toBe(true)
+    expect(configured.analytics).toBeDefined()
+    expect(Atai.tryCreate({ apiKey: "" })).toBeNull()
+
+    // The key is read from the environment on each access, so a process that
+    // loads its secret after module import still works.
+    const env: Record<string, string | undefined> = {}
+    const late = Atai.fromEnv(env)
+    env.ATAI_API_KEY = VALID_KEY
+    expect(late.isConfigured()).toBe(true)
+    expect(late.analytics).toBeDefined()
+  })
+
+  it("2g. retry and timeout configuration is validated", () => {
+    expect(() => new Atai({ apiKey: VALID_KEY, timeoutMs: -1 })).toThrow(AtaiError)
+    expect(() => new Atai({ apiKey: VALID_KEY, retry: { attempts: 9 } })).toThrow(AtaiError)
+    expect(() => new Atai({ apiKey: VALID_KEY, retry: { attempts: 2 } })).not.toThrow()
+  })
+
   it("3. custom base URL (with trailing slash and path) is normalized", async () => {
     const atai = new Atai({ apiKey: VALID_KEY, baseUrl: "http://localhost:3000/" })
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, { ok: true, data: { requestId: "rtreq_x", capability: "ai.text", operation: "chat", data: chatData() } }))

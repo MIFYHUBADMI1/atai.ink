@@ -71,20 +71,37 @@ You don't have to use it — the Runtime works over plain HTTP too. The SDK just
 ### Install
 
 ```bash
-npm install @atai-group/sdk@^1.1.0
+npm install @atai-group/sdk@^1.1.1
 ```
 
-Analytics needs 1.1.0 or newer; 1.0.x does not ship `atai.analytics`.
+Analytics needs 1.1.0 or newer; **1.1.1** fixes the health response shape and
+adds lazy construction, retries, timeouts and `userId` correlation. The package
+is ESM-only.
 
 ### Initialize
 
 ```ts
 import { Atai } from "@atai-group/sdk"
 
-const atai = new Atai({ apiKey: process.env.ATAI_API_KEY! })
+// Lazy: this never throws at import/build time, even without the key.
+export const atai = Atai.fromEnv()
 ```
 
-Create the client once, near where your app starts, and reuse it. Creating a new client on every request wastes time and can make rate limiting worse.
+Create the client once and reuse it. If you need options, construct it
+explicitly — but never at module load in a framework that builds without your
+secrets:
+
+```ts
+export const atai = Atai.fromEnv(process.env, {
+  timeoutMs: 10_000,
+  retry: { attempts: 2 },
+})
+```
+
+A module-level `new Atai({ apiKey: process.env.ATAI_API_KEY! })` throws during
+`next build` or a preview deploy when the key is absent. `Atai.fromEnv()`
+defers the check to the first call, which reports `atai_missing_api_key` with
+an actionable message.
 
 ### Your first call
 
@@ -105,7 +122,7 @@ Keep your key on the server, never in the browser. A simple pattern is a small s
 // server-side only — the key never reaches the browser
 import { Atai } from "@atai-group/sdk"
 
-const atai = new Atai({ apiKey: process.env.ATAI_API_KEY! })
+const atai = Atai.fromEnv() // lazy; safe at build time
 
 export async function POST(req: Request) {
   const { message } = await req.json()
@@ -120,7 +137,7 @@ If Atai generated your app, you don't need to do any of this — the connection 
 
 > **Why the server matters.** Anything in code that runs in a browser can be read by anyone who opens developer tools. A key placed there is effectively public the moment your site is live. The proxy pattern above means the browser only ever talks to *your* server, and your server holds the key.
 
-### Product analytics (SDK 1.1.0+)
+### Product analytics (SDK 1.1.0+, 1.1.1 recommended)
 
 Atai has a first-party product-analytics capability, so a founder can see what
 visitors actually do without adding a third-party analytics account.
@@ -128,11 +145,17 @@ visitors actually do without adding a third-party analytics account.
 ```ts
 await atai.analytics.track({
   events: [
-    { name: "signup", kind: "conversion", visitorId: userId, path: "/signup" },
-    { name: "purchase", kind: "conversion", visitorId: userId, path: "/checkout", properties: { value: 49, currency: "USD" } },
-    { name: "opened_pricing", kind: "custom", visitorId: userId, path: "/pricing" },
+    // visitorId is the anonymous device; userId is your own user id.
+    { name: "signup", kind: "conversion", visitorId: visitorId, userId: user.id, path: "/signup" },
+    { name: "purchase", kind: "conversion", visitorId: visitorId, userId: user.id, path: "/checkout", properties: { value: 49, currency: "USD" } },
+    { name: "opened_pricing", kind: "custom", visitorId: visitorId, path: "/pricing" },
   ],
+  // Optional batch idempotency key: a retry with the same key is dropped.
+  idempotencyKey: "order-8291",
 })
+
+// Link an anonymous browser visitor to a signed-in user.
+await atai.analytics.identify({ userId: user.id, visitorId: visitorId })
 
 const summary = await atai.analytics.summary({ windowDays: 7 })
 console.log(summary.sessions, summary.pageViews, summary.medianSessionMs)
@@ -143,25 +166,40 @@ console.log(summary.conversions, summary.customEvents)
 
 Use `kind: "conversion"` for the outcomes the business is judged on (signup,
 purchase, booking, subscription) and `kind: "custom"` for everything else. The
-Growth page shows them separately.
+Growth page shows them separately. Each event's `eventId` is its idempotency
+id; reuse it on a retry so a conversion is not counted twice.
 
 Page views, route changes, clicks, time on page and referral/direct attribution
-come from the browser snippet, which uses a **publishable** key:
+come from the browser snippet, which uses a **publishable** key. Put the queue
+bootstrap first so a conversion fired before the deferred script loads is not
+dropped:
 
 ```html
+<script>
+  window.ataiAnalytics = window.ataiAnalytics || { q: [] };
+  ["track", "event", "conversion", "identify", "pageview", "flush", "optOut", "optIn"].forEach(function (m) {
+    window.ataiAnalytics[m] = window.ataiAnalytics[m] || function () {
+      window.ataiAnalytics.q.push([m, arguments]);
+    };
+  });
+</script>
 <script defer src="https://atai.ink/atai-analytics.js"
         data-atai-key="atai_production_pk_..."></script>
 ```
 
-The snippet also exposes `window.ataiAnalytics.conversion(name, properties)` and
-`window.ataiAnalytics.track(name, properties)`. A publishable key can only
-append events; reading a summary needs the server-side runtime key.
+The snippet also exposes `window.ataiAnalytics.conversion(name, properties)`,
+`window.ataiAnalytics.track(name, properties)` and
+`window.ataiAnalytics.identify(user.id)` for browser-side conversions, custom
+events and user correlation. A publishable key can only append events; reading
+a summary needs the server-side runtime key.
 
 ### Handling failures properly
 
 Network calls fail. The difference between a hobby project and a real app is what happens next.
 
 ```ts
+import { AtaiError } from "@atai-group/sdk"
+
 try {
   const reply = await atai.ai.chat({
     messages: [{ role: "user", content: message }],
@@ -169,7 +207,11 @@ try {
   return Response.json({ reply: reply.content })
 } catch (error) {
   // Log the detail for you, show something friendly to the user.
-  console.error("ai.chat failed", error)
+  if (error instanceof AtaiError) {
+    console.error("ai.chat failed", error.code, error.status, error.requestId)
+  } else {
+    console.error("ai.chat failed", error)
+  }
   return Response.json(
     { error: "We couldn't generate that just now. Please try again." },
     { status: 502 },
@@ -177,7 +219,7 @@ try {
 }
 ```
 
-Two rules: **log the detail, show the summary.** Users can't act on a stack trace; you can't debug a friendly message.
+Two rules: **log the detail, show the summary.** Users can't act on a stack trace; you can't debug a friendly message. `error.requestId` is the value support needs. Timeouts (`atai_timeout`) and cancellations (`atai_aborted`) are reported separately from network failures; retries are opt-in with `retry: { attempts: 2 }` and only apply to GET calls or calls that carry an `idempotencyKey`.
 
 ## 5. API keys: what they are
 

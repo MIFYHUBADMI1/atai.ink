@@ -15,7 +15,7 @@
 
 import { AtaiError } from "../errors.js"
 import { execute } from "../transport.js"
-import type { ResolvedConfig } from "../config.js"
+import { DEFAULT_HEALTH_TIMEOUT_MS, type ResolvedConfig } from "../config.js"
 import type { AtaiRequestOptions, AtaiHealthResult } from "../types.js"
 
 export type { AtaiHealthResult } from "../types.js"
@@ -32,7 +32,8 @@ export class HealthCapability {
     const { envelope } = await execute<undefined, AtaiHealthResult>(this.config, {
       path: "/health",
       method: "GET",
-      options,
+      // A probe must fail fast; callers can still override it per call.
+      options: { timeoutMs: DEFAULT_HEALTH_TIMEOUT_MS, ...options },
     })
 
     return assertHealthResult(envelope.data.data)

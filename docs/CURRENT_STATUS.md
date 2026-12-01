@@ -160,7 +160,7 @@ The build surface and the connected-business surface are intentionally isolated:
 - Product analytics: dependency-free browser snippet plus key-authenticated
   server/SDK events, one normaliser, publishable keys forced to analytics scope
   **and refused at the runtime for every operation except `analytics.track`**,
-  pure summary with a 20,000-event cap and `sampled` flag. The SDK `1.1.0`
+  pure summary with a 20,000-event cap and `sampled` flag. The SDK `1.1.1`
   exposes `analytics.track()` / `analytics.summary()`; the panel reports page
   views, sessions, bounce, median visit, journeys, clicks, devices, referrers,
   direct traffic, custom events and conversions.

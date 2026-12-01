@@ -109,7 +109,7 @@ export const existingBusinessTour: TourDefinition = {
       id: "connect-the-app",
       kind: "info",
       title: "Finish the connection from your own app",
-      text: "A domain you typed is not a connection. Issue a connection key here, store it on your server, and let your application call Atai's health check once — that first authenticated call is the handshake Atai records. Reissuing a key revokes the previous one, so a business never accumulates live credentials. The key is server-side only: Atai has no browser-safe key.",
+      text: "A domain you typed is not a connection. Issue a connection key here, store it on your server, and let your application call Atai's health check once — that first authenticated call is the handshake Atai records. Reissuing a key revokes the previous one, so a business never accumulates live credentials. The runtime key is server-side only; a separate publishable key is the only credential that belongs in a page, and it can only record analytics events.",
       why: "Atai only calls a business connected when the application itself has proven it is wired up — not when someone types an address.",
       target: "existing-business-connection",
       route: "projectBusiness",

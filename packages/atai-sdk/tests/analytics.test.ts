@@ -126,4 +126,46 @@ describe("Analytics capability", () => {
 
     await expect(client().analytics.summary()).rejects.toMatchObject({ code: "atai_invalid_response" })
   })
+
+  it("carries userId and eventId and sends an Idempotency-Key when asked", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(envelope("track", { accepted: 1 }))
+    vi.stubGlobal("fetch", fetchMock)
+
+    await client().analytics.track({
+      idempotencyKey: "batch-1",
+      events: [{ name: "signup", kind: "conversion", visitorId: "v1", userId: "user_42", eventId: "evt_1" }],
+    })
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>
+    expect(body).toMatchObject({
+      input: { events: [{ userId: "user_42", eventId: "evt_1" }] },
+    })
+    expect((init.headers as Record<string, string>)["idempotency-key"]).toBe("batch-1")
+  })
+
+  it("rejects oversized batches and nested properties before the network", async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+
+    const many = Array.from({ length: 101 }, (_, i) => ({ name: `event_${i}` }))
+    await expect(client().analytics.track({ events: many })).rejects.toMatchObject({ code: "atai_invalid_request" })
+    await expect(
+      client().analytics.track({ events: [{ name: "x", properties: { nested: { a: 1 } as unknown as string } }] }),
+    ).rejects.toMatchObject({ code: "atai_invalid_request" })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("identify records one event linking the visitor to the user", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(envelope("track", { accepted: 1 }))
+    vi.stubGlobal("fetch", fetchMock)
+
+    await client().analytics.identify({ userId: "user_42", visitorId: "v1" })
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>
+    expect(body).toMatchObject({
+      input: { events: [{ name: "identify", kind: "custom", userId: "user_42", visitorId: "v1" }] },
+    })
+  })
 })

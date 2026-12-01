@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — SDK 1.1.1 and a credential-free brief
+
+- **`@atai-group/sdk` 1.1.1** adds `Atai.fromEnv()` / `isConfigured()` (lazy construction), opt-in retries with `Retry-After`, per-request timeouts, `AbortSignal`, and normalized `AtaiError` metadata (`capability`, `operation`, `requestId`, `isRetryable`).
+- **Health matches the wire payload.** `/api/runtime/v1/health` returns `{ ok, data }`; `health.check()` normalizes it and exposes `key.status` / `key.lastUsedAt`.
+- **Analytics correlation:** `atai.analytics.identify()`, `events[].userId`, `events[].eventId` and batch `idempotencyKey`; the browser snippet gains a queue bootstrap and `identify(user.id)`.
+- **Calendar matches the Runtime API:** `listBookings({ limit, status })` and `createBooking({ start, eventTypeId?, attendee })`; the old title/startTime/endTime shape never matched the Cal.com mapper.
+- **The connection brief never carries a credential.** `POST /api/…/integration-guide` returns the one-time key in JSON for `CopyField`; the markdown uses a placeholder. Re-issuing revokes the previous key.
+- **Docs corrected:** the claim that "there is no browser-safe key type" is replaced with the runtime-vs-publishable distinction across the SDK page, developer pages, tours, README and runtime docs.
+
 ### Added — Product analytics, end to end
 
 - **SDK `1.1.0`** adds `atai.analytics.track()` and `atai.analytics.summary()`, with conversion vs custom events, page/click/journey detail, time on page, devices, referrers and direct traffic.

@@ -12,7 +12,7 @@
  *
  * @module capabilities/health
  */
-import type { ResolvedConfig } from "../config.js";
+import { type ResolvedConfig } from "../config.js";
 import type { AtaiRequestOptions, AtaiHealthResult } from "../types.js";
 export type { AtaiHealthResult } from "../types.js";
 /** The Atai health capability. Exposed as `atai.health` on the client. */

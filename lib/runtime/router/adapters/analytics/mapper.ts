@@ -56,6 +56,10 @@ const EventSchema = z
     /** page_view | click | page_leave | session_start | conversion | custom */
     kind: z.string().max(32).optional(),
     visitorId: z.string().min(1).max(MAX_VISITOR_ID_CHARS).optional(),
+    /** Known end user (the app's own user id), for server↔browser correlation. */
+    userId: z.string().min(1).max(MAX_VISITOR_ID_CHARS).optional(),
+    /** Per-event idempotency id; a retry with the same id is dropped. */
+    eventId: z.string().min(1).max(MAX_VISITOR_ID_CHARS).optional(),
     sessionId: z.string().min(1).max(MAX_SESSION_ID_CHARS).optional(),
     /** Path or full URL; normalised to a grouped route server-side. */
     path: z.string().max(2_000).optional(),
@@ -209,6 +213,8 @@ export function toAnalyticsEvents(
     if (!rawName) throw invalidInput("event name must not be blank")
     const kind = normaliseKind(event.kind)
     const visitorId = event.visitorId?.trim()
+    const userId = event.userId?.trim()
+    const eventId = event.eventId?.trim()
     const sessionId = event.sessionId?.trim()
     const path = normalisePath(event.path)
     const referrer = referrerHost(event.referrer)
@@ -225,6 +231,8 @@ export function toAnalyticsEvents(
       kind,
       name: eventNameFor(kind, rawName).slice(0, MAX_EVENT_NAME_CHARS),
       ...(visitorId ? { visitorId: visitorId.slice(0, MAX_VISITOR_ID_CHARS) } : {}),
+      ...(userId ? { userId: userId.slice(0, MAX_VISITOR_ID_CHARS) } : {}),
+      ...(eventId ? { eventId: eventId.slice(0, MAX_VISITOR_ID_CHARS) } : {}),
       ...(sessionId ? { sessionId: sessionId.slice(0, MAX_SESSION_ID_CHARS) } : {}),
       ...(path ? { path: path.slice(0, MAX_PATH_CHARS) } : {}),
       ...(referrer ? { referrerHost: referrer } : {}),

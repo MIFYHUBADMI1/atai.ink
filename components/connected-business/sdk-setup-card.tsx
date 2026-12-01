@@ -40,8 +40,9 @@ export function SdkSetupCard({
       <ol className="flex flex-col gap-4">
         <Step index={1} title="Install the package">
           <p className="text-sm leading-6 text-muted-foreground">
-            On your server, <code className="break-all">npm install @atai-group/sdk@^1.1.0</code> — Node 18 or newer.
-            Types ship with the package; 1.1.0 is the first version with <code>atai.analytics</code>.
+            On your server, <code className="break-all">npm install @atai-group/sdk@^1.1.1</code> — Node 18 or newer.
+            Types ship with the package; 1.1.0 is the first version with <code>atai.analytics</code>, and 1.1.1 fixes
+            the health response shape plus lazy construction, retries and timeouts.
           </p>
         </Step>
         <Step index={2} title="Set the two credentials">
@@ -79,7 +80,7 @@ export function SdkSetupCard({
           <BookOpen className="size-3.5" aria-hidden />
           SDK & API reference
         </Link>
-        <span>The brief carries the same server key shown above. Rotate the key in Connect your server if it leaks.</span>
+        <span>The brief never carries the runtime key. Copy it from Connect your server, and rotate it there if it leaks.</span>
       </div>
     </SectionCard>
   )

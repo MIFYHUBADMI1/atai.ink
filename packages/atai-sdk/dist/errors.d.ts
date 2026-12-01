@@ -21,7 +21,7 @@
  * client-side). Runtime-originated failures keep their canonical
  * `runtime_*` codes unchanged — the SDK does not invent a second taxonomy.
  */
-export type AtaiSdkErrorCode = "atai_missing_api_key" | "atai_invalid_api_key" | "atai_invalid_config" | "atai_invalid_request" | "atai_network_error" | "atai_timeout" | "atai_aborted" | "atai_invalid_response";
+export type AtaiSdkErrorCode = "atai_missing_api_key" | "atai_invalid_api_key" | "atai_publishable_key" | "atai_insecure_base_url" | "atai_invalid_config" | "atai_invalid_request" | "atai_network_error" | "atai_timeout" | "atai_aborted" | "atai_invalid_response";
 /** All error codes an AtaiError can carry. */
 export type AtaiErrorCode = AtaiSdkErrorCode | (string & {});
 /** Optional safe retry metadata (e.g. from a 429 response). */
@@ -36,11 +36,17 @@ export declare class AtaiError extends Error {
     readonly status?: number;
     /** Server-provided request ID for support/debugging correlation. */
     readonly requestId?: string;
+    /** Capability involved in the failure, when known. */
+    readonly capability?: string;
+    /** Operation involved in the failure, when known. */
+    readonly operation?: string;
     /** Safe retry metadata when the runtime provides it. */
     readonly retry?: AtaiErrorRetry;
     constructor(code: AtaiErrorCode, message: string, options?: {
         status?: number;
         requestId?: string;
+        capability?: string;
+        operation?: string;
         retry?: AtaiErrorRetry;
         cause?: unknown;
     });
@@ -54,6 +60,8 @@ export declare class AtaiError extends Error {
         message: string;
         status?: number;
         requestId?: string;
+        capability?: string;
+        operation?: string;
         retry?: AtaiErrorRetry;
     };
 }
@@ -63,4 +71,9 @@ export declare function isAuthenticationError(e: unknown): e is AtaiError;
 export declare function isAuthorizationError(e: unknown): e is AtaiError;
 /** True when the error is rate-limited (HTTP 429). */
 export declare function isRateLimitError(e: unknown): e is AtaiError;
+/**
+ * True when retrying the same request could succeed: 429, 5xx, network
+ * failures and timeouts. 4xx client errors are never retryable.
+ */
+export declare function isRetryable(e: unknown): e is AtaiError;
 //# sourceMappingURL=errors.d.ts.map

@@ -103,6 +103,29 @@ describe("toAnalyticsEvents — what a visit is made of", () => {
     expect(doc.durationMs).toBe(1235)
   })
 
+  it("keeps the user id and event id used for correlation and dedupe", () => {
+    const [doc] = toAnalyticsEvents(
+      {
+        events: [
+          {
+            name: "signup",
+            kind: "conversion",
+            visitorId: "visitor_1",
+            userId: "user_42",
+            eventId: "evt_1",
+          },
+        ],
+      },
+      "p",
+      "production",
+      NOW,
+    )
+
+    expect(doc.visitorId).toBe("visitor_1")
+    expect(doc.userId).toBe("user_42")
+    expect(doc.eventId).toBe("evt_1")
+  })
+
   it("treats an unknown kind as a custom event and keeps the app's name", () => {
     const [doc] = toAnalyticsEvents({ events: [{ name: "checkout_started", kind: "nonsense" }] }, "p", "production", NOW)
     expect(doc.kind).toBe("custom")

@@ -7,13 +7,14 @@
  * database migration.
  *
  * It is written to be handed to a coding agent, so it is complete on its own:
- * every command, every file, every field name. The only credential it can carry
- * is a scoped runtime key, and only in the downloadable copy.
+ * every command, every file, every field name. It NEVER carries a credential —
+ * the founder copies both keys from the onboarding UI, which shows the runtime
+ * key once and lets them copy it without putting it in a downloadable file.
  */
 
 import type { BusinessObjectiveId } from "@/lib/types/business-intake"
 
-export const INTEGRATION_GUIDE_VERSION = "1.1"
+export const INTEGRATION_GUIDE_VERSION = "1.2"
 
 export const CONNECTION_KEY_SCOPES = ["analytics"] as const
 
@@ -26,16 +27,13 @@ export interface IntegrationGuideInput {
   verifiedHostname?: string
   /** Absolute Atai origin, e.g. https://atai.ink */
   apiBaseUrl: string
-  /** Secret only in the downloadable copy; the preview uses a placeholder. */
-  keySecret?: string
-  keyPrefix?: string
   /** What the founder said they want. Shapes the events we ask for. */
   objectives?: readonly BusinessObjectiveId[]
   generatedAt?: number
 }
 
-const PLACEHOLDER_KEY = "atai_production_<your-key>"
-const PLACEHOLDER_BROWSER_KEY = "atai_production_pk_<your-browser-key>"
+const PLACEHOLDER_KEY = "atai_production_<paste-the-runtime-key-from-Atai>"
+const PLACEHOLDER_BROWSER_KEY = "atai_production_pk_<paste-the-browser-key-from-Atai>"
 
 export interface TrackingEvent {
   name: string
@@ -85,12 +83,11 @@ function bullet(items: string[]): string {
 export function buildIntegrationGuide(input: IntegrationGuideInput): string {
   const generatedAt = new Date(input.generatedAt ?? Date.now()).toISOString()
   const apiBase = input.apiBaseUrl.replace(/\/+$/, "")
-  const key = input.keySecret ?? PLACEHOLDER_KEY
   const host = input.verifiedHostname ?? (input.appUrl ? safeHost(input.appUrl) : undefined)
   const plan = trackingPlanFor(input.objectives)
   const domainLine = input.verifiedHostname
     ? `Domain ownership verified: **${input.verifiedHostname}**`
-    : `Domain ownership is not verified yet. Verify it on the business page before going live — Atai only trusts events from a business it can prove is yours.`
+    : `Domain ownership is not verified yet. Verify it on the business page before going live — the connection is only counted once the domain is proven yours.`
 
   return `# Connect ${input.businessName} to Atai — brief for your coding agent
 
@@ -118,6 +115,7 @@ ${bullet([
 
 ${bullet([
   domainLine,
+  "Two credentials from Atai → this business → Getting started → Onboard Atai Analytics: the **publishable** browser key and the **runtime** server key. The runtime key is shown once — copy it into your secret manager before you close that screen.",
   "A place to store a secret on your server (environment variable or secret manager).",
   "Your coding agent, or a developer, able to deploy a small server-side change.",
 ])}
@@ -126,24 +124,31 @@ ${bullet([
 
 | Key | Where it lives | What it can do |
 | --- | --- | --- |
-| **Runtime key** \`atai_production_…\` | your server only (environment variable) | call the Atai Runtime API: \`analytics.track\`, \`health.check\`, and any other capability you grant it |
+| **Runtime key** \`atai_production_…\` | your server only (environment variable) | call the Atai Runtime API: \`analytics.track\`, \`analytics.summary\`, \`health.check\`, and any other capability you grant it |
 | **Publishable key** \`atai_production_pk_…\` | public: it ships in the page | record page views, clicks and journeys from the browser. Nothing else — it cannot call a provider, read data or spend a credit |
 
 The runtime key is a **secret**: never in client-side JavaScript, a mobile
 bundle or a public repository. The publishable key is meant to be public; it
-only ever writes analytics events for this one project.
+only ever writes analytics events for this one project. The SDK refuses a
+\`_pk_\` key in the server client (\`atai_publishable_key\`), so a mistake fails
+at construction instead of as a confusing \`403\` later.
 
 ## Step 1 — Install the SDK (server side)
 
 \`\`\`bash
-npm install @atai-group/sdk@^1.1.0
-# pnpm add @atai-group/sdk@^1.1.0
-# yarn add @atai-group/sdk@^1.1.0
+npm install @atai-group/sdk@^1.1.1
+# pnpm add @atai-group/sdk@^1.1.1
+# yarn add @atai-group/sdk@^1.1.1
 \`\`\`
 
-Analytics needs **1.1.0 or newer**. Older 1.0.x packages do not ship
-\`atai.analytics\`; if you see \`atai.analytics is undefined\`, upgrade the
-package before changing any application code.
+Analytics needs **1.1.0 or newer**; this brief targets **1.1.1**, which fixes
+the health-check response shape and adds lazy construction, retries, timeouts,
+\`userId\` correlation and local validation. Older 1.0.x packages do not ship
+\`atai.analytics\`; if you see \`atai.analytics is undefined\`, upgrade first.
+
+The package is **ESM-only** (\`import\`, not \`require\`). Next.js, Vite, \`tsx\`,
+Deno, Bun and modern Node handle it. A CommonJS test runner or an old bundler
+needs \`await import("@atai-group/sdk")\` or an ESM test environment.
 
 Node 18 or newer. TypeScript types ship with the package — no \`@types\` package.
 If your application is not Node/TypeScript, skip to "Plain HTTP" in the
@@ -153,30 +158,79 @@ reference at the end: every call is a single \`POST\`.
 
 \`\`\`bash
 # .env — server side only, never committed
-ATAI_API_KEY=${key}
+ATAI_API_KEY=${PLACEHOLDER_KEY}
 \`\`\`
 
-${input.keySecret ? `This key was issued for this business only (prefix \`${input.keyPrefix ?? "atai_…"}\`). It is shown once; if it leaks, rotate it in Atai → this business → Getting started → **Connect your server**, then update \`ATAI_API_KEY\` and redeploy.\n` : `Create a runtime key in Atai → this business → Getting started → **Connect your server**, then replace the placeholder above.\n`}
+Paste the runtime key from Atai → this business → Getting started →
+**Connect your server**. It is shown once. If it leaks, rotate it there, update
+\`ATAI_API_KEY\`, and redeploy.
 
-## Step 3 — Create the client, once
+## Step 3 — Create the client lazily
+
+Do **not** construct the client at module load. A module-level
+\`new Atai({ apiKey: process.env.ATAI_API_KEY! })\` throws during \`next build\`,
+a preview deploy, a test run, or any environment without the key. Use the lazy
+factory:
 
 \`\`\`ts
 // lib/atai.ts — one module, imported everywhere else
 import { Atai } from "@atai-group/sdk"
 
-export const atai = new Atai({ apiKey: process.env.ATAI_API_KEY! })
+// Atai.fromEnv() never throws at import. The first call throws
+// \`atai_missing_api_key\` with an actionable message if the key is absent.
+export const atai = Atai.fromEnv()
 \`\`\`
+
+If you prefer explicit construction, wrap it:
+
+\`\`\`ts
+import { Atai } from "@atai-group/sdk"
+
+let client: Atai | null = null
+
+export function getAtai(): Atai {
+  if (!client) {
+    if (!process.env.ATAI_API_KEY) throw new Error("ATAI_API_KEY is not set")
+    client = new Atai({ apiKey: process.env.ATAI_API_KEY, timeoutMs: 10_000 })
+  }
+  return client
+}
+\`\`\`
+
+\`Atai.fromEnv().isConfigured()\` is \`false\` when the key is missing, so a health
+route or an admin banner can say so without throwing.
 
 ## Step 4 — Confirm the connection
 
 \`\`\`ts
 const health = await atai.health.check()
-console.log(health.identity.projectId, health.identity.scopes)
+console.log(health.status, health.identity.projectId, health.identity.scopes)
+console.log(health.key.status, health.key.lastUsedAt)
 \`\`\`
+
+The health endpoint returns:
+
+\`\`\`json
+{
+  "ok": true,
+  "data": {
+    "status": "operational",
+    "requestId": "rtreq_…",
+    "identity": { "projectId": "…", "environment": "production", "apiKeyId": "…", "scopes": ["analytics"] },
+    "key": { "status": "active", "lastUsedAt": 1796082910126 },
+    "lifecycle": ["authenticated", "scope_validated", "…"]
+  }
+}
+\`\`\`
+
+\`lifecycle\` is the static list of runtime stages, not per-request state. The
+SDK 1.1.1 accepts this shape directly; no fallback is needed.
 
 The first successful call is Atai's proof that your application is genuinely
 connected. It is recorded against this business and shown on the business page.
-Run it once at boot, or from a deploy health check — not on every request.
+Run it once at boot, or from a deploy health check — not on every request. The
+SDK gives health a 5-second default timeout; pass \`{ timeoutMs: 2_500 }\` for a
+tighter deploy probe.
 
 ## Step 5 — Record the events that matter for this business
 
@@ -187,10 +241,10 @@ await atai.analytics.track({
   events: [
     // A conversion is a thing the business wants to happen. It is counted
     // separately from ordinary events on the Growth page.
-    { name: "signup", kind: "conversion", visitorId: userId, path: "/signup", properties: { plan: "trial" } },
-    { name: "purchase", kind: "conversion", visitorId: userId, path: "/checkout", properties: { value: 49, currency: "USD" } },
+    { name: "signup", kind: "conversion", visitorId: visitorId, userId: user.id, path: "/signup", properties: { plan: "trial" } },
+    { name: "purchase", kind: "conversion", visitorId: visitorId, userId: user.id, path: "/checkout", properties: { value: 49, currency: "USD" } },
     // A custom event is useful context, not a conversion.
-    { name: "opened_pricing", kind: "custom", visitorId: userId, path: "/pricing" },
+    { name: "opened_pricing", kind: "custom", visitorId: visitorId, path: "/pricing" },
   ],
 })
 \`\`\`
@@ -200,25 +254,68 @@ outcomes the business is judged on. Use \`kind: "custom"\` (or omit it) for
 everything else. Both appear on the Growth page; conversions get their own
 line so a founder can see them without reading a list of every event.
 
+\`visitorId\` is the anonymous device id. \`userId\` is your own user id. Send both
+when you know them; never use the user id as the visitor id.
+
 Rules Atai enforces: 1–100 events per call · name ≤ 100 characters · ≤ 20
 properties per event · ≤ 500 characters per value · ≤ 8 KB per event · scalar
 values only (string, number, boolean) · never send passwords, tokens or card
 data — credential-like property names are stripped · events are kept 90 days.
+The SDK checks these locally too, with a message naming the event index and
+field, so a bad batch fails before it reaches the network.
+
+### Correlate the browser and the server
+
+A conversion counted on the server only joins the page views that led to it if
+both carry the same ids:
+
+1. The snippet stores an anonymous \`visitorId\` in \`localStorage.atai_vid\` and
+   sends it with every browser event.
+2. After login, call \`window.ataiAnalytics.identify(user.id)\`. It stores
+   \`localStorage.atai_uid\` and sends one \`identify\` event with both ids.
+3. On the server, send the same \`userId\` and the visitor id you received from
+   the browser. A simple way to make it available is a first-party cookie:
+
+\`\`\`js
+// after the snippet has run, once
+document.cookie = "atai_vid=" + localStorage.getItem("atai_vid") + "; path=/; SameSite=Lax"
+\`\`\`
+
+\`\`\`ts
+// server: read the cookie your app set, then send both ids
+await atai.analytics.track({
+  events: [{ name: "signup", kind: "conversion", userId: user.id, visitorId: cookies().get("atai_vid")?.value }],
+})
+\`\`\`
+
+Use an opaque id, never an email address, as \`userId\`. If you retry a batch,
+reuse each event's \`eventId\` (or set \`idempotencyKey\` on the call) so a
+conversion is not counted twice.
 
 ## Step 6 — Measure the pages in the browser
 
 Page views, route changes, clicks and time on page come from a small script,
-using the **publishable** key:
+using the **publishable** key. Install the queue bootstrap first, then the
+deferred script — this is what stops a conversion fired before the script
+loads from being dropped:
 
 \`\`\`html
+<script>
+  window.ataiAnalytics = window.ataiAnalytics || { q: [] };
+  ["track", "event", "conversion", "identify", "pageview", "flush", "optOut", "optIn"].forEach(function (m) {
+    window.ataiAnalytics[m] = window.ataiAnalytics[m] || function () {
+      window.ataiAnalytics.q.push([m, arguments]);
+    };
+  });
+</script>
 <script defer src="${apiBase}/atai-analytics.js" data-atai-key="${PLACEHOLDER_BROWSER_KEY}"></script>
 \`\`\`
 
-Create the key in Atai → this business → Getting started → **Onboard Atai Analytics**, then
-either paste it in place of the placeholder, or store it in your build environment as
-\`NEXT_PUBLIC_ATAI_PUBLISHABLE_KEY\` and render the \`data-atai-key\` attribute from that value.
-Add the line to the \`<head>\` of every page — one layout or template file is enough in most
-frameworks.
+Create the key in Atai → this business → Getting started → **Onboard Atai
+Analytics**, then either paste it in place of the placeholder, or store it in
+your build environment as \`NEXT_PUBLIC_ATAI_PUBLISHABLE_KEY\` and render the
+\`data-atai-key\` attribute from that value. Add the snippet to the \`<head>\` of
+every page — one layout or template file is enough in most frameworks.
 
 It records, without extra code:
 
@@ -230,18 +327,28 @@ It records, without extra code:
   referrer.
 
 For a conversion that happens in the browser (after a form submit, a plan
-click, a completed signup), call the same script:
+click, a completed signup), call the script — no \`&&\` guard is needed now that
+early calls are queued:
 
 \`\`\`html
 <script>
-  window.ataiAnalytics && window.ataiAnalytics.conversion("signup", { plan: "trial" })
+  window.ataiAnalytics.conversion("signup", { plan: "trial" })
   // or, for a non-conversion event:
-  window.ataiAnalytics && window.ataiAnalytics.track("opened_pricing")
+  window.ataiAnalytics.track("opened_pricing")
 </script>
 \`\`\`
 
-The publishable key only appends events. It cannot read a summary, call a
-provider or spend a credit — the server-side runtime key does the reading.
+Consent and privacy: the snippet respects Do Not Track by default, stores no
+cookies, no IP and no user agent, and offers \`window.ataiAnalytics.optOut()\`
+and \`optIn()\`. Call \`optOut()\` before any event when consent is refused. If
+your policy requires measuring despite DNT, set \`data-atai-dnt="ignore"\` on the
+script tag. The publishable key only appends events; it cannot read a summary,
+call a provider or spend a credit.
+
+Supply chain: keep the script on the Atai origin, add
+\`crossorigin="anonymous"\`, and allow it in CSP with
+\`script-src https://atai.ink\` and \`connect-src https://atai.ink\`. When you
+vendor a pinned build, add an \`integrity\` hash and update it deliberately.
 
 ## Step 7 — Check it arrived
 
@@ -257,14 +364,55 @@ The same numbers appear in this business's Atai workspace (Growth → Product
 analytics) once events land — usually within a minute. Both read the same
 summary, so the SDK and the dashboard cannot disagree for the same window.
 
+## Reliability: timeouts, retries and hot paths
+
+A single \`analytics.track\` call is a real network round trip (roughly a
+second from most regions). Do **not** await it in a login, registration or
+checkout hot path. Send it after the response, or with your platform's
+background primitive (\`waitUntil\` on Vercel/Cloudflare, \`ctx.waitUntil\` on
+Workers, a queue elsewhere).
+
+\`\`\`ts
+const atai = Atai.fromEnv(process.env, {
+  timeoutMs: 10_000,
+  retry: { attempts: 2, baseDelayMs: 250, maxDelayMs: 4_000 },
+})
+\`\`\`
+
+Retries are opt-in and only apply to GET calls or calls that carry an
+\`idempotencyKey\`, because retrying \`analytics.track\` without one could
+double-count a conversion. A \`429\` honors \`Retry-After\` in seconds or as an
+HTTP date. \`isRetryable(error)\` is exported for your own loop.
+
+## Handling errors
+
+\`\`\`ts
+import { AtaiError, isRetryable } from "@atai-group/sdk"
+
+try {
+  await atai.analytics.track({ events })
+} catch (e) {
+  if (e instanceof AtaiError) {
+    console.error(e.code, e.status, e.requestId, e.capability, e.operation)
+    if (isRetryable(e)) {
+      // back off, then retry once with the same eventId / idempotencyKey
+    }
+  }
+}
+\`\`\`
+
+The API key is never part of an \`AtaiError\` or its JSON. \`requestId\` is the
+value to quote to support.
+
 ## Working with your coding agent
 
 ${bullet([
-  "Add one server-side module that creates the Atai client from `ATAI_API_KEY` (Step 3).",
+  "Add one server-side module that creates the Atai client lazily from `ATAI_API_KEY` (Step 3). Do not construct it at module load.",
   "Call `atai.health.check()` once at startup or in the deploy health check (Step 4).",
   "Send the events in Step 5 from code paths you already have — do not add new tracking infrastructure.",
   "Mark the outcomes the business cares about with `kind: \"conversion\"` (signup, purchase, booking); leave everything else as `custom`.",
-  "Add the browser snippet from Step 6 to the page layout, with the publishable key.",
+  "Send both `visitorId` and `userId` on server events, and call `window.ataiAnalytics.identify(user.id)` after login (Step 5).",
+  "Add the queue bootstrap and the browser snippet from Step 6 to the page layout, with the publishable key.",
   "Call `window.ataiAnalytics.conversion(...)` where a conversion happens in the browser; the snippet already records page views, route changes, clicks, time on page and the referrer.",
   "Keep the runtime key in server configuration. Do not add it to client bundles, and do not expose a proxy that forwards arbitrary capability calls.",
   "Never put the runtime key in the browser snippet, and never use the publishable key for `analytics.summary` — it is write-only by design.",
@@ -275,12 +423,17 @@ ${bullet([
 ## Troubleshooting
 
 ${bullet([
-  "`TypeError: atai.analytics is undefined` — the installed SDK is older than 1.1.0. Run `npm install @atai-group/sdk@^1.1.0`.",
+  "`TypeError: atai.analytics is undefined` — the installed SDK is older than 1.1.0. Run `npm install @atai-group/sdk@^1.1.1`.",
+  "`atai_missing_api_key` at import/build time — the client was constructed at module load. Use `Atai.fromEnv()` or the lazy factory in Step 3.",
+  "`atai_publishable_key` — a `_pk_` browser key was passed to the server client. Use the runtime key from **Connect your server**.",
+  "`atai_insecure_base_url` — a plaintext `http:` base URL was used outside localhost. Use `https://atai.ink`.",
   "`401` on the Runtime API — the runtime key is missing, mistyped, revoked or expired. Issue a new one and redeploy.",
   "`401` from `/api/analytics/collect` — the snippet is using the runtime key. It needs the publishable key from Getting started → Onboard Atai Analytics.",
   "`403` on `analytics.summary` — the key is publishable. Reading needs the server-side runtime key; the public key can only record events.",
   "`403` — the key does not hold the capability scope you called.",
   "`429` — rate limit or concurrency cap. Retry with backoff; do not loop.",
+  "`atai_timeout` — the request exceeded `timeoutMs`. Raise it for a slow region, or lower the health probe to 2–5s.",
+  "`atai_invalid_response` on health — the installed SDK is older than 1.1.1. Upgrade; the live `/health` payload is not wrapped in `capability`/`operation`.",
   "The business page still says “Waiting for your app” — the health check has not reached Atai. Confirm outbound HTTPS from your server and that you are calling the origin above.",
   "“Waiting for domain proof” — the application called successfully, but no domain is verified yet.",
 ])}
@@ -289,14 +442,14 @@ ${bullet([
 
 - SDK docs and the full capability list: ${apiBase}/sdk
 - Runtime API: \`POST ${apiBase}/api/runtime/v1\` with \`{ "capability": "analytics", "operation": "track", "input": { "events": [...] } }\`
-- Health: \`GET ${apiBase}/api/runtime/v1/health\`
+- Health: \`GET ${apiBase}/api/runtime/v1/health\` — returns the unwrapped \`{ ok, data: { status, requestId, identity, key, lifecycle } }\` shape above.
 - Plain HTTP, no SDK:
 
 \`\`\`bash
 curl -s ${apiBase}/api/runtime/v1 \\
   -H "Authorization: Bearer $ATAI_API_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{"capability":"analytics","operation":"track","input":{"events":[{"name":"signup","kind":"conversion","visitorId":"visitor-123"}]}}'
+  -d '{"capability":"analytics","operation":"track","input":{"events":[{"name":"signup","kind":"conversion","visitorId":"visitor-123","userId":"user-42","eventId":"evt-1"}]}}'
 
 curl -s ${apiBase}/api/runtime/v1 \\
   -H "Authorization: Bearer $ATAI_API_KEY" \\
