@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   runSeoAudit: vi.fn(),
   getLatestSeoAudit: vi.fn(),
   markSeoAuditRefund: vi.fn(),
+  markSeoAuditReportRefund: vi.fn(),
   checkRateLimit: vi.fn(),
   getSeoAuditCosts: vi.fn(),
   getAvailableCredits: vi.fn(),
@@ -53,6 +54,7 @@ vi.mock("@/lib/marketing/seo/service", () => ({
   runSeoAudit: mocks.runSeoAudit,
   getLatestSeoAudit: mocks.getLatestSeoAudit,
   markSeoAuditRefund: mocks.markSeoAuditRefund,
+  markSeoAuditReportRefund: mocks.markSeoAuditReportRefund,
 }))
 vi.mock("@/lib/store/store", () => ({
   store: { getProject: mocks.getProject },
@@ -93,7 +95,8 @@ const completedAudit = {
   pagesCrawled: 4,
   findings: [],
   recommendations: [],
-  recommendationsMeta: null,
+  recommendationsMeta: { status: "generated", model: "test-model", generatedAt: Date.now() },
+  analysis: { headline: "Strict report", verdict: "Fix the crawl gaps.", scoreExplanation: "Bounded crawl.", mostCriticalFinding: { title: "t", whyItMatters: "w", evidence: "e", action: "a", findingIds: ["f"] }, issues: [], risks: [], whereToWork: [], nextSteps: [] },
   completedAt: Date.now(),
 }
 
@@ -160,6 +163,30 @@ describe("business SEO audit — the founder's money path", () => {
     expect(body.error.meta).toMatchObject({ required: 100, available: 99 })
     expect(mocks.consumeCredits).not.toHaveBeenCalled()
     expect(mocks.runSeoAudit).not.toHaveBeenCalled()
+  })
+
+  it("refunds only the AI report share when the crawl completes without a report", async () => {
+    mocks.runSeoAudit.mockResolvedValue({
+      ...completedAudit,
+      analysis: undefined,
+      recommendationsMeta: { status: "unavailable" },
+    })
+
+    const response = await POST(request({ requestId: "intent-no-report" }), { params })
+    const body = (await response.json()) as {
+      ok: boolean
+      data: { creditsCharged: number; auditCost: number; analysisCost: number; reportRefund: string }
+    }
+
+    expect(response.status).toBe(200)
+    expect(body.data.auditCost).toBe(100)
+    expect(body.data.analysisCost).toBe(40)
+    expect(body.data.creditsCharged).toBe(60)
+    expect(body.data.reportRefund).toBe("refunded")
+    expect(mocks.grantCredits).toHaveBeenCalledTimes(1)
+    const refund = mocks.grantCredits.mock.calls[0][0] as Record<string, unknown>
+    expect(refund.amount).toBe(40)
+    expect(String(refund.idempotencyKey)).toMatch(/_analysis_refund$/)
   })
 
   it("refunds exactly what was charged when the crawl fails", async () => {

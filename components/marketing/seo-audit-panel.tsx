@@ -46,6 +46,15 @@ export interface SeoPanelState {
   notReadyMessage: string
   cost: number
   available: number
+  /** The whole-process breakdown when the surface can show it. */
+  costBreakdown?: {
+    readingCost: number
+    assessmentCost: number
+    engineCost: number
+    crawlCost: number
+    analysisCost: number
+    total: number
+  }
   /** Destination of the full SEO & Visibility workspace, when one exists. */
   href?: string
   latest: SeoAuditView | null

@@ -818,6 +818,13 @@ export interface SeoAuditDoc {
   creditsCharged: number
   /** Present on failed runs: what happened to the charge. */
   refund?: SeoRefundInfo
+  /** Present when the crawl completed but the AI report did not: the report
+   * share of the charge was returned and the crawl share was kept. */
+  reportRefund?: {
+    amount: number
+    status: "refunded" | "failed" | "not_charged"
+    at: number
+  }
   /** Set when status is "failed" — a safe, non-technical reason only. */
   error?: string
   /** Whether the crawl evidence came from the 7-day Firecrawl cache. */

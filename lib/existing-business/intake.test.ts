@@ -74,7 +74,8 @@ vi.mock("@/lib/logging/logger", () => ({
 vi.mock("@/lib/credits/credits", () => ({
   getBusinessReadCost: vi.fn(async () => 40),
   hasSufficientCredits: vi.fn(async () => true),
-  chargeBusinessReadCredits: vi.fn(async () => undefined),
+  chargeBusinessReadCredits: vi.fn(async () => 40),
+  refundBusinessReadCredits: vi.fn(async () => undefined),
 }))
 vi.mock("@/lib/billing/runtime-config", () => ({
   getExistingBusinessCosts: vi.fn(async () => ({ readCost: 40, assessmentCost: 60 })),
@@ -132,7 +133,7 @@ vi.mock("@/lib/marketing/feature-flags", () => ({
 }))
 
 import { checkRateLimit } from "@/lib/auth/rate-limit"
-import { chargeBusinessReadCredits, hasSufficientCredits } from "@/lib/credits/credits"
+import { chargeBusinessReadCredits, hasSufficientCredits, refundBusinessReadCredits } from "@/lib/credits/credits"
 import { getExistingBusinessCosts } from "@/lib/billing/runtime-config"
 import { getAvailableCredits } from "@/lib/billing/credit-service"
 import { resolveCofounderModel } from "@/lib/cofounder/model"
@@ -164,6 +165,7 @@ const EMBER_ENGINE = {
 
 const rateMock = vi.mocked(checkRateLimit)
 const chargeMock = vi.mocked(chargeBusinessReadCredits)
+const refundReadMock = vi.mocked(refundBusinessReadCredits)
 const costsMock = vi.mocked(getExistingBusinessCosts)
 const engineMock = vi.mocked(resolveCofounderModel)
 const availableMock = vi.mocked(getAvailableCredits)
@@ -214,6 +216,8 @@ beforeEach(() => {
     charged: true,
   } as Awaited<ReturnType<typeof generateBusinessAssessment>>)
   affordableMock.mockResolvedValue(true)
+  chargeMock.mockResolvedValue(40)
+  refundReadMock.mockResolvedValue(undefined)
   availableMock.mockResolvedValue(1_000)
   engineMock.mockResolvedValue(SPARK_ENGINE)
   costsMock.mockResolvedValue({ readCost: 40, assessmentCost: 60 })
@@ -360,6 +364,17 @@ describe("businessJourneyCost — cached reads", () => {
     const cost = await businessJourneyCost(projectDoc as never, stages())
 
     expect(cost.readCached).toBe(false)
+    expect(cost.readCost).toBe(40)
+    expect(cost.required).toBe(100)
+  })
+
+  it("quotes a reassessment as the work it will actually run", async () => {
+    const completed = stages()
+    completed.website = { ...completed.website!, status: "completed" }
+    completed.assessment = { ...completed.assessment!, status: "completed" }
+
+    const cost = await businessJourneyCost(projectDoc as never, completed, "user-1", { reassessment: true })
+
     expect(cost.readCost).toBe(40)
     expect(cost.required).toBe(100)
   })
@@ -557,6 +572,22 @@ describe("runBusinessIntake — sources and billing", () => {
     })
   })
 
+  it("takes the reading charge before the crawl starts", async () => {
+    const order: string[] = []
+    chargeMock.mockImplementation(async () => {
+      order.push("charge")
+      return 40
+    })
+    websiteMock.mockImplementation(async () => {
+      order.push("crawl")
+      return { facts: websiteFacts } as Awaited<ReturnType<typeof collectWebsiteFacts>>
+    })
+
+    await runBusinessIntake("proj-1")
+
+    expect(order).toEqual(["charge", "crawl"])
+  })
+
   it("bills a read at the standard rate even when the project was created heavy", async () => {
     projectDoc = { ...projectDoc!, pipelineMode: "heavy" }
     await runBusinessIntake("proj-1")
@@ -564,6 +595,7 @@ describe("runBusinessIntake — sources and billing", () => {
   })
 
   it("never pays for a crawl served from the cache", async () => {
+    cachedWebsiteMock.mockResolvedValue(true)
     websiteMock.mockResolvedValue({ facts: { ...websiteFacts, fromCache: true } } as Awaited<ReturnType<typeof collectWebsiteFacts>>)
     await runBusinessIntake("proj-1")
     expect(chargeMock).not.toHaveBeenCalled()
@@ -588,7 +620,8 @@ describe("runBusinessIntake — sources and billing", () => {
     expect(stages().website?.status).toBe("failed")
     expect(stages().website?.errorCode).toBe("UNREACHABLE")
     expect(registerMock).not.toHaveBeenCalled()
-    expect(chargeMock).not.toHaveBeenCalled()
+    expect(chargeMock).toHaveBeenCalledWith("user-1", "proj-1")
+    expect(refundReadMock).toHaveBeenCalledWith("user-1", "proj-1", 40)
     expect(assessmentMock.mock.calls[0][0].evidence.website).toBeUndefined()
   })
 

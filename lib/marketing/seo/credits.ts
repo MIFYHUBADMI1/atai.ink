@@ -17,19 +17,37 @@ import { cryptoId } from "@/lib/store/store"
 import { logger } from "@/lib/logging/logger"
 
 /**
- * Credit cost for one bounded SEO audit — a crawl of the site plus the on-page
- * analysis. It is admin data (`/admin/billing/configuration` → "SEO & site
- * analysis"), defaulting to 100, so repricing never needs a deploy. A cost of 0
- * makes the feature free and skips the ledger entirely.
+ * Credit cost for one bounded SEO audit — the technical crawl plus the AI
+ * report. It is admin data (`/admin/billing/configuration` → "SEO & site
+ * analysis"), defaulting to 1,500 so the full connected-business process is
+ * 1,600 (40 reading + 60 assessment + 1,500 audit). A cost of 0 makes the
+ * feature free and skips the ledger entirely.
  */
 export async function getSeoAuditCost(): Promise<number> {
   return (await getSeoAuditCosts()).auditCost
 }
 
-export async function getSeoAuditAffordability(userId: string): Promise<{ cost: number; available: number; affordable: boolean }> {
+/**
+ * The audit's two paid steps. The crawl is 60% of the audit price and the AI
+ * report is 40%; an admin repricing moves both without a code change.
+ */
+export function seoAuditStepCosts(auditCost: number): { crawlCost: number; analysisCost: number } {
+  const total = Math.max(0, Math.round(auditCost))
+  const crawlCost = Math.round(total * 0.6)
+  return { crawlCost, analysisCost: total - crawlCost }
+}
+
+export async function getSeoAuditAffordability(userId: string): Promise<{
+  cost: number
+  crawlCost: number
+  analysisCost: number
+  available: number
+  affordable: boolean
+}> {
   const cost = await getSeoAuditCost()
+  const { crawlCost, analysisCost } = seoAuditStepCosts(cost)
   const available = await getAvailableCredits(userId)
-  return { cost, available, affordable: cost <= 0 || available >= cost }
+  return { cost, crawlCost, analysisCost, available, affordable: cost <= 0 || available >= cost }
 }
 
 /**
@@ -79,6 +97,43 @@ export async function chargeSeoAuditCredits(userId: string, projectId: string, i
 /** Outcome of a refund attempt, recorded on the failed audit so history is
  * truthful about whether credits actually came back. */
 export type SeoRefundOutcome = "refunded" | "not_charged" | "failed"
+
+/**
+ * Refund only the AI report share of a completed audit when the model did not
+ * produce a report (unconfigured, no findings, or a failed call). The crawl
+ * still happened, so its share is kept. Idempotency is per intent so a retried
+ * request cannot refund the same report twice.
+ */
+export async function refundSeoAuditAnalysisCredits(
+  userId: string,
+  projectId: string,
+  amount: number,
+  intentKey?: string,
+): Promise<SeoRefundOutcome> {
+  if (amount <= 0) return "not_charged"
+  try {
+    await grantCredits({
+      userId,
+      creditType: "permanent",
+      amount,
+      transactionType: "other_reversal",
+      idempotencyKey: intentKey ? `seo_${intentKey}_analysis_refund` : `seo_analysis_refund_${cryptoId()}`,
+      referenceType: "project",
+      referenceId: projectId,
+      projectId,
+      metadata: { reason: "SEO report was not produced — report share refunded", feature: "seo_audit" },
+    })
+    logger.info("credits.seo", "report share refunded", { userId, projectId, amount })
+    return "refunded"
+  } catch (e) {
+    logger.warn("credits.seo", "report share refund failed", {
+      userId,
+      projectId,
+      message: e instanceof Error ? e.message : String(e),
+    })
+    return "failed"
+  }
+}
 
 /**
  * Best-effort refund after a charged crawl failed. Never throws — a failed

@@ -25,6 +25,7 @@ import {
   getSeoAuditAffordability,
   getSeoAuditCost,
   refundSeoAuditCredits,
+  seoAuditStepCosts,
 } from "./credits"
 
 /**
@@ -124,7 +125,19 @@ describe("the audit price is admin data", () => {
   it("quotes the configured price to the founder", async () => {
     availableMock.mockResolvedValue(100)
 
-    await expect(getSeoAuditAffordability("u1")).resolves.toEqual({ cost: 100, available: 100, affordable: true })
+    await expect(getSeoAuditAffordability("u1")).resolves.toEqual({
+      cost: 100,
+      crawlCost: 60,
+      analysisCost: 40,
+      available: 100,
+      affordable: true,
+    })
+  })
+
+  it("splits the price 60% crawl / 40% report", () => {
+    expect(seoAuditStepCosts(1_500)).toEqual({ crawlCost: 900, analysisCost: 600 })
+    expect(seoAuditStepCosts(100)).toEqual({ crawlCost: 60, analysisCost: 40 })
+    expect(seoAuditStepCosts(0)).toEqual({ crawlCost: 0, analysisCost: 0 })
   })
 
   it("treats a zero price as free without touching the ledger", async () => {

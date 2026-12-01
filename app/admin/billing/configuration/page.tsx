@@ -541,8 +541,10 @@ function SeoAuditCostsCard({
           <Badge variant="secondary" className="ml-auto text-[10px]">Runtime-editable</Badge>
         </div>
         <p className="text-xs text-muted-foreground mb-4">
-          Charged once per audit, on both the build and the connected-business surface, before the crawl runs. A failed
-          crawl is refunded automatically. Default {costs.defaults.auditCost} credits.
+          Charged once per audit, on both the build and the connected-business surface, before the crawl runs. The audit
+          splits 60% technical crawl and 40% AI report; the report share is refunded when the AI does not produce a
+          report, and a failed crawl is refunded in full. The connected-business journey adds its reading and first
+          assessment on top. Default {costs.defaults.auditCost} credits.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="seo-audit-cost" className="text-xs text-muted-foreground">Credits per audit</label>

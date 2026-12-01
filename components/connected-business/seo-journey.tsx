@@ -29,6 +29,7 @@ import { AssessmentReport } from "@/components/existing-business/assessment-repo
 import { Chip, SectionCard } from "@/components/connected-business/page-ui"
 import { type SeoPanelState } from "@/components/marketing/seo-audit-panel"
 import { SeoAnalysisPanel } from "@/components/connected-business/seo-analysis-panel"
+import { SeoBudgetDialog, type SeoBudgetCost, type SeoBudgetMode } from "@/components/connected-business/seo-budget-dialog"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { formatTimestamp } from "@/lib/client/format"
 import { cn } from "@/lib/utils"
@@ -42,6 +43,17 @@ import type {
 } from "@/lib/connected-business/seo-journey"
 import type { BusinessAssessment, IntakeWebsiteReading } from "@/lib/types/business-intake"
 import type { SeoSuggestionDoc, SeoSuggestionScope, SeoSuggestionSummary } from "@/lib/types/seo-suggestion"
+
+class SeoRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly body: unknown,
+  ) {
+    super(message)
+    this.name = "SeoRequestError"
+  }
+}
 
 const FOCUS_REQUESTS = [
   {
@@ -598,6 +610,8 @@ export function SeoConversionJourney({
     message?: string
   }>({ stage: "idle" })
   const [deepBusy, setDeepBusy] = useState(false)
+  const [budgetMode, setBudgetMode] = useState<SeoBudgetMode | null>(null)
+  const [budgetOverride, setBudgetOverride] = useState<{ required: number; available: number } | null>(null)
   const auditIntentRef = useRef<string | null>(null)
 
   const stageById = useMemo(() => new Map(journey.stages.map((stage) => [stage.id, stage])), [journey.stages])
@@ -609,8 +623,26 @@ export function SeoConversionJourney({
 
   const siteName = journey.hostname ?? "your site"
   const understandAvailable = Boolean(journey.stages.find((stage) => stage.id === "understand")?.available)
-  const deepShortfall = Math.max(0, auditPanel.cost - auditPanel.available)
-  const deepDisabled = !auditPanel.enabled || !auditPanel.ready || deepShortfall > 0 || deepBusy
+  const budgetRequired = budgetOverride?.required ?? auditPanel.cost
+  const budgetAvailable = budgetOverride?.available ?? auditPanel.available
+  const deepShortfall = Math.max(0, budgetRequired - budgetAvailable)
+  const deepDisabled = !auditPanel.enabled || !auditPanel.ready || deepBusy
+  const budgetCost: SeoBudgetCost = {
+    steps: auditPanel.costBreakdown
+      ? [
+          { label: "Reading the live site", value: auditPanel.costBreakdown.readingCost },
+          { label: "First assessment", value: auditPanel.costBreakdown.assessmentCost },
+          ...(auditPanel.costBreakdown.engineCost > 0
+            ? [{ label: "Your engine", value: auditPanel.costBreakdown.engineCost }]
+            : []),
+          { label: "Technical crawl", value: auditPanel.costBreakdown.crawlCost },
+          { label: "AI report", value: auditPanel.costBreakdown.analysisCost },
+        ]
+      : [{ label: "SEO audit", value: auditPanel.cost }],
+    total: budgetRequired,
+    available: budgetAvailable,
+    shortfall: deepShortfall,
+  }
   const readingDone =
     deepRun.stage === "auditing" || deepRun.stage === "done" || (deepRun.stage === "failed" && deepRun.failedAt === "auditing")
   const readingActive = deepRun.stage === "reading"
@@ -632,10 +664,10 @@ export function SeoConversionJourney({
       headers: { accept: "application/json", ...(init?.headers ?? {}) },
     })
     const body = (await response.json().catch(() => null)) as
-      | { ok?: boolean; data?: T; error?: { message?: string } }
+      | { ok?: boolean; data?: T; error?: { message?: string; meta?: Record<string, unknown> } }
       | null
     if (!response.ok || body?.ok === false || !body?.data) {
-      throw new Error(body?.error?.message ?? `Request failed (${response.status})`)
+      throw new SeoRequestError(body?.error?.message ?? `Request failed (${response.status})`, response.status, body)
     }
     return body.data
   }
@@ -670,6 +702,11 @@ export function SeoConversionJourney({
 
   async function runDeepAudit() {
     if (deepBusy) return
+    if (deepShortfall > 0) {
+      setBudgetMode("shortfall")
+      return
+    }
+    setBudgetOverride(null)
     setDeepBusy(true)
     let phase: "reading" | "auditing" = "reading"
     setDeepRun({ stage: "reading", message: `Reading ${siteName}…` })
@@ -688,6 +725,9 @@ export function SeoConversionJourney({
       if (!auditIntentRef.current) auditIntentRef.current = newAuditIntent()
       const data = await requestData<{
         score: { pass: number; fail: number }
+        availableAfter?: number | null
+        reportRefund?: "refunded" | "failed" | "not_charged"
+        analysisCost?: number
       }>(`/api/businesses/${businessId}/seo-audit`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -696,8 +736,25 @@ export function SeoConversionJourney({
       auditIntentRef.current = null
       setDeepRun({ stage: "done", message: "Both steps finished. Opening the strict analysis…" })
       toast.success(`Deep audit complete — ${data.score.pass} passed, ${data.score.fail} to improve.`)
+      if (data.reportRefund === "refunded" && (data.analysisCost ?? 0) > 0) {
+        toast.message(`The AI report was not produced, so ${data.analysisCost} credits were returned.`)
+      }
+      if (typeof data.availableAfter === "number" && data.availableAfter < auditPanel.cost) {
+        setBudgetOverride({ required: auditPanel.cost, available: data.availableAfter })
+        setBudgetMode("low_balance")
+      }
       router.refresh()
     } catch (error) {
+      if (error instanceof SeoRequestError && error.status === 402) {
+        const meta = (error.body as { error?: { meta?: Record<string, unknown> } } | null)?.error?.meta
+        setBudgetOverride({
+          required: auditPanel.cost,
+          available: Number(meta?.available ?? auditPanel.available),
+        })
+        setBudgetMode("shortfall")
+        setDeepRun({ stage: "idle" })
+        return
+      }
       const message = error instanceof Error ? error.message : "The deep audit could not finish."
       setDeepRun({ stage: "failed", failedAt: phase, message })
       toast.error(message)
@@ -918,12 +975,16 @@ export function SeoConversionJourney({
               <p className="flex flex-wrap items-center gap-2 text-sm leading-6 text-muted-foreground">
                 <TriangleAlert className="size-4 shrink-0 text-amber-500" aria-hidden />
                 <span>
-                  This deep audit costs {auditPanel.cost} credits and your balance is {auditPanel.available}. You need{" "}
-                  {deepShortfall} more.
+                  The full SEO process costs {auditPanel.cost} credits and your balance is {auditPanel.available}. You
+                  need {deepShortfall} more.
                 </span>
-                <Link href="/settings/billing" className="font-medium text-primary hover:underline">
-                  Top up credits →
-                </Link>
+                <button
+                  type="button"
+                  onClick={() => setBudgetMode("shortfall")}
+                  className="font-medium text-primary hover:underline"
+                >
+                  See the steps and top up →
+                </button>
               </p>
             ) : null}
 
@@ -1470,6 +1531,18 @@ export function SeoConversionJourney({
           </SectionCard>
         </div>
       ) : null}
+
+      <SeoBudgetDialog
+        open={budgetMode !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setBudgetMode(null)
+            setBudgetOverride(null)
+          }
+        }}
+        cost={budgetCost}
+        mode={budgetMode ?? "shortfall"}
+      />
     </div>
   )
 }

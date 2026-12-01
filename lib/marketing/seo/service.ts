@@ -324,6 +324,30 @@ async function persistFailedAudit(doc: SeoAuditDoc): Promise<boolean> {
  * projectId so a row from another project can never be touched. Best-effort:
  * a failure here must not mask the original audit error.
  */
+export async function markSeoAuditReportRefund(
+  projectId: string,
+  auditId: string,
+  status: "refunded" | "failed" | "not_charged",
+  amount: number,
+): Promise<void> {
+  try {
+    const col = await seoAuditsCol()
+    await col.updateOne(
+      { id: auditId, projectId },
+      {
+        $set: { "reportRefund": { amount, status, at: Date.now() } },
+        ...(status === "refunded" ? { $inc: { creditsCharged: -amount } } : {}),
+      },
+    )
+  } catch (e) {
+    logger.warn("marketing.seo", "could not record report refund", {
+      projectId,
+      auditId,
+      message: e instanceof Error ? e.message : String(e),
+    })
+  }
+}
+
 export async function markSeoAuditRefund(
   projectId: string,
   auditId: string,

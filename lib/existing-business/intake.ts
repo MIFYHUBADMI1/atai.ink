@@ -27,7 +27,7 @@ import { projectsCol, usersCol } from "@/lib/db/collections"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logging/logger"
-import { chargeBusinessReadCredits, getBusinessReadCost, hasSufficientCredits } from "@/lib/credits/credits"
+import { chargeBusinessReadCredits, getBusinessReadCost, hasSufficientCredits, refundBusinessReadCredits } from "@/lib/credits/credits"
 import { getExistingBusinessCosts } from "@/lib/billing/runtime-config"
 import { getAvailableCredits } from "@/lib/billing/credit-service"
 import {
@@ -240,12 +240,41 @@ async function readWebsite(
     return null
   }
 
+  // Pay before the crawl. A cached read is free, so check the cache first and
+  // only take credits for work that will actually happen.
+  const readCached = await hasCachedWebsiteEvidence(url)
+  let charged = 0
+  if (!readCached && scrapeCost > 0) {
+    try {
+      charged = await chargeBusinessReadCredits(payerId, project.id)
+    } catch (error) {
+      await patchIntake(project.id, websiteStageFields(intake, {
+        status: "failed",
+        attemptedAt: Date.now(),
+        errorCode: "CREDITS_CHARGE_FAILED",
+        errorMessage: "Atai could not take the reading charge. Nothing was read and nothing was charged — try again in a moment.",
+      }))
+      await store.appendEvent(project.id, event("intake", "Website reading skipped — the reading charge could not be taken.", "warn"))
+      logger.error("intake.credits", "read charge failed before crawl", {
+        projectId: project.id,
+        message: error instanceof Error ? error.message : String(error),
+      })
+      return null
+    }
+  }
+
   await patchIntake(project.id, websiteStageFields(intake, { status: "processing", attemptedAt: Date.now() }))
   const result = await collectWebsiteFacts(url)
   const refreshed = await store.getProject(project.id)
   const current = refreshed?.intake ?? intake
 
   if ("failure" in result) {
+    await refundBusinessReadCredits(payerId, project.id, charged).catch((error) => {
+      logger.error("intake.credits", "read refund failed", {
+        projectId: project.id,
+        message: error instanceof Error ? error.message : String(error),
+      })
+    })
     await patchIntake(project.id, websiteStageFields(current, {
       status: "failed",
       completedAt: Date.now(),
@@ -256,16 +285,13 @@ async function readWebsite(
     return null
   }
 
-  if (!result.facts.fromCache) {
-    try {
-      await chargeBusinessReadCredits(payerId, project.id)
-    } catch (error) {
-      // A failed ledger write must not discard evidence the founder paid for.
-      logger.error("intake.credits", "scrape charge failed", {
+  if (result.facts.fromCache && charged > 0) {
+    await refundBusinessReadCredits(payerId, project.id, charged).catch((error) => {
+      logger.error("intake.credits", "cached-read refund failed", {
         projectId: project.id,
         message: error instanceof Error ? error.message : String(error),
       })
-    }
+    })
   }
 
   await patchIntake(project.id, websiteStageFields(current, {
@@ -566,11 +592,16 @@ export async function businessJourneyCost(
   project: MirrorProject,
   intake: BusinessIntake,
   payerId = project.userId,
+  options: { reassessment?: boolean } = {},
 ): Promise<BusinessJourneyCost> {
   const costs = await getExistingBusinessCosts()
-  const websitePending =
-    Boolean(intake.website?.url) && intake.website?.status !== "skipped" && intake.website?.status !== "completed"
-  const assessmentPending = intake.assessment?.status !== "completed"
+  // A reassessment always reads and writes again, so completed stages are not
+  // free in that run. A cached read is still free, which the cache check below
+  // accounts for.
+  const websitePending = options.reassessment
+    ? Boolean(intake.website?.url) && intake.website?.status !== "skipped"
+    : Boolean(intake.website?.url) && intake.website?.status !== "skipped" && intake.website?.status !== "completed"
+  const assessmentPending = options.reassessment ? true : intake.assessment?.status !== "completed"
   // The run charges the read only when the crawl actually happened. A cached
   // read is free, so the quote must not ask for credits the run will not spend.
   const readCached =
@@ -686,7 +717,9 @@ async function prepareIntakeRun(projectId: string, options: IntakeRunOptions): P
   const claim = await ensureBusinessClaim(project, intake)
   if (!claim.ok) return claim
 
-  const cost = await businessJourneyCost(project, intake, payerId)
+  const cost = await businessJourneyCost(project, intake, payerId, {
+    reassessment: options.allowReassessment === true,
+  })
   if (cost.shortfall > 0) {
     return {
       ok: false,

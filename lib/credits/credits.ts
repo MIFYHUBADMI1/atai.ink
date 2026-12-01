@@ -160,7 +160,7 @@ export async function getBusinessReadCost(): Promise<number> {
 }
 
 /** Charge a user for reading an existing business website (a cached read is free). */
-export async function chargeBusinessReadCredits(userId: string, projectId: string) {
+export async function chargeBusinessReadCredits(userId: string, projectId: string): Promise<number> {
   const cost = await getBusinessReadCost()
   await store.addTransaction({
     id: cryptoId(),
@@ -172,6 +172,22 @@ export async function chargeBusinessReadCredits(userId: string, projectId: strin
     createdAt: Date.now(),
   })
   logger.info("credits.business-read", "charged", { userId, projectId, amount: cost })
+  return cost
+}
+
+/** Return a website-read charge when the crawl failed or was served from cache. */
+export async function refundBusinessReadCredits(userId: string, projectId: string, amount: number): Promise<void> {
+  if (amount <= 0) return
+  await store.addTransaction({
+    id: cryptoId(),
+    userId,
+    type: "grant",
+    amount,
+    reason: "Website reading did not complete — refund",
+    metadata: { projectId },
+    createdAt: Date.now(),
+  })
+  logger.info("credits.business-read", "refunded", { userId, projectId, amount })
 }
 
 /** A deep-crawl charge that can be refunded if the crawl fails after it was taken. */

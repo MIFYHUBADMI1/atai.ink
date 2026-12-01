@@ -117,15 +117,23 @@ export const DEFAULT_BUILDER_COSTS: BuilderCosts = {
 }
 
 const SeoAuditCostsSchema = z.object({
-  /** Credits charged for one bounded SEO audit (a crawl of the site plus the
-   *  on-page analysis). Admin-editable; never a code constant at the call site. */
+  /** Credits charged for one complete SEO audit: the technical crawl plus the
+   *  AI report. The reading and first assessment are priced by the connected
+   *  business journey, so the default total for the full process is 1,600
+   *  (40 reading + 60 assessment + 1,500 audit). Admin-editable; never a code
+   *  constant at the call site. */
   auditCost: z.number().int().min(0).max(100_000),
 })
 export type SeoAuditCosts = z.infer<typeof SeoAuditCostsSchema>
 
-/** One audit is a real crawl and a real model read: 100 credits by default. */
+/**
+ * One audit is a real crawl and a real model read. The default is 1,500 so the
+ * whole journey (40 reading + 60 assessment + 1,500 audit) is 1,600 credits.
+ * The audit splits 60% crawl / 40% report; the report share is refunded when
+ * the AI does not produce a report.
+ */
 export const DEFAULT_SEO_AUDIT_COSTS: SeoAuditCosts = {
-  auditCost: 100,
+  auditCost: 1_500,
 }
 
 const ForkPricingSchema = z.object({

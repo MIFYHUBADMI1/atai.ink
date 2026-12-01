@@ -17,7 +17,7 @@ import { listProjectDomains } from "@/lib/domain/service"
 import { getProductAnalyticsReport } from "@/lib/analytics/product/service"
 import { emptyProductSummary } from "@/lib/analytics/product/summary"
 import { isSeoAuditEnabledForUser } from "@/lib/marketing/feature-flags"
-import { getSeoAuditAffordability } from "@/lib/marketing/seo/credits"
+import { getSeoJourneyAffordability } from "@/lib/marketing/seo/journey-cost"
 import { getLatestSeoAudit } from "@/lib/marketing/seo/service"
 
 export const dynamic = "force-dynamic"
@@ -60,7 +60,7 @@ export default async function BusinessSeoConversionAuditPage({
   const site = await auditableSiteUrl(project, business.id)
 
   const seoEnabled = isSeoAuditEnabledForUser(user.id, user.featurePreferences)
-  const seoAffordability = seoEnabled ? await getSeoAuditAffordability(user.id) : null
+  const seoAffordability = seoEnabled ? await getSeoJourneyAffordability(user.id, project) : null
   const seoLatest = seoEnabled ? await getLatestSeoAudit(project.id) : null
   const analytics = await getProductAnalyticsReport(project.id, 30).catch(() => ({
     summary: emptyProductSummary(30),
@@ -81,8 +81,16 @@ export default async function BusinessSeoConversionAuditPage({
     ready: Boolean(site),
     notReadyMessage:
       "Prove your domain first — the audit reads only an address you have proved you own. Finish the domain step in Overview.",
-    cost: seoAffordability?.cost ?? 0,
+    cost: seoAffordability?.required ?? 0,
     available: seoAffordability?.available ?? 0,
+    ...(seoAffordability
+      ? {
+          costBreakdown: {
+            ...seoAffordability.steps,
+            total: seoAffordability.required,
+          },
+        }
+      : {}),
     latest: seoLatest
       ? {
           url: seoLatest.url,
@@ -140,7 +148,7 @@ export default async function BusinessSeoConversionAuditPage({
               </Chip>
             ) : null}
             {assessment?.generatedAt ? <Chip>Assessment {formatTimestamp(assessment.generatedAt)}</Chip> : null}
-            {seoEnabled && seoAffordability ? <Chip>Audit · {seoAffordability.cost} credits</Chip> : null}
+            {seoEnabled && seoAffordability ? <Chip>Full process · {seoAffordability.required} credits</Chip> : null}
             {seoLatest?.status === "completed" && seoLatest.auditScore?.value != null ? (
               <Chip
                 tone={
