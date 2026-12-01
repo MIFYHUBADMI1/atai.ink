@@ -71,8 +71,10 @@ export function SdkSetupCard({
         </Step>
         <Step index={5} title="Check it arrived">
           <p className="text-sm leading-6 text-muted-foreground">
-            The first authenticated call proves the connection; events appear on the analytics page within a minute.
-            If only one page view arrives, the snippet is on one page rather than the shared layout.
+            The first authenticated call proves the connection; events appear on the analytics page within a minute,
+            and the page now refreshes itself every 15 seconds. Add <code>?atai_debug=1</code> to your site URL to see
+            <code>[atai-analytics]</code> in the browser console: the endpoint, each queued event and the collector
+            response. If only one page view arrives, the snippet is on one page rather than the shared layout.
           </p>
         </Step>
       </ol>
