@@ -1,14 +1,17 @@
 import Link from "next/link"
 import {
   Activity,
+  AlertCircle,
   ArrowDownRight,
   ArrowUpRight,
   BarChart3,
+  CheckCircle2,
   Clock,
   Filter,
   Globe2,
   KeyRound,
   Minus,
+  MinusCircle,
   MousePointerClick,
   Repeat2,
   Route,
@@ -17,6 +20,7 @@ import {
 
 import { Chip, SectionCard, StatTile } from "@/components/connected-business/page-ui"
 import { ProductAnalyticsPanel } from "@/components/marketing/product-analytics"
+import { collectorChecks, missingCollectorSignals, type CollectorCheck } from "@/lib/analytics/product/diagnostics"
 import type {
   ProductComparison,
   ProductFunnel,
@@ -99,6 +103,89 @@ function ComparisonCard({ comparison, summary }: { comparison: ProductComparison
                 : "no paid conversions yet"
           }
         />
+      </div>
+    </SectionCard>
+  )
+}
+
+function ago(ms?: number): string {
+  if (!ms) return "no event yet"
+  const seconds = Math.max(0, Math.round((Date.now() - ms) / 1000))
+  if (seconds < 60) return `${seconds}s ago`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h ago`
+  return `${Math.floor(hours / 24)}d ago`
+}
+
+function CheckIcon({ status }: { status: CollectorCheck["status"] }) {
+  if (status === "ok") return <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+  if (status === "optional") return <MinusCircle className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+  return <AlertCircle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+}
+
+function CollectorHealthCard({ summary, keysHref }: { summary: ProductSummary; keysHref: string }) {
+  const checks = collectorChecks(summary)
+  const missing = missingCollectorSignals(summary)
+  if (missing.length === 0) return null
+
+  return (
+    <SectionCard
+      icon={Activity}
+      title="Only part of the visit is arriving"
+      description="Atai has some events, but not the rest of what an ordinary visit produces. This is usually where the snippet is installed, not lost data."
+      actions={<Chip tone="warning">{missing.length} signal{missing.length === 1 ? "" : "s"} missing</Chip>}
+    >
+      <div className="grid gap-2 sm:grid-cols-2">
+        {checks.map((check) => (
+          <div
+            key={check.key}
+            className={`flex items-start gap-2.5 rounded-xl border p-3 ${
+              check.status === "missing" ? "border-amber-500/30 bg-amber-500/5" : "border-border/70 bg-background/40"
+            }`}
+          >
+            <CheckIcon status={check.status} />
+            <div className="min-w-0">
+              <p className="text-sm font-medium">{check.label}</p>
+              <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{check.detail}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-1.5">
+        <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Events received</span>
+        {summary.eventCounts.map((event) => (
+          <Chip key={`received-${event.name}`}>
+            {event.name} · {event.count}
+          </Chip>
+        ))}
+      </div>
+
+      <div className="mt-4 rounded-xl border border-border bg-background/40 p-4">
+        <p className="text-sm font-medium">What to check</p>
+        <ol className="mt-2 flex list-decimal flex-col gap-2 pl-4 text-sm leading-6 text-muted-foreground">
+          <li>
+            Put the snippet in the shared layout or header so <span className="font-medium text-foreground">every page</span>{" "}
+            loads it — not only the landing page.
+          </li>
+          <li>
+            In a single-page app, the snippet records <code>history.pushState</code> and{" "}
+            <code>history.replaceState</code>. If your router changes pages another way, call{" "}
+            <code>window.ataiAnalytics.pageview()</code> after each route change.
+          </li>
+          <li>
+            Click, scroll and leave the tab on the site, then wait five seconds and reload this page. Events are batched,
+            so a very short visit can arrive together when the tab is hidden.
+          </li>
+        </ol>
+        <p className="mt-3 border-t border-border/70 pt-3 text-xs text-muted-foreground">
+          Last event: {ago(summary.lastEventAt)} ·{" "}
+          <Link href={keysHref} className="font-medium text-primary hover:underline">
+            Check the browser key
+          </Link>
+        </p>
       </div>
     </SectionCard>
   )
@@ -488,6 +575,8 @@ export function BusinessAnalyticsView({
   return (
     <div className="flex flex-col gap-6">
       {comparison ? <ComparisonCard comparison={comparison} summary={summary} /> : null}
+
+      <CollectorHealthCard summary={summary} keysHref={keysHref} />
 
       <ProductAnalyticsPanel summary={summary} keysHref={keysHref} exportHref={exportHref} />
 

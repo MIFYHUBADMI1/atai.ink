@@ -179,6 +179,8 @@ export interface ProductSummary {
   sampled: boolean
   /** Every usable event in the window, not only page views. */
   totalEvents: number
+  /** Timestamp of the newest usable event, when the window has one. */
+  lastEventAt?: number
   pageViews: number
   sessions: number
   visitors: number
@@ -633,6 +635,7 @@ export function summariseProduct(
     since,
     sampled: options.sampled ?? false,
     totalEvents,
+    ...(usable.length > 0 ? { lastEventAt: usable[usable.length - 1].timestamp } : {}),
     pageViews,
     sessions: sessionCount,
     visitors: visitors.size,

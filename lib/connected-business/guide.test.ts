@@ -95,6 +95,23 @@ describe("the SDK brief", () => {
     expect(text).toContain("Build the read side behind the server key")
   })
 
+  it("tells the founder where the snippet goes and what a visit should send", () => {
+    const text = guide()
+
+    expect(text).toContain("Put it on every page, not one page")
+    expect(text).toContain("app/layout.tsx")
+    expect(text).toContain("pages/_document.tsx")
+    expect(text).toContain("index.html")
+    expect(text).toContain("data-atai-endpoint=\"https://atai.ink/api/analytics/collect\"")
+    expect(text).toContain("What one ordinary visit should send")
+    for (const event of ["session_start", "page_view", "click", "scroll_depth", "page_leave", "identify", "conversion"]) {
+      expect(text).toContain(`\`${event}\``)
+    }
+    expect(text).toContain("If only one `page_view` arrives")
+    expect(text).toContain("A single visit cannot fill funnels or retention")
+    expect(text).toContain("POST /api/analytics/collect")
+  })
+
   it("teaches correlation, idempotency and retry-safe usage", () => {
     const text = guide()
 

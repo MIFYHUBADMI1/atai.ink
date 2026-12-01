@@ -14,7 +14,7 @@
 
 import type { BusinessObjectiveId } from "@/lib/types/business-intake"
 
-export const INTEGRATION_GUIDE_VERSION = "1.3"
+export const INTEGRATION_GUIDE_VERSION = "1.4"
 
 export const CONNECTION_KEY_SCOPES = ["analytics"] as const
 
@@ -326,8 +326,28 @@ loads from being dropped:
 Create the key in Atai → this business → Getting started → **Onboard Atai
 Analytics**, then either paste it in place of the placeholder, or store it in
 your build environment as \`NEXT_PUBLIC_ATAI_PUBLISHABLE_KEY\` and render the
-\`data-atai-key\` attribute from that value. Add the snippet to the \`<head>\` of
-every page — one layout or template file is enough in most frameworks.
+\`data-atai-key\` attribute from that value.
+
+### Put it on every page, not one page
+
+A snippet on one page measures one page. Put it in the file that wraps every page:
+
+- **Next.js App Router** — \`app/layout.tsx\`, the root layout. A single route's
+  \`page.tsx\` only measures that route.
+- **Next.js Pages Router** — \`pages/_document.tsx\` inside \`<Head>\`, or
+  \`pages/_app.tsx\` when it renders on every route.
+- **React, Vite, Vue or Svelte SPA** — \`index.html\`. The script records
+  \`history.pushState\` and \`replaceState\` route changes itself.
+- **Plain HTML or another server template** — the shared header, layout or
+  base template that every page renders.
+- **WordPress, Shopify, Webflow or a site builder** — the theme-wide header
+  (\`header.php\`, \`theme.liquid\`) or the site-wide custom-code/header setting.
+
+Load the script from \`https://atai.ink/atai-analytics.js\`. If you copy the file
+into your own app instead, also set
+\`data-atai-endpoint="https://atai.ink/api/analytics/collect"\`: the default
+endpoint is the script's own origin, so a self-hosted copy would post to your
+site and nothing would arrive.
 
 It records, without extra code:
 
@@ -349,6 +369,35 @@ The browser API has one call for each job:
 | \`window.ataiAnalytics.pageview()\` | re-record the current URL after a virtual route change |
 | \`window.ataiAnalytics.flush()\` | send queued events before a navigation |
 | \`window.ataiAnalytics.optOut()\` / \`optIn()\` | record or withdraw consent |
+
+### What one ordinary visit should send
+
+Use this as the checklist after installing:
+
+- first load → \`session_start\` and \`page_view\`
+- each route change → \`page_leave\` (when the previous page was open for more
+  than half a second) and \`page_view\`
+- each click → \`click\`; each 25/50/75/90% scroll mark → \`scroll_depth\`
+- tab hidden or page closed → \`page_leave\` with \`durationMs\`
+- form focus and submit → \`form_start\` / \`form_submit\`
+- after login → \`identify\`
+- signup or purchase → \`conversion\`
+
+Events are batched for up to five seconds and flushed with \`sendBeacon\` when
+the tab is hidden. A very short visit can arrive as one batch after you leave
+the site.
+
+**If only one \`page_view\` arrives:** the snippet is on one page, not in the
+shared layout. **If page views update but clicks and scroll do not:** the
+snippet may be blocked by CSP or an ad blocker, the visitor may have Do Not
+Track on, or the interactive content is inside an iframe. **If nothing
+arrives:** check the key, the \`data-atai-key\` attribute and the browser
+Network tab for \`POST /api/analytics/collect\`; a good response is
+\`{"ok":true,"data":{"accepted":N}}\`.
+
+A single visit cannot fill funnels or retention: those need visitors reaching
+different steps, or returning in a later day or week. One page view is a
+working snippet, not a finished measurement.
 
 For a conversion that happens in the browser (after a form submit, a plan
 click, a completed signup), call the script — no \`&&\` guard is needed now that

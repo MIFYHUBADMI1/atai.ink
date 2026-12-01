@@ -149,7 +149,13 @@ as exact.
   `?retention=day:7|week:6`, `?timeline=12` and `?scope=visitor` tune the rest.
 - `/project/<id>/runtime/keys` — "Create browser key" issues the publishable key
   and shows the snippet.
-- `lib/connected-business/guide.ts` — the downloaded brief (v1.3) is written
+- `lib/analytics/product/diagnostics.ts` — `collectorChecks()` turns the same
+  summary into the analytics page's setup check. It separates "no page views"
+  from "one page only", missing clicks, missing page-leave time, missing scroll
+  and optional conversions, and `BusinessAnalyticsView` shows the card only
+  when a core signal is missing. That is how a founder sees that one visit is
+  a working snippet installed on one page, not a finished measurement.
+- `lib/connected-business/guide.ts` — the downloaded brief (v1.4) is written
   for a coding agent. It maps every analytics method (`track`, `identify`,
   `summary`, `funnel`, `retention`, `timeline`, `query`, `health.check`) and
   every browser call (`track`, `conversion`, `identify`, `pageview`, `flush`,

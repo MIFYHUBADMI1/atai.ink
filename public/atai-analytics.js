@@ -52,6 +52,7 @@
   var pageEnteredAt = now()
   var leaveSent = false
   var lastPath = location.pathname
+  var lastRoute = location.pathname + location.search
   var pendingReferrer = externalReferrer()
   var maxScroll = 0
   var scrollMarks = {}
@@ -330,6 +331,8 @@
   }
 
   function pageView() {
+    lastPath = location.pathname
+    lastRoute = location.pathname + location.search
     currentUtm = utmFromUrl(location.href)
     push({
       name: "page_view",
@@ -368,14 +371,16 @@
   }
 
   function onRouteChange() {
+    var nextRoute = location.pathname + location.search
+    if (nextRoute === lastRoute) return
     var next = location.pathname
-    if (next === lastPath) return
     var spent = now() - pageEnteredAt
     if (spent > 500) {
       push({ name: "page_leave", kind: "page_leave", path: lastPath, durationMs: spent, scrollDepth: maxScroll })
     }
     abandonForms()
     lastPath = next
+    lastRoute = nextRoute
     currentUtm = utmFromUrl(location.href)
     maxScroll = 0
     scrollMarks = {}
@@ -401,6 +406,14 @@
     wrap("pushState")
     wrap("replaceState")
     window.addEventListener("popstate", onRouteChange)
+    // A router that captured history methods before this script ran would
+    // otherwise bypass the wrapper. The poll is a cheap safety net and writes
+    // nothing until the address actually changes.
+    if (typeof setInterval === "function") {
+      setInterval(function () {
+        if (location.pathname + location.search !== lastRoute) onRouteChange()
+      }, 1000)
+    }
   }
 
   function clickPositionFor(event) {
@@ -547,6 +560,7 @@
     if (session.expiresAt <= now()) {
       session = readSession()
       lastPath = location.pathname
+      lastRoute = location.pathname + location.search
       currentUtm = utmFromUrl(location.href)
       pendingReferrer = externalReferrer()
       maxScroll = 0

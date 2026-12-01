@@ -61,15 +61,17 @@ export function SdkSetupCard({
         </Step>
         <Step index={4} title="Add the page measurement">
           <p className="text-sm leading-6 text-muted-foreground">
-            The browser snippet uses the publishable key and covers page views, route changes, clicks, time on page and
-            referral vs direct traffic. The brief covers the events and conversions your server should send. Only add
-            it once your privacy notice and any required end-user consent are in place — Atai does not obtain consent
-            for your visitors.
+            Put the browser snippet in the shared layout or header so <strong>every page</strong> loads it — not one
+            page. It covers page views, route changes, clicks, time on page and referral vs direct traffic. The brief
+            names the per-framework file and the event checklist, and covers the conversions your server should send.
+            Only add it once your privacy notice and any required end-user consent are in place — Atai does not obtain
+            consent for your visitors.
           </p>
         </Step>
         <Step index={5} title="Check it arrived">
           <p className="text-sm leading-6 text-muted-foreground">
-            The first authenticated call proves the connection; events appear on Growth within a minute.
+            The first authenticated call proves the connection; events appear on the analytics page within a minute.
+            If only one page view arrives, the snippet is on one page rather than the shared layout.
           </p>
         </Step>
       </ol>

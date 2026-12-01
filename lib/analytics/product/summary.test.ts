@@ -32,6 +32,7 @@ describe("summariseProduct", () => {
     expect(empty.sessions).toBe(0)
     expect(empty.topPages).toEqual([])
     expect(empty.signals).toEqual([])
+    expect(empty.lastEventAt).toBeUndefined()
   })
 
   it("groups a visit into entry, exit, depth and duration", () => {
@@ -159,6 +160,7 @@ describe("summariseProduct", () => {
       ]),
     )
     expect(summary.totalEvents).toBe(4)
+    expect(summary.lastEventAt).toBe(NOW - DAY + 7)
   })
 
   it("separates an external referral from a direct visit", () => {

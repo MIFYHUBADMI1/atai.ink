@@ -24,6 +24,7 @@ const summary = {
   exitPages: [{ path: "/pricing", sessions: 2 }],
   referrerUrls: [{ host: "google.com", url: "https://google.com/search?q=atai", sessions: 2, visitors: 2 }],
   topPages: [{ path: "/", views: 5, visitors: 3, exits: 1 }],
+  topClicks: [{ label: "Start free trial", role: "button", path: "/", count: 3 }],
   conversions: [{ name: "purchase", count: 1 }],
   scroll: {
     samples: 3,
@@ -135,12 +136,33 @@ describe("BusinessAnalyticsView", () => {
     expect(html).toContain("checkout")
     expect(html).toContain("average 70")
     expect(html).toContain("Export CSV")
+    expect(html).not.toContain("Only part of the visit is arriving")
   })
 
   it("keeps every business link inside the business surface", () => {
     const html = render()
     expect(html).not.toContain('href="/project/')
     expect(html).toContain('href="/api/businesses/biz_1/analytics?format=csv"')
+  })
+
+  it("explains what is missing when only one page view arrived", () => {
+    const html = render({
+      summary: {
+        ...emptyProductSummary(30),
+        sessions: 1,
+        visitors: 1,
+        pageViews: 1,
+        totalEvents: 2,
+        topPages: [{ path: "/", views: 1, visitors: 1, exits: 1 }],
+        lastEventAt: Date.UTC(2026, 10, 20, 10, 0),
+      },
+    })
+
+    expect(html).toContain("Only part of the visit is arriving")
+    expect(html).toContain("No click has arrived")
+    expect(html).toContain("shared layout")
+    expect(html).toContain("window.ataiAnalytics.pageview()")
+    expect(html).toContain("Check the browser key")
   })
 
   it("describes what the page measures when there is no data", () => {

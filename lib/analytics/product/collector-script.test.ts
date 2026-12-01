@@ -51,6 +51,7 @@ function run(options: { doNotTrack?: string; pathname?: string; href?: string; r
   const sent: Sent[] = []
   const listeners: Record<string, Array<(event: unknown) => void>> = {}
   const timers: Array<() => void> = []
+  const intervals: Array<() => void> = []
 
   const scriptTag = {
     src: "https://atai.ink/atai-analytics.js",
@@ -117,6 +118,11 @@ function run(options: { doNotTrack?: string; pathname?: string; href?: string; r
       return timers.length
     },
     clearTimeout: () => undefined,
+    setInterval: (fn: () => void) => {
+      intervals.push(fn)
+      return intervals.length
+    },
+    clearInterval: () => undefined,
   }
   sandbox.globalThis = sandbox
 
@@ -137,6 +143,7 @@ function run(options: { doNotTrack?: string; pathname?: string; href?: string; r
     sent,
     fire,
     flushTimers,
+    tickIntervals: () => intervals.forEach((fn) => fn()),
     listeners,
     location,
     history,
@@ -146,6 +153,7 @@ function run(options: { doNotTrack?: string; pathname?: string; href?: string; r
         track: (name: string, properties?: Record<string, unknown>) => void
         conversion: (name: string, properties?: Record<string, unknown>, revenue?: { amount: number; currency: string }) => void
         beforeSend?: (event: Record<string, unknown>) => Record<string, unknown> | false | void
+        pageview: () => void
       }
     },
   }
@@ -222,6 +230,32 @@ describe("atai-analytics.js", () => {
     expect(arrived.map((event) => event.path)).toEqual(["/pricing", "/checkout"])
     // One visit, one session id: a route change is not a new person.
     expect(new Set(events.map((event) => event.sessionId)).size).toBe(1)
+  })
+
+  it("catches a route change when the router bypasses the wrapped history methods", () => {
+    const { sent, location, tickIntervals, flushTimers } = run()
+    flushTimers()
+
+    location.pathname = "/checkout"
+    location.href = "https://shop.example/checkout"
+    tickIntervals()
+    flushTimers()
+
+    const views = sent.flatMap((batch) => batch.body.events).filter((event) => event.kind === "page_view")
+    expect(views.map((event) => event.path)).toEqual(["/pricing", "/checkout"])
+  })
+
+  it("uses the current address when pageview is called after a custom route change", () => {
+    const { window, location, sent, flushTimers } = run()
+    flushTimers()
+
+    location.pathname = "/checkout"
+    location.href = "https://shop.example/checkout"
+    window.ataiAnalytics?.pageview()
+    flushTimers()
+
+    const views = sent.flatMap((batch) => batch.body.events).filter((event) => event.kind === "page_view")
+    expect(views.map((event) => event.path)).toEqual(["/pricing", "/checkout"])
   })
 
   it("reports the leave with the time spent when the tab is hidden", () => {
