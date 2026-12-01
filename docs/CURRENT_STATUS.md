@@ -161,9 +161,11 @@ The build surface and the connected-business surface are intentionally isolated:
   server/SDK events, one normaliser, publishable keys forced to analytics scope
   **and refused at the runtime for every operation except `analytics.track`**,
   pure summary with a 20,000-event cap and `sampled` flag. The SDK `1.1.1`
-  exposes `analytics.track()` / `analytics.summary()`; the panel reports page
-  views, sessions, bounce, median visit, journeys, clicks, devices, referrers,
-  direct traffic, custom events and conversions.
+  exposes `analytics.track()`, `summary()`, `funnel()`, `retention()`,
+  `timeline()` and `query()`; the panel reports page views, sessions, bounce,
+  median visit, journeys, clicks, devices, referrers, direct traffic, channels,
+  campaigns, geography, revenue, forms, scroll, friction, intent, funnels,
+  retention, custom events and conversions, with a raw CSV export.
 - SEO audit is a real paid crawl: 100 credits by default, charged before the
   crawl, refunded exactly on failure, and only against a proved/deployed address.
 - Studio, ads, campaigns, competition research, resources, and lessons exist and

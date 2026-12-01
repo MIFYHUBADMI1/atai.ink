@@ -158,8 +158,9 @@ Key properties:
 - **Growth**: priorities from the assessment, growth overview (measured vs
   unmeasured), Studio, ads, campaigns, competition research.
 - **Analytics**: product events from a browser snippet, key-authenticated server
-  calls, or the SDK (`analytics.track` / `analytics.summary`); one normaliser,
-  pure summary, publishable keys only in pages and only for `analytics.track`.
+  calls, or the SDK (`analytics.track`, `summary`, `funnel`, `retention`,
+  `timeline`, `query`); one normaliser, pure summary, publishable keys only in
+  pages and only for `analytics.track`.
 - **SEO audit**: a real paid crawl against a proved or deployed address.
 - **Money**: plans, credit packs, usage, invoices, refunds.
 

@@ -78,6 +78,52 @@ describe("ProductAnalyticsPanel", () => {
     expect(html).toContain("opened_pricing · 1")
   })
 
+  it("shows attribution, geography, revenue, engagement and the CSV export", () => {
+    const events: ProductEvent[] = [
+      {
+        kind: "page_view",
+        name: "page_view",
+        path: "/",
+        sessionId: "s1",
+        visitorId: "v1",
+        channel: "paid",
+        referrerHost: "google.com",
+        referrer: "https://google.com/search?q=atai",
+        utm: { source: "google", medium: "cpc", campaign: "spring" },
+        geo: { country: "GB", region: "England", city: "London" },
+        scrollDepth: 90,
+        timestamp: NOW - 5_000,
+      },
+      {
+        kind: "conversion",
+        name: "purchase",
+        path: "/thanks",
+        sessionId: "s1",
+        visitorId: "v1",
+        revenueMinor: 4900,
+        currency: "USD",
+        timestamp: NOW - 1_000,
+      },
+      { kind: "custom", name: "form_start", path: "/", sessionId: "s1", visitorId: "v1", form: { id: "checkout", status: "start" }, timestamp: NOW - 4_000 },
+      { kind: "custom", name: "form_submit", path: "/", sessionId: "s1", visitorId: "v1", form: { id: "checkout", status: "submit" }, timestamp: NOW - 3_000 },
+    ]
+    const summary = summariseProduct(events, { windowDays: 7, since: SINCE })
+    const html = renderToStaticMarkup(
+      <ProductAnalyticsPanel summary={summary} exportHref="/api/projects/p1/analytics?format=csv" />,
+    )
+
+    expect(html).toContain("Channels")
+    expect(html).toContain("paid · 1")
+    expect(html).toContain("google / cpc / spring")
+    expect(html).toContain("Where they are")
+    expect(html).toContain("GB · 1")
+    expect(html).toContain("Revenue")
+    expect(html).toContain("49.00 USD")
+    expect(html).toContain("Forms finished")
+    expect(html).toContain('href="/api/projects/p1/analytics?format=csv"')
+    expect(html).toContain("Export CSV")
+  })
+
   it("says so when the read was capped, rather than presenting a floor as exact", () => {
     const summary = { ...measuredSummary(), sampled: true }
     const html = renderToStaticMarkup(<ProductAnalyticsPanel summary={summary} />)

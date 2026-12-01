@@ -78,7 +78,7 @@ export const FALLBACK_CAPABILITY_OPERATIONS: Record<string, readonly string[]> =
   calendar: ["listBookings", "createBooking"],
   vectors: ["upsert", "search", "delete"],
   db: ["query", "create", "edit", "delete"],
-  analytics: ["track", "summary"],
+  analytics: ["track", "summary", "funnel", "retention", "timeline", "query"],
   payments: ["createCheckout", "createSubscription", "listPayments", "listPayouts"],
 }
 

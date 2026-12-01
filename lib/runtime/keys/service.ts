@@ -12,6 +12,7 @@ import type {
   CapabilityScope,
 } from "@/runtime/contracts/capabilities"
 import { generateApiKey, generatePublishableKey, hashApiKey } from "../key-crypto"
+import { normaliseOrigin } from "@/lib/analytics/product/attribution"
 import type { ApiKeyDoc } from "../types"
 
 /**
@@ -40,6 +41,7 @@ function toPublic(doc: ApiKeyDoc): ApiKeyPublic {
     keyPrefix: doc.keyPrefix,
     scopes: doc.scopes,
     ...(doc.kind === "publishable" ? { kind: doc.kind } : {}),
+    ...(doc.allowedOrigins ? { allowedOrigins: doc.allowedOrigins } : {}),
     status: doc.status,
     createdAt: doc.createdAt,
     lastUsedAt: doc.lastUsedAt,
@@ -63,6 +65,9 @@ export async function createApiKey(
 ): Promise<ApiKeyCreated> {
   await ensureRuntimeIndexes()
   const kind = input.kind ?? "secret"
+  const allowedOrigins = kind === "publishable"
+    ? [...new Set((input.allowedOrigins ?? []).map(normaliseOrigin).filter((origin): origin is string => Boolean(origin)))].slice(0, 20)
+    : undefined
   const generated = kind === "publishable" ? generatePublishableKey(input.environment) : generateApiKey(input.environment)
   const now = Date.now()
   const doc: ApiKeyDoc = {
@@ -78,6 +83,7 @@ export async function createApiKey(
     // capability that can only append events, whatever the caller asked for.
     scopes: kind === "publishable" ? (["analytics"] as CapabilityScope[]) : input.scopes,
     kind,
+    ...(allowedOrigins && allowedOrigins.length > 0 ? { allowedOrigins } : {}),
     status: "active",
     createdAt: now,
     ...(input.expiresAt !== undefined ? { expiresAt: input.expiresAt } : {}),

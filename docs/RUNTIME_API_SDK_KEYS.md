@@ -147,7 +147,7 @@ await atai.analytics.track({
   events: [
     // visitorId is the anonymous device; userId is your own user id.
     { name: "signup", kind: "conversion", visitorId: visitorId, userId: user.id, path: "/signup" },
-    { name: "purchase", kind: "conversion", visitorId: visitorId, userId: user.id, path: "/checkout", properties: { value: 49, currency: "USD" } },
+    { name: "purchase", kind: "conversion", visitorId: visitorId, userId: user.id, path: "/checkout", revenue: { amount: 49, currency: "USD" } },
     { name: "opened_pricing", kind: "custom", visitorId: visitorId, path: "/pricing" },
   ],
   // Optional batch idempotency key: a retry with the same key is dropped.
@@ -158,10 +158,19 @@ await atai.analytics.track({
 await atai.analytics.identify({ userId: user.id, visitorId: visitorId })
 
 const summary = await atai.analytics.summary({ windowDays: 7 })
+const funnel = await atai.analytics.funnel({
+  windowDays: 7,
+  steps: [{ type: "page", value: "/" }, { type: "page", value: "/pricing" }, { type: "event", value: "signup" }],
+})
+const retention = await atai.analytics.retention({ windowDays: 30, unit: "week", periods: 6 })
+const timeline = await atai.analytics.timeline({ windowDays: 7, limit: 25 })
+const raw = await atai.analytics.query({ windowDays: 7, limit: 500 })
 console.log(summary.sessions, summary.pageViews, summary.medianSessionMs)
 console.log(summary.topPages, summary.journeys, summary.topClicks)
 console.log(summary.referrers, summary.directSessions)
 console.log(summary.conversions, summary.customEvents)
+console.log(summary.channels, summary.campaigns, summary.revenue)
+console.log(summary.geo.countries, summary.forms, summary.intent)
 ```
 
 Use `kind: "conversion"` for the outcomes the business is judged on (signup,
@@ -169,10 +178,10 @@ purchase, booking, subscription) and `kind: "custom"` for everything else. The
 Growth page shows them separately. Each event's `eventId` is its idempotency
 id; reuse it on a retry so a conversion is not counted twice.
 
-Page views, route changes, clicks, time on page and referral/direct attribution
-come from the browser snippet, which uses a **publishable** key. Put the queue
-bootstrap first so a conversion fired before the deferred script loads is not
-dropped:
+Page views, route changes, clicks, time on page, scroll depth, forms, rage/dead
+clicks, UTM/first-touch attribution and referrer/direct traffic come from the
+browser snippet, which uses a **publishable** key. Put the queue bootstrap
+first so a conversion fired before the deferred script loads is not dropped:
 
 ```html
 <script>
@@ -187,11 +196,13 @@ dropped:
         data-atai-key="atai_production_pk_..."></script>
 ```
 
-The snippet also exposes `window.ataiAnalytics.conversion(name, properties)`,
-`window.ataiAnalytics.track(name, properties)` and
+The snippet also exposes `window.ataiAnalytics.conversion(name, properties,
+revenue?)`, `window.ataiAnalytics.track(name, properties)` and
 `window.ataiAnalytics.identify(user.id)` for browser-side conversions, custom
-events and user correlation. A publishable key can only append events; reading
-a summary needs the server-side runtime key.
+events and user correlation. `beforeSend(event)` can redact or drop an event,
+and `optOut()` / `optIn()` are available for consent. A publishable key can
+only append events; reading a summary, funnel, retention or export needs the
+server-side runtime key.
 
 **Consent is the application owner's responsibility.** Before the snippet or SDK
 collects anything, your application must have the privacy notice and any

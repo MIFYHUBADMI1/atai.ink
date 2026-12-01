@@ -106,7 +106,7 @@ ${input.appUrl ? `Application: ${input.appUrl}\n` : ""}
 ## What you get
 
 ${bullet([
-  "Product analytics for this business — page views, journeys, clicks, time on page, referral vs direct traffic, the events you send and the conversions you record — stored in Atai and scoped to this project.",
+  "Product analytics for this business — page views, journeys, clicks, time on page, scroll depth, forms, UTM/first-touch attribution, geography, revenue, the events you send and the conversions you record — stored in Atai and scoped to this project.",
   "A connection Atai can prove: the first authenticated call from your application is recorded as the handshake.",
   "No third-party analytics account and no provider credentials in your code: Atai handles providers behind its runtime.",
 ])}
@@ -242,7 +242,8 @@ await atai.analytics.track({
     // A conversion is a thing the business wants to happen. It is counted
     // separately from ordinary events on the Growth page.
     { name: "signup", kind: "conversion", visitorId: visitorId, userId: user.id, path: "/signup", properties: { plan: "trial" } },
-    { name: "purchase", kind: "conversion", visitorId: visitorId, userId: user.id, path: "/checkout", properties: { value: 49, currency: "USD" } },
+    // Revenue is optional, in major units; Atai stores minor units.
+    { name: "purchase", kind: "conversion", visitorId: visitorId, userId: user.id, path: "/checkout", revenue: { amount: 49, currency: "USD" } },
     // A custom event is useful context, not a conversion.
     { name: "opened_pricing", kind: "custom", visitorId: visitorId, path: "/pricing" },
   ],
@@ -257,10 +258,16 @@ line so a founder can see them without reading a list of every event.
 \`visitorId\` is the anonymous device id. \`userId\` is your own user id. Send both
 when you know them; never use the user id as the visitor id.
 
+Each event may also carry \`utm\`, \`firstTouch\`, \`geo\`, \`scrollDepth\`, \`form\`,
+\`rageClick\`, \`deadClick\`, \`clickPosition\` and \`revenue\`; the browser snippet
+fills the interaction fields automatically, and a trusted server may supply
+coarse \`geo\` (never an IP). Revenue is never summed across currencies.
+
 Rules Atai enforces: 1–100 events per call · name ≤ 100 characters · ≤ 20
 properties per event · ≤ 500 characters per value · ≤ 8 KB per event · scalar
 values only (string, number, boolean) · never send passwords, tokens or card
-data — credential-like property names are stripped · events are kept 90 days.
+data — credential-like and PII-shaped property names are stripped · events are
+kept 90 days.
 The SDK checks these locally too, with a message naming the event index and
 field, so a bad batch fails before it reaches the network.
 
@@ -296,8 +303,11 @@ conversion is not counted twice.
 
 Before you install this, make sure your application's privacy notice tells visitors what is measured and that you have any consent or other lawful basis your jurisdiction requires. Atai does not obtain consent for your visitors and cannot verify that you have it; installing the snippet is your confirmation that you do. If consent is refused, call \`optOut()\` before any event is recorded.
 
-Page views, route changes, clicks and time on page come from a small script,
-using the **publishable** key. Install the queue bootstrap first, then the
+Page views, route changes, clicks, time on page, scroll depth, forms,
+rage/dead clicks, UTM/first-touch attribution and referral/direct traffic come
+from a small script, using the **publishable** key. A cross-domain \`_atai\`
+linker carries the visitor id to a second domain, and \`beforeSend(event)\` can
+redact or drop an event. Install the queue bootstrap first, then the
 deferred script — this is what stops a conversion fired before the script
 loads from being dropped:
 
@@ -359,9 +369,19 @@ vendor a pinned build, add an \`integrity\` hash and update it deliberately.
 \`\`\`ts
 const summary = await atai.analytics.summary({ windowDays: 7 })
 console.log(summary.sessions, summary.pageViews, summary.medianSessionMs)
+console.log(summary.channels, summary.campaigns, summary.revenue)
 console.log(summary.topPages, summary.journeys, summary.topClicks)
-console.log(summary.referrers, summary.directSessions)
+console.log(summary.referrers, summary.directSessions, summary.geo.countries)
+console.log(summary.forms, summary.engagement, summary.intent)
 console.log(summary.conversions, summary.customEvents)
+
+const funnel = await atai.analytics.funnel({
+  windowDays: 7,
+  steps: [{ type: "page", value: "/" }, { type: "page", value: "/pricing" }, { type: "event", value: "signup" }],
+})
+const retention = await atai.analytics.retention({ windowDays: 30, unit: "week", periods: 6 })
+const timeline = await atai.analytics.timeline({ windowDays: 7, limit: 25 })
+const raw = await atai.analytics.query({ windowDays: 7, limit: 500 })
 \`\`\`
 
 The same numbers appear in this business's Atai workspace (Growth → Product
@@ -417,9 +437,9 @@ ${bullet([
   "Mark the outcomes the business cares about with `kind: \"conversion\"` (signup, purchase, booking); leave everything else as `custom`.",
   "Send both `visitorId` and `userId` on server events, and call `window.ataiAnalytics.identify(user.id)` after login (Step 5).",
   "Add the queue bootstrap and the browser snippet from Step 6 to the page layout, with the publishable key.",
-  "Call `window.ataiAnalytics.conversion(...)` where a conversion happens in the browser; the snippet already records page views, route changes, clicks, time on page and the referrer.",
+  "Call `window.ataiAnalytics.conversion(name, properties, revenue)` where a conversion happens in the browser; the snippet already records page views, route changes, clicks, time on page, scroll, forms, UTM/first-touch attribution and the referrer.",
   "Keep the runtime key in server configuration. Do not add it to client bundles, and do not expose a proxy that forwards arbitrary capability calls.",
-  "Never put the runtime key in the browser snippet, and never use the publishable key for `analytics.summary` — it is write-only by design.",
+  "Never put the runtime key in the browser snippet, and never use the publishable key for `analytics.summary`, `funnel`, `retention`, `timeline` or `query` — it is write-only by design.",
   "Do not restructure the application, migrate the database, or change hosting for this integration.",
   "Do not import the repository into Atai and do not create a second project for this application.",
 ])}
@@ -433,7 +453,7 @@ ${bullet([
   "`atai_insecure_base_url` — a plaintext `http:` base URL was used outside localhost. Use `https://atai.ink`.",
   "`401` on the Runtime API — the runtime key is missing, mistyped, revoked or expired. Issue a new one and redeploy.",
   "`401` from `/api/analytics/collect` — the snippet is using the runtime key. It needs the publishable key from Getting started → Onboard Atai Analytics.",
-  "`403` on `analytics.summary` — the key is publishable. Reading needs the server-side runtime key; the public key can only record events.",
+  "`403` on `analytics.summary` (or `funnel`/`retention`/`timeline`/`query`) — the key is publishable. Reading needs the server-side runtime key; the public key can only record events.",
   "`403` — the key does not hold the capability scope you called.",
   "`429` — rate limit or concurrency cap. Retry with backoff; do not loop.",
   "`atai_timeout` — the request exceeded `timeoutMs`. Raise it for a slow region, or lower the health probe to 2–5s.",

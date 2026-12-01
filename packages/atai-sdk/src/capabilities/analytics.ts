@@ -1,7 +1,8 @@
 /**
  * Atai SDK — Analytics capability.
  *
- * Provider-neutral product analytics (`analytics`/`track`, `analytics`/`summary`).
+ * Provider-neutral product analytics (`analytics`/`track`, `summary`, `funnel`,
+ * `retention`, `timeline`, `query`).
  * Events are scoped to the project behind the API key and stay inside Atai — the
  * application never learns which storage runs behind the runtime, and no
  * third-party analytics key is ever needed.
@@ -13,8 +14,16 @@ import { AtaiError } from "../errors.js"
 import { execute } from "../transport.js"
 import type { ResolvedConfig } from "../config.js"
 import type {
+  AnalyticsFunnelInput,
+  AnalyticsFunnelResult,
+  AnalyticsQueryInput,
+  AnalyticsQueryResult,
+  AnalyticsRetentionInput,
+  AnalyticsRetentionResult,
   AnalyticsSummaryInput,
   AnalyticsSummaryResult,
+  AnalyticsTimelineInput,
+  AnalyticsTimelineResult,
   AnalyticsTrackInput,
   AnalyticsTrackResult,
   AtaiRequestOptions,
@@ -105,8 +114,17 @@ export class AnalyticsCapability {
           ...(event.sessionId !== undefined ? { sessionId: event.sessionId } : {}),
           ...(event.path !== undefined ? { path: event.path } : {}),
           ...(event.referrer !== undefined ? { referrer: event.referrer } : {}),
+          ...(event.utm !== undefined ? { utm: event.utm } : {}),
+          ...(event.firstTouch !== undefined ? { firstTouch: event.firstTouch } : {}),
+          ...(event.geo !== undefined ? { geo: event.geo } : {}),
           ...(event.device !== undefined ? { device: event.device } : {}),
           ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}),
+          ...(event.scrollDepth !== undefined ? { scrollDepth: event.scrollDepth } : {}),
+          ...(event.form !== undefined ? { form: event.form } : {}),
+          ...(event.rageClick !== undefined ? { rageClick: event.rageClick } : {}),
+          ...(event.deadClick !== undefined ? { deadClick: event.deadClick } : {}),
+          ...(event.clickPosition !== undefined ? { clickPosition: event.clickPosition } : {}),
+          ...(event.revenue !== undefined ? { revenue: event.revenue } : {}),
           ...(event.element !== undefined ? { element: event.element } : {}),
           ...(event.properties !== undefined ? { properties: event.properties } : {}),
           ...(event.timestamp !== undefined ? { timestamp: event.timestamp } : {}),
@@ -172,6 +190,68 @@ export class AnalyticsCapability {
 
     return assertSummaryResult(envelope.data.data)
   }
+
+  /** Measure how many visitors reach each step of a flow (`analytics`/`funnel`). */
+  async funnel(input: AnalyticsFunnelInput, options?: AtaiRequestOptions): Promise<AnalyticsFunnelResult> {
+    if (!input || !Array.isArray(input.steps) || input.steps.length < 2) {
+      throw new AtaiError("atai_invalid_request", "Analytics funnel requires at least two steps.")
+    }
+    return this.executeRead<AnalyticsFunnelResult>("funnel", input, options)
+  }
+
+  /** Cohort retention by day or week (`analytics`/`retention`). */
+  async retention(input?: AnalyticsRetentionInput, options?: AtaiRequestOptions): Promise<AnalyticsRetentionResult> {
+    return this.executeRead<AnalyticsRetentionResult>("retention", input ?? {}, options)
+  }
+
+  /** Recent sessions, event by event (`analytics`/`timeline`). */
+  async timeline(input?: AnalyticsTimelineInput, options?: AtaiRequestOptions): Promise<AnalyticsTimelineResult> {
+    return this.executeRead<AnalyticsTimelineResult>("timeline", input ?? {}, options)
+  }
+
+  /** Raw normalized events for an export (`analytics`/`query`). */
+  async query(input?: AnalyticsQueryInput, options?: AtaiRequestOptions): Promise<AnalyticsQueryResult> {
+    return this.executeRead<AnalyticsQueryResult>("query", input ?? {}, options)
+  }
+
+  private async executeRead<T>(operation: string, input: object, options?: AtaiRequestOptions): Promise<T> {
+    const body = { capability: "analytics", operation, input }
+    const { envelope } = await execute<typeof body, T>(this.config, { path: "", method: "POST", body, options })
+    return envelope.data.data
+  }
+}
+
+function emptySummaryDefaults(result: AnalyticsSummaryResult): AnalyticsSummaryResult {
+  return {
+    ...result,
+    topEvents: result.topEvents ?? [],
+    topPages: result.topPages ?? [],
+    entryPages: result.entryPages ?? [],
+    exitPages: result.exitPages ?? [],
+    topClicks: result.topClicks ?? [],
+    daily: result.daily ?? [],
+    devices: result.devices ?? [],
+    referrers: result.referrers ?? [],
+    journeys: result.journeys ?? [],
+    eventCounts: result.eventCounts ?? [],
+    customEvents: result.customEvents ?? [],
+    conversions: result.conversions ?? [],
+    signals: result.signals ?? [],
+    channels: result.channels ?? [],
+    firstTouchChannels: result.firstTouchChannels ?? [],
+    campaigns: result.campaigns ?? [],
+    referrerUrls: result.referrerUrls ?? [],
+    geo: result.geo ?? { countries: [], regions: [], cities: [] },
+    revenue: result.revenue ?? { byCurrency: [] },
+    conversionStats: result.conversionStats ?? [],
+    uniqueConverters: result.uniqueConverters ?? 0,
+    conversionRate: result.conversionRate ?? 0,
+    scroll: result.scroll ?? { samples: 0, byPage: [] },
+    forms: result.forms ?? [],
+    engagement: result.engagement ?? { rageClicks: 0, deadClicks: 0, topRageTargets: [], topDeadTargets: [] },
+    heatmap: result.heatmap ?? [],
+    intent: result.intent ?? { averageScore: 0, high: 0, medium: 0, low: 0 },
+  }
 }
 
 /** Narrow runtime check on the returned payload (server responses are never trusted blindly). */
@@ -199,23 +279,7 @@ function assertSummaryResult(payload: unknown): AnalyticsSummaryResult {
   if (!valid) {
     throw new AtaiError("atai_invalid_response", "The Atai Runtime API returned an unexpected response shape.")
   }
-  const result = payload as AnalyticsSummaryResult
-  // Older runtimes may omit newer arrays. Default them instead of lying with
+  // Older runtimes may omit newer fields. Default them instead of lying with
   // `undefined` where the type promises an array.
-  return {
-    ...result,
-    topEvents: result.topEvents ?? [],
-    topPages: result.topPages ?? [],
-    entryPages: result.entryPages ?? [],
-    exitPages: result.exitPages ?? [],
-    topClicks: result.topClicks ?? [],
-    daily: result.daily ?? [],
-    devices: result.devices ?? [],
-    referrers: result.referrers ?? [],
-    journeys: result.journeys ?? [],
-    eventCounts: result.eventCounts ?? [],
-    customEvents: result.customEvents ?? [],
-    conversions: result.conversions ?? [],
-    signals: result.signals ?? [],
-  }
+  return emptySummaryDefaults(payload as AnalyticsSummaryResult)
 }

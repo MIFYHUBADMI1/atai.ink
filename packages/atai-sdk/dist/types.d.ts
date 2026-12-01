@@ -473,12 +473,63 @@ export interface AnalyticsEventInput {
     sessionId?: string;
     /** Route or full URL; grouped server-side (`/orders/123` → `/orders/:id`). */
     path?: string;
-    /** Referring page URL; only its host is kept. */
+    /** Referring page URL; the full URL is cleaned and its host kept. */
     referrer?: string;
+    /** Campaign parameters, parsed from the landing URL or sent explicitly. */
+    utm?: {
+        source?: string;
+        medium?: string;
+        campaign?: string;
+        term?: string;
+        content?: string;
+    };
+    /** The visitor's first attributed touch, persisted by the browser snippet. */
+    firstTouch?: {
+        referrer?: string;
+        referrerHost?: string;
+        landingPath?: string;
+        channel?: string;
+        utm?: {
+            source?: string;
+            medium?: string;
+            campaign?: string;
+            term?: string;
+            content?: string;
+        };
+        timestamp?: number;
+    };
+    /** Coarse geography supplied by a trusted server; never an IP address. */
+    geo?: {
+        country?: string;
+        region?: string;
+        city?: string;
+    };
     /** Coarse device class; a value the server does not recognise is dropped. */
     device?: "mobile" | "tablet" | "desktop";
     /** Time spent on the page before leaving, for a `page_leave` event. */
     durationMs?: number;
+    /** Furthest scroll position on the page, 0–100. */
+    scrollDepth?: number;
+    /** Form lifecycle, so abandonment is visible without recording field values. */
+    form?: {
+        id?: string;
+        step?: string;
+        status?: "start" | "submit" | "abandon" | "error";
+    };
+    /** Three or more rapid clicks on the same target. */
+    rageClick?: boolean;
+    /** A click that produced no navigation or visible change. */
+    deadClick?: boolean;
+    /** Normalized click position for a click heatmap, 0–100 on each axis. */
+    clickPosition?: {
+        xPct: number;
+        yPct: number;
+    };
+    /** Revenue in minor units (cents) for a conversion event. */
+    revenue?: {
+        amount: number;
+        currency: string;
+    };
     /** What was pressed, for a `click` event. Never include input values. */
     element?: {
         role?: string;
@@ -593,5 +644,192 @@ export interface AnalyticsSummaryResult {
     /** Events the app recorded with `kind: "conversion"`. */
     conversions: AnalyticsTopEvent[];
     signals: string[];
+    channels: AnalyticsAttributionStat[];
+    firstTouchChannels: AnalyticsAttributionStat[];
+    campaigns: AnalyticsCampaignStat[];
+    referrerUrls: AnalyticsReferrerUrlStat[];
+    geo: {
+        countries: AnalyticsGeoStat[];
+        regions: AnalyticsGeoStat[];
+        cities: AnalyticsGeoStat[];
+    };
+    revenue: AnalyticsRevenueSummary;
+    conversionStats: AnalyticsConversionStat[];
+    uniqueConverters: number;
+    conversionRate: number;
+    scroll: AnalyticsScrollStat;
+    forms: AnalyticsFormStat[];
+    engagement: AnalyticsEngagement;
+    heatmap: AnalyticsHeatmapCell[];
+    intent: AnalyticsIntent;
+}
+export interface AnalyticsAttributionStat {
+    channel: string;
+    sessions: number;
+    visitors: number;
+}
+export interface AnalyticsCampaignStat {
+    source?: string;
+    medium?: string;
+    campaign?: string;
+    channel: string;
+    sessions: number;
+    visitors: number;
+}
+export interface AnalyticsReferrerUrlStat {
+    host: string;
+    url: string;
+    sessions: number;
+    visitors: number;
+}
+export interface AnalyticsGeoStat {
+    name: string;
+    sessions: number;
+    visitors: number;
+}
+export interface AnalyticsRevenueSummary {
+    totalMinor?: number;
+    currency?: string;
+    byCurrency: Array<{
+        currency: string;
+        totalMinor: number;
+        conversions: number;
+    }>;
+    averageOrderValueMinor?: number;
+}
+export interface AnalyticsConversionStat {
+    name: string;
+    count: number;
+    visitors: number;
+    revenueMinor: number;
+    currency?: string;
+}
+export interface AnalyticsScrollStat {
+    samples: number;
+    averageDepth?: number;
+    p50Depth?: number;
+    p90Depth?: number;
+    byPage: Array<{
+        path: string;
+        samples: number;
+        averageDepth: number;
+    }>;
+}
+export interface AnalyticsFormStat {
+    id: string;
+    started: number;
+    submitted: number;
+    abandoned: number;
+    errors: number;
+    completionRate: number;
+}
+export interface AnalyticsEngagement {
+    rageClicks: number;
+    deadClicks: number;
+    topRageTargets: Array<{
+        label: string;
+        path: string;
+        count: number;
+    }>;
+    topDeadTargets: Array<{
+        label: string;
+        path: string;
+        count: number;
+    }>;
+}
+export interface AnalyticsHeatmapCell {
+    path: string;
+    xPct: number;
+    yPct: number;
+    count: number;
+}
+export interface AnalyticsIntent {
+    averageScore: number;
+    high: number;
+    medium: number;
+    low: number;
+}
+export interface AnalyticsFunnelInput {
+    windowDays?: number;
+    steps: Array<{
+        type: "page" | "event";
+        value: string;
+    }>;
+    scope?: "session" | "visitor";
+    filters?: AnalyticsFilter;
+}
+export interface AnalyticsFilter {
+    path?: string;
+    event?: string;
+    device?: "mobile" | "tablet" | "desktop";
+    channel?: string;
+    country?: string;
+    referrerHost?: string;
+    userId?: string;
+    visitorId?: string;
+    sessionId?: string;
+}
+export interface AnalyticsFunnelStepResult {
+    index: number;
+    label: string;
+    reached: number;
+    conversionRate: number;
+    dropped: number;
+    dropOffRate: number;
+}
+export interface AnalyticsFunnelResult {
+    steps: AnalyticsFunnelStepResult[];
+    overallConversionRate: number;
+    scope: "session" | "visitor";
+    sampled: boolean;
+}
+export interface AnalyticsRetentionInput {
+    windowDays?: number;
+    unit?: "day" | "week";
+    periods?: number;
+    filters?: AnalyticsFilter;
+}
+export interface AnalyticsRetentionResult {
+    unit: "day" | "week";
+    periods: number;
+    cohorts: Array<{
+        cohort: string;
+        users: number;
+        retained: number[];
+    }>;
+    sampled: boolean;
+}
+export interface AnalyticsTimelineInput {
+    windowDays?: number;
+    limit?: number;
+    filters?: AnalyticsFilter;
+}
+export interface AnalyticsTimelineResult {
+    sessions: Array<{
+        sessionId: string;
+        visitorId?: string;
+        userId?: string;
+        startedAt: number;
+        endedAt: number;
+        channel?: string;
+        intentScore: number;
+        events: Array<{
+            name: string;
+            kind: string;
+            path?: string;
+            timestamp: number;
+            revenueMinor?: number;
+            currency?: string;
+        }>;
+    }>;
+}
+export interface AnalyticsQueryInput {
+    windowDays?: number;
+    limit?: number;
+    filters?: AnalyticsFilter;
+}
+export interface AnalyticsQueryResult {
+    sampled: boolean;
+    events: Array<Record<string, unknown>>;
 }
 //# sourceMappingURL=types.d.ts.map

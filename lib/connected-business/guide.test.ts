@@ -46,6 +46,15 @@ describe("the SDK brief", () => {
     expect(text).toContain("summary.referrers")
     expect(text).toContain("summary.directSessions")
     expect(text).toContain("summary.conversions")
+    expect(text).toContain("summary.channels")
+    expect(text).toContain("summary.campaigns")
+    expect(text).toContain("summary.revenue")
+    expect(text).toContain("summary.geo.countries")
+    expect(text).toContain("summary.forms")
+    expect(text).toContain("atai.analytics.funnel")
+    expect(text).toContain("atai.analytics.retention")
+    expect(text).toContain("atai.analytics.timeline")
+    expect(text).toContain("atai.analytics.query")
     expect(text).not.toContain("summary.totals")
   })
 
@@ -58,6 +67,9 @@ describe("the SDK brief", () => {
     expect(text).toContain("window.ataiAnalytics.q.push")
     expect(text).toContain("time on each page")
     expect(text).toContain("direct")
+    expect(text).toContain("revenue:")
+    expect(text).toContain("scroll")
+    expect(text).toContain("beforeSend(event)")
   })
 
   it("teaches correlation, idempotency and retry-safe usage", () => {

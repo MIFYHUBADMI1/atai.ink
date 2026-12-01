@@ -87,6 +87,10 @@ export const RUNTIME_OPERATIONS = [
   // First-party product analytics — record events and read retention summaries.
   "track",
   "summary",
+  "funnel",
+  "retention",
+  "timeline",
+  "export",
 ] as const
 
 export type RuntimeOperation = (typeof RUNTIME_OPERATIONS)[number]
@@ -136,7 +140,7 @@ export const CAPABILITY_OPERATIONS: Record<string, readonly RuntimeOperation[] |
   "db": ["query", "create", "edit", "delete"],
   // First-party analytics: generated apps record events; the founder (and,
   // with consent, the co-founder) reads project-scoped retention summaries.
-  "analytics": ["track", "summary"],
+  "analytics": ["track", "summary", "funnel", "retention", "timeline", "query", "export"],
   "payments": ["createCheckout", "createSubscription", "listPayments", "listPayouts"],
   // Test-only capability proving the router end-to-end (mock adapter).
   test: ["echo"],

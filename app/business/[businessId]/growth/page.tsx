@@ -199,7 +199,11 @@ export default async function BusinessGrowthPage({
         }}
       />
 
-      <ProductAnalyticsPanel summary={product} keysHref={`/business/${business.id}/settings`} />
+      <ProductAnalyticsPanel
+        summary={product}
+        keysHref={`/business/${business.id}/settings`}
+        exportHref={`/api/businesses/${business.id}/analytics?format=csv&windowDays=${product.windowDays}`}
+      />
 
       <SectionCard
         icon={PenLine}

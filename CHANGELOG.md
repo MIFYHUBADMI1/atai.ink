@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Full first-party product analytics
+
+- **Clickstreams, attribution and campaigns.** The snippet records scroll depth, form start/submit, rage/dead clicks, click coordinates, UTM parameters and a durable first touch, with a `_atai` cross-domain linker and a `beforeSend(event)` redaction hook. The full referrer URL is kept (cleaned of credentials and sensitive query keys) instead of only its host.
+- **Geography, revenue and engagement.** The collector reads coarse edge geography and never stores an IP; conversions accept `revenue: { amount, currency }` and are stored in integer minor units, never summed across currencies. The summary adds channels, campaigns, referrer URLs, country/region/city rollups, revenue by currency, average order value, unique converters, conversion rate, scroll depth, form completion, friction and an intent band.
+- **Funnels, retention, timelines and raw export.** `lib/analytics/product/insights.ts` adds ordered funnels (session or visitor scope), cohort retention, a session timeline and previous-window comparison. `GET /api/projects/[id]/analytics` and `GET /api/businesses/[businessId]/analytics` expose them, plus an owner-scoped CSV export.
+- **SDK 1.1.1** adds `atai.analytics.funnel()`, `.retention()`, `.timeline()` and `.query()`, and carries the new event fields (`utm`, `firstTouch`, `geo`, `revenue`, `scrollDepth`, `form`, `rageClick`, `deadClick`, `clickPosition`).
+- **Deliberately out of scope:** chat/message conversation analytics, GPC/consent-manager integration, a data-deletion API and real-time streaming.
+
 ### Changed — SDK 1.1.1 and a credential-free brief
 
 - **`@atai-group/sdk` 1.1.1** adds `Atai.fromEnv()` / `isConfigured()` (lazy construction), opt-in retries with `Retry-After`, per-request timeouts, `AbortSignal`, and normalized `AtaiError` metadata (`capability`, `operation`, `requestId`, `isRetryable`).

@@ -6,6 +6,7 @@ import { findActiveApiKeyBySecret } from "@/lib/runtime/keys/service"
 import { toAnalyticsEvents } from "@/lib/runtime/router/adapters/analytics/mapper"
 import { recordEvents } from "@/lib/runtime/router/adapters/analytics/store"
 import { isBotUserAgent } from "@/lib/analytics/product/normalize"
+import { originAllowed } from "@/lib/analytics/product/attribution"
 
 /**
  * Public analytics collector.
@@ -104,6 +105,10 @@ export async function POST(req: Request): Promise<Response> {
       return json({ ok: false, error: { code: "UNAUTHORIZED", message: "This key cannot record events." } }, 401)
     }
 
+    if (!originAllowed(req.headers.get("origin"), key.allowedOrigins)) {
+      return json({ ok: false, error: { code: "ORIGIN_NOT_ALLOWED", message: "This origin is not allowed for this key." } }, 403)
+    }
+
     try {
       await checkRateLimit({
         action: "analytics_collect",
@@ -120,7 +125,15 @@ export async function POST(req: Request): Promise<Response> {
     // drops — never a 500 the app it is installed in has to think about.
     let events
     try {
-      events = await toAnalyticsEvents({ events: body.events }, key.projectId, key.environment, Date.now())
+      const city = req.headers.get("x-vercel-ip-city")
+      const geo = {
+        ...(req.headers.get("x-vercel-ip-country") ? { country: req.headers.get("x-vercel-ip-country") as string } : {}),
+        ...(req.headers.get("x-vercel-ip-country-region") ? { region: req.headers.get("x-vercel-ip-country-region") as string } : {}),
+        ...(city ? { city: decodeURIComponent(city) } : {}),
+      }
+      events = await toAnalyticsEvents({ events: body.events }, key.projectId, key.environment, Date.now(), {
+        ...(Object.keys(geo).length > 0 ? { geo } : {}),
+      })
     } catch {
       return json({ ok: false, error: { code: "VALIDATION", message: "This batch is not valid." } }, 422)
     }

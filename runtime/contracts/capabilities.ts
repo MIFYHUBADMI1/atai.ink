@@ -128,6 +128,8 @@ export const ApiKeyPublicSchema = z.object({
    * analytics events. Absent means a secret key.
    */
   kind: z.enum(["secret", "publishable"]).optional(),
+  /** Exact origins allowed to use a publishable key from a browser. */
+  allowedOrigins: z.array(z.string().max(300)).max(20).optional(),
   status: ApiKeyStatusSchema,
   createdAt: z.number(),
   lastUsedAt: z.number().optional(),
@@ -162,6 +164,8 @@ export const ApiKeyCreateInputSchema = z.object({
   scopes: ApiKeyScopesSchema,
   /** Publishable keys are restricted to `analytics` server-side. */
   kind: z.enum(["secret", "publishable"]).optional(),
+  /** Exact browser origins allowed to use a publishable key. */
+  allowedOrigins: z.array(z.string().max(300)).max(20).optional(),
   /** Optional absolute epoch-ms expiry. Must be in the future if present. */
   expiresAt: z.number().int().positive().optional(),
 })

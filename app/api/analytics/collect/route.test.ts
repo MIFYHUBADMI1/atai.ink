@@ -157,4 +157,73 @@ describe("POST /api/analytics/collect", () => {
     expect(response.status).toBe(422)
     expect(mocks.recordEvents).not.toHaveBeenCalled()
   })
+
+  it("refuses a publishable key copied onto an origin it was not issued for", async () => {
+    mocks.findActiveApiKeyBySecret.mockResolvedValue({
+      ...publishableKey(),
+      allowedOrigins: ["https://shop.example"],
+    })
+
+    const response = await POST(
+      collect({ key: PUBLISHABLE, events: [{ name: "page_view", kind: "page_view", path: "/" }] }, { origin: "https://evil.example" }),
+    )
+
+    expect(response.status).toBe(403)
+    expect(mocks.recordEvents).not.toHaveBeenCalled()
+  })
+
+  it("accepts the snippet's conversion revenue and keeps attribution separate from first touch", async () => {
+    const response = await POST(
+      collect({
+        key: PUBLISHABLE,
+        events: [
+          {
+            name: "purchase",
+            kind: "conversion",
+            path: "/checkout",
+            utm: { source: "google", medium: "cpc" },
+            firstTouch: { channel: "organic", landingPath: "/" },
+            revenue: { amount: 19.99, currency: "usd" },
+            scrollDepth: 90,
+            form: { id: "checkout", status: "submit" },
+          },
+        ],
+      }),
+    )
+
+    expect(response.status).toBe(200)
+    const [events] = mocks.recordEvents.mock.calls[0] as [Array<Record<string, unknown>>]
+    expect(events[0]).toMatchObject({
+      channel: "paid",
+      revenueMinor: 1999,
+      currency: "USD",
+      scrollDepth: 90,
+      form: { id: "checkout", status: "submit" },
+      firstTouch: { channel: "organic", landingPath: "/" },
+    })
+  })
+
+  it("accepts the exact allowed origin and records the edge geography, never an IP", async () => {
+    mocks.findActiveApiKeyBySecret.mockResolvedValue({
+      ...publishableKey(),
+      allowedOrigins: ["https://shop.example"],
+    })
+
+    const response = await POST(
+      collect(
+        { key: PUBLISHABLE, events: [{ name: "page_view", kind: "page_view", path: "/" }] },
+        {
+          origin: "https://shop.example",
+          "x-vercel-ip-country": "gb",
+          "x-vercel-ip-country-region": "England",
+          "x-vercel-ip-city": "London",
+        },
+      ),
+    )
+
+    expect(response.status).toBe(200)
+    const [events] = mocks.recordEvents.mock.calls[0] as [Array<Record<string, unknown>>]
+    expect(events[0].geo).toEqual({ country: "GB", region: "England", city: "London" })
+    expect(events[0]).not.toHaveProperty("ip")
+  })
 })

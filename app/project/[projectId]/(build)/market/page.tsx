@@ -122,7 +122,11 @@ export default async function ProjectMarketPage({ params }: { params: Promise<{ 
           />
         </div>
         <div data-tour="product-analytics">
-          <ProductAnalyticsPanel summary={product} keysHref={`/project/${project.id}/runtime/keys`} />
+          <ProductAnalyticsPanel
+            summary={product}
+            keysHref={`/project/${project.id}/runtime/keys`}
+            exportHref={`/api/projects/${project.id}/analytics?format=csv&windowDays=${product.windowDays}`}
+          />
         </div>
       </div>
     </DashboardShell>

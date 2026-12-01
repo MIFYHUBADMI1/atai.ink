@@ -101,7 +101,7 @@ export const RUNTIME_CAPABILITY_SUMMARIES: readonly RuntimeCapabilitySummary[] =
   {
     capability: "analytics",
     sdk: "atai.analytics",
-    operations: ["track", "summary"],
+    operations: ["track", "summary", "funnel", "retention", "timeline", "query"],
     description: "First-party product analytics — track what users do and read retention/activity insights.",
     examples: ["activity tracking", "retention insights", "feature adoption", "usage dashboards"],
   },
@@ -164,7 +164,7 @@ export const RUNTIME_CAPABILITY_CONFIG_BLOCK = [
   "- atai.vectors — upsert { vectors: [{ id, values }] } with 768-dimension values (the deployment's index) · search { vector, topK?, returnMetadata? } · delete { ids }. Compute embeddings before upserting; the SDK 1.1.1 exposes no embed helper. Freshly upserted vectors can take up to ~2 minutes to become searchable.",
   "- atai.payments — createCheckout { items: [{ productId }], idempotencyKey, successUrl, customerEmail?, currency? } → hosted checkoutUrl. productId is a catalog product id (pdt_…): the charged amount comes from that catalog product, never from the request. createSubscription { productId, quantity, customer: { email, name }, billing: { country } }. listPayments is a read-only feed of THIS app's own payments (platform-attributed; other projects' records are never returned).",
   "- atai.db — query { tableName, … } · create/edit/delete { tableName, data?/recordId? }. This is the same database the Totalum SDK serves — use it for cross-cutting server reads (e.g. the admin console).",
-  "- atai.analytics — track { events: [{ name, visitorId?, properties?, timestamp? }] } (1–100 events; properties are bounded scalar app data, never secrets) → { accepted }. summary { windowDays? } (1–90, default 7) → { totalEvents, uniqueVisitors, returningVisitors, newVisitors, topEvents[], daily[] }. First-party: events stay inside Atai and are scoped to this project — no external analytics provider or key. Send a stable anonymous visitorId (e.g. a localStorage id) with events so retention can be measured. Call track from the server; never block core app flows on it.",
+  "- atai.analytics — track { events: [{ name, visitorId?, userId?, properties?, utm?, geo?, revenue?, scrollDepth?, form?, timestamp? }] } (1–100 events; properties are bounded scalar app data, never secrets) → { accepted }. summary { windowDays? } (1–90, default 7) → { totalEvents, uniqueVisitors, channels, campaigns, geo, revenue, forms, engagement, intent, conversions, signals }. funnel { steps, scope? }, retention { unit?, periods? }, timeline { limit? } and query { limit? } read the same events. First-party: events stay inside Atai and are scoped to this project — no external analytics provider or key. Send a stable anonymous visitorId and your own userId so conversions join the pages that led to them. Call track from the server; never block core app flows on it.",
   "- atai.health check() — proves ATAI_API_KEY authenticates and the runtime is reachable (GET /api/runtime/v1/health). Use it for the startup self-check required below.",
 ].join("\n")
 

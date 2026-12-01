@@ -420,10 +420,10 @@ For a **connected business**, the Growth page reuses the assessment you already 
 
 ### Product analytics
 
-Product analytics shows what visitors actually do inside your app — sessions, page views, entry and exit pages, journeys, time on page, clicks, devices, referrers, direct traffic, custom events, conversions, and where people stop. It only appears once your app reports events.
+Product analytics shows what visitors actually do inside your app — sessions, page views, entry and exit pages, journeys, time on page, clicks, devices, referrers, direct traffic, UTM/first-touch channels, campaigns, geography, revenue, forms, scroll depth, rage/dead clicks, funnels, retention, custom events, conversions, and where people stop. It only appears once your app reports events.
 
 - Install the analytics snippet or create a publishable browser key.
-- Server code can report the same events with `@atai-group/sdk` 1.1.1 (`atai.analytics.track`) and read the same summary (`atai.analytics.summary`).
+- Server code can report the same events with `@atai-group/sdk` 1.1.1 (`atai.analytics.track`) and read the same summary (`atai.analytics.summary`), plus funnels, retention, timelines and raw events.
 - You are responsible for your own visitors' privacy notice and any consent required before the snippet or SDK collects analytics. Atai does not obtain that consent for you.
 - A site Atai does not host shows an **install step**, not a grid of zeroes. A number appears only when a real visitor reported one.
 - Below three sessions, Atai says it does not have enough data rather than guessing.

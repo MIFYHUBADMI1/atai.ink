@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { BarChart3, Clock, MousePointerClick, Route, Sparkles } from "lucide-react"
+import { BarChart3, Clock, DollarSign, Download, Globe2, MousePointerClick, Route, Sparkles, TrendingUp } from "lucide-react"
 
 import { Chip, EmptyPanel, SectionCard, StatTile } from "@/components/connected-business/page-ui"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
@@ -107,13 +107,20 @@ function ClickList({ summary }: { summary: ProductSummary }) {
   )
 }
 
+function money(minor: number, currency: string): string {
+  return `${(minor / 100).toFixed(2)} ${currency}`
+}
+
 export function ProductAnalyticsPanel({
   summary,
   keysHref,
+  exportHref,
 }: {
   summary: ProductSummary
   /** Where the founder creates the browser key the snippet needs. */
   keysHref?: string
+  /** Raw CSV export for this project/business. */
+  exportHref?: string
 }) {
   const hasData = summary.sessions > 0
 
@@ -220,6 +227,115 @@ export function ProductAnalyticsPanel({
             </div>
           </div>
 
+          {summary.channels.length > 0 || summary.campaigns.length > 0 ? (
+            <div className="grid gap-6 border-t border-border/70 pt-5 sm:grid-cols-2">
+              <div className="min-w-0">
+                <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Channels</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {summary.channels.map((channel) => (
+                    <Chip key={channel.channel}>
+                      {channel.channel} · {channel.sessions}
+                    </Chip>
+                  ))}
+                </div>
+                {summary.firstTouchChannels.length > 0 ? (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    First touch: {summary.firstTouchChannels.map((row) => `${row.channel} (${row.sessions})`).join(", ")}
+                  </p>
+                ) : null}
+              </div>
+              <div className="min-w-0">
+                <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Campaigns</p>
+                {summary.campaigns.length === 0 ? (
+                  <p className="mt-2 text-xs text-muted-foreground">No UTM-tagged visits yet.</p>
+                ) : (
+                  <ul className="mt-2 divide-y divide-border/70">
+                    {summary.campaigns.slice(0, 5).map((campaign) => (
+                      <li key={`${campaign.source}-${campaign.medium}-${campaign.campaign}`} className="flex min-w-0 items-center gap-3 py-2 text-xs">
+                        <span className="min-w-0 flex-1 truncate">
+                          {[campaign.source, campaign.medium, campaign.campaign].filter(Boolean).join(" / ") || campaign.channel}
+                        </span>
+                        <span className="shrink-0 tabular-nums text-muted-foreground">{campaign.sessions} visits</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          ) : null}
+
+          {summary.geo.countries.length > 0 ? (
+            <div className="border-t border-border/70 pt-5">
+              <p className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+                <Globe2 className="size-3.5" aria-hidden />
+                Where they are
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {summary.geo.countries.map((country) => (
+                  <Chip key={country.name}>
+                    {country.name} · {country.sessions}
+                  </Chip>
+                ))}
+                {summary.geo.cities.slice(0, 5).map((city) => (
+                  <Chip key={`city-${city.name}`}>{city.name} · {city.sessions}</Chip>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {summary.revenue.byCurrency.length > 0 || summary.conversionStats.length > 0 ? (
+            <div className="border-t border-border/70 pt-5">
+              <p className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+                <DollarSign className="size-3.5" aria-hidden />
+                Revenue
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {summary.revenue.byCurrency.map((row) => (
+                  <StatTile key={row.currency} label={row.currency} value={money(row.totalMinor, row.currency)} hint={`${row.conversions} paid`} />
+                ))}
+                <StatTile label="Converted" value={`${Math.round(summary.conversionRate * 100)}%`} hint={`${summary.uniqueConverters} visitors`} icon={TrendingUp} tone="primary" />
+                {summary.revenue.averageOrderValueMinor !== undefined && summary.revenue.currency ? (
+                  <StatTile label="Average order" value={money(summary.revenue.averageOrderValueMinor, summary.revenue.currency)} />
+                ) : null}
+              </div>
+              {summary.conversionStats.length > 0 ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {summary.conversionStats.map((conversion) => (
+                    <Chip key={`conversion-stat-${conversion.name}`} tone="success">
+                      {conversion.name} · {conversion.count}
+                      {conversion.currency && conversion.revenueMinor > 0 ? ` · ${money(conversion.revenueMinor, conversion.currency)}` : ""}
+                    </Chip>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {summary.scroll.samples > 0 || summary.forms.length > 0 || summary.engagement.rageClicks > 0 || summary.engagement.deadClicks > 0 || summary.intent.averageScore > 0 ? (
+            <div className="border-t border-border/70 pt-5">
+              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Engagement</p>
+              <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {summary.scroll.averageDepth !== undefined ? (
+                  <StatTile label="Scrolled" value={`${summary.scroll.averageDepth}%`} hint={summary.scroll.p90Depth !== undefined ? `90th ${summary.scroll.p90Depth}%` : "average depth"} />
+                ) : null}
+                {summary.forms.length > 0 ? (
+                  <StatTile label="Forms finished" value={`${Math.round((summary.forms[0].completionRate ?? 0) * 100)}%`} hint={`${summary.forms[0].id} · ${summary.forms[0].started} started`} />
+                ) : null}
+                {summary.engagement.rageClicks + summary.engagement.deadClicks > 0 ? (
+                  <StatTile label="Friction" value={summary.engagement.rageClicks + summary.engagement.deadClicks} hint={`${summary.engagement.rageClicks} rage · ${summary.engagement.deadClicks} dead`} />
+                ) : null}
+                {summary.intent.averageScore > 0 ? (
+                  <StatTile label="Intent" value={summary.intent.averageScore} hint={`${summary.intent.high} high · ${summary.intent.medium} medium`} />
+                ) : null}
+              </div>
+              {summary.heatmap.length > 0 ? (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Hottest click zone: {summary.heatmap[0].path} at {summary.heatmap[0].xPct}% / {summary.heatmap[0].yPct}% ({summary.heatmap[0].count} clicks).
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
           {summary.conversions.length > 0 || summary.customEvents.length > 0 ? (
             <div className="border-t border-border/70 pt-5">
               <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
@@ -237,6 +353,16 @@ export function ProductAnalyticsPanel({
                   </Chip>
                 ))}
               </div>
+            </div>
+          ) : null}
+
+          {exportHref ? (
+            <div className="flex items-center justify-between gap-3 border-t border-border/70 pt-5">
+              <p className="text-xs text-muted-foreground">Every event, normalized and bounded — no IPs, no input values.</p>
+              <Link href={exportHref} className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-primary hover:underline">
+                <Download className="size-3.5" aria-hidden />
+                Export CSV
+              </Link>
             </div>
           ) : null}
 

@@ -7,6 +7,12 @@
  */
 import type { ObjectId } from "mongodb"
 import type { MirrorProject, BuildRun, CreditTransaction } from "@/lib/types/project"
+import type {
+  AnalyticsFirstTouch,
+  AnalyticsForm,
+  AnalyticsGeo,
+  AnalyticsUtm,
+} from "@/lib/analytics/product/attribution"
 
 export type AuthProvider = "password" | "google" | "github"
 
@@ -1154,12 +1160,36 @@ export interface AnalyticsEventDoc {
   sessionId?: string
   /** Route the event happened on, with id-shaped segments collapsed to `:id`. */
   path?: string
-  /** Host of the referring page only — never the full referring URL. */
+  /** Full referring URL, credentials and sensitive query keys removed. */
+  referrer?: string
+  /** Host of the referring page, kept for cheap grouping. */
   referrerHost?: string
+  /** Campaign parameters, from the landing URL or an explicit SDK value. */
+  utm?: AnalyticsUtm
+  /** Derived traffic channel: direct, organic, social, referral, paid, email, campaign, affiliate. */
+  channel?: string
+  /** The visitor's first attributed touch, persisted by the snippet across visits. */
+  firstTouch?: AnalyticsFirstTouch
+  /** Coarse geography from the request edge — never an IP address. */
+  geo?: AnalyticsGeo
   /** Coarse device class; never a model, never a fingerprint. */
   device?: "mobile" | "tablet" | "desktop"
   /** Time spent on the page before leaving, when the collector reports it. */
   durationMs?: number
+  /** Furthest scroll position on the page, 0–100. */
+  scrollDepth?: number
+  /** Form lifecycle, so abandonment is visible without recording field values. */
+  form?: AnalyticsForm
+  /** Three or more rapid clicks on the same target. */
+  rageClick?: boolean
+  /** A click that produced no navigation or visible change. */
+  deadClick?: boolean
+  /** Normalized click position for a click heatmap, 0–100 on each axis. */
+  clickPosition?: { xPct: number; yPct: number }
+  /** Revenue in minor units (cents) for a conversion event. */
+  revenueMinor?: number
+  /** ISO 4217 currency for `revenueMinor`. */
+  currency?: string
   /** What was pressed, for a click event. No input values are ever recorded. */
   element?: { role?: string; label?: string }
   /** Bounded scalar event properties (safe app data; credential-like keys dropped). */

@@ -79,6 +79,8 @@ export async function POST(req: Request) {
       environment: parsedBody.data.environment,
       scopes: parsedBody.data.scopes ?? [],
       name: parsedBody.data.name,
+      ...(parsedBody.data.kind !== undefined ? { kind: parsedBody.data.kind } : {}),
+      ...(parsedBody.data.allowedOrigins !== undefined ? { allowedOrigins: parsedBody.data.allowedOrigins } : {}),
       expiresAt: parsedBody.data.expiresAt,
     })
     if (!input.success) {

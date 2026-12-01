@@ -332,11 +332,12 @@ At any point → [build_failed] (with error message)
 **Configured**: `VERCEL_WEB_ANALYTICS_ID` in `.env.local`
 
 **Note**: This is page-performance analytics for Atai itself. Product behaviour
-analytics (page views, journeys, clicks, referrers, conversions) is first-party:
-the browser snippet in `public/atai-analytics.js` or the SDK
-(`@atai-group/sdk` 1.1.1, `atai.analytics.track()` / `summary()`) reports into
-`analytics_events`, and `components/marketing/product-analytics.tsx` renders the
-read. No PostHog or Mixpanel key is required.
+analytics (page views, journeys, clicks, referrers, channels, campaigns,
+geography, revenue, funnels, retention and conversions) is first-party: the
+browser snippet in `public/atai-analytics.js` or the SDK
+(`@atai-group/sdk` 1.1.1, `atai.analytics.track()` / `summary()` / `funnel()` /
+`retention()` / `timeline()` / `query()`) reports into `analytics_events`, and
+`components/marketing/product-analytics.tsx` renders the read. No PostHog or Mixpanel key is required.
 
 ---
 

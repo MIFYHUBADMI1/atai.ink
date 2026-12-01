@@ -35,8 +35,23 @@ active time spent when the tab is hidden, and a `click` on a link, button or
 field with the label a person would use (`aria-label` → `data-atai-label` →
 `title` → text → tag). A same-origin referrer is treated as a direct visit, not
 as acquisition. `window.ataiAnalytics.track(name, properties)` and
-`.conversion(name, properties)` record browser-side custom and conversion
-events without a second script.
+`.conversion(name, properties, revenue?)` record browser-side custom and
+conversion events without a second script; revenue is sent in major units and
+stored in minor units.
+
+The snippet also carries the acquisition and interaction detail the first
+version missed:
+
+- **Attribution.** UTM parameters are read from the landing URL, the first
+  touch is stored once (`atai_first_touch`), and every event carries the
+  channel (`direct`, `organic`, `social`, `referral`, `paid`, `email`,
+  `affiliate`, `campaign`) plus the full cleaned referrer URL. A cross-domain
+  `_atai` linker parameter carries the visitor id to a second domain and is
+  removed from the address bar after it is read.
+- **Interaction quality.** Scroll depth at 25/50/75/90%, form start/submit,
+  rage clicks (three rapid clicks on one target), dead clicks (no navigation
+  or visible change), click coordinates for a heatmap, and an optional
+  `beforeSend(event)` hook so the host can redact or drop an event.
 
 It never records an input value, page content, a cookie, a user agent or an IP.
 It sends nothing at all when the visitor sets Do Not Track, unless the site
@@ -60,20 +75,35 @@ visitor. The trust model:
    call except `analytics`/`track`. A key read out of page source therefore
    cannot call a provider, read a summary or spend a credit. A secret key is
    refused by the collector.
-2. `projectId` and `environment` come from the key record, never from the body.
-3. A bot (crawler, monitor, link preview) is answered `accepted: 0` and stored
+2. A publishable key may carry an origin allowlist (`allowedOrigins`). When it
+   does, the collector refuses a request whose `Origin` is not an exact match
+   with 403 — a key copied out of page source cannot be replayed on another
+   site.
+3. `projectId` and `environment` come from the key record, never from the body.
+4. Coarse geography comes from the edge headers (`x-vercel-ip-country`,
+   `x-vercel-ip-country-region`, `x-vercel-ip-city`). The IP is used only for
+   the rate-limit bucket and is never stored.
+5. A bot (crawler, monitor, link preview) is answered `accepted: 0` and stored
    as nothing — a crawler is not a customer, and counting it inflates every
    number the founder is asked to act on.
-4. A malformed batch is a 422 the snippet drops. The collector never returns an
+6. A malformed batch is a 422 the snippet drops. The collector never returns an
    error the host app has to handle.
 
 ### The normaliser — `lib/analytics/product/normalize.ts`
 
-Shared by the collector and the runtime mapper so the two entry points cannot
-drift. A path is grouped by its shape (`/orders/12345` → `/orders/:id`; uuid and
-long hex segments too), a referrer is reduced to its host, a click label is
-collapsed and capped at 80 characters, a device is one of three coarse classes,
-and an unrecognised `kind` becomes `custom` rather than being dropped.
+`lib/analytics/product/normalize.ts` is shared by the collector and the runtime
+mapper so the two entry points cannot drift. A path is grouped by its shape
+(`/orders/12345` → `/orders/:id`; uuid and long hex segments too), a click label
+is collapsed and capped at 80 characters, a device is one of three coarse
+classes, and an unrecognised `kind` becomes `custom` rather than being dropped.
+
+`lib/analytics/product/attribution.ts` holds the acquisition rules: a referrer
+URL is cleaned of credentials and sensitive query keys, UTM values are bounded
+and source/medium are lower-cased, a channel is derived from the medium first
+and the referrer host second, first touch is normalised once, geo is bounded,
+revenue is stored in integer minor units, and a form/click/scroll value is
+clamped. Both the snippet and the server path call the same rules; there is no
+second interpretation of what "paid" or "$19.99" means.
 
 ### The read model — `lib/analytics/product/summary.ts`
 
@@ -82,6 +112,19 @@ snippet), visitors, returning vs new, pages per visit, bounce rate, median visit
 length, top pages with exit counts and median time, entry/exit pages, top
 clicks, daily series, devices, referrers, direct traffic, the five most common
 journeys, custom events, conversions — and `signals`.
+
+The expanded read model adds channels (session and first touch), campaigns,
+full referrer URLs, country/region/city rollups, revenue by currency with an
+average order value, per-conversion counts and revenue, unique converters and
+conversion rate, scroll depth, form completion and abandonment, rage/dead
+clicks, a click heatmap and an intent band. Revenue is never summed across
+currencies; a mixed-currency project gets one row per currency and no single
+total.
+
+`lib/analytics/product/insights.ts` adds the flow reads on top of the same
+events: an ordered funnel (session or visitor scope), cohort retention by day
+or week, a session timeline with an intent score, the previous-window comparison
+and the filter predicate used by every read.
 
 `signals` is the advising half. Each sentence carries the number that justifies
 it ("/checkout is where people stop: 80% of the visits that reached it ended
@@ -103,11 +146,20 @@ as exact.
   business through `POST /api/businesses/[businessId]/analytics-key`
   (`runtime.keys.manage`), because the operate surface has no project settings
   page and the anchor project id must not reach the browser.
-- The SDK (`packages/atai-sdk` 1.1.1) exposes `atai.analytics.track({ events })`
-  and `atai.analytics.summary({ windowDays })` over the same event shape and
-  read model, so server code and the browser report into the same numbers. The
-  summary result includes conversions, custom events, direct sessions, median
-  session length and the full journey/click/page detail the panel uses.
+- `GET /api/projects/[id]/analytics` — owner-scoped summary, with
+  `compare=1`, `funnel=page:/,event:signup`, `retention=week:6`,
+  `timeline=25` and the shared filters. `format=csv` is the raw export, capped
+  at 5,000 rows.
+- `GET /api/businesses/[businessId]/analytics` — the same read through the
+  anchor project, authorised by `growth.read`, so the anchor id never reaches
+  the browser.
+- The SDK (`packages/atai-sdk` 1.1.1) exposes `atai.analytics.track({ events })`,
+  `.identify()`, `.summary({ windowDays })`, `.funnel()`, `.retention()`,
+  `.timeline()` and `.query()` over the same event shape and read model, so
+  server code and the browser report into the same numbers. The summary result
+  includes conversions, custom events, direct sessions, median session length,
+  channels, campaigns, geo, revenue and the full journey/click/page detail the
+  panel uses.
 
 ## What is deliberately not here
 
@@ -125,6 +177,16 @@ as exact.
   must stop when consent is withdrawn.
 - **No third-party analytics.** Events stay in `analytics_events`; there is no
   external key to configure and nothing to leak.
+- **No chat/message conversation analytics.** Chat transcripts are not product
+  events and are not read by this pipeline.
+- **No GPC / consent-manager integration.** The snippet exposes `optOut()` /
+  `optIn()` and honours DNT, but Atai does not integrate with a consent
+  management platform or read Global Privacy Control signals. Consent remains
+  the application owner's responsibility.
+- **No data-deletion API.** Events expire with the 90-day TTL; there is no
+  per-person deletion endpoint.
+- **No real-time streaming.** Reads are pull-based. There is no websocket or
+  server-sent event feed.
 - **The rate limit is in-process.** `checkRateLimit` is a per-instance bucket,
   so the collector's 240 req/min is a best-effort brake, not a distributed
   quota. A real abuse defence belongs at the edge.
@@ -138,19 +200,31 @@ as exact.
 
 - `lib/analytics/product/normalize.test.ts` — grouping, bot detection, device,
   referrer host.
+- `lib/analytics/product/attribution.test.ts` — referrer cleaning, UTM,
+  channel, first touch, geo, revenue, PII keys and origin allowlists.
 - `lib/analytics/product/collector-script.test.ts` — the snippet runs in a
-  sandbox: session start, page view, same-origin referrer as direct, browser
-  `track`/`conversion`, click label, SPA route change, hidden tab, Do Not Track,
-  and no identifying data in the payload.
-- `lib/analytics/product/summary.test.ts` — sessions, bounce, stop page,
-  journeys, clicks, devices, referrers, direct traffic, median visit, returning
-  visitors, conversions, window filtering, sampled flag.
+  sandbox: session start, page view, same-origin referrer as direct, UTM and
+  first touch, browser `track`/`conversion` with revenue, click label, forms,
+  rage clicks, scroll marks, `beforeSend`, SPA route change, hidden tab, Do Not
+  Track, and no identifying data in the payload.
+- `lib/analytics/product/summary.test.ts` and
+  `summary.insights.test.ts` — sessions, bounce, stop page, journeys, clicks,
+  devices, referrers, direct traffic, median visit, returning visitors,
+  conversions, channels, campaigns, geo, revenue, forms, friction, intent,
+  window filtering, sampled flag.
+- `lib/analytics/product/insights.test.ts` — ordered funnels (session and
+  visitor scope), retention cohorts, timeline order and intent, filters and
+  comparison nulls.
 - `lib/runtime/auth/authorize.test.ts` — publishable keys may call only
   `analytics`/`track`, even when their scopes would otherwise allow the call.
 - `lib/runtime/router/router.test.ts` — the router refuses a publishable key for
   every other capability/operation.
-- `app/api/analytics/collect/route.test.ts` — CORS, publishable-only,
-  project scoping, bot drop, 429, 422.
+- `app/api/analytics/collect/route.test.ts` — CORS, publishable-only, origin
+  allowlist, edge geography, project scoping, bot drop, 429, 422.
+- `app/api/projects/[id]/analytics/route.test.ts` — ownership, filters,
+  comparison, funnel and CSV.
+- `app/api/businesses/[businessId]/analytics/route.test.ts` — member
+  authorisation, anchor resolution, 404 and business-named CSV.
 - `app/api/businesses/[businessId]/analytics-key/route.test.ts` — permission and
   publishable-only issuance.
 - `components/marketing/product-analytics.test.tsx` — empty state vs measured

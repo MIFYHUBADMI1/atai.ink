@@ -635,7 +635,7 @@ try {
                 <CapabilityCard icon={Boxes} name="Vectors" sdk="atai.vectors" operations={["upsert", "search", "delete"]} description="Store embeddings and search them — semantic search, recommendations, RAG." />
                 <CapabilityCard icon={Database} name="Database" sdk="atai.db" operations={["query", "create", "edit", "delete"]} description="The app's runtime database: filter, sort, paginate, and mutate records." />
                 <CapabilityCard icon={CreditCard} name="Payments" sdk="atai.payments" operations={["createCheckout", "createSubscription", "listPayments", "listPayouts"]} description="Checkout sessions, recurring subscriptions, the payment feed, and account-level payout records." />
-                <CapabilityCard icon={BarChart3} name="Product analytics" sdk="atai.analytics" operations={["track", "summary"]} description="Record page views, clicks, conversions and custom events; read sessions, journeys, time on page, referrers, devices and conversion counts." />
+                <CapabilityCard icon={BarChart3} name="Product analytics" sdk="atai.analytics" operations={["track", "summary", "funnel", "retention", "timeline", "query"]} description="Record page views, clicks, forms, scroll, attribution, geography and revenue; read sessions, channels, funnels, retention, timelines and raw exports." />
               </div>
 
               <h3 className="mt-8 text-lg font-semibold text-foreground">ai — text generation</h3>
@@ -719,8 +719,8 @@ await atai.db.delete({ tableName: "orders", recordId: created.id! })`}
                 Record what visitors and customers do, then read the same summary the Growth page shows.
                 Requires <code className="rounded bg-muted px-1 font-mono text-xs">@atai-group/sdk@^1.1.1</code>.
                 A <strong className="text-foreground">publishable</strong> key may only call{" "}
-                <code className="rounded bg-muted px-1 font-mono text-xs">track</code>; reading a summary
-                needs a server-side runtime key. The server client refuses a <code>_pk_</code> key at construction.
+                <code className="rounded bg-muted px-1 font-mono text-xs">track</code>; reading a summary,
+                funnel, retention, timeline or export needs a server-side runtime key. The server client refuses a <code>_pk_</code> key at construction.
               </p>
               <p className="text-sm leading-relaxed text-muted-foreground">
                 <strong className="text-foreground">Consent is yours to obtain.</strong> Before the snippet or SDK collects
@@ -735,7 +735,7 @@ await atai.db.delete({ tableName: "orders", recordId: created.id! })`}
   events: [
     // visitorId is the anonymous device; userId is your own user id.
     { name: "signup", kind: "conversion", visitorId: visitorId, userId: user.id, path: "/signup" },
-    { name: "purchase", kind: "conversion", visitorId: visitorId, userId: user.id, path: "/checkout", properties: { value: 49, currency: "USD" } },
+    { name: "purchase", kind: "conversion", visitorId: visitorId, userId: user.id, path: "/checkout", revenue: { amount: 49, currency: "USD" } },
     { name: "opened_pricing", kind: "custom", visitorId: visitorId, path: "/pricing" },
   ],
   // Optional batch idempotency key: a retry with the same key is dropped.
@@ -747,9 +747,17 @@ await atai.db.delete({ tableName: "orders", recordId: created.id! })`}
 await atai.analytics.identify({ userId: user.id, visitorId: visitorId })
 
 const summary = await atai.analytics.summary({ windowDays: 7 })
-// → { sessions, pageViews, bounceRate, medianSessionMs,
-//     topPages, journeys, topClicks, devices, referrers, directSessions,
-//     conversions, customEvents, signals, sampled, ... }`}
+// → { sessions, pageViews, bounceRate, medianSessionMs, channels, campaigns,
+//     topPages, journeys, topClicks, devices, referrers, directSessions, geo,
+//     revenue, forms, engagement, intent, conversions, customEvents, signals, ... }
+
+const funnel = await atai.analytics.funnel({
+  windowDays: 7,
+  steps: [{ type: "page", value: "/" }, { type: "page", value: "/pricing" }, { type: "event", value: "signup" }],
+})
+const retention = await atai.analytics.retention({ windowDays: 30, unit: "week", periods: 6 })
+const timeline = await atai.analytics.timeline({ windowDays: 7, limit: 25 })
+const raw = await atai.analytics.query({ windowDays: 7, limit: 500 })`}
               />
               <ParamTable
                 rows={[
@@ -758,10 +766,14 @@ const summary = await atai.analytics.summary({ windowDays: 7 })
                   { name: "events[].visitorId / sessionId", type: "string", description: "Stable anonymous ids so pages group into visits and returning visitors are counted." },
                   { name: "events[].userId", type: "string", description: "Your own opaque user id. Joins server conversions to the browser page views for the same visitor." },
                   { name: "events[].eventId", type: "string", description: "Per-event idempotency id. Reuse it on a retry so a conversion is not counted twice." },
-                  { name: "events[].path / referrer", type: "string", description: "Route or URL (grouped server-side) and the referring page; only the referrer host is kept." },
-                  { name: "events[].durationMs", type: "number", description: "Time spent, used with page_leave to compute time on page and in a visit." },
-                  { name: "events[].properties", type: "Record<string, string | number | boolean>", description: "Bounded scalar app data. Credential-like keys and nested objects are dropped." },
-                  { name: "windowDays", type: "number", description: "Summary look-back, 1–90 days. Defaults to 7." },
+                  { name: "events[].path / referrer", type: "string", description: "Route or URL (grouped server-side) and the full cleaned referring URL." },
+                  { name: "events[].utm / firstTouch", type: "object", description: "Campaign parameters and the one durable acquisition touch. The snippet fills these automatically." },
+                  { name: "events[].geo", type: "{ country, region, city }", description: "Coarse geography from a trusted server; never an IP address." },
+                  { name: "events[].revenue", type: "{ amount, currency }", description: "Revenue in major units; stored in integer minor units and never summed across currencies." },
+                  { name: "events[].durationMs / scrollDepth / form", type: "number / object", description: "Time on page, furthest scroll (0–100) and form start/submit/abandon/error state." },
+                  { name: "events[].rageClick / deadClick / clickPosition", type: "boolean / object", description: "Interaction quality and normalized click coordinates for a heatmap." },
+                  { name: "events[].properties", type: "Record<string, string | number | boolean>", description: "Bounded scalar app data. Credential-like and PII-shaped keys, and nested objects, are dropped." },
+                  { name: "windowDays", type: "number", description: "Read look-back, 1–90 days. Defaults to 7." },
                 ]}
               />
 

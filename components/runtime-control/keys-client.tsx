@@ -54,6 +54,7 @@ export function RuntimeKeysClient({
   )
   const [name, setName] = useState("")
   const [environment, setEnvironment] = useState<"development" | "production">("development")
+  const [allowedOrigins, setAllowedOrigins] = useState("")
   const [secret, setSecret] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [pendingAction, setPendingAction] = useState<ConfirmAction>(null)
@@ -61,14 +62,25 @@ export function RuntimeKeysClient({
   const [confirmOpen, setConfirmOpen] = useState(false)
   async function createKey(kind: "secret" | "publishable" = "secret") {
     setCreating(true)
+    const origins = allowedOrigins
+      .split(/[\s,]+/)
+      .map((origin) => origin.trim())
+      .filter(Boolean)
     const toastId = toast.loading(kind === "publishable" ? "Creating your browser key…" : "Creating your API key…")
     try {
       const created = await postJson<ApiKey & { secret: string }>(
         `/api/runtime/keys?projectId=${encodeURIComponent(projectId)}`,
-        { name: name.trim() || undefined, environment, ...(kind === "publishable" ? { kind } : {}) },
+        {
+          name: name.trim() || undefined,
+          environment,
+          ...(kind === "publishable"
+            ? { kind, ...(origins.length > 0 ? { allowedOrigins: origins } : {}) }
+            : {}),
+        },
       )
       setSecret(created.secret)
       setName("")
+      setAllowedOrigins("")
       toast.success(
         kind === "publishable"
           ? "Browser key created — it can only record analytics. Copy it now."
@@ -210,6 +222,19 @@ export function RuntimeKeysClient({
           <Button type="button" variant="outline" onClick={() => createKey("publishable")} disabled={creating}>
             Create browser key
           </Button>
+        </div>
+        <div className="mt-3">
+          <Label htmlFor="key-origins">Browser origins (optional)</Label>
+          <Input
+            id="key-origins"
+            value={allowedOrigins}
+            onChange={(e) => setAllowedOrigins(e.target.value)}
+            placeholder="https://shop.example, https://www.shop.example"
+            disabled={creating}
+          />
+          <p className="mt-1 text-xs text-muted-foreground">
+            Only for a browser key. Leave empty to accept any origin; list exact origins to reject a key copied onto another site.
+          </p>
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
           A browser key is embedded in a page, so it is limited to recording analytics — it cannot call a provider,

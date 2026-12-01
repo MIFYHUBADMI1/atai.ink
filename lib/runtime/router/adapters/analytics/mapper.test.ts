@@ -66,9 +66,53 @@ describe("toAnalyticsEvents — what a visit is made of", () => {
     expect(doc.path).toBe("/orders/:id")
     expect(doc.sessionId).toBe("sess_1")
     expect(doc.device).toBe("mobile")
-    // Only the referring host is kept — the rest of another site's URL is not ours.
+    // The full URL is kept (attribution needs the path), cleaned of credentials.
+    expect(doc.referrer).toBe("https://www.google.com/search?q=x")
     expect(doc.referrerHost).toBe("www.google.com")
-    expect(doc).not.toHaveProperty("referrer")
+    expect(doc.channel).toBe("organic")
+  })
+
+  it("keeps current attribution separate from first touch", () => {
+    const [doc] = toAnalyticsEvents(
+      {
+        events: [
+          {
+            name: "purchase",
+            kind: "conversion",
+            path: "/checkout",
+            utm: { source: "Google", medium: "CPC", campaign: "Spring" },
+            firstTouch: {
+              channel: "organic",
+              landingPath: "/",
+              referrer: "https://www.google.com/search?q=atai",
+              utm: { source: "google", medium: "organic" },
+            },
+            geo: { country: "GB", region: "England", city: "London" },
+            revenue: { amount: 49.99, currency: "usd" },
+            scrollDepth: 90,
+            form: { id: "checkout", status: "submit" },
+            rageClick: true,
+            deadClick: false,
+            clickPosition: { xPct: 120, yPct: 25 },
+          },
+        ],
+      },
+      "p",
+      "production",
+      NOW,
+    )
+
+    expect(doc.channel).toBe("paid")
+    expect(doc.utm).toEqual({ source: "google", medium: "cpc", campaign: "Spring" })
+    expect(doc.firstTouch?.channel).toBe("organic")
+    expect(doc.geo).toEqual({ country: "GB", region: "England", city: "London" })
+    expect(doc.revenueMinor).toBe(4999)
+    expect(doc.currency).toBe("USD")
+    expect(doc.scrollDepth).toBe(90)
+    expect(doc.form).toEqual({ id: "checkout", status: "submit" })
+    expect(doc.rageClick).toBe(true)
+    expect(doc.deadClick).toBeUndefined()
+    expect(doc.clickPosition).toEqual({ xPct: 100, yPct: 25 })
   })
 
   it("keeps a click label bounded, and drops a device it does not recognise", () => {

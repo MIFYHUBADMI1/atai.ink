@@ -42,6 +42,8 @@ export interface ApiKeyDoc {
    * A key without this field predates publishable keys and is a secret.
    */
   kind?: "secret" | "publishable"
+  /** Exact browser origins allowed to use a publishable key. Empty means any. */
+  allowedOrigins?: string[]
   status: ApiKeyStatus
   createdAt: number
   /** Throttled (≥60s between writes) — see touchLastUsed. */

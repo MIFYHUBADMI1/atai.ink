@@ -51,6 +51,20 @@ function summaryPayload(overrides: Record<string, unknown> = {}): Record<string,
     customEvents: [{ name: "opened_pricing", count: 1 }],
     conversions: [{ name: "signup", count: 2 }],
     signals: ["Visitors are moving from / to /checkout."],
+    channels: [{ channel: "organic", sessions: 2, visitors: 2 }],
+    firstTouchChannels: [{ channel: "paid", sessions: 1, visitors: 1 }],
+    campaigns: [{ source: "google", medium: "cpc", campaign: "spring", channel: "paid", sessions: 1, visitors: 1 }],
+    referrerUrls: [{ host: "google.com", url: "https://google.com/search?q=atai", sessions: 1, visitors: 1 }],
+    geo: { countries: [{ name: "GB", sessions: 2, visitors: 2 }], regions: [], cities: [] },
+    revenue: { totalMinor: 4900, currency: "USD", byCurrency: [{ currency: "USD", totalMinor: 4900, conversions: 1 }], averageOrderValueMinor: 4900 },
+    conversionStats: [{ name: "purchase", count: 1, visitors: 1, revenueMinor: 4900, currency: "USD" }],
+    uniqueConverters: 1,
+    conversionRate: 0.25,
+    scroll: { samples: 2, averageDepth: 75, p50Depth: 75, p90Depth: 90, byPage: [] },
+    forms: [{ id: "checkout", started: 2, submitted: 1, abandoned: 1, errors: 0, completionRate: 0.5 }],
+    engagement: { rageClicks: 1, deadClicks: 0, topRageTargets: [], topDeadTargets: [] },
+    heatmap: [{ path: "/", xPct: 50, yPct: 60, count: 2 }],
+    intent: { averageScore: 45, high: 1, medium: 0, low: 0 },
     ...overrides,
   }
 }
@@ -116,6 +130,10 @@ describe("Analytics capability", () => {
     expect(summary.referrers).toEqual([{ host: "linkedin.com", sessions: 1 }])
     expect(summary.conversions).toEqual([{ name: "signup", count: 2 }])
     expect(summary.customEvents).toEqual([{ name: "opened_pricing", count: 1 }])
+    expect(summary.channels).toEqual([{ channel: "organic", sessions: 2, visitors: 2 }])
+    expect(summary.revenue.totalMinor).toBe(4900)
+    expect(summary.geo.countries).toEqual([{ name: "GB", sessions: 2, visitors: 2 }])
+    expect(summary.forms[0].completionRate).toBe(0.5)
   })
 
   it("rejects a summary that does not carry the product fields", async () => {
@@ -154,6 +172,92 @@ describe("Analytics capability", () => {
       client().analytics.track({ events: [{ name: "x", properties: { nested: { a: 1 } as unknown as string } }] }),
     ).rejects.toMatchObject({ code: "atai_invalid_request" })
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("carries attribution, revenue and interaction fields without dropping them", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(envelope("track", { accepted: 1 }))
+    vi.stubGlobal("fetch", fetchMock)
+
+    await client().analytics.track({
+      events: [
+        {
+          name: "purchase",
+          kind: "conversion",
+          utm: { source: "google", medium: "cpc" },
+          firstTouch: { channel: "paid", landingPath: "/pricing" },
+          geo: { country: "GB", city: "London" },
+          revenue: { amount: 49, currency: "USD" },
+          scrollDepth: 90,
+          form: { id: "checkout", status: "submit" },
+          rageClick: false,
+          deadClick: true,
+          clickPosition: { xPct: 50, yPct: 25 },
+        },
+      ],
+    })
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    const body = JSON.parse(String(init.body)) as { input: { events: Array<Record<string, unknown>> } }
+    expect(body.input.events[0]).toMatchObject({
+      utm: { source: "google", medium: "cpc" },
+      firstTouch: { channel: "paid", landingPath: "/pricing" },
+      geo: { country: "GB", city: "London" },
+      revenue: { amount: 49, currency: "USD" },
+      scrollDepth: 90,
+      form: { id: "checkout", status: "submit" },
+      deadClick: true,
+      clickPosition: { xPct: 50, yPct: 25 },
+    })
+  })
+
+  it("reads a funnel with ordered steps and the requested scope", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      envelope("funnel", {
+        steps: [
+          { index: 0, label: "page:/", reached: 10, conversionRate: 1, dropped: 0, dropOffRate: 0 },
+          { index: 1, label: "event:signup", reached: 2, conversionRate: 0.2, dropped: 8, dropOffRate: 0.8 },
+        ],
+        overallConversionRate: 0.2,
+        scope: "visitor",
+        sampled: false,
+      }),
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    const funnel = await client().analytics.funnel({
+      windowDays: 7,
+      scope: "visitor",
+      steps: [
+        { type: "page", value: "/" },
+        { type: "event", value: "signup" },
+      ],
+    })
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>
+    expect(body).toMatchObject({ capability: "analytics", operation: "funnel" })
+    expect(body.input).toMatchObject({ windowDays: 7, scope: "visitor" })
+    expect(funnel.overallConversionRate).toBe(0.2)
+    expect(funnel.steps[1].reached).toBe(2)
+  })
+
+  it("reads retention, timeline and raw events with the same filters", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(envelope("retention", { unit: "week", periods: 6, cohorts: [], sampled: false }))
+      .mockResolvedValueOnce(envelope("timeline", { sessions: [] }))
+      .mockResolvedValueOnce(envelope("query", { sampled: false, events: [{ name: "page_view", path: "/" }] }))
+    vi.stubGlobal("fetch", fetchMock)
+
+    await client().analytics.retention({ windowDays: 30, unit: "week", periods: 6, filters: { channel: "paid" } })
+    await client().analytics.timeline({ windowDays: 7, limit: 10 })
+    const raw = await client().analytics.query({ windowDays: 7, limit: 100, filters: { country: "GB" } })
+
+    const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(String((init as RequestInit).body)) as Record<string, unknown>)
+    expect(bodies.map((body) => body.operation)).toEqual(["retention", "timeline", "query"])
+    expect(bodies[0].input).toMatchObject({ filters: { channel: "paid" } })
+    expect(bodies[2].input).toMatchObject({ limit: 100, filters: { country: "GB" } })
+    expect(raw.events[0].path).toBe("/")
   })
 
   it("identify records one event linking the visitor to the user", async () => {

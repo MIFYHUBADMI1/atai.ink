@@ -47,7 +47,7 @@ function element(tagName: string, label?: string, role?: string) {
   }
 }
 
-function run(options: { doNotTrack?: string; pathname?: string; referrer?: string } = {}) {
+function run(options: { doNotTrack?: string; pathname?: string; href?: string; referrer?: string } = {}) {
   const sent: Sent[] = []
   const listeners: Record<string, Array<(event: unknown) => void>> = {}
   const timers: Array<() => void> = []
@@ -61,6 +61,7 @@ function run(options: { doNotTrack?: string; pathname?: string; referrer?: strin
     currentScript: scriptTag,
     referrer: options.referrer ?? "https://www.google.com/search?q=shoes",
     visibilityState: "visible",
+    documentElement: { scrollHeight: 2000 },
     addEventListener: (type: string, fn: (event: unknown) => void) => {
       ;(listeners[type] ||= []).push(fn)
     },
@@ -69,7 +70,7 @@ function run(options: { doNotTrack?: string; pathname?: string; referrer?: strin
 
   const location = {
     pathname: options.pathname ?? "/pricing",
-    href: `https://shop.example${options.pathname ?? "/pricing"}`,
+    href: options.href ?? `https://shop.example${options.pathname ?? "/pricing"}`,
     origin: "https://shop.example",
   }
 
@@ -84,7 +85,15 @@ function run(options: { doNotTrack?: string; pathname?: string; referrer?: strin
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
       ...(options.doNotTrack ? { doNotTrack: options.doNotTrack } : {}),
     },
-    window: { addEventListener: () => undefined, crypto: undefined },
+    window: {
+      addEventListener: (type: string, fn: (event: unknown) => void) => {
+        ;(listeners[type] ||= []).push(fn)
+      },
+      crypto: undefined,
+      innerHeight: 800,
+      innerWidth: 1200,
+      scrollY: 0,
+    },
     localStorage: storage(),
     sessionStorage: storage(),
     fetch: (url: string, init: { body: string }) => {
@@ -135,7 +144,8 @@ function run(options: { doNotTrack?: string; pathname?: string; referrer?: strin
     window: sandbox.window as {
       ataiAnalytics?: {
         track: (name: string, properties?: Record<string, unknown>) => void
-        conversion: (name: string, properties?: Record<string, unknown>) => void
+        conversion: (name: string, properties?: Record<string, unknown>, revenue?: { amount: number; currency: string }) => void
+        beforeSend?: (event: Record<string, unknown>) => Record<string, unknown> | false | void
       }
     },
   }
@@ -232,6 +242,80 @@ describe("atai-analytics.js", () => {
 
     expect(sent).toHaveLength(0)
     expect(Object.keys(listeners)).toHaveLength(0)
+  })
+
+  it("keeps UTM and the first touch, so the acquisition channel survives the visit", () => {
+    const { sent, flushTimers } = run({ href: "https://shop.example/pricing?utm_source=Newsletter&utm_medium=email&utm_campaign=Launch" })
+    flushTimers()
+
+    const view = sent[0].body.events.find((event) => event.kind === "page_view")
+    expect(view?.utm).toEqual({ source: "newsletter", medium: "email", campaign: "Launch" })
+    expect(view?.channel).toBe("email")
+    expect(view?.firstTouch).toMatchObject({ landingPath: "/pricing", channel: "email" })
+  })
+
+  it("records revenue with a conversion, in minor units", () => {
+    const { window, sent, flushTimers } = run()
+    window.ataiAnalytics?.conversion("purchase", { plan: "pro" }, { amount: 19.99, currency: "usd" })
+    flushTimers()
+
+    const purchase = sent.flatMap((batch) => batch.body.events).find((event) => event.name === "purchase")
+    expect(purchase).toMatchObject({ kind: "conversion", revenue: { amount: 19.99, currency: "USD" } })
+  })
+
+  it("reports a form start and submit without reading a field", () => {
+    const { sent, fire, flushTimers } = run()
+    const form = {
+      id: "checkout",
+      getAttribute: () => null,
+      tagName: "FORM",
+    }
+    fire("focusin", { target: { tagName: "INPUT", form } })
+    fire("submit", { target: form })
+    flushTimers()
+
+    const events = sent.flatMap((batch) => batch.body.events)
+    expect(events.find((event) => event.name === "form_start")?.form).toEqual({ id: "checkout", status: "start" })
+    expect(events.find((event) => event.name === "form_submit")?.form).toEqual({ id: "checkout", status: "submit" })
+    expect(JSON.stringify(events)).not.toContain("input value")
+  })
+
+  it("marks a third rapid click on the same target as a rage click", () => {
+    const { sent, fire, flushTimers } = run()
+    const target = element("BUTTON", "Pay")
+    for (let i = 0; i < 3; i++) fire("click", { target, clientX: 20, clientY: 30 })
+    flushTimers()
+
+    const events = sent.flatMap((batch) => batch.body.events)
+    expect(events.some((event) => event.name === "rage_click")).toBe(true)
+    expect(events.find((event) => event.name === "rage_click")?.rageClick).toBe(true)
+  })
+
+  it("reports scroll depth at the marks, not on every pixel", () => {
+    const { sent, fire, flushTimers, window } = run()
+    ;(window as unknown as { scrollY: number }).scrollY = 1200
+    fire("scroll", {})
+    fire("scroll", {})
+    flushTimers()
+
+    const events = sent.flatMap((batch) => batch.body.events).filter((event) => event.name === "scroll_depth")
+    expect(events).toHaveLength(4)
+    expect(events.map((event) => event.scrollDepth)).toEqual([100, 100, 100, 100])
+    expect(new Set(events.map((event) => event.name)).size).toBe(1)
+  })
+
+  it("lets the host redact or drop an event before it is sent", () => {
+    const { window, sent, flushTimers } = run()
+    if (window.ataiAnalytics) {
+      window.ataiAnalytics.beforeSend = (event) => (event.name === "secret" ? false : { ...event, name: "redacted" })
+    }
+    window.ataiAnalytics?.track("secret")
+    window.ataiAnalytics?.track("keep")
+    flushTimers()
+
+    const names = sent.flatMap((batch) => batch.body.events).map((event) => event.name)
+    expect(names).not.toContain("secret")
+    expect(names).toContain("redacted")
   })
 
   it("never sends an IP, a user agent, a cookie or a page body", () => {
