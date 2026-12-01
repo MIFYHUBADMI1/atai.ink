@@ -1,15 +1,20 @@
 import Link from "next/link"
-import { BarChart3, Globe, SearchCheck, Settings2, TrendingUp } from "lucide-react"
+import { BarChart3, BookOpenCheck, Globe, ScanText, SearchCheck, Settings2, Sparkles, TrendingUp } from "lucide-react"
 
 import { NotConnected } from "@/components/connected-business/not-connected"
-import { Chip, PageHero } from "@/components/connected-business/page-ui"
+import { Chip, EmptyPanel, PageHero, SectionCard } from "@/components/connected-business/page-ui"
 import { SeoOptimizationReportView } from "@/components/connected-business/seo-optimization-report"
+import { SiteReadingCard } from "@/components/connected-business/site-reading-card"
+import { AssessmentReport } from "@/components/existing-business/assessment-report"
 import { SeoAuditPanel } from "@/components/marketing/seo-audit-panel"
 import { buttonVariants } from "@/components/ui/button"
+import { formatTimestamp } from "@/lib/client/format"
 import { verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
 import { businessPageContext } from "@/lib/connected-business/page-context"
 import { buildSeoOptimizationReport } from "@/lib/connected-business/seo-optimization"
 import { auditableSiteUrl } from "@/lib/connected-business/site-url"
+import { buildIntakeView } from "@/lib/existing-business/view"
+import { listProjectDomains } from "@/lib/domain/service"
 import { getProductAnalyticsReport } from "@/lib/analytics/product/service"
 import { emptyProductSummary } from "@/lib/analytics/product/summary"
 import { isSeoAuditEnabledForUser } from "@/lib/marketing/feature-flags"
@@ -30,9 +35,10 @@ function hostnameOf(url?: string | null): string | null {
 /**
  * The dedicated SEO & conversion audit.
  *
- * It owns the crawl, the live search sample and the page-level analytics read.
- * Growth keeps the strategy surface; this page is where a founder runs the
- * audit, reads the diagnosis and asks the co-founder for a fix prompt.
+ * It owns the first read, the crawl, the live search sample and the page-level
+ * analytics read. Growth keeps the strategy surface; this page is where a
+ * founder reads the assessment, runs the audit, reads the diagnosis and asks
+ * the co-founder for a fix prompt.
  */
 export default async function BusinessSeoConversionAuditPage({
   params,
@@ -42,8 +48,13 @@ export default async function BusinessSeoConversionAuditPage({
   const { businessId } = await params
   const { user, business, project } = await businessPageContext(businessId, "growth.read")
 
-  if (!project) return <NotConnected businessId={business.id} what="the SEO & conversion audit" />
+  if (!project) return <NotConnected businessId={business.id} what="the first read and SEO audit" />
 
+  const domains = await listProjectDomains(project.id)
+  const view = buildIntakeView(project, domains)
+  const reading = project.intake?.website?.reading ?? null
+  const assessment = view.assessment.result
+  const pagesRead = reading?.pages.length ?? 0
   const verifiedHost = await verifiedHostnameForBusiness(business.id)
   const hostname = verifiedHost ?? hostnameOf(project.intake?.website?.url ?? project.sourceUrl ?? null)
   const verified = Boolean(verifiedHost)
@@ -71,7 +82,7 @@ export default async function BusinessSeoConversionAuditPage({
       <PageHero
         eyebrow="SEO & conversion audit"
         title={`Find what stops ${hostname ?? "your site"} being found and chosen`}
-        description="A bounded crawl, a live search sample and your own analytics in one report. Each weak page gets a reason and a fix prompt; no ranking, traffic or conversion is invented."
+        description="The first read of the business, a bounded crawl, a live search sample and your own analytics in one place. Each weak page gets a reason and a fix prompt; no ranking, traffic or conversion is invented."
         meta={
           <>
             {hostname ? (
@@ -85,6 +96,13 @@ export default async function BusinessSeoConversionAuditPage({
             ) : (
               <Chip tone="warning">Prove the domain to audit it</Chip>
             )}
+            {pagesRead > 0 ? (
+              <Chip>
+                <ScanText className="size-3" aria-hidden />
+                {pagesRead} page{pagesRead === 1 ? "" : "s"} read
+              </Chip>
+            ) : null}
+            {assessment?.generatedAt ? <Chip>Written {formatTimestamp(assessment.generatedAt)}</Chip> : null}
             {seoEnabled && seoAffordability ? <Chip>Audit · {seoAffordability.cost} credits</Chip> : null}
             {seoLatest?.status === "completed" && seoLatest.auditScore?.value != null ? (
               <Chip
@@ -134,6 +152,34 @@ export default async function BusinessSeoConversionAuditPage({
             </Link>
           </>
         }
+      />
+
+      {assessment ? (
+        <SectionCard
+          icon={Sparkles}
+          title="The first read"
+          description="What Atai understood, what it recommends first, and the evidence behind each call."
+        >
+          <AssessmentReport assessment={assessment} />
+        </SectionCard>
+      ) : (
+        <EmptyPanel
+          icon={BookOpenCheck}
+          title="No read has been written yet"
+          description="The first read appears here once the assessment has finished. It is written from your own words and the public pages of your site."
+          action={
+            <Link href={`/business/${business.id}`} className={buttonVariants()}>
+              Back to the setup
+            </Link>
+          }
+        />
+      )}
+
+      <SiteReadingCard
+        businessId={business.id}
+        reading={reading}
+        hostname={hostname}
+        verified={view.domain.verified}
       />
 
       <SeoOptimizationReportView

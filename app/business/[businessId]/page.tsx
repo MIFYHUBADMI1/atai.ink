@@ -74,7 +74,7 @@ export default async function BusinessOverviewPage({
         keyIssuedAt={view.connection.guideIssuedAt}
         pagesRead={pagesRead}
         objectives={view.objectives.map((objective) => objective.label)}
-        firstReadHref={view.assessment.result ? `/business/${business.id}/reads` : undefined}
+        firstReadHref={view.assessment.result ? `/business/${business.id}/seo-conversion-audit` : undefined}
         connectionHref={setupComplete ? `/business/${business.id}/connection` : undefined}
         askHref={`/cofounder?scope=business&scopeId=${encodeURIComponent(business.id)}`}
       />

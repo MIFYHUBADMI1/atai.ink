@@ -16,7 +16,7 @@ describe("BusinessSummaryHeader", () => {
         keyIssuedAt={1_764_300_000_000}
         pagesRead={4}
         objectives={["Acquire more customers", "Improve customer retention"]}
-        firstReadHref="/business/biz_1/reads"
+        firstReadHref="/business/biz_1/seo-conversion-audit"
         connectionHref="/business/biz_1/connection"
         askHref="/cofounder?scope=business&scopeId=biz_1"
       />,
@@ -28,7 +28,7 @@ describe("BusinessSummaryHeader", () => {
     expect(html).toContain("4 pages read")
     expect(html).toContain("Acquire more customers")
     expect(html).toContain("Your first read is ready")
-    expect(html).toContain("/business/biz_1/reads")
+    expect(html).toContain("/business/biz_1/seo-conversion-audit")
     expect(html).toContain("Connection details")
     expect(html).toContain("/business/biz_1/connection")
     expect(html).toContain("Ask your co-founder")

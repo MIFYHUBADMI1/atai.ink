@@ -7,7 +7,6 @@ import {
   AppWindow,
   ArrowLeft,
   BarChart3,
-  BookOpenCheck,
   Code2,
   Compass,
   LayoutDashboard,
@@ -52,7 +51,6 @@ export const BUSINESS_NAV = [
   { href: "", label: "Overview", icon: LayoutDashboard, tour: "nav-business-overview" },
   { href: "/onboarding", label: "Getting started", icon: Rocket, tour: "nav-business-onboarding" },
   { href: "/applications", label: "Applications", icon: AppWindow, tour: "nav-business-applications" },
-  { href: "/reads", label: "Co-founder reads", icon: BookOpenCheck, tour: "nav-business-reads" },
   { href: "/growth", label: "Growth", icon: TrendingUp, tour: "nav-business-growth" },
   {
     href: "/seo-conversion-audit",

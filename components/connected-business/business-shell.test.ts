@@ -8,7 +8,6 @@ describe("business workspace navigation", () => {
       "Overview",
       "Getting started",
       "Applications",
-      "Co-founder reads",
       "Growth",
       "SEO & conversion",
       "Analytics",

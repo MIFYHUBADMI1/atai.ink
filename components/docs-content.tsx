@@ -514,7 +514,7 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
 
               <h3 className="text-lg font-semibold text-foreground mt-8">After setup: your business workspace</h3>
               <p>
-                Once all three steps are done, your workspace opens with <strong className="text-foreground">Overview, Applications, Co-founder reads, Growth, Builder, Plan, Money, Settings</strong> and <strong className="text-foreground">Connection</strong>. This is the operate surface for a business that already exists — it never links you back into the build toolchain.
+                Once all three steps are done, your workspace opens with <strong className="text-foreground">Overview, Applications, Growth, SEO & conversion, Analytics, Builder, Plan, Money, Settings</strong> and <strong className="text-foreground">Connection</strong>. This is the operate surface for a business that already exists — it never links you back into the build toolchain.
               </p>
 
               <h3 className="text-lg font-semibold text-foreground mt-8">Applications and teammates</h3>

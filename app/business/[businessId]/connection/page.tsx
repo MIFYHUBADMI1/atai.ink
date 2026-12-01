@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic"
  *
  * The page owns one summary header and then the connection controls. It does
  * not repeat the business header or the full three-step journey: those belong
- * to the overview while setup is unfinished, and to `/reads` once it is done.
+ * to the overview while setup is unfinished, and to the combined read and audit once it is done.
  */
 export default async function BusinessConnectionPage({
   params,
@@ -54,7 +54,7 @@ export default async function BusinessConnectionPage({
         keyIssuedAt={view.connection.guideIssuedAt}
         pagesRead={pagesRead}
         objectives={view.objectives.map((objective) => objective.label)}
-        firstReadHref={view.assessment.result ? `/business/${business.id}/reads` : undefined}
+        firstReadHref={view.assessment.result ? `/business/${business.id}/seo-conversion-audit` : undefined}
         askHref={`/cofounder?scope=business&scopeId=${encodeURIComponent(business.id)}`}
       />
 
