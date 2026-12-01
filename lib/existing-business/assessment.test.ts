@@ -2,7 +2,11 @@ import { randomUUID } from "node:crypto"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("ai", () => ({ generateText: vi.fn() }))
-vi.mock("@/lib/analysis/model", () => ({ MODEL: "test-model", MODEL_ID: "test-model" }))
+vi.mock("@/lib/analysis/model", () => ({
+  MODEL: "test-model",
+  MODEL_ID: "test-model",
+  openRouterChatModel: (id: string) => `fallback-handle:${id}`,
+}))
 vi.mock("@/lib/api/ai-context", () => ({ aiSignal: (signal: unknown) => signal }))
 vi.mock("@/lib/store/store", () => ({ cryptoId: () => randomUUID() }))
 vi.mock("@/lib/logging/logger", () => ({
@@ -25,6 +29,7 @@ import {
   buildAssessment,
   buildAssessmentMessages,
   evidenceHeader,
+  FALLBACK_MODEL_ID,
   generateBusinessAssessment,
   type AssessmentEvidence,
   type AssessmentInput,
@@ -518,12 +523,38 @@ describe("generateBusinessAssessment — billing and failure honesty", () => {
     expect(grantMock).not.toHaveBeenCalled()
   })
 
-  it("does not ask twice when the provider itself failed", async () => {
+  it("does not repair a provider failure, but does try the fallback engine once", async () => {
     textMock.mockReset()
     textMock.mockRejectedValue(new Error("provider 502"))
     const outcome = await generateBusinessAssessment(input, { actions })
     expect(outcome).toMatchObject({ ok: false, code: "ASSESSMENT_FAILED" })
-    expect(textMock).toHaveBeenCalledTimes(1)
+    expect(textMock).toHaveBeenCalledTimes(2)
+    expect(textMock.mock.calls[1][0]).toMatchObject({ model: `fallback-handle:${FALLBACK_MODEL_ID}` })
+  })
+
+  it("uses the fallback engine automatically when the selected engine fails", async () => {
+    textMock.mockReset()
+    textMock
+      .mockRejectedValueOnce(Object.assign(new Error("rate limited"), { statusCode: 429 }))
+      .mockResolvedValueOnce({ text: JSON.stringify(validPayload()) } as Awaited<ReturnType<typeof generateText>>)
+    const outcome = await generateBusinessAssessment(input, { actions })
+    expect(outcome).toMatchObject({ ok: true, fallbackModelId: FALLBACK_MODEL_ID })
+    expect(textMock).toHaveBeenCalledTimes(2)
+    expect(textMock.mock.calls[1][0]).toMatchObject({ model: `fallback-handle:${FALLBACK_MODEL_ID}` })
+    expect(consumeMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("names both engines when the fallback also fails", async () => {
+    textMock.mockReset()
+    textMock
+      .mockRejectedValueOnce(Object.assign(new Error("rate limited"), { statusCode: 429 }))
+      .mockRejectedValueOnce(Object.assign(new Error("bad gateway"), { statusCode: 502 }))
+    const outcome = await generateBusinessAssessment(input, { actions })
+    expect(outcome).toMatchObject({ ok: false, code: "ASSESSMENT_FAILED" })
+    if (!outcome.ok) {
+      expect(outcome.detail).toContain("test-model")
+      expect(outcome.detail).toContain(`fallback ${FALLBACK_MODEL_ID}`)
+    }
   })
 
   it("refunds when every section comes back empty after honesty filtering", async () => {

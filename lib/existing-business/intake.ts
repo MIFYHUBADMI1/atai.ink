@@ -540,6 +540,14 @@ async function runAssessment(
     return false
   }
 
+  const usedEngineRef = outcome.fallbackModelId
+    ? {
+        tierId: "fallback",
+        tierName: "Backup engine",
+        modelId: outcome.fallbackModelId,
+        creditsPerMessage: 0,
+      }
+    : engineRef
   await patchIntake(project.id, {
     "intake.assessment": compact({
       status: "completed",
@@ -553,10 +561,18 @@ async function runAssessment(
       errorMessage: null,
       errorDetail: null,
       errorReason: null,
-      ...(engineRef ? { engine: engineRef } : {}),
+      ...(usedEngineRef ? { engine: usedEngineRef } : {}),
     }),
   })
-  await store.appendEvent(project.id, event("intake", "Your co-founder's initial read of the business is ready."))
+  await store.appendEvent(
+    project.id,
+    event(
+      "intake",
+      outcome.fallbackModelId
+        ? "Your co-founder's initial read is ready. The selected engine could not finish it, so the backup engine produced it."
+        : "Your co-founder's initial read of the business is ready.",
+    ),
+  )
   return true
 }
 

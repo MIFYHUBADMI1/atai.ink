@@ -24,7 +24,7 @@ import "server-only"
  */
 
 import { generateText, type LanguageModel } from "ai"
-import { MODEL, MODEL_ID } from "@/lib/analysis/model"
+import { MODEL, MODEL_ID, openRouterChatModel } from "@/lib/analysis/model"
 import { aiSignal } from "@/lib/api/ai-context"
 import { logger } from "@/lib/logging/logger"
 import { getExistingBusinessCosts } from "@/lib/billing/runtime-config"
@@ -51,6 +51,14 @@ import {
 // — unused tokens are not billed — so it is set above what the schema needs.
 const MAX_OUTPUT_TOKENS = 12_000
 const TIMEOUT_MS = 90_000
+
+/**
+ * Last-resort engine. When the founder's selected engine cannot return a
+ * usable assessment, try one known-cheap model before declaring the read
+ * failed. A second failure means the problem is the request or the evidence,
+ * not the model, and the console log names both engines.
+ */
+export const FALLBACK_MODEL_ID = "baidu/ernie-5.5-flash-preview:free"
 const MAX_PRIORITIES = 6
 const MAX_FINDINGS_PER_SECTION = 6
 const MAX_PLAN_ITEMS = 5
@@ -545,7 +553,7 @@ export function buildAssessment(
 }
 
 export type AssessmentOutcome =
-  | { ok: true; assessment: BusinessAssessment; charged: boolean }
+  | { ok: true; assessment: BusinessAssessment; charged: boolean; fallbackModelId?: string }
   /** `detail` is the reason for the operator: a status code, a timeout, a
    * truncation. It is shown next to the founder-facing sentence so a failure
    * can be acted on instead of retried blindly. `reason` is the same cause in
@@ -718,13 +726,13 @@ export async function generateBusinessAssessment(
   }
 
   const { system, prompt } = buildAssessmentMessages(input)
-  const model = input.engine?.model ?? MODEL
-  const modelId = input.engine?.modelId ?? MODEL_ID
-  // One budget for the whole stage: a repair attempt must not double the wait.
-  const deadline = Date.now() + TIMEOUT_MS
-  const call = (promptText: string) =>
+  const selectedModel = input.engine?.model ?? MODEL
+  const selectedModelId = input.engine?.modelId ?? MODEL_ID
+  const startedAt = Date.now()
+
+  const call = (modelHandle: LanguageModel, promptText: string, deadline: number) =>
     generateText({
-      model,
+      model: modelHandle,
       system,
       prompt: promptText,
       maxOutputTokens: MAX_OUTPUT_TOKENS,
@@ -732,13 +740,17 @@ export async function generateBusinessAssessment(
       abortSignal: aiSignal(AbortSignal.timeout(Math.max(5_000, deadline - Date.now()))),
     })
 
-  const startedAt = Date.now()
-  try {
-    let reply = await call(prompt)
+  /** One engine gets the first answer and, if that answer is not parseable, one
+   * cheaper repair ask inside the same stage budget. */
+  const attempt = async (
+    modelHandle: LanguageModel,
+    attemptModelId: string,
+    deadline: number,
+  ): Promise<{ assessment: BusinessAssessment; reply: Awaited<ReturnType<typeof generateText>> }> => {
+    let reply = await call(modelHandle, prompt, deadline)
     let text = reply.text ?? ""
-    let assessment: BusinessAssessment
     try {
-      assessment = buildAssessment(text, input, actions)
+      return { assessment: buildAssessment(text, input, actions), reply }
     } catch (error) {
       if (!(error instanceof AssessmentFormatError)) throw error
       // The charge already happened; asking once more is cheaper than making
@@ -748,6 +760,7 @@ export async function generateBusinessAssessment(
       const truncated = reply.finishReason === "length" || text.trim().length === 0
       logger.warn("intake.assessment", "output rejected, asking once more", {
         projectId: input.projectId,
+        model: attemptModelId,
         reason: error.message,
         chars: text.length,
         finishReason: reply.finishReason,
@@ -755,34 +768,100 @@ export async function generateBusinessAssessment(
         head: text.slice(0, 200),
       })
       reply = await call(
+        modelHandle,
         truncated
           ? `${prompt}\n\nYOUR PREVIOUS REPLY WAS CUT SHORT BEFORE THE JSON CLOSED. Return the same JSON object, complete, with at most 3 findings per section, at most 4 priorities, and no string longer than 200 characters.`
           : `${prompt}\n\nYOUR PREVIOUS REPLY WAS REJECTED: ${error.message}. Return only the JSON object, with every key shown in the shape above.`,
+        deadline,
       )
       text = reply.text ?? ""
-      assessment = buildAssessment(text, input, actions)
+      return { assessment: buildAssessment(text, input, actions), reply }
     }
+  }
 
+  try {
+    const result = await attempt(selectedModel, selectedModelId, startedAt + TIMEOUT_MS)
     logger.info("intake.assessment", "generated", {
       projectId: input.projectId,
-      websiteAnalysed: assessment.evidence.websiteAnalysed,
-      priorities: assessment.priorities.length,
+      websiteAnalysed: result.assessment.evidence.websiteAnalysed,
+      priorities: result.assessment.priorities.length,
       charged,
-      finishReason: reply.finishReason,
+      finishReason: result.reply.finishReason,
+      model: selectedModelId,
+      fallback: false,
       elapsedMs: Date.now() - startedAt,
     })
-    return { ok: true, assessment, charged }
+    return { ok: true, assessment: result.assessment, charged }
   } catch (error) {
+    const selected = failureDetail(error, Date.now() - startedAt, selectedModelId)
+    logger.warn("intake.assessment", "selected engine failed; trying fallback", {
+      projectId: input.projectId,
+      detail: selected.detail,
+      reason: selected.reason,
+      retryable: selected.retryable,
+      model: selectedModelId,
+      tier: input.engine?.tierId,
+      elapsedMs: Date.now() - startedAt,
+    })
+
+    let fallback: { detail: string; retryable: boolean; reason: AssessmentFailureReason } | null = null
+    if (selectedModelId !== FALLBACK_MODEL_ID) {
+      const fallbackStartedAt = Date.now()
+      try {
+        const result = await attempt(
+          openRouterChatModel(FALLBACK_MODEL_ID),
+          FALLBACK_MODEL_ID,
+          fallbackStartedAt + TIMEOUT_MS,
+        )
+        logger.info("intake.assessment", "generated with fallback", {
+          projectId: input.projectId,
+          selectedModel: selectedModelId,
+          fallbackModel: FALLBACK_MODEL_ID,
+          selectedReason: selected.reason,
+          websiteAnalysed: result.assessment.evidence.websiteAnalysed,
+          priorities: result.assessment.priorities.length,
+          charged,
+          finishReason: result.reply.finishReason,
+          elapsedMs: Date.now() - fallbackStartedAt,
+        })
+        return {
+          ok: true,
+          assessment: result.assessment,
+          charged,
+          fallbackModelId: FALLBACK_MODEL_ID,
+        }
+      } catch (fallbackError) {
+        fallback = failureDetail(fallbackError, Date.now() - fallbackStartedAt, FALLBACK_MODEL_ID)
+        logger.warn("intake.assessment", "fallback engine failed", {
+          projectId: input.projectId,
+          detail: fallback.detail,
+          reason: fallback.reason,
+          retryable: fallback.retryable,
+          model: FALLBACK_MODEL_ID,
+          selectedModel: selectedModelId,
+          selectedReason: selected.reason,
+          elapsedMs: Date.now() - fallbackStartedAt,
+        })
+      }
+    }
+
     await refund()
-    const { detail, retryable, reason } = failureDetail(error, Date.now() - startedAt, modelId)
+    const retryable = selected.retryable || fallback?.retryable === true
+    const detail = fallback
+      ? `${selected.detail}; fallback ${FALLBACK_MODEL_ID}: ${fallback.detail}`
+      : selected.detail
     // The founder gets a code, a sentence, and the reason — a retry with no
     // visible cause is the thing that made this failure expensive to chase.
     logger.warn("intake.assessment", "generation failed", {
       projectId: input.projectId,
       detail,
-      reason,
+      reason: selected.reason,
       retryable,
-      model: modelId,
+      model: selectedModelId,
+      fallbackModel: FALLBACK_MODEL_ID,
+      fallbackTried: fallback !== null,
+      fallbackReason: fallback?.reason ?? null,
+      fallbackDetail: fallback?.detail ?? null,
       tier: input.engine?.tierId,
       elapsedMs: Date.now() - startedAt,
     })
@@ -795,7 +874,7 @@ export async function generateBusinessAssessment(
         ? "The co-founder could not produce a dependable assessment this time. Nothing was invented for you — the evidence Atai collected is saved and you can retry."
         : "The co-founder could not run this time: the AI provider rejected Atai's request for this engine. Nothing was invented for you and your evidence is saved — retrying the same engine will not help, but switching engines will.",
       detail,
-      reason,
+      reason: selected.reason,
     }
   }
 }
