@@ -133,6 +133,7 @@ vi.mock("@/lib/marketing/feature-flags", () => ({
 }))
 
 import { tryConsumeRateLimit } from "@/lib/auth/rate-limit"
+import { usersCol } from "@/lib/db/collections"
 import { chargeBusinessReadCredits, hasSufficientCredits, refundBusinessReadCredits } from "@/lib/credits/credits"
 import { getExistingBusinessCosts } from "@/lib/billing/runtime-config"
 import { getAvailableCredits } from "@/lib/billing/credit-service"
@@ -164,6 +165,7 @@ const EMBER_ENGINE = {
 } as unknown as Awaited<ReturnType<typeof resolveCofounderModel>>
 
 const rateMock = vi.mocked(tryConsumeRateLimit)
+const usersMock = vi.mocked(usersCol)
 const chargeMock = vi.mocked(chargeBusinessReadCredits)
 const refundReadMock = vi.mocked(refundBusinessReadCredits)
 const costsMock = vi.mocked(getExistingBusinessCosts)
@@ -223,6 +225,7 @@ beforeEach(() => {
   costsMock.mockResolvedValue({ readCost: 40, assessmentCost: 60 })
   cachedWebsiteMock.mockResolvedValue(false)
   rateMock.mockResolvedValue(undefined as never)
+  usersMock.mockResolvedValue({ findOne: async () => null } as never)
   domainsMock.mockResolvedValue([])
   registerMock.mockResolvedValue({
     doc: { hostname: "bakery.example", status: "pending", method: "meta_tag", canonicalHostname: "bakery.example" },
@@ -487,6 +490,13 @@ describe("runBusinessIntake — gates", () => {
     rateMock.mockRejectedValue(new AppError("RATE_LIMITED", "slow down", 429))
     expect(await runBusinessIntake("proj-1")).toMatchObject({ ok: false, code: "RATE_LIMITED" })
     expect(stages().run).toMatchObject({ status: "cancelled" })
+  })
+
+  it("does not rate-limit an admin account", async () => {
+    usersMock.mockResolvedValue({ findOne: async () => ({ isAdmin: true }) } as never)
+    rateMock.mockRejectedValue(new AppError("RATE_LIMITED", "slow down", 429))
+    expect(await runBusinessIntake("proj-1")).toMatchObject({ ok: true })
+    expect(rateMock).not.toHaveBeenCalled()
   })
 
   it("refuses to run alongside a fresh processing run without spending an attempt", async () => {

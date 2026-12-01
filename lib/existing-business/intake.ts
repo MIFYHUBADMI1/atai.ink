@@ -70,6 +70,15 @@ function event(stage: string, message: string, level: "info" | "warn" | "error" 
   return { id: cryptoId(), at: Date.now(), level, stage, message }
 }
 
+/** Operators keep testing this journey; the retry budget is for founders. */
+async function isAdminAccount(userId: string): Promise<boolean> {
+  const doc = await (await usersCol()).findOne(
+    { id: userId, deletedAt: { $exists: false } },
+    { projection: { isAdmin: 1 } },
+  )
+  return doc?.isAdmin === true
+}
+
 /** The driver has no good answer for `undefined` in a `$set`, and an absent
  * field is exactly what "no error recorded" means — so drop those keys. */
 function compact<T>(value: T): T {
@@ -739,9 +748,12 @@ async function prepareIntakeRun(projectId: string, options: IntakeRunOptions): P
 
   // Count the attempt only after every gate has passed and the run claim is
   // held. A refusal before this point did no work and must not spend the
-  // founder's hourly retry budget.
+  // founder's hourly retry budget. Admin accounts are exempt: they are the
+  // operators testing this journey, not founders using the product.
   try {
-    await tryConsumeRateLimit({ action: "business_intake_run", identifier: payerId, limit: 6, windowMs: 60 * 60_000 })
+    if (!(await isAdminAccount(payerId))) {
+      await tryConsumeRateLimit({ action: "business_intake_run", identifier: payerId, limit: 6, windowMs: 60 * 60_000 })
+    }
   } catch (error) {
     if (error instanceof AppError && error.code === "RATE_LIMITED") {
       await releaseIntakeRun(projectId, "cancelled")
