@@ -154,6 +154,31 @@ describe("BusinessAnalyticsView", () => {
     expect(html).toContain("no previous data")
   })
 
+  it("shows visitor countries on the map and in the ranked list", () => {
+    const html = render({
+      summary: {
+        ...summary,
+        visitors: 20,
+        geo: {
+          countries: [
+            { name: "US", sessions: 12, visitors: 10 },
+            { name: "GB", sessions: 8, visitors: 6 },
+            { name: "DE", sessions: 5, visitors: 4 },
+          ],
+          regions: [],
+          cities: [],
+        },
+      },
+    })
+
+    expect(html).toContain("Where they are")
+    expect(html).toContain("World map of visitors by country")
+    expect(html).toContain("Top countries")
+    expect(html).toContain("United States")
+    expect(html).toContain("United Kingdom")
+    expect(html).toContain("50%")
+  })
+
   it("keeps every business link inside the business surface", () => {
     const html = render()
     expect(html).not.toContain('href="/project/')
