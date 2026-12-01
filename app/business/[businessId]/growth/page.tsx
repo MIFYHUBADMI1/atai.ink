@@ -57,7 +57,7 @@ export default async function BusinessGrowthPage({
   // The audit reads the proved hostname, never a typed URL, so an unproved
   // business is told what to do instead of being offered an audit that will
   // refuse. Credits are charged to the acting member.
-  const site = await auditableSiteUrl(project)
+  const site = await auditableSiteUrl(project, business.id)
   const overview = await getGrowthOverview({
     user,
     project,

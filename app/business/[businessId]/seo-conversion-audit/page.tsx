@@ -57,7 +57,7 @@ export default async function BusinessSeoConversionAuditPage({
   const verifiedHost = await verifiedHostnameForBusiness(business.id)
   const hostname = verifiedHost ?? hostnameOf(project.intake?.website?.url ?? project.sourceUrl ?? null)
   const verified = Boolean(verifiedHost)
-  const site = await auditableSiteUrl(project)
+  const site = await auditableSiteUrl(project, business.id)
 
   const seoEnabled = isSeoAuditEnabledForUser(user.id, user.featurePreferences)
   const seoAffordability = seoEnabled ? await getSeoAuditAffordability(user.id) : null

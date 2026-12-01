@@ -19,13 +19,18 @@ export interface AuditableSite {
   source: "deployment" | "business-domain"
 }
 
-export async function auditableSiteUrl(project: MirrorProject | null): Promise<AuditableSite | null> {
+export async function auditableSiteUrl(
+  project: MirrorProject | null,
+  /** The authorised business, for an anchor project whose own stamp is missing. */
+  businessId?: string,
+): Promise<AuditableSite | null> {
   if (!project) return null
   const deployment = project.deployment
   if (deployment?.status === "success" && deployment.productionUrl) {
     return { url: deployment.productionUrl, source: "deployment" }
   }
-  if (!project.businessId) return null
-  const hostname = await verifiedHostnameForBusiness(project.businessId)
+  const owningBusinessId = businessId ?? project.businessId
+  if (!owningBusinessId) return null
+  const hostname = await verifiedHostnameForBusiness(owningBusinessId)
   return hostname ? { url: `https://${hostname}`, source: "business-domain" } : null
 }

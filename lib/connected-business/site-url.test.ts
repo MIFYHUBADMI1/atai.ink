@@ -48,6 +48,14 @@ describe("auditableSiteUrl", () => {
     expect(site).toEqual({ url: "https://acme.com", source: "business-domain" })
   })
 
+  it("uses the authorised business when the anchor project has no business stamp", async () => {
+    state.hostname = "acme.com"
+
+    const site = await auditableSiteUrl(project(), "biz_1")
+
+    expect(site).toEqual({ url: "https://acme.com", source: "business-domain" })
+  })
+
   it("refuses a connected business with no proved address", async () => {
     const site = await auditableSiteUrl(project({ businessId: "biz_1" }))
 

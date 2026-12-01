@@ -97,7 +97,7 @@ async function post(req: Request, context: { params: Promise<{ businessId: strin
     const project = await store.getProject(anchor.projectId)
     if (!project) return fail("UNAUTHORIZED_BUSINESS_ACCESS", "We couldn't find this business.", 404)
 
-    const site = await auditableSiteUrl(project)
+    const site = await auditableSiteUrl(project, businessId)
     if (!site) {
       return fail(
         "NOT_VERIFIED",

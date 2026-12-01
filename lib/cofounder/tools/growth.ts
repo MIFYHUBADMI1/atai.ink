@@ -107,7 +107,7 @@ export const getGrowthOverviewTool: ToolDefinition = {
           actor: { kind: "user", id: ctx.user.id },
           permission: "growth.read",
         })
-        const site = await auditableSiteUrl(project)
+        const site = await auditableSiteUrl(project, businessId)
         const overview = await getGrowthOverview({
           user: ctx.user,
           project,

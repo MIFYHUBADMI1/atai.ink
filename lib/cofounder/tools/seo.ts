@@ -64,7 +64,7 @@ async function buildBusinessTarget(ctx: ToolContext, businessId: string): Promis
     if (!project) {
       return { ok: false, code: "UNAUTHORIZED_BUSINESS_ACCESS", message: "I couldn't access that business." }
     }
-    const site = await auditableSiteUrl(project)
+    const site = await auditableSiteUrl(project, businessId)
     if (!site) {
       return {
         ok: false,
