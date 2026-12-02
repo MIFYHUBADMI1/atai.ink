@@ -401,7 +401,7 @@ function SearchSample({ report }: { report: SeoJourneyView["diagnosis"] }) {
 
 function PageDiagnosisCard({ page }: { page: SeoJourneyView["diagnosis"]["pages"][number] }) {
   return (
-    <details className="group border-t border-border/60 py-3 first:border-0 first:pt-0">
+    <details className="group rounded-2xl border border-border/80 bg-background/40 p-3 transition-colors open:bg-background/70">
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2">
         <Chip tone={PRIORITY_TONE[page.priority]}>{PRIORITY_LABEL[page.priority]}</Chip>
         <span className="min-w-0 break-all font-mono text-[11px] text-muted-foreground">{page.path}</span>
@@ -453,9 +453,230 @@ function MiniStat({ label, value }: { label: string; value: string }) {
   )
 }
 
+function BentoStatGroup({
+  title,
+  items,
+  hint,
+}: {
+  title: string
+  items: Array<{ label: string; value: string }>
+  hint?: string
+}) {
+  return (
+    <div className="flex min-w-0 flex-col rounded-2xl border border-border/80 bg-card p-3">
+      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">{title}</p>
+      <dl className="mt-2 flex flex-col gap-1.5">
+        {items.map((item) => (
+          <div key={item.label} className="flex items-baseline justify-between gap-2">
+            <dt className="truncate text-[11px] text-muted-foreground">{item.label}</dt>
+            <dd className="shrink-0 text-sm font-semibold tabular-nums text-foreground">{item.value}</dd>
+          </div>
+        ))}
+      </dl>
+      {hint ? <p className="mt-2 text-[10px] leading-4 text-muted-foreground">{hint}</p> : null}
+    </div>
+  )
+}
+
+type DiagnosisPageFilter = "all" | "needs_work" | "not_in_search"
+
+const DIAGNOSIS_PAGE_FILTERS: Array<{ id: DiagnosisPageFilter; label: string }> = [
+  { id: "all", label: "All pages" },
+  { id: "needs_work", label: "Needs work" },
+  { id: "not_in_search", label: "Not in search" },
+]
+
+/**
+ * Stage 03 as a bento dashboard: the bottleneck and score carry the verdict,
+ * four thematic tiles hold the numbers, the search sample runs full width, and
+ * each page is its own card behind a quick filter. Values are the same ones
+ * the flat list showed — only the hierarchy changed.
+ */
+export function SeoDiagnosisPanel({ diagnosis }: { diagnosis: SeoJourneyView["diagnosis"] }) {
+  const [pageFilter, setPageFilter] = useState<DiagnosisPageFilter>("all")
+  const health = diagnosis.health
+  const pages = diagnosis.pages
+  const counts: Record<DiagnosisPageFilter, number> = {
+    all: pages.length,
+    needs_work: pages.filter((page) => page.priority !== "low").length,
+    not_in_search: pages.filter((page) => page.search === "not_seen").length,
+  }
+  const visiblePages =
+    pageFilter === "needs_work"
+      ? pages.filter((page) => page.priority !== "low")
+      : pageFilter === "not_in_search"
+        ? pages.filter((page) => page.search === "not_seen")
+        : pages
+
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="relative flex flex-col overflow-hidden rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 via-card to-card p-4 sm:col-span-2 xl:row-span-2">
+        <div className="flex items-start gap-2">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden />
+          <div className="min-w-0">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Biggest bottleneck</p>
+            <p className="mt-1 text-base font-semibold leading-7 text-foreground">{diagnosis.biggestBottleneck}</p>
+          </div>
+        </div>
+
+        {health ? (
+          <div className="mt-4 flex flex-wrap items-end gap-4">
+            <div>
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">SEO score</p>
+              <p className="mt-0.5 text-3xl font-semibold leading-none tabular-nums">
+                {health.score === null ? "—" : health.score}
+                <span className="text-sm font-normal text-muted-foreground">/100</span>
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <Chip tone="success">{n(health.pass)} passed</Chip>
+              <Chip tone={health.fail > 0 ? "warning" : "muted"}>{n(health.fail)} to improve</Chip>
+              <Chip tone="muted">{n(health.notObserved)} not observed</Chip>
+            </div>
+          </div>
+        ) : (
+          <p className="mt-3 text-xs leading-5 text-muted-foreground">No checks have been scored for this window yet.</p>
+        )}
+
+        {health?.sampled ? (
+          <p className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-2.5 text-[11px] leading-5 text-amber-700 dark:text-amber-300">
+            The analytics read hit its event cap. These numbers are a sampled floor, not an exact total.
+          </p>
+        ) : null}
+
+        <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
+          Observed findings and visitor numbers are kept apart from possible explanations. A technical issue is not proof of
+          a conversion problem.
+        </p>
+      </section>
+
+      {health ? (
+        <>
+          <BentoStatGroup
+            title="Checks"
+            items={[
+              { label: "Passed", value: n(health.pass) },
+              { label: "To improve", value: n(health.fail) },
+              { label: "Not observed", value: n(health.notObserved) },
+            ]}
+          />
+          <BentoStatGroup
+            title="Crawl & traffic"
+            items={[
+              { label: "Pages crawled", value: n(health.pagesCrawled) },
+              { label: "Sessions", value: n(health.sessions) },
+              { label: "Page views", value: n(health.pageViews) },
+            ]}
+          />
+          <BentoStatGroup
+            title="Audience"
+            items={[
+              {
+                label: "Visitors",
+                value: health.sessions > 0 ? n(diagnosis.analytics?.visitors ?? 0) : "—",
+              },
+              { label: "Exits", value: health.sessions > 0 ? n(diagnosis.analytics?.exits ?? 0) : "—" },
+              { label: "Exit rate", value: health.sessions > 0 ? pct(diagnosis.analytics?.exitRate ?? 0) : "—" },
+            ]}
+            hint={health.sessions > 0 ? undefined : "No sessions in this window, so exits cannot be measured."}
+          />
+          <BentoStatGroup
+            title="Conversion"
+            items={[
+              { label: "Conversion", value: pct(health.conversionRate) },
+              { label: "Window", value: `${health.windowDays}d` },
+            ]}
+            hint="Measured from recorded events, never estimated."
+          />
+        </>
+      ) : null}
+
+      <section className="min-w-0 rounded-2xl border border-border/80 bg-card p-3 sm:col-span-2 xl:col-span-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Search sample</p>
+          <p className="text-[10px] text-muted-foreground">A live sample of what search returns — not a rank.</p>
+        </div>
+        <div className="mt-2">
+          <SearchSample report={diagnosis} />
+        </div>
+      </section>
+
+      <section className="min-w-0 rounded-2xl border border-border/80 bg-card p-4 sm:col-span-2 xl:col-span-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <h3 className="text-sm font-semibold">Page-by-page diagnosis</h3>
+            <p className="text-xs text-muted-foreground">Ordered by impact, not by page name.</p>
+          </div>
+          {pages.length ? (
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter pages">
+              {DIAGNOSIS_PAGE_FILTERS.map((filter) => {
+                const pressed = pageFilter === filter.id
+                return (
+                  <button
+                    key={filter.id}
+                    type="button"
+                    onClick={() => setPageFilter(filter.id)}
+                    aria-pressed={pressed}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                      pressed
+                        ? "border-primary/50 bg-primary/10 text-foreground"
+                        : "border-border/80 bg-background text-muted-foreground hover:border-border hover:text-foreground",
+                    )}
+                  >
+                    {filter.label}
+                    <span className="font-mono text-[10px] tabular-nums text-muted-foreground">{counts[filter.id]}</span>
+                  </button>
+                )
+              })}
+            </div>
+          ) : null}
+        </div>
+
+        {pages.length === 0 ? (
+          <p className="mt-3 text-sm text-muted-foreground">
+            No page-level analytics or page-specific findings are available yet.
+          </p>
+        ) : visiblePages.length === 0 ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            No page matches this filter.
+            <button
+              type="button"
+              onClick={() => setPageFilter("all")}
+              className="font-medium text-primary hover:underline"
+            >
+              Show all pages
+            </button>
+          </div>
+        ) : (
+          <div className="mt-3 grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+            {visiblePages.map((page) => (
+              <PageDiagnosisCard key={page.path} page={page} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {diagnosis.siteWideFindings.length ? (
+        <section className="min-w-0 rounded-2xl border border-border/80 bg-card p-4 sm:col-span-2 xl:col-span-4">
+          <h3 className="text-sm font-semibold">Site-wide findings</h3>
+          <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
+            {diagnosis.siteWideFindings.map((finding) => (
+              <li key={finding.id} className="text-sm leading-6">
+                <span className="font-medium">{finding.label}</span>
+                {finding.observed ? <span className="text-muted-foreground"> — {finding.observed}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  )
+}
+
 function OpportunityCard({ opportunity, onRequest }: { opportunity: SeoOpportunity; onRequest: () => void }) {
   return (
-    <details className="group border-t border-border/60 py-3 first:border-0 first:pt-0">
+    <details className="group rounded-2xl border border-border/80 bg-background/40 p-3 transition-colors open:bg-background/70">
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2">
         <Chip tone={PRIORITY_TONE[opportunity.priority]}>{PRIORITY_LABEL[opportunity.priority]}</Chip>
         <Chip tone="muted">{OPPORTUNITY_CATEGORY_LABEL[opportunity.category]}</Chip>
@@ -1541,7 +1762,7 @@ export function SeoConversionJourney({
         <SectionCard
           icon={BarChart3}
           title="What is happening and what may be holding it back"
-          description="Observed findings and visitor numbers are separated from possible explanations. A technical issue is not treated as proof of a conversion problem."
+          description="One view of this window: the bottleneck, the numbers behind it, the live search sample and each page."
         >
           {!journey.diagnosis.available ? (
             <StageEmpty
@@ -1556,69 +1777,7 @@ export function SeoConversionJourney({
             />
           ) : (
             <div className="flex flex-col gap-5">
-              <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
-                <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-500" />
-                <div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Biggest bottleneck</p>
-                  <p className="mt-1 text-sm leading-6">{journey.diagnosis.biggestBottleneck}</p>
-                </div>
-              </div>
-
-              {journey.diagnosis.health ? (
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <MiniStat label="SEO score" value={journey.diagnosis.health.score === null ? "—" : `${journey.diagnosis.health.score}/100`} />
-                  <MiniStat label="Passed" value={n(journey.diagnosis.health.pass)} />
-                  <MiniStat label="To improve" value={n(journey.diagnosis.health.fail)} />
-                  <MiniStat label="Not observed" value={n(journey.diagnosis.health.notObserved)} />
-                  <MiniStat label="Pages crawled" value={n(journey.diagnosis.health.pagesCrawled)} />
-                  <MiniStat label="Sessions" value={n(journey.diagnosis.health.sessions)} />
-                  <MiniStat label="Visitors" value={journey.diagnosis.health.sessions > 0 ? n(journey.diagnosis.analytics?.visitors ?? 0) : "—"} />
-                  <MiniStat label="Page views" value={n(journey.diagnosis.health.pageViews)} />
-                  <MiniStat label="Exits" value={journey.diagnosis.health.sessions > 0 ? n(journey.diagnosis.analytics?.exits ?? 0) : "—"} />
-                  <MiniStat label="Exit rate" value={journey.diagnosis.health.sessions > 0 ? pct(journey.diagnosis.analytics?.exitRate ?? 0) : "—"} />
-                  <MiniStat label="Conversion" value={pct(journey.diagnosis.health.conversionRate)} />
-                </div>
-              ) : null}
-
-              {journey.diagnosis.health?.sampled ? (
-                <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-5 text-muted-foreground">
-                  The analytics read hit its event cap. The numbers are a sampled floor, not an exact total.
-                </p>
-              ) : null}
-
-              <SearchSample report={journey.diagnosis} />
-
-              <section className="border-t border-border/70 pt-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold">Page-by-page diagnosis</h3>
-                  <p className="text-xs text-muted-foreground">Ordered by impact, not by page name.</p>
-                </div>
-                {journey.diagnosis.pages.length ? (
-                  <div className="mt-2">
-                    {journey.diagnosis.pages.map((page) => (
-                      <PageDiagnosisCard key={page.path} page={page} />
-                    ))}
-                  </div>
-                ) : (
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    No page-level analytics or page-specific findings are available yet.
-                  </p>
-                )}
-              </section>
-
-              {journey.diagnosis.siteWideFindings.length ? (
-                <section className="rounded-xl border border-border/70 p-3">
-                  <h3 className="text-sm font-semibold">Site-wide findings</h3>
-                  <ul className="mt-2 flex flex-col gap-1">
-                    {journey.diagnosis.siteWideFindings.map((finding) => (
-                      <li key={finding.id} className="text-sm leading-6">
-                        <span className="font-medium">{finding.label}</span>
-                        {finding.observed ? <span className="text-muted-foreground"> — {finding.observed}</span> : null}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ) : null}
+              <SeoDiagnosisPanel diagnosis={journey.diagnosis} />
 
               <StageFooter
                 next={nextStageFor("diagnose")}
