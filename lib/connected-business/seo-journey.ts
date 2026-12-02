@@ -196,9 +196,10 @@ export interface SeoStageAccess {
 }
 
 /**
- * The journey is forward-only until every stage is complete. A finished stage
- * is marked complete and cannot be reopened while work remains; once all
- * stages are done the completed stages unlock for review.
+ * You can always go back. Forward movement stays gated: only the next step may
+ * be opened, and moving to it marks the current one complete. An earlier step
+ * — or one completed earlier — reopens for review without completing anything,
+ * so a founder can revisit the evidence, fix an answer or re-run a step.
  */
 export function seoStageAccess(input: {
   stages: SeoJourneyStage[]
@@ -214,27 +215,12 @@ export function seoStageAccess(input: {
   }
   if (input.id === input.active) return { selectable: true, completesActive: false }
 
-  const allCompleted = input.stages.every((candidate) => input.completed.has(candidate.id))
-  if (allCompleted) {
-    return input.completed.has(input.id)
-      ? { selectable: true, completesActive: false }
-      : { selectable: false, completesActive: false, reason: "Complete this stage before reviewing the journey." }
-  }
-
-  if (input.completed.has(input.id)) {
-    return {
-      selectable: false,
-      completesActive: false,
-      reason: "Completed stages unlock for review after you finish all stages.",
-    }
-  }
-
   const activeIndex = input.stages.findIndex((candidate) => candidate.id === input.active)
+
+  if (index < activeIndex) return { selectable: true, completesActive: false }
+  if (input.completed.has(input.id)) return { selectable: true, completesActive: false }
   if (index === activeIndex + 1) return { selectable: true, completesActive: true }
-  if (index > activeIndex) {
-    return { selectable: false, completesActive: false, reason: "Finish the current stage first." }
-  }
-  return { selectable: false, completesActive: false, reason: "This stage is already behind you." }
+  return { selectable: false, completesActive: false, reason: "Finish the current stage first." }
 }
 
 export type UnderstandingFreshness =

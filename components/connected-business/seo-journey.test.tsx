@@ -214,6 +214,43 @@ describe("SeoConversionJourney", () => {
     expect(html).toContain(">1</span>")
   })
 
+  it("keeps the earlier steps open so a founder can go back", () => {
+    const journey = buildSeoJourney({
+      businessId: "biz_1",
+      hostname: "example.com",
+      verified: true,
+      reading,
+      assessment,
+      auditStatus: "completed",
+      report: null,
+      analysis,
+      analytics: emptyProductSummary(30),
+      auditEnabled: true,
+      auditReady: true,
+    })
+    const html = renderToStaticMarkup(
+      <SeoConversionJourney
+        businessId="biz_1"
+        journey={journey}
+        reading={reading}
+        assessment={assessment}
+        auditPanel={{ enabled: true, ready: true, notReadyMessage: "", cost: 10, available: 100, latest: null }}
+      />,
+    )
+
+    const steps = html.split("<button").slice(1)
+    const stepButton = (hint: string) => steps.find((step) => step.includes(hint))
+
+    // The earlier step is reachable, so the founder can go back.
+    const discover = stepButton("Evidence &amp; crawl")
+    expect(discover).toBeDefined()
+    expect(discover).not.toContain("disabled")
+
+    // A later step with no evidence behind it stays closed.
+    const opportunities = stepButton("Supported by evidence")
+    expect(opportunities).toContain("disabled")
+  })
+
   it("shows the raw AI reply when it could not be parsed into the strict report", () => {
     const analytics = emptyProductSummary(30)
     const raw = "The homepage has no title. Add a clear title and a meta description before re-running the crawl."

@@ -168,7 +168,18 @@ function input(overrides: Partial<SeoJourneyInput> = {}): SeoJourneyInput {
 const stages: SeoJourneyStage[] = SEO_JOURNEY_STAGES.map((stage) => ({ ...stage, available: true, summary: "" }))
 
 describe("seoStageAccess", () => {
-  it("keeps a completed stage closed while the journey is unfinished", () => {
+  it("lets the founder go back to an earlier stage", () => {
+    const access = seoStageAccess({
+      stages,
+      active: "diagnose",
+      completed: new Set(["discover", "understand"]),
+      id: "discover",
+    })
+
+    expect(access).toEqual({ selectable: true, completesActive: false })
+  })
+
+  it("reopens an earlier completed stage without completing anything", () => {
     const access = seoStageAccess({
       stages,
       active: "understand",
@@ -176,8 +187,18 @@ describe("seoStageAccess", () => {
       id: "discover",
     })
 
-    expect(access.selectable).toBe(false)
-    expect(access.reason).toContain("unlock for review")
+    expect(access).toEqual({ selectable: true, completesActive: false })
+  })
+
+  it("reopens a completed step that sits ahead of the active one", () => {
+    const access = seoStageAccess({
+      stages,
+      active: "diagnose",
+      completed: new Set(["suggestions"]),
+      id: "suggestions",
+    })
+
+    expect(access).toEqual({ selectable: true, completesActive: false })
   })
 
   it("opens the next stage and marks the active one complete", () => {
