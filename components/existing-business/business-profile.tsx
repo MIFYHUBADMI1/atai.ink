@@ -635,7 +635,7 @@ function AssessmentStep({
       <div className="flex flex-col gap-5">
         <AssessmentReport assessment={assessment.result} onShowReading={onShowReading} />
         <div className="flex flex-wrap items-center gap-3">
-          <Button
+          <Button loading={busy !== null}
             type="button"
             variant="outline"
             onClick={() => onStart("reassess")}
@@ -674,7 +674,7 @@ function AssessmentStep({
         />
       ) : (
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" onClick={() => onStart()} disabled={busy !== null || blocked}>
+          <Button loading={busy !== null} type="button" onClick={() => onStart()} disabled={busy !== null || blocked}>
             {busy === "retry" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
             {assessment.status === "failed" ? "Try again" : "Write my first read"}
           </Button>

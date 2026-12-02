@@ -356,7 +356,7 @@ function AnalyticsDialog({
           <DialogFooter className="mx-0 mb-0">
             {completed ? (
               canUnmark ? (
-                <Button
+                <Button loading={busy}
                   type="button"
                   variant="outline"
                   onClick={unmarkComplete}
@@ -373,7 +373,7 @@ function AnalyticsDialog({
                 </Button>
               )
             ) : (
-              <Button type="button" onClick={markComplete} disabled={busy} className="w-full sm:w-auto">
+              <Button loading={busy} type="button" onClick={markComplete} disabled={busy} className="w-full sm:w-auto">
                 {busy ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}
                 {busy ? "Marking…" : "Mark step complete"}
               </Button>
@@ -479,7 +479,7 @@ await atai.analytics.track({
             It names every file, command and field. The short version is below if you would rather do it yourself.
           </p>
         </div>
-        <Button type="button" variant="outline" onClick={onDownload} disabled={generating} className="shrink-0">
+        <Button loading={generating} type="button" variant="outline" onClick={onDownload} disabled={generating} className="shrink-0">
           {generating ? (
             <Loader2 className="mr-2 size-4 animate-spin" aria-hidden />
           ) : (

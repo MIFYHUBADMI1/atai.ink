@@ -215,7 +215,7 @@ function CredentialRow({
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2 sm:pl-3">
           {!generated ? (
-            <Button type="button" size="sm" onClick={onGenerate} disabled={busy}>
+            <Button loading={busy} type="button" size="sm" onClick={onGenerate} disabled={busy}>
               {busy ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}
               {generateLabel}
             </Button>

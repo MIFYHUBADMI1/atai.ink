@@ -569,7 +569,7 @@ export function ExistingBusinessWizard({ objectives }: { objectives: WizardObjec
         ) : null}
 
         <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <Button
+          <Button loading={busy}
             type="button"
             variant="outline"
             onClick={() => (step === 0 ? router.push("/new") : goTo(step - 1))}
@@ -593,7 +593,7 @@ export function ExistingBusinessWizard({ objectives }: { objectives: WizardObjec
                 <ArrowRight className="size-4" />
               </Button>
             ) : (
-              <Button type="button" onClick={submit} disabled={busy || !hasRealSource} className="h-10">
+              <Button loading={busy} type="button" onClick={submit} disabled={busy || !hasRealSource} className="h-10">
                 {busy ? <Loader2 className="size-4 animate-spin" /> : <PlugZap className="size-4" />}
                 {busy ? "Connecting your business…" : "Connect my business"}
               </Button>

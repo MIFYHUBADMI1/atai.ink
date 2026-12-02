@@ -28,7 +28,7 @@ export function SdkSetupCard({
       title="Install the SDK with your coding agent"
       description="One file, written for an AI coding agent, that installs the Atai SDK in your application and wires the tracking Atai needs to advise you. Add the two keys after the agent finishes."
       actions={
-        <Button type="button" onClick={onDownload} disabled={generating}>
+        <Button loading={generating} type="button" onClick={onDownload} disabled={generating}>
           {generating ? (
             <Loader2 className="mr-2 size-4 animate-spin" aria-hidden />
           ) : (

@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { Check, Copy, Download, KeyRound, Loader2, RefreshCw, ShieldCheck } from "lucide-react"
+import { Check, Copy, Download, KeyRound, RefreshCw, ShieldCheck } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { CopyField } from "@/components/connected-business/copy-field"
@@ -134,8 +134,8 @@ export function ConnectionCard({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" onClick={issueGuide} disabled={busy !== null}>
-          {busy === "download" ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+        <Button loading={busy === "download"} type="button" onClick={issueGuide} disabled={busy !== null}>
+          <Download className="size-4" />
           {connection.guideIssuedAt ? "Reissue key & download guide" : "Issue key & download guide"}
         </Button>
         <Link
@@ -146,8 +146,7 @@ export function ConnectionCard({
           {runtimeLink?.label ?? "Runtime keys & usage"}
         </Link>
         {connection.status === "verified" || connection.status === "stale" ? (
-          <Button type="button" variant="ghost" onClick={disconnect} disabled={busy !== null}>
-            {busy === "disconnect" ? <Loader2 className="size-4 animate-spin" /> : null}
+          <Button loading={busy === "disconnect"} type="button" variant="ghost" onClick={disconnect} disabled={busy !== null}>
             Disconnect
           </Button>
         ) : null}
@@ -192,8 +191,8 @@ export function ConnectionCard({
       {connected ? null : (
         <div className="flex flex-col gap-2 rounded-xl border border-border/70 bg-background/60 px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" onClick={checkNow} disabled={busy !== null}>
-              {busy === "check" ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+            <Button loading={busy === "check"} type="button" variant="outline" onClick={checkNow} disabled={busy !== null}>
+              <RefreshCw className="size-4" />
               Check now
             </Button>
             <p className="text-[11px] leading-relaxed text-muted-foreground">

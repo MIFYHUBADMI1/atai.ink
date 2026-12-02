@@ -190,7 +190,7 @@ export function VerificationGuideDialog({
           <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
             Close
           </Button>
-          <Button type="button" onClick={onCheck} disabled={checking} className="w-full gap-1.5 sm:w-auto">
+          <Button loading={checking} type="button" onClick={onCheck} disabled={checking} className="w-full gap-1.5 sm:w-auto">
             <ShieldCheck className="size-4 shrink-0" />
             Check my website
             <ArrowRight className="size-4 shrink-0" />

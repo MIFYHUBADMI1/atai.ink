@@ -209,7 +209,7 @@ export function PlanChat({
           placeholder="What should we work on next?"
           className="min-h-[2.75rem] w-full resize-y rounded-xl border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         />
-        <Button type="button" onClick={() => void send()} disabled={busy || draft.trim().length === 0} className="shrink-0">
+        <Button loading={busy} type="button" onClick={() => void send()} disabled={busy || draft.trim().length === 0} className="shrink-0">
           <Send className="mr-2 size-4" aria-hidden />
           {busy ? "Thinking…" : "Send"}
         </Button>

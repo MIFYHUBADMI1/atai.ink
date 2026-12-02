@@ -1,31 +1,46 @@
 "use client"
 
-import { Loader2 } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 import type { ComponentProps } from "react"
 
 import { Button } from "@/components/ui/button"
 
+type LoadingButtonProps = ComponentProps<typeof Button> & {
+  /** Force the loading state, for a caller that already tracks it. */
+  loading?: boolean
+}
+
 /**
- * A button that says it was clicked. `loading` swaps the leading icon for a
- * spinner, disables the control and marks it busy for assistive tech, so a
- * slow request never looks like a dead button.
+ * A `Button` that tracks its own async work. When `onClick` returns a promise
+ * the button shows a spinner and disables itself until it settles, so a slow
+ * request never looks like a dead button and a second click cannot fire a
+ * second request. Synchronous handlers behave exactly like `Button`.
  */
-export function LoadingButton({
-  loading = false,
-  loadingLabel,
-  children,
-  disabled,
-  ...props
-}: ComponentProps<typeof Button> & { loading?: boolean; loadingLabel?: string }) {
-  return (
-    <Button
-      {...props}
-      disabled={disabled || loading}
-      aria-busy={loading || undefined}
-      data-loading={loading ? "true" : undefined}
-    >
-      {loading ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
-      {loading && loadingLabel ? loadingLabel : children}
-    </Button>
-  )
+export function LoadingButton({ loading: loadingProp = false, onClick, ...props }: LoadingButtonProps) {
+  const [pending, setPending] = useState(false)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  const loading = loadingProp || pending
+
+  async function handleClick(event: Parameters<NonNullable<ComponentProps<typeof Button>["onClick"]>>[0]) {
+    if (loading) {
+      event.preventDefault()
+      return
+    }
+    const result = onClick?.(event) as unknown
+    if (!result || typeof (result as Promise<unknown>).then !== "function") return
+    setPending(true)
+    try {
+      await result
+    } finally {
+      if (mounted.current) setPending(false)
+    }
+  }
+
+  return <Button {...props} loading={loading} onClick={handleClick} />
 }

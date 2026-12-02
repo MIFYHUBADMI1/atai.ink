@@ -352,7 +352,7 @@ function ActionHub({
                 <Wand2 className="size-3.5" aria-hidden />
                 Generate
               </LoadingButton>
-              <Button type="button" size="sm" variant="ghost" onClick={onClearDraft} disabled={busy}>
+              <Button loading={busy} type="button" size="sm" variant="ghost" onClick={onClearDraft} disabled={busy}>
                 Cancel
               </Button>
             </div>

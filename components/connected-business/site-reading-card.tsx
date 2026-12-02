@@ -126,7 +126,7 @@ export function SiteReadingCard({
       actions={
         <>
           {pages.length > 0 ? <Chip>{pages.length} page{pages.length === 1 ? "" : "s"}</Chip> : null}
-          <Button type="button" variant="outline" size="sm" onClick={reread} disabled={busy}>
+          <Button loading={busy} type="button" variant="outline" size="sm" onClick={reread} disabled={busy}>
             <RefreshCw className={busy ? "mr-2 size-3.5 animate-spin" : "mr-2 size-3.5"} aria-hidden />
             {busy ? "Starting…" : "Read again"}
           </Button>

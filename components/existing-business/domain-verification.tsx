@@ -9,7 +9,6 @@ import {
   ExternalLink,
   Globe,
   ListChecks,
-  Loader2,
   RefreshCw,
   ShieldCheck,
   Trash2,
@@ -241,8 +240,8 @@ export function DomainVerification({
               describe this site — nothing else on it changes.
             </p>
             <div>
-              <Button type="button" onClick={() => register(defaultUrl)} disabled={busy === "register"}>
-                {busy === "register" ? <Loader2 className="size-4 animate-spin" /> : <Globe className="size-4" />}
+              <Button loading={busy === "register"} type="button" onClick={() => register(defaultUrl)} disabled={busy === "register"}>
+                <Globe className="size-4" />
                 Verify this address
               </Button>
             </div>
@@ -267,7 +266,7 @@ export function DomainVerification({
                     aria-label="A different website address to verify"
                     className="sm:flex-1"
                   />
-                  <Button type="button" variant="outline" onClick={() => register()} disabled={busy === "register"}>
+                  <Button loading={busy === "register"} type="button" variant="outline" onClick={() => register()} disabled={busy === "register"}>
                     Verify this address instead
                   </Button>
                 </div>
@@ -287,8 +286,8 @@ export function DomainVerification({
                 maxLength={500}
                 className="sm:flex-1"
               />
-              <Button type="button" onClick={() => register()} disabled={busy === "register"}>
-                {busy === "register" ? <Loader2 className="size-4 animate-spin" /> : <Globe className="size-4" />}
+              <Button loading={busy === "register"} type="button" onClick={() => register()} disabled={busy === "register"}>
+                <Globe className="size-4" />
                 Start verification
               </Button>
             </div>
@@ -368,18 +367,14 @@ export function DomainVerification({
                   <span className="text-[11px] text-muted-foreground">{STATUS_LABEL[domain.status]}</span>
                   <span className="ml-auto flex flex-wrap items-center gap-1.5">
                     {stale ? (
-                      <Button
+                      <Button loading={busy === `regen-${domain.id}`}
                         type="button"
                         size="sm"
                         variant="outline"
                         onClick={() => regenerate(domain)}
                         disabled={busy === `regen-${domain.id}`}
                       >
-                        {busy === `regen-${domain.id}` ? (
-                          <Loader2 className="size-3.5 animate-spin" />
-                        ) : (
-                          <RefreshCw className="size-3.5" />
-                        )}
+                        <RefreshCw className="size-3.5" />
                         New challenge
                       </Button>
                     ) : (
@@ -492,7 +487,7 @@ export function DomainVerification({
                 {/* A redirect that leaves the site is not a dead end: the address
                     that answered is the one worth proving. */}
                 {domain.lastFailure.hostname ? (
-                  <Button
+                  <Button loading={busy === "register"}
                     type="button"
                     size="sm"
                     variant="outline"
@@ -627,19 +622,19 @@ export function DomainVerification({
 
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {canCheck ? (
-                <Button type="button" size="sm" onClick={() => verify(domain)} disabled={busy === `verify-${domain.id}`}>
-                  {busy === `verify-${domain.id}` ? <Loader2 className="size-3.5 animate-spin" /> : <ShieldCheck className="size-3.5" />}
+                <Button loading={busy === `verify-${domain.id}`} type="button" size="sm" onClick={() => verify(domain)} disabled={busy === `verify-${domain.id}`}>
+                  <ShieldCheck className="size-3.5" />
                   {domain.status === "verified" ? "Re-check ownership" : "Check my website"}
                 </Button>
               ) : null}
-              <Button
+              <Button loading={busy === `regen-${domain.id}`}
                 type="button"
                 size="sm"
                 variant="outline"
                 onClick={() => regenerate(domain)}
                 disabled={busy === `regen-${domain.id}`}
               >
-                {busy === `regen-${domain.id}` ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+                <RefreshCw className="size-3.5" />
                 New challenge
               </Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => setReleaseTargets([domain])}>

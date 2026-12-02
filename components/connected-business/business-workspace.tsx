@@ -430,7 +430,7 @@ function Applications({
               <Input id="app-path" value={basePath} onChange={(event) => setBasePath(event.target.value)} placeholder="/shop" />
             </div>
             <div className="sm:col-span-2">
-              <Button type="submit" disabled={busy}>
+              <Button loading={busy} type="submit" disabled={busy}>
                 <Plus className="mr-2 h-4 w-4" />
                 Connect application
               </Button>
@@ -583,7 +583,7 @@ function People({
               </div>
             ) : null}
             <div className="sm:col-span-2">
-              <Button type="submit" disabled={busy}>
+              <Button loading={busy} type="submit" disabled={busy}>
                 <Plus className="mr-2 h-4 w-4" />
                 Add person
               </Button>
@@ -669,7 +669,7 @@ function Settings({
                 required
               />
             </div>
-            <Button type="submit" disabled={busy || archived || name.trim() === business.name}>
+            <Button loading={busy} type="submit" disabled={busy || archived || name.trim() === business.name}>
               Save
             </Button>
           </form>
@@ -688,7 +688,7 @@ function Settings({
           </p>
           <Separator />
           {archived ? (
-            <Button variant="outline" onClick={restore} disabled={busy}>
+            <Button loading={busy} variant="outline" onClick={restore} disabled={busy}>
               Restore business
             </Button>
           ) : confirming ? (

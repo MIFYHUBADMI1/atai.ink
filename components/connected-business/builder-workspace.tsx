@@ -23,6 +23,7 @@ import {
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { LoadingButton } from "@/components/ui/loading-button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -318,7 +319,7 @@ export function LovableSetup({
       {error ? <p className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">{error}</p> : null}
 
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" onClick={onStart} disabled={saving || !clientId.trim()}>
+        <Button loading={saving} type="button" size="sm" onClick={onStart} disabled={saving || !clientId.trim()}>
           {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
           Continue to Lovable
         </Button>
@@ -514,7 +515,7 @@ function ProviderConnectionDialog({
           </p>
         </div>
         {githubConnected ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => void loadRepositories()} disabled={loadingRepos}>
+          <Button loading={loadingRepos} type="button" variant="outline" size="sm" onClick={() => void loadRepositories()} disabled={loadingRepos}>
             {loadingRepos ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
             Load my repositories
           </Button>
@@ -604,7 +605,7 @@ function ProviderConnectionDialog({
                   : "Choose the project Atai may send implementation work to."}
               </p>
             </div>
-            <Button type="button" variant="outline" size="sm" onClick={() => void loadLovableProjects()} disabled={loadingLovable}>
+            <Button loading={loadingLovable} type="button" variant="outline" size="sm" onClick={() => void loadLovableProjects()} disabled={loadingLovable}>
               {loadingLovable ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
               {connection.lovableProjectId ? "Change project" : "Choose project"}
             </Button>
@@ -626,12 +627,12 @@ function ProviderConnectionDialog({
       ) : null}
 
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={() => void updateSetting({ isDefault: !connection.isDefault })} disabled={saving}>
+        <LoadingButton type="button" variant="outline" size="sm" onClick={() => updateSetting({ isDefault: !connection.isDefault })} disabled={saving}>
           {connection.isDefault ? "Default target" : "Make default"}
-        </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => void updateSetting({ autopilot: !connection.autopilot })} disabled={saving}>
+        </LoadingButton>
+        <LoadingButton type="button" variant="outline" size="sm" onClick={() => updateSetting({ autopilot: !connection.autopilot })} disabled={saving}>
           Autopilot {connection.autopilot ? "on" : "off"}
-        </Button>
+        </LoadingButton>
       </div>
 
       {connection.lastError ? (
@@ -644,7 +645,7 @@ function ProviderConnectionDialog({
           Atai writes the brief first. You review and approve it before anything leaves Atai.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button type="button" size="sm" onClick={() => void onCreateTask(connection.id)} disabled={busy || needsLovableProject}>
+          <Button loading={busy} type="button" size="sm" onClick={() => void onCreateTask(connection.id)} disabled={busy || needsLovableProject}>
             {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
             {needsLovableProject ? "Choose a Lovable project first" : "Create implementation task"}
             {!needsLovableProject ? <span className="ml-1 font-mono text-[10px] opacity-70">{costs.promptCost} cr</span> : null}
@@ -659,10 +660,10 @@ function ProviderConnectionDialog({
       </div>
 
       <div className="flex justify-end">
-        <Button type="button" variant="outline" size="sm" onClick={() => void disconnect()} disabled={saving}>
-          {saving ? <Loader2 className="size-3.5 animate-spin" /> : <X className="size-3.5" />}
+        <LoadingButton type="button" variant="outline" size="sm" onClick={() => disconnect()} disabled={saving}>
+          <X className="size-3.5" />
           Disconnect {meta.label}
-        </Button>
+        </LoadingButton>
       </div>
     </div>
   ) : null
@@ -742,7 +743,7 @@ function ProviderConnectionDialog({
           ) : null}
           {error ? <p className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-xs leading-5 text-destructive">{error}</p> : null}
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" onClick={() => void connect()} disabled={saving || !canConnect}>
+            <Button loading={saving} type="button" size="sm" onClick={() => void connect()} disabled={saving || !canConnect}>
               {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
               Connect {meta.label}
             </Button>
@@ -1230,9 +1231,18 @@ const TaskRow = memo(function TaskRow({
 }) {
   const meta = PROVIDER_META[task.provider]
   const [followUp, setFollowUp] = useState("")
+  const [pendingAction, setPendingAction] = useState<string | null>(null)
   const [followUpOpen, setFollowUpOpen] = useState(false)
   const [briefOpen, setBriefOpen] = useState(false)
   const [history, setHistory] = useState<Array<{ id: string; eventType: string; newStatus: string; createdAt: number; actorId: string }> | null>(null)
+
+  // Only the button that was clicked spins; the others stay readable.
+  function run(action: "approve" | "dispatch" | "complete" | "retry" | "cancel" | "refresh") {
+    setPendingAction(action)
+    const work =
+      action === "refresh" ? onRefresh(task.id) : onAction(task.id, action)
+    return work.finally(() => setPendingAction(null))
+  }
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState(false)
 
@@ -1339,21 +1349,21 @@ const TaskRow = memo(function TaskRow({
       </details>
       <div className="flex flex-wrap gap-2">
         {task.status === "awaiting_review" ? (
-          <Button type="button" size="sm" onClick={() => void onAction(task.id, "approve")} disabled={working}>
-            {working ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+          <Button loading={pendingAction === "approve"} type="button" size="sm" onClick={() => void run("approve")} disabled={working}>
+            <Check className="size-3.5" />
             Approve
           </Button>
         ) : null}
         {task.status === "approved" ? (
-          <Button type="button" size="sm" onClick={() => void onAction(task.id, "dispatch")} disabled={working}>
-            {working ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
+          <Button loading={pendingAction === "dispatch"} type="button" size="sm" onClick={() => void run("dispatch")} disabled={working}>
+            <Send className="size-3.5" />
             Dispatch
             <span className="ml-1 font-mono text-[10px] opacity-70">{taskCost} cr</span>
           </Button>
         ) : null}
         {["dispatched", "agent_working", "awaiting_input", "awaiting_change_review"].includes(task.status) ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => void onRefresh(task.id)} disabled={working}>
-            {working ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+          <Button loading={pendingAction === "refresh"} type="button" variant="outline" size="sm" onClick={() => void run("refresh")} disabled={working}>
+            <RefreshCw className="size-3.5" />
             Refresh status
           </Button>
         ) : null}
@@ -1363,19 +1373,19 @@ const TaskRow = memo(function TaskRow({
           </Button>
         ) : null}
         {task.status === "awaiting_change_review" || (task.status === "dispatched" && task.dispatchKind !== "direct") ? (
-          <Button type="button" size="sm" onClick={() => void onAction(task.id, "complete")} disabled={working}>
-            {working ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+          <Button loading={pendingAction === "complete"} type="button" size="sm" onClick={() => void run("complete")} disabled={working}>
+            <Check className="size-3.5" />
             Mark complete
           </Button>
         ) : null}
         {task.status === "failed" ? (
-          <Button type="button" size="sm" onClick={() => void onAction(task.id, "retry")} disabled={working}>
-            {working ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+          <Button loading={pendingAction === "retry"} type="button" size="sm" onClick={() => void run("retry")} disabled={working}>
+            <RefreshCw className="size-3.5" />
             Prepare retry
           </Button>
         ) : null}
         {["awaiting_review", "approved"].includes(task.status) ? (
-          <Button type="button" variant="ghost" size="sm" onClick={() => void onAction(task.id, "cancel")} disabled={working}>
+          <Button loading={pendingAction === "cancel"} type="button" variant="ghost" size="sm" onClick={() => void run("cancel")} disabled={working}>
             Cancel
           </Button>
         ) : null}

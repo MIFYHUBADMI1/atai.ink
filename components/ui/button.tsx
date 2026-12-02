@@ -1,6 +1,7 @@
 import { isValidElement } from "react"
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
+import { Loader2 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
@@ -46,17 +47,39 @@ function Button({
   variant = "default",
   size = "default",
   nativeButton,
+  loading = false,
+  loadingLabel,
+  disabled,
+  children,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: ButtonPrimitive.Props &
+  VariantProps<typeof buttonVariants> & {
+    /** Shows a centred spinner, keeps the label in place for layout
+     * stability, and disables the control so a double click cannot fire
+     * twice. Presentational: pass your own pending state, or use
+     * `LoadingButton` for automatic async `onClick` tracking. */
+    loading?: boolean
+    /** Announced (and used as the accessible name) while `loading`. The
+     * visible label is kept in place — invisible, not removed — so the
+     * button keeps its width and the row does not jump. */
+    loadingLabel?: string
+  }) {
   const renderElement = props.render
   const renderIsNativeButton = isValidElement(renderElement) && renderElement.type === "button"
   return (
     <ButtonPrimitive
       data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
+      data-loading={loading ? "true" : undefined}
+      aria-busy={loading || undefined}
+      aria-label={loading && loadingLabel ? loadingLabel : undefined}
+      disabled={disabled || loading}
+      className={cn(buttonVariants({ variant, size, className }), loading && "relative")}
       nativeButton={nativeButton ?? (renderElement ? renderIsNativeButton : undefined)}
       {...props}
-    />
+    >
+      <span className={cn("inline-flex min-w-0 items-center gap-1.5", loading && "invisible")}>{children}</span>
+      {loading ? <Loader2 className="pointer-events-none absolute size-3.5 animate-spin" aria-hidden /> : null}
+    </ButtonPrimitive>
   )
 }
 
