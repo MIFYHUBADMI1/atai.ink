@@ -126,3 +126,9 @@ export function compactChatHistory(
       }
     })
 }
+
+/** The one download address for a window's fix brief — the prompt, the panel
+ * and the route all use this shape, so a link the model writes always works. */
+export function analyticsBriefUrl(businessId: string, windowDays: number): string {
+  return `/api/businesses/${encodeURIComponent(businessId)}/analytics/brief?windowDays=${Math.max(1, Math.round(windowDays))}`
+}

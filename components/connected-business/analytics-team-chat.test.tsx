@@ -31,6 +31,7 @@ function renderPanel(overrides: Partial<Parameters<typeof AnalyticsTeamPanelView
       error={null}
       starters={starters}
       worklogSteps={worklogSteps}
+      briefHref="/api/businesses/biz_1/analytics/brief?windowDays=30"
       onDraft={noop}
       onSend={noop}
       onStop={noop}
@@ -65,6 +66,8 @@ describe("AnalyticsTeamPanelView", () => {
 
     expect(html).toContain("20 credits / message · Grounded in live data")
     expect(html).toContain("Ask the Analytics Team")
+    expect(html).toContain('href="/api/businesses/biz_1/analytics/brief?windowDays=30"')
+    expect(html).toContain("Download fix brief")
   })
 
   it("renders a user bubble and a markdown reply with a copy action", () => {

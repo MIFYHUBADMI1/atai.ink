@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
 import {
   ANALYTICS_CHAT_CREDITS,
+  analyticsBriefUrl,
   analyticsStarterQuestions,
   analyticsTeamSnapshotLabel,
   buildAnalyticsTeamWorklogSteps,
@@ -35,6 +36,8 @@ export interface AnalyticsTeamPanelViewProps {
   error: string | null
   starters: AnalyticsStarterQuestion[]
   worklogSteps: AnalyticsWorklogStep[]
+  /** Business-addressed download for the same snapshot the panel quotes. */
+  briefHref: string
   onDraft: (value: string) => void
   onSend: () => void
   onStop: () => void
@@ -251,9 +254,18 @@ export function AnalyticsTeamPanelView(props: AnalyticsTeamPanelViewProps) {
             </Button>
           )}
         </div>
-        <p className="mt-1.5 px-1 text-[11px] text-muted-foreground">
-          {ANALYTICS_CHAT_CREDITS} credits / message · Grounded in live data
-        </p>
+        <div className="mt-1.5 flex items-center justify-between gap-3 px-1 text-[11px] text-muted-foreground">
+          <p>
+            {ANALYTICS_CHAT_CREDITS} credits / message · Grounded in live data
+          </p>
+          <a
+            href={props.briefHref}
+            download
+            className="shrink-0 font-medium text-foreground/80 underline-offset-2 hover:text-foreground hover:underline"
+          >
+            Download fix brief
+          </a>
+        </div>
       </div>
     </div>
   )
@@ -497,6 +509,7 @@ export function AnalyticsTeamChat({
             error={error}
             starters={starters}
             worklogSteps={worklogSteps}
+            briefHref={analyticsBriefUrl(businessId, summary.windowDays)}
             onDraft={setDraft}
             onSend={() => void send(draft)}
             onStop={() => {

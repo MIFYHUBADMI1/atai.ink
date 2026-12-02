@@ -41,6 +41,7 @@ describe("buildAnalyticsTeamGrounding", () => {
       hostname: "study.atai.ink",
       windowDays: 30,
       summary,
+      briefUrl: "/api/businesses/biz_1/analytics/brief?windowDays=30",
     })
 
     expect(grounding.system).toContain("Analytics Team")
@@ -52,6 +53,20 @@ describe("buildAnalyticsTeamGrounding", () => {
 
     expect(grounding.system).not.toMatch(/visitorId|userId|sessionId/)
     expect(grounding.system).not.toContain("@")
+  })
+
+  it("teaches the download handoff with the exact link", () => {
+    const grounding = buildAnalyticsTeamGrounding({
+      businessName: "Study",
+      hostname: "study.atai.ink",
+      windowDays: 30,
+      summary,
+      briefUrl: "/api/businesses/biz_1/analytics/brief?windowDays=30",
+    })
+
+    expect(grounding.system).toContain("[Download the fix brief](/api/businesses/biz_1/analytics/brief?windowDays=30)")
+    expect(grounding.system).toContain("AI coding agent")
+    expect(grounding.system).toContain("never invent")
   })
 
   it("points wider business questions at the co-founder", () => {

@@ -6,7 +6,7 @@ import { z } from "zod"
 
 import { withAiProtection } from "@/lib/api/ai-protection"
 import { fail, failInsufficientCredits, handleRouteError } from "@/lib/api/respond"
-import { ANALYTICS_CHAT_CREDITS } from "@/lib/analytics/product/team-chat"
+import { ANALYTICS_CHAT_CREDITS, analyticsBriefUrl } from "@/lib/analytics/product/team-chat"
 import { getProductAnalytics } from "@/lib/analytics/product/service"
 import { requireUser } from "@/lib/auth/session"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
@@ -195,6 +195,7 @@ async function post(req: NextRequest, context: { params: Promise<{ businessId: s
       hostname,
       windowDays,
       summary,
+      briefUrl: analyticsBriefUrl(businessId, windowDays),
     })
 
     const charge = await chargeAnalyticsTeamMessage({

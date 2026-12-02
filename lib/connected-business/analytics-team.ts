@@ -6,7 +6,7 @@ import { ANALYTICS_CHAT_CREDITS } from "@/lib/analytics/product/team-chat"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
 import { consumeCredits, getAvailableCredits, grantCredits } from "@/lib/billing/credit-service"
 import { ANALYTICS_CHAT_MODEL } from "@/lib/analytics/product/team-chat"
-import { buildAnalyticsFixBrief } from "@/lib/connected-business/analytics-fix-brief"
+import { analyticsFixBriefFilename, buildAnalyticsFixBrief } from "@/lib/connected-business/analytics-fix-brief"
 import { logger } from "@/lib/logging/logger"
 
 /**
@@ -43,6 +43,8 @@ export function buildAnalyticsTeamGrounding(input: {
   hostname: string | null
   windowDays: number
   summary: ProductSummary
+  /** Business-addressed download for this exact snapshot, when the route has one. */
+  briefUrl?: string
 }): AnalyticsTeamGrounding {
   const confidence = confidenceView(input.summary)
   const brief = buildAnalyticsFixBrief({
@@ -67,6 +69,13 @@ export function buildAnalyticsTeamGrounding(input: {
     ...(confidence.caveats.length > 0 ? [`- Caveats: ${confidence.caveats.join(" ")}`] : []),
     "- Keep answers short and structured: a one-line verdict, then at most four bullets, each naming the page or element in backticks.",
     "- Scope: clicks, pages, exits, funnels, forms, scroll, devices, channels, referrers and conversions. For strategy, pricing, positioning, plans, builds, money or anything about the wider business, say the founder's AI co-founder knows the whole business and point them to \"Ask your AI co-founder\" — do not guess.",
+    ...(input.briefUrl
+      ? [
+          "- Fixing the page: this snapshot is also a fix brief written for an AI coding agent (the builder connected to this business). Downloading it and handing it to that agent is how the page gets fixed; the next window shows whether it worked.",
+          `- When the founder should act, offer the download as this exact markdown link: [Download the fix brief](${input.briefUrl}) — never invent, shorten, rewrite or add query parameters to that URL, and use it at most once per answer.`,
+          "- Offer the link when you recommend a change, and whenever asked to download, export, share or send the brief to an agent.",
+        ]
+      : []),
     "",
     "Snapshot (aggregate, PII-free):",
     brief,
@@ -79,6 +88,9 @@ export function buildAnalyticsTeamGrounding(input: {
     confidenceDetail: confidence.detail,
   }
 }
+
+/** Filename for the downloaded brief; exported so the route and the panel agree. */
+export const buildAnalyticsFixBriefFilename = analyticsFixBriefFilename
 
 export interface AnalyticsChargeOutcome {
   ok: boolean
