@@ -2,7 +2,10 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 import { emptyProductSummary } from "@/lib/analytics/product/summary"
-import { analyticsStarterQuestions } from "@/lib/analytics/product/team-chat"
+import {
+  analyticsStarterQuestions,
+  buildAnalyticsTeamWorklogSteps,
+} from "@/lib/analytics/product/team-chat"
 
 import { AnalyticsTeamChat, AnalyticsTeamPanelView } from "./analytics-team-chat"
 
@@ -15,6 +18,8 @@ const starters = analyticsStarterQuestions({
   },
 })
 
+const worklogSteps = buildAnalyticsTeamWorklogSteps({ message: "Why the rage clicks?", windowDays: 30, hostname: "study.atai.ink" })
+
 function renderPanel(overrides: Partial<Parameters<typeof AnalyticsTeamPanelView>[0]> = {}) {
   return renderToStaticMarkup(
     <AnalyticsTeamPanelView
@@ -25,6 +30,7 @@ function renderPanel(overrides: Partial<Parameters<typeof AnalyticsTeamPanelView
       sending={false}
       error={null}
       starters={starters}
+      worklogSteps={worklogSteps}
       onDraft={noop}
       onSend={noop}
       onStop={noop}
@@ -73,6 +79,19 @@ describe("AnalyticsTeamPanelView", () => {
     expect(html).toMatch(/<strong[^>]*>Seven<\/strong>/)
     expect(html).toMatch(/<code[^>]*>Try again<\/code>/)
     expect(html).toContain("Copy")
+  })
+
+  it("shows the staged analytics worklog while the reply is being written", () => {
+    const html = renderPanel({
+      sending: true,
+      messages: [{ id: "a1", role: "assistant", content: "" }],
+    })
+
+    expect(html).toContain("The Analytics Team is reading the window")
+    expect(html).toContain("Opening the 30-day window")
+    expect(html).toContain("Reading pages and exits")
+    expect(html).not.toContain("Reading the window…")
+    expect(html).not.toContain("co-founder")
   })
 
   it("shows the credits error with a top-up link", () => {

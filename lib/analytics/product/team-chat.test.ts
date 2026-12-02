@@ -6,6 +6,8 @@ import {
   ANALYTICS_CHAT_MODEL,
   analyticsStarterQuestions,
   analyticsTeamSnapshotLabel,
+  buildAnalyticsTeamWorklogSteps,
+  compactChatHistory,
 } from "./team-chat"
 
 function summaryWith(overrides: Partial<ProductSummary>): ProductSummary {
@@ -21,6 +23,49 @@ describe("analytics team contract", () => {
   it("labels the drawer with the site and the window", () => {
     expect(analyticsTeamSnapshotLabel("study.atai.ink", 30)).toBe("study.atai.ink · 30d")
     expect(analyticsTeamSnapshotLabel(null, 7)).toBe("this site · 7d")
+  })
+})
+
+describe("buildAnalyticsTeamWorklogSteps", () => {
+  it("names the analytics work, never the co-founder's", () => {
+    const steps = buildAnalyticsTeamWorklogSteps({
+      message: "Why the rage clicks?",
+      windowDays: 7,
+      hostname: "study.atai.ink",
+    })
+    const labels = steps.map((step) => step.label).join(" | ")
+
+    expect(labels).toContain("Opening the 7-day window")
+    expect(labels).toContain("Reading pages and exits")
+    expect(labels).toContain("Checking clicks and scroll depth")
+    expect(labels).toContain("Ranking findings by traffic lost")
+    expect(steps.at(-1)?.detail).toContain("Why the rage clicks?")
+    expect(labels.toLowerCase()).not.toContain("co-founder")
+  })
+})
+
+describe("compactChatHistory", () => {
+  it("keeps the questions and trims long replies", () => {
+    const history = compactChatHistory([
+      { role: "user", content: "Why the rage clicks?" },
+      { role: "assistant", content: "x".repeat(2_000) },
+      { role: "user", content: "And the exits?" },
+    ])
+
+    expect(history[0]).toEqual({ role: "user", content: "Why the rage clicks?" })
+    expect(history[1].content.endsWith("…")).toBe(true)
+    expect(history[1].content.length).toBeLessThanOrEqual(401)
+    expect(history[2].content).toBe("And the exits?")
+  })
+
+  it("caps how many turns travel with the next question", () => {
+    const many = Array.from({ length: 20 }, (_, index) => ({
+      role: "user" as const,
+      content: `question ${index}`,
+    }))
+    const history = compactChatHistory(many)
+    expect(history).toHaveLength(8)
+    expect(history.at(-1)?.content).toBe("question 19")
   })
 })
 

@@ -6,7 +6,7 @@ import { z } from "zod"
 
 import { withAiProtection } from "@/lib/api/ai-protection"
 import { fail, failInsufficientCredits, handleRouteError } from "@/lib/api/respond"
-import { ANALYTICS_CHAT_CREDITS, ANALYTICS_CHAT_MODEL } from "@/lib/analytics/product/team-chat"
+import { ANALYTICS_CHAT_CREDITS } from "@/lib/analytics/product/team-chat"
 import { getProductAnalytics } from "@/lib/analytics/product/service"
 import { requireUser } from "@/lib/auth/session"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
@@ -14,6 +14,8 @@ import { actorOf, requireWorkspace } from "@/lib/business/http"
 import { getBusiness } from "@/lib/business/service"
 import { openRouterChatModel } from "@/lib/analysis/model"
 import {
+  analyticsChatFallbackModelId,
+  analyticsChatModelId,
   buildAnalyticsTeamGrounding,
   chargeAnalyticsTeamMessage,
   refundAnalyticsTeamMessage,
@@ -24,8 +26,9 @@ import { logger } from "@/lib/logging/logger"
 /**
  * POST /api/businesses/[businessId]/analytics/chat — one Analytics Team reply.
  *
- * The model is pinned server-side to `openrouter/free`; a client-supplied model
- * is ignored (the body schema strips unknown keys and never reads one). Each
+ * The model is a free-tier OpenRouter model chosen server-side (see
+ * `analyticsChatModelId`); a client-supplied model is ignored (the body schema
+ * strips unknown keys and never reads one). Each
  * message costs a flat 20 credits, charged before the stream starts so an
  * insufficient balance is a real 402. Nothing is charged when no text arrives.
  *
@@ -52,44 +55,79 @@ const BodySchema = z
   })
   .strip()
 
-function streamOf(input: {
+interface ReplyStream {
+  body: ReadableStream<Uint8Array>
+  modelId: string
+}
+
+/** Pump the provider iterator into the response, starting with the token that
+ * already arrived (the caller awaited it so a failed call can be a real 502). */
+function streamFrom(iterator: AsyncIterator<string>, first: string): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder()
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode(first))
+    },
+    async pull(controller) {
+      try {
+        const next = await iterator.next()
+        if (next.done) {
+          controller.close()
+          return
+        }
+        if (next.value) controller.enqueue(encoder.encode(next.value))
+      } catch (e) {
+        logger.warn("analytics.team", "stream ended early", {
+          message: e instanceof Error ? e.message : String(e),
+        })
+        controller.close()
+      }
+    },
+    cancel() {
+      void iterator.return?.(undefined)
+    },
+  })
+}
+
+/**
+ * Open a reply. The first token is awaited *before* the response is built, so
+ * a provider or model failure is a JSON error the founder can retry rather
+ * than a 200 that streams nothing. One retry runs on the free fallback model
+ * when the primary fails before its first token.
+ */
+async function openReply(input: {
   system: string
   messages: Array<{ role: "user" | "assistant"; content: string }>
   signal: AbortSignal
-  onEmpty: () => Promise<void>
-  onText: () => void
-}): ReadableStream<Uint8Array> {
-  const encoder = new TextEncoder()
-  let received = false
+}): Promise<ReplyStream | null> {
+  const primary = analyticsChatModelId()
+  const fallback = analyticsChatFallbackModelId()
+  const attempts = primary === fallback ? [primary] : [primary, fallback]
 
-  return new ReadableStream<Uint8Array>({
-    async start(controller) {
-      try {
-        const result = streamText({
-          model: openRouterChatModel(ANALYTICS_CHAT_MODEL),
-          system: input.system,
-          messages: input.messages,
-          abortSignal: input.signal,
-          temperature: 0.3,
-        })
-        for await (const chunk of result.textStream) {
-          if (!chunk) continue
-          if (!received) {
-            received = true
-            input.onText()
-          }
-          controller.enqueue(encoder.encode(chunk))
-        }
-      } catch (e) {
-        logger.warn("analytics.team", "stream failed", {
-          message: e instanceof Error ? e.message : String(e),
-        })
-      } finally {
-        controller.close()
-        if (!received) await input.onEmpty()
+  for (const modelId of attempts) {
+    try {
+      const result = streamText({
+        model: openRouterChatModel(modelId),
+        system: input.system,
+        messages: input.messages,
+        abortSignal: input.signal,
+        temperature: 0.3,
+      })
+      const iterator = result.textStream[Symbol.asyncIterator]()
+      const first = await iterator.next()
+      if (first.done || !first.value) {
+        logger.warn("analytics.team", "empty first token", { model: modelId })
+        continue
       }
-    },
-  })
+      return { modelId, body: streamFrom(iterator, first.value) }
+    } catch (e) {
+      logger.warn("analytics.team", "model attempt failed", {
+        model: modelId,
+        message: e instanceof Error ? e.message : String(e),
+      })
+    }
+  }
+  return null
 }
 
 export const POST = withAiProtection("chat", post)
@@ -147,19 +185,22 @@ async function post(req: NextRequest, context: { params: Promise<{ businessId: s
     const history = (parsed.data.history ?? []).map((item) => ({ role: item.role, content: item.content }))
     const messages = [...history, { role: "user" as const, content: parsed.data.message }]
 
-    const stream = streamOf({
-      system: grounding.system,
-      messages,
-      signal: req.signal,
-      onEmpty: () => refundAnalyticsTeamMessage({ userId: user.id, businessId, chargeKey }),
-      onText: () => undefined,
-    })
+    const reply = await openReply({ system: grounding.system, messages, signal: req.signal })
+    if (!reply) {
+      await refundAnalyticsTeamMessage({ userId: user.id, businessId, chargeKey })
+      return fail(
+        "UPSTREAM_UNAVAILABLE",
+        "The Analytics Team could not reach a model. Try again — this message was not charged.",
+        502,
+      )
+    }
 
-    return new Response(stream, {
+    return new Response(reply.body, {
       headers: {
         "content-type": "text/plain; charset=utf-8",
         "cache-control": "no-store, no-transform",
         "x-accel-buffering": "no",
+        "x-analytics-model": reply.modelId,
       },
     })
   } catch (e) {

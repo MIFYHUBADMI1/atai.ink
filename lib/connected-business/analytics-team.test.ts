@@ -14,6 +14,7 @@ vi.mock("@/lib/billing/credit-service", () => ({
 
 import { emptyProductSummary } from "@/lib/analytics/product/summary"
 import {
+  analyticsChatModelId,
   buildAnalyticsTeamGrounding,
   chargeAnalyticsTeamMessage,
   refundAnalyticsTeamMessage,
@@ -62,6 +63,20 @@ describe("buildAnalyticsTeamGrounding", () => {
     })
 
     expect(grounding.system).toContain("Ask your AI co-founder")
+  })
+})
+
+describe("analyticsChatModelId", () => {
+  it("never sends the policy label to the provider", () => {
+    delete process.env.OPENROUTER_FREE_MODEL
+    expect(analyticsChatModelId()).not.toBe("openrouter/free")
+    expect(analyticsChatModelId()).toMatch(/:free$/)
+  })
+
+  it("honours a deployment free-model override", () => {
+    process.env.OPENROUTER_FREE_MODEL = "google/gemma-free:free"
+    expect(analyticsChatModelId()).toBe("google/gemma-free:free")
+    delete process.env.OPENROUTER_FREE_MODEL
   })
 })
 

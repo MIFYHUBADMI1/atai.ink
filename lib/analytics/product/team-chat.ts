@@ -56,3 +56,70 @@ export function analyticsTeamSnapshotLabel(hostname: string | null | undefined, 
   const site = hostname?.trim() || "this site"
   return `${site} · ${windowDays}d`
 }
+
+export interface AnalyticsWorklogStep {
+  label: string
+  detail?: string
+}
+
+function quoteAsk(message: string): string {
+  const ask = message.replace(/\s+/g, " ").trim()
+  return ask.length > 72 ? `${ask.slice(0, 71).trimEnd()}…` : ask
+}
+
+/**
+ * The staged checklist shown while the reply is being written. These name the
+ * analytics work the request actually performs — open the window, read pages
+ * and exits, check clicks and depth, rank, draft — never co-founder language.
+ */
+export function buildAnalyticsTeamWorklogSteps(input: {
+  message: string
+  windowDays: number
+  hostname?: string | null
+}): AnalyticsWorklogStep[] {
+  const window = `${input.windowDays}-day`
+  return [
+    {
+      label: `Opening the ${window} window`,
+      detail: input.hostname ? `Reading ${input.hostname} from the stored telemetry` : "Reading the stored telemetry",
+    },
+    {
+      label: "Reading pages and exits",
+      detail: "Entry pages, exit pages and the sessions each one holds",
+    },
+    {
+      label: "Checking clicks and scroll depth",
+      detail: "Rage clicks, dead clicks and how far each page was actually read",
+    },
+    {
+      label: "Ranking findings by traffic lost",
+      detail: "Ordering the snapshot so the busiest friction comes first",
+    },
+    {
+      label: "Writing from the snapshot",
+      detail: `Answering “${quoteAsk(input.message)}” without leaving the recorded data`,
+    },
+  ]
+}
+
+/** Short assistant turns for follow-ups. The snapshot is re-read every turn,
+ * so the exact wording of an old reply adds little; the questions carry the
+ * thread and the trimmed replies keep the references pointing the right way. */
+export function compactChatHistory(
+  messages: Array<{ role: "user" | "assistant"; content: string }>,
+  options: { maxTurns?: number; assistantChars?: number } = {},
+): Array<{ role: "user" | "assistant"; content: string }> {
+  const maxTurns = options.maxTurns ?? 8
+  const assistantChars = options.assistantChars ?? 400
+  return messages
+    .filter((message) => message.content.trim().length > 0)
+    .slice(-maxTurns)
+    .map((message) => {
+      const text = message.content.trim()
+      if (message.role === "user") return { role: message.role, content: text.slice(0, 1_000) }
+      return {
+        role: message.role,
+        content: text.length > assistantChars ? `${text.slice(0, assistantChars).trimEnd()}…` : text,
+      }
+    })
+}

@@ -1,11 +1,30 @@
 import "server-only"
 
+import { DEFAULT_FALLBACK_MODEL_ID } from "@/lib/analysis/model"
 import { confidenceView } from "@/lib/analytics/product/confidence"
 import { ANALYTICS_CHAT_CREDITS } from "@/lib/analytics/product/team-chat"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
 import { consumeCredits, getAvailableCredits, grantCredits } from "@/lib/billing/credit-service"
+import { ANALYTICS_CHAT_MODEL } from "@/lib/analytics/product/team-chat"
 import { buildAnalyticsFixBrief } from "@/lib/connected-business/analytics-fix-brief"
 import { logger } from "@/lib/logging/logger"
+
+/**
+ * The policy is free tier only. `openrouter/free` is the policy label, not a
+ * routable model id, so the id actually sent comes from OPENROUTER_FREE_MODEL
+ * (the same env the shared analysis model reads) and otherwise from the
+ * catalog's known-good free fallback.
+ */
+export function analyticsChatModelId(): string {
+  const configured = process.env.OPENROUTER_FREE_MODEL?.trim()
+  if (configured && configured !== ANALYTICS_CHAT_MODEL) return configured
+  return DEFAULT_FALLBACK_MODEL_ID
+}
+
+/** Tried once when the primary free model fails before its first token. */
+export function analyticsChatFallbackModelId(): string {
+  return DEFAULT_FALLBACK_MODEL_ID
+}
 
 /**
  * The Analytics Team answers from one snapshot: the PII-free brief that the

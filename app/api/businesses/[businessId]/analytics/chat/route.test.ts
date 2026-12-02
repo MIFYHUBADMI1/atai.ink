@@ -25,7 +25,10 @@ vi.mock("@/lib/connected-business/anchor", () => ({
   verifiedHostnameForBusiness: mocks.hostname,
 }))
 vi.mock("@/lib/analytics/product/service", () => ({ getProductAnalytics: mocks.analytics }))
-vi.mock("@/lib/analysis/model", () => ({ openRouterChatModel: mocks.openRouterChatModel }))
+vi.mock("@/lib/analysis/model", () => ({
+  openRouterChatModel: mocks.openRouterChatModel,
+  DEFAULT_FALLBACK_MODEL_ID: "fallback/free:free",
+}))
 vi.mock("ai", () => ({ streamText: mocks.streamText }))
 vi.mock("@/lib/connected-business/analytics-team", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/connected-business/analytics-team")>()
@@ -73,7 +76,8 @@ describe("POST /api/businesses/[businessId]/analytics/chat", () => {
     mocks.getBusiness.mockResolvedValue({ id: "biz_1", name: "Study" })
     mocks.analytics.mockResolvedValue(summary)
     mocks.charge.mockResolvedValue({ ok: true, key: "analytics_chat_biz_1_msg_12345678", available: 500 })
-    mocks.openRouterChatModel.mockReturnValue({ id: "openrouter/free" })
+    delete process.env.OPENROUTER_FREE_MODEL
+    mocks.openRouterChatModel.mockImplementation((id: string) => ({ id }))
     mocks.streamText.mockReturnValue({
       textStream: (async function* () {
         yield "Rage clicks "
@@ -94,12 +98,14 @@ describe("POST /api/businesses/[businessId]/analytics/chat", () => {
     expect(mocks.streamText).not.toHaveBeenCalled()
   })
 
-  it("pins the model to openrouter/free and ignores a client-supplied model", async () => {
+  it("only ever uses the server-chosen free model, ignoring a client-supplied one", async () => {
     const response = await call({ model: "anthropic/claude-opus", modelId: "gpt-4o" })
 
     expect(response.status).toBe(200)
     expect(await response.text()).toBe("Rage clicks on `Try again`.")
-    expect(mocks.openRouterChatModel).toHaveBeenCalledWith("openrouter/free")
+    expect(mocks.openRouterChatModel).toHaveBeenCalledWith("fallback/free:free")
+    expect(mocks.openRouterChatModel.mock.calls.flat()).not.toContain("anthropic/claude-opus")
+    expect(mocks.openRouterChatModel.mock.calls.flat()).not.toContain("gpt-4o")
     expect(mocks.charge).toHaveBeenCalledWith(
       expect.objectContaining({ userId: "member_1", businessId: "biz_1", messageId: "msg_12345678" }),
     )
@@ -118,11 +124,45 @@ describe("POST /api/businesses/[businessId]/analytics/chat", () => {
     expect(args.messages.at(-1)?.content).toBe("Why the rage clicks?")
   })
 
-  it("refunds when the model returns no text", async () => {
-    mocks.streamText.mockReturnValue({ textStream: (async function* () {})() })
+  it("retries the free fallback model when the primary yields no token", async () => {
+    process.env.OPENROUTER_FREE_MODEL = "primary/free:free"
+    mocks.streamText.mockImplementation((args: { model: { id: string } }) =>
+      args.model.id === "primary/free:free"
+        ? {
+            textStream: (async function* () {
+              throw new Error("model not found")
+            })(),
+          }
+        : {
+            textStream: (async function* () {
+              yield "Fallback answer."
+            })(),
+          },
+    )
 
     const response = await call()
-    expect(await response.text()).toBe("")
+
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe("Fallback answer.")
+    expect(mocks.openRouterChatModel.mock.calls.flat()).toEqual([
+      "primary/free:free",
+      "fallback/free:free",
+    ])
+    expect(mocks.refund).not.toHaveBeenCalled()
+  })
+
+  it("refunds and answers 502 when no model produces a token", async () => {
+    process.env.OPENROUTER_FREE_MODEL = "primary/free:free"
+    mocks.streamText.mockReturnValue({
+      textStream: (async function* () {
+        throw new Error("provider down")
+      })(),
+    })
+
+    const response = await call()
+    expect(response.status).toBe(502)
+    const body = await response.json()
+    expect(body.error.code).toBe("UPSTREAM_UNAVAILABLE")
 
     expect(mocks.refund).toHaveBeenCalledWith({
       userId: "member_1",

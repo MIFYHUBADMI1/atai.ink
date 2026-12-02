@@ -1,10 +1,11 @@
 "use client"
 
-import { Bot, Copy, Loader2, Plus, Sparkles, Square, X } from "lucide-react"
+import { Bot, Copy, Plus, Sparkles, Square, X } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { CofounderMarkdown } from "@/components/cofounder/markdown"
+import { CofounderWorklog } from "@/components/cofounder/cofounder-worklog"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
@@ -13,7 +14,10 @@ import {
   ANALYTICS_CHAT_CREDITS,
   analyticsStarterQuestions,
   analyticsTeamSnapshotLabel,
+  buildAnalyticsTeamWorklogSteps,
+  compactChatHistory,
   type AnalyticsStarterQuestion,
+  type AnalyticsWorklogStep,
 } from "@/lib/analytics/product/team-chat"
 
 export interface AnalyticsTeamMessage {
@@ -30,6 +34,7 @@ export interface AnalyticsTeamPanelViewProps {
   sending: boolean
   error: string | null
   starters: AnalyticsStarterQuestion[]
+  worklogSteps: AnalyticsWorklogStep[]
   onDraft: (value: string) => void
   onSend: () => void
   onStop: () => void
@@ -137,10 +142,16 @@ export function AnalyticsTeamPanelView(props: AnalyticsTeamPanelViewProps) {
                   {message.content ? (
                     <CofounderMarkdown>{message.content}</CofounderMarkdown>
                   ) : (
-                    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                      Reading the window…
-                    </p>
+                    <CofounderWorklog
+                      steps={props.worklogSteps}
+                      active={props.sending}
+                      labels={{
+                        active: "The Analytics Team is reading the window",
+                        slow: "Still reading — the window is large",
+                        done: "Grounded in your telemetry",
+                        idle: "Ask a follow-up any time",
+                      }}
+                    />
                   )}
                 </div>
               ),
@@ -207,6 +218,12 @@ export function AnalyticsTeamPanelView(props: AnalyticsTeamPanelViewProps) {
  * The trigger and its drawer. The panel talks to the business-addressed chat
  * route, so the anchor project id never reaches the browser.
  */
+const MAX_ATTEMPTS = 3
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms))
+}
+
 export function AnalyticsTeamChat({
   businessId,
   hostname,
@@ -221,8 +238,18 @@ export function AnalyticsTeamChat({
   const [draft, setDraft] = useState("")
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [worklogQuestion, setWorklogQuestion] = useState("")
   const controller = useRef<AbortController | null>(null)
   const starters = useMemo(() => analyticsStarterQuestions(summary), [summary])
+  const worklogSteps = useMemo(
+    () =>
+      buildAnalyticsTeamWorklogSteps({
+        message: worklogQuestion,
+        windowDays: summary.windowDays,
+        hostname,
+      }),
+    [worklogQuestion, summary.windowDays, hostname],
+  )
 
   useEffect(() => () => controller.current?.abort(), [])
 
@@ -239,66 +266,113 @@ export function AnalyticsTeamChat({
       if (!message || sending) return
       const userId = `u_${Date.now()}`
       const assistantId = `a_${Date.now()}`
-      const history = messages.slice(-10).map((item) => ({ role: item.role, content: item.content }))
+      // The thread, not the transcript: questions carry the context and old
+      // replies are trimmed, because the snapshot is re-read every turn.
+      const history = compactChatHistory(messages.map((item) => ({ role: item.role, content: item.content })))
+
       setMessages((prev) => [
         ...prev,
         { id: userId, role: "user", content: message },
         { id: assistantId, role: "assistant", content: "" },
       ])
+      setWorklogQuestion(message)
       setDraft("")
       setSending(true)
       setError(null)
 
       const abort = new AbortController()
       controller.current = abort
+
+      const dropAssistant = () =>
+        setMessages((prev) => prev.filter((item) => item.id !== assistantId))
+
       try {
-        const response = await fetch(`/api/businesses/${businessId}/analytics/chat`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            messageId: `m_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
-            message,
-            windowDays: summary.windowDays,
-            history,
-          }),
-          signal: abort.signal,
-        })
+        for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+          if (abort.signal.aborted) return
+          try {
+            // A retry is a new attempt, so it carries its own message id: the
+            // ledger keys on it, and reusing a refunded key would be deduped
+            // as already processed instead of charging again.
+            const messageId = `m_${Date.now()}_${attempt}_${Math.random().toString(36).slice(2, 10)}`
+            const response = await fetch(`/api/businesses/${businessId}/analytics/chat`, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                messageId,
+                message,
+                windowDays: summary.windowDays,
+                history,
+              }),
+              signal: abort.signal,
+            })
 
-        if (!response.ok) {
-          const body = (await response.json().catch(() => null)) as
-            | { error?: { message?: string; meta?: { available?: number } } }
-            | null
-          const meta = body?.error?.meta
-          setMessages((prev) => prev.filter((item) => item.id !== assistantId && item.id !== userId))
-          setError(
-            response.status === 402
-              ? `This needs ${ANALYTICS_CHAT_CREDITS} credits and you have ${meta?.available ?? 0}. ${body?.error?.message ?? ""}`.trim()
-              : body?.error?.message ?? "The Analytics Team could not answer. Try again.",
-          )
-          setDraft(message)
-          return
-        }
+            if (!response.ok) {
+              const body = (await response.json().catch(() => null)) as
+                | { error?: { message?: string; meta?: { available?: number } } }
+                | null
+              if (response.status === 402) {
+                setMessages((prev) => prev.filter((item) => item.id !== assistantId && item.id !== userId))
+                setError(
+                  `This needs ${ANALYTICS_CHAT_CREDITS} credits and you have ${body?.error?.meta?.available ?? 0}. ${body?.error?.message ?? ""}`.trim(),
+                )
+                setDraft(message)
+                return
+              }
+              const retryable = response.status >= 500 || response.status === 429
+              if (retryable && attempt < MAX_ATTEMPTS) {
+                setError(`Connection hiccup — retrying (${attempt + 1}/${MAX_ATTEMPTS})…`)
+                await wait(600 * attempt)
+                continue
+              }
+              throw new Error(
+                body?.error?.message ?? `The Analytics Team could not answer (${response.status}).`,
+              )
+            }
 
-        const reader = response.body?.getReader()
-        const decoder = new TextDecoder()
-        let text = response.body ? "" : await response.text()
-        if (reader) {
-          for (;;) {
-            const { done, value } = await reader.read()
-            if (done) break
-            text += decoder.decode(value, { stream: true })
-            setMessages((prev) => prev.map((item) => (item.id === assistantId ? { ...item, content: text } : item)))
+            const reader = response.body?.getReader()
+            const decoder = new TextDecoder()
+            let reply = ""
+            if (reader) {
+              for (;;) {
+                const { done, value } = await reader.read()
+                if (done) break
+                reply += decoder.decode(value, { stream: true })
+                setMessages((prev) =>
+                  prev.map((item) => (item.id === assistantId ? { ...item, content: reply } : item)),
+                )
+              }
+            } else {
+              reply = await response.text()
+            }
+
+            if (!reply.trim()) {
+              if (attempt < MAX_ATTEMPTS) {
+                setError(`Empty reply — retrying (${attempt + 1}/${MAX_ATTEMPTS})…`)
+                await wait(600 * attempt)
+                continue
+              }
+              throw new Error("The Analytics Team returned an empty reply. You were not charged.")
+            }
+
+            setMessages((prev) => prev.map((item) => (item.id === assistantId ? { ...item, content: reply } : item)))
+            setError(null)
+            return
+          } catch (e) {
+            if (abort.signal.aborted) {
+              dropAssistant()
+              return
+            }
+            if (attempt < MAX_ATTEMPTS) {
+              setError(`Retrying (${attempt + 1}/${MAX_ATTEMPTS})…`)
+              await wait(600 * attempt)
+              continue
+            }
+            throw e
           }
         }
-        setMessages((prev) => prev.map((item) => (item.id === assistantId ? { ...item, content: text } : item)))
-        if (!text.trim()) {
-          setError("The Analytics Team returned an empty reply, so this message was not charged.")
-        }
       } catch (e) {
-        if (e instanceof DOMException && e.name === "AbortError") {
-          setMessages((prev) => prev.filter((item) => !(item.id === assistantId && item.content.length === 0)))
-          return
-        }
+        dropAssistant()
+        setDraft(message)
         setError(e instanceof Error ? e.message : "The Analytics Team could not answer. Try again.")
       } finally {
         setSending(false)
@@ -337,6 +411,7 @@ export function AnalyticsTeamChat({
             sending={sending}
             error={error}
             starters={starters}
+            worklogSteps={worklogSteps}
             onDraft={setDraft}
             onSend={() => void send(draft)}
             onStop={() => controller.current?.abort()}

@@ -95,10 +95,13 @@ export function CofounderWorklog({
   steps,
   active,
   className,
+  labels,
 }: {
   steps: CofounderWorklogStep[]
   active: boolean
   className?: string
+  /** Surface-specific copy; the co-founder's wording stays the default. */
+  labels?: { active?: string; slow?: string; done?: string; idle?: string }
 }) {
   const startedAt = useRef(Date.now())
   const [elapsedMs, setElapsedMs] = useState(0)
@@ -149,10 +152,14 @@ export function CofounderWorklog({
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-semibold text-foreground">
-            {active ? (slow ? "Still going — being thorough" : "Your co-founder is on it") : "Here is my take"}
+            {active
+              ? slow
+                ? (labels?.slow ?? "Still going — being thorough")
+                : (labels?.active ?? "Your co-founder is on it")
+              : (labels?.done ?? "Here is my take")}
           </p>
           <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-            {active ? steps[current]?.label : "Ready when you are"}
+            {active ? steps[current]?.label : (labels?.idle ?? "Ready when you are")}
           </p>
         </div>
         <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
@@ -171,7 +178,7 @@ export function CofounderWorklog({
       </div>
 
       <p className="sr-only" aria-live="polite">
-        {active ? steps[current]?.label : "Your co-founder has finished."}
+        {active ? steps[current]?.label : (labels?.done ?? "Your co-founder has finished.")}
       </p>
       <ol className="mt-3">
         {steps.map((step, index) => {
