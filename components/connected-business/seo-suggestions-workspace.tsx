@@ -460,7 +460,7 @@ function FileSwitcher({
           No file yet. Pick a target on the left and the file appears here.
         </p>
       ) : (
-        <ul className="grid gap-2 p-3 sm:grid-cols-2">
+        <ul className="grid max-h-[15rem] gap-2 overflow-y-auto p-3 sm:grid-cols-2">
           {suggestions.map((suggestion) => (
             <li key={suggestion.id} className="min-w-0">
               <div
@@ -614,9 +614,11 @@ function DocumentCanvas({
     }
   }
 
+  // The reader owns its own height. A long file scrolls inside the canvas
+  // instead of stretching the page, so the action hub never drifts away.
   return (
-    <section className="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
-      <header className="sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur">
+    <section className="flex max-h-[70dvh] min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card lg:h-[calc(100dvh-8rem)] lg:max-h-[52rem]">
+      <header className="shrink-0 border-b border-border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
           <div className="min-w-0">
             <h3 className="truncate text-sm font-semibold tracking-tight">{detail.title}</h3>
@@ -658,31 +660,33 @@ function DocumentCanvas({
         </div>
       </header>
 
-      <KpiStrip kpis={kpis} />
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <KpiStrip kpis={kpis} />
 
-      {detail.status === "failed" ? (
-        <div className="mx-4 mb-4 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
-          <p className="flex items-start gap-2 text-sm leading-6">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden />
-            <span>{detail.error ?? "The suggestion file could not be generated."}</span>
+        {detail.status === "failed" ? (
+          <div className="mx-4 mb-4 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+            <p className="flex items-start gap-2 text-sm leading-6">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden />
+              <span>{detail.error ?? "The suggestion file could not be generated."}</span>
+            </p>
+            {onRetry ? (
+              <Button type="button" size="sm" variant="outline" className="mt-2" onClick={onRetry}>
+                Try again
+              </Button>
+            ) : null}
+          </div>
+        ) : detail.status !== "completed" ? (
+          <p className="px-4 pb-4 text-sm leading-6 text-muted-foreground">
+            The co-founder is writing this file from the evidence snapshot it captured. This page updates when it finishes.
           </p>
-          {onRetry ? (
-            <Button type="button" size="sm" variant="outline" className="mt-2" onClick={onRetry}>
-              Try again
-            </Button>
-          ) : null}
-        </div>
-      ) : detail.status !== "completed" ? (
-        <p className="px-4 pb-4 text-sm leading-6 text-muted-foreground">
-          The co-founder is writing this file from the evidence snapshot it captured. This page updates when it finishes.
-        </p>
-      ) : (
-        <div className="animate-in fade-in-0 border-t border-border px-5 py-4 duration-300">
-          <MarkdownRenderer variant="document">{detail.content ?? ""}</MarkdownRenderer>
-        </div>
-      )}
+        ) : (
+          <div className="animate-in fade-in-0 border-t border-border px-5 py-4 duration-300">
+            <MarkdownRenderer variant="document">{detail.content ?? ""}</MarkdownRenderer>
+          </div>
+        )}
+      </div>
 
-      <footer className="border-t border-border bg-muted/20 px-4 py-3">
+      <footer className="shrink-0 border-t border-border bg-muted/20 px-4 py-3">
         <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Evidence used</p>
         <ul className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
           {detail.evidence.sources.map((source) => (
