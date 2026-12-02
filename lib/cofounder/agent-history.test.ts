@@ -39,7 +39,12 @@ vi.mock("./credits", () => ({
 vi.mock("@/lib/store/store", () => ({ store: { listProjects: mocks.listProjects } }))
 vi.mock("@/lib/store/id", () => ({ cryptoId: () => "id" }))
 vi.mock("@/lib/db/collections", () => ({
-  cofounderConversationsCol: vi.fn(() => Promise.resolve({ updateOne: mocks.updateOne })),
+  cofounderConversationsCol: vi.fn(() =>
+    Promise.resolve({
+      findOne: () => Promise.resolve({ id: "cc_1", userId: "user_1", messages: [] }),
+      updateOne: mocks.updateOne,
+    }),
+  ),
   cofounderPendingActionsCol: vi.fn(),
   usersCol: vi.fn(() => Promise.resolve({ findOne: () => Promise.resolve(null) })),
 }))

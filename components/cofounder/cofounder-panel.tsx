@@ -144,6 +144,20 @@ export function CofounderPanel() {
     [routeContext.activeProjectId],
   )
   const savedChats = useCofounderConversations({ scope: panelScope, includeGlobal: panelScope.kind === "project" })
+  const refreshSavedChats = savedChats.refresh
+  const savedRefreshTimer = useRef<number | null>(null)
+
+  // The drawer's count is current by the time the founder opens it.
+  useEffect(() => {
+    if (open) void refreshSavedChats()
+  }, [open, refreshSavedChats])
+
+  useEffect(
+    () => () => {
+      if (savedRefreshTimer.current) window.clearTimeout(savedRefreshTimer.current)
+    },
+    [],
+  )
 
   // Auto-scroll to the newest message. The ScrollArea viewport owns the
   // scroll (the inner content div does not), so anchor to a sentinel and let
@@ -207,19 +221,21 @@ export function CofounderPanel() {
       setError(null)
       setHistoryOpen(false)
     },
-    [savedChats],
+    [savedChats, sending],
   )
 
   /** A new chat is a real row, so the first turn cannot resume the old one. */
-  const startNewChat = useCallback(async () => {
+  const startNewChat = useCallback(async (): Promise<boolean> => {
+    if (sending) return false
     const id = await savedChats.create()
-    if (!id) return
+    if (!id) return false
     setConversationId(id)
     setMessages([])
     setLastRun(null)
     setWorklogVisible(false)
     setError(null)
-  }, [savedChats])
+    return true
+  }, [savedChats, sending])
 
   async function handleSend() {
     // Catch a sentence the user finished speaking but didn't finalize before
@@ -245,7 +261,8 @@ export function CofounderPanel() {
       const turn = await sendCofounderMessage(text, conversationId, routeContext)
       setConversationId(turn.conversationId)
       setMessages((prev) => [...prev.filter((m) => m.id !== optimistic.id), ...turn.messages])
-      window.setTimeout(() => void savedChats.refresh(), 600)
+      if (savedRefreshTimer.current) window.clearTimeout(savedRefreshTimer.current)
+      savedRefreshTimer.current = window.setTimeout(() => void savedChats.refresh(), 600)
       followNavigation(turn.messages)
     } catch (e) {
       setMessages((prev) => prev.filter((m) => m.id !== optimistic.id))
@@ -305,11 +322,8 @@ export function CofounderPanel() {
               variant="ghost"
               size="sm"
               className="h-7 px-2 text-xs"
-              aria-label="Open saved chats"
-              onClick={() => {
-                setHistoryOpen(true)
-                void savedChats.refresh()
-              }}
+              aria-label="Chat history"
+              onClick={() => setHistoryOpen(true)}
             >
               <History className="mr-1 size-3.5" aria-hidden />
               <span className="hidden sm:inline">History</span>
@@ -510,8 +524,9 @@ export function CofounderPanel() {
         loading={savedChats.loading}
         error={savedChats.error}
         activeId={conversationId ?? null}
+        busy={sending}
         onOpenChat={(id) => void openSavedChat(id)}
-        onNewChat={() => void startNewChat()}
+        onNewChat={startNewChat}
         onRename={(id, title) => savedChats.rename(id, title)}
         onDelete={async (id) => {
           const removed = await savedChats.remove(id)

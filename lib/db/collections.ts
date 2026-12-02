@@ -1096,6 +1096,10 @@ async function runEnsureIndexes(): Promise<void> {
     cofounderConversations.createIndex({ id: 1 }, { unique: true, sparse: true, name: "cofounder_conversations_id_unique" }),
     cofounderConversations.createIndex({ userId: 1, updatedAt: -1 }),
     cofounderPendingActions.createIndex({ id: 1 }, { unique: true, name: "cofounder_pending_actions_id_unique" }),
+    cofounderConversations.createIndex(
+      { userId: 1, activeProjectId: 1, updatedAt: -1 },
+      { name: "cofounder_conversations_scope" },
+    ),
     assistantConversations.createIndex({ id: 1 }, { unique: true, name: "assistant_conversations_id_unique" }),
     assistantConversations.createIndex(
       { userId: 1, businessId: 1, kind: 1, updatedAt: -1 },

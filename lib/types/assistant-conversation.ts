@@ -22,6 +22,9 @@ export interface AssistantConversationDoc {
   kind: AssistantConversationKind
   title: string
   messages: AssistantConversationMessage[]
+  /** Written with the turn so a list never has to ship the transcript. */
+  preview?: string
+  messageCount?: number
   createdAt: number
   updatedAt: number
 }

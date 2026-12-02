@@ -79,7 +79,8 @@ export async function listCofounderConversations(
     filter.activeProjectId = { $in: [null] } as never
   }
   const rows = await col
-    .find(filter)
+    // One message, not two hundred: the row only needs a fallback preview.
+    .find(filter, { projection: { messages: { $slice: -1 } } })
     .sort({ updatedAt: -1 })
     .limit(Math.min(Math.max(options.limit ?? 40, 1), 100))
     .toArray()
@@ -87,13 +88,15 @@ export async function listCofounderConversations(
 }
 
 function toSummary(row: import("./types").CofounderConversationMongoDoc): CofounderConversationSummary {
+  // The list projects a single message, so the stored fields are the truth;
+  // the message is the fallback for a row written before they existed.
   const messages = row.messages ?? []
   const firstQuestion = messages.find((message) => message.role === "user")
   return {
     id: row.id,
     title: row.title?.trim() || (firstQuestion ? conversationTitleFrom(firstQuestion.content) : DEFAULT_CONVERSATION_TITLE),
-    messageCount: messages.length,
-    preview: conversationPreviewFrom(messages),
+    messageCount: row.messageCount ?? messages.length,
+    preview: row.preview ?? conversationPreviewFrom(messages),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -178,34 +181,44 @@ export async function appendCofounderMessages(
   context?: { activeProjectId?: string },
 ): Promise<void> {
   const col = await cofounderConversationsCol()
+  const row = await col.findOne({ id: conversationId, userId })
+  if (!row) return
+
+  const existing = row.messages ?? []
+  const known = new Set(existing.map((message) => message.id))
+  const additions = messages.filter((message) => !known.has(message.id))
+  const merged = [...existing, ...additions].slice(-MAX_MESSAGES)
+
+  // One write per turn: the message list and the fields the history row reads
+  // land together, so a list never has to load a transcript to describe it.
   const set: Record<string, unknown> = {
     updatedAt: Date.now(),
+    messageCount: merged.length,
+    preview: conversationPreviewFrom(merged),
   }
-  if (messages.length) {
-    // Push capped: slice client-side before $push to keep the doc bounded.
-    for (const m of messages) {
-      await col.updateOne(
-        { id: conversationId, userId },
-        {
-          $push: { messages: { $each: [m], $slice: -MAX_MESSAGES } },
-          $set: set,
-        },
-      )
-    }
-  } else {
-    await col.updateOne({ id: conversationId, userId }, { $set: set })
+  if (!row.title?.trim()) {
+    const firstQuestion = merged.find((message) => message.role === "user")
+    if (firstQuestion) set.title = conversationTitleFrom(firstQuestion.content)
   }
   if (context?.activeProjectId !== undefined) {
-    await col.updateOne(
-      { id: conversationId, userId },
-      {
-        $set: { activeProjectId: context.activeProjectId, updatedAt: Date.now() },
-        ...(context.activeProjectId
-          ? { $addToSet: { projectContextReferences: context.activeProjectId } }
-          : {}),
-      },
-    )
+    set.activeProjectId = context.activeProjectId
+    if (context.activeProjectId) {
+      set.projectContextReferences = [
+        ...new Set([...(row.projectContextReferences ?? []), context.activeProjectId]),
+      ]
+    }
   }
+  await col.updateOne(
+    { id: conversationId, userId },
+    {
+      $set: set,
+      // The push stays atomic; the derived fields are corrected by the next
+      // turn if two writers ever race.
+      ...(additions.length
+        ? { $push: { messages: { $each: additions, $slice: -MAX_MESSAGES } } }
+        : {}),
+    },
+  )
 }
 
 /** Build a conversation message record with the shared shape. */

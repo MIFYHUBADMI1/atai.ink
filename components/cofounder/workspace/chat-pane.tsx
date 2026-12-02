@@ -93,7 +93,7 @@ export function ChatPane({
           <p className="truncate text-sm font-semibold text-foreground">{name}</p>
           <p className="truncate text-[11px] text-muted-foreground">{engineLabel}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-2 sm:flex-none">
           <label className="sr-only" htmlFor="cofounder-scope">
             Conversation scope
           </label>
@@ -102,7 +102,7 @@ export function ChatPane({
             value={scopeKey(scope)}
             disabled={loadingScope || sending}
             onChange={(e) => onScopeChange(scopeFromKey(e.target.value))}
-            className="max-w-[12rem] truncate rounded-lg border border-border bg-background px-2 py-1.5 text-xs text-foreground outline-none focus:border-primary disabled:opacity-60"
+            className="min-w-0 max-w-[9.5rem] flex-1 truncate rounded-lg border border-border bg-background px-2 py-1.5 text-xs text-foreground outline-none focus:border-primary disabled:opacity-60 sm:max-w-[12rem] sm:flex-none"
           >
             <option value="none">Everything</option>
             {workspaces.map((workspace) => (
@@ -114,8 +114,8 @@ export function ChatPane({
           <button
             type="button"
             onClick={onOpenHistory}
-            aria-label="Open saved chats"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            aria-label="Chat history"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border px-2 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
           >
             <History className="size-3.5" aria-hidden />
             <span className="hidden sm:inline">History</span>

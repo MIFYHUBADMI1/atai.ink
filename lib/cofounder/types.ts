@@ -276,6 +276,9 @@ export interface CofounderConversationDoc {
   messages: CofounderConversationMessage[]
   /** A name the founder gave this chat; otherwise the first question names it. */
   title?: string
+  /** Written with the turn so a list never has to ship the transcript. */
+  preview?: string
+  messageCount?: number
   activeProjectId?: string
   projectContextReferences: string[]
   createdAt: number

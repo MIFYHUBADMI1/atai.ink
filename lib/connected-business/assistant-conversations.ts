@@ -78,13 +78,15 @@ function toDoc(row: AssistantConversationMongoDoc): AssistantConversationDoc {
 }
 
 function toSummary(row: AssistantConversationMongoDoc): AssistantConversationSummary {
+  // The list projects a single message, so the stored fields are the truth;
+  // the message is the fallback for a row written before they existed.
   const messages = row.messages ?? []
   return {
     id: row.id,
-    title: row.title,
+    title: row.title?.trim() || conversationTitleFrom(messages.find((message) => message.role === "user")?.content ?? ""),
     kind: row.kind,
-    messageCount: messages.length,
-    preview: conversationPreviewFrom(messages),
+    messageCount: row.messageCount ?? messages.length,
+    preview: row.preview ?? conversationPreviewFrom(messages),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -101,7 +103,11 @@ export async function listAssistantConversations(input: {
     // A chat is only real once a turn landed in it: the route creates the row
     // before the model answers so it can return the id, and a failed attempt
     // must not appear in history as an empty "New chat".
-    .find({ userId: input.userId, businessId: input.businessId, kind: input.kind, "messages.0": { $exists: true } })
+    .find(
+      { userId: input.userId, businessId: input.businessId, kind: input.kind, "messages.0": { $exists: true } },
+      // One message, not two hundred: the row only needs a fallback preview.
+      { projection: { messages: { $slice: -1 } } },
+    )
     .sort({ updatedAt: -1 })
     .limit(Math.min(Math.max(input.limit ?? 40, 1), 100))
     .toArray()
@@ -172,18 +178,20 @@ export async function appendAssistantMessages(input: {
 
   const existing = row.messages ?? []
   const merged = mergeAssistantMessages(existing, input.messages)
-  if (merged.length === existing.length) return toDoc(row)
-
   const title = nextConversationTitle(row.title, merged)
 
+  const updatedAt = Date.now()
+  const preview = conversationPreviewFrom(merged)
   await col.updateOne(
     { id: input.id, userId: input.userId, businessId: input.businessId, kind: input.kind },
     {
-      $push: { messages: { $each: merged.slice(existing.length) } },
-      $set: { updatedAt: Date.now(), title },
+      $set: { updatedAt, title, preview, messageCount: merged.length },
+      ...(merged.length > existing.length
+        ? { $push: { messages: { $each: merged.slice(existing.length), $slice: -MAX_MESSAGES } } }
+        : {}),
     },
   )
-  return toDoc({ ...row, messages: merged, title, updatedAt: Date.now() })
+  return toDoc({ ...row, messages: merged, title, preview, messageCount: merged.length, updatedAt })
 }
 
 export async function renameAssistantConversation(input: {

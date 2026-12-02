@@ -16,6 +16,7 @@ vi.mock("@/lib/db/collections", async () => {
 
 import * as db from "@/lib/db/collections"
 import {
+  appendCofounderMessages,
   createCofounderConversation,
   deleteCofounderConversation,
   listCofounderConversations,
@@ -139,5 +140,51 @@ describe("createCofounderConversation", () => {
     const created = await createCofounderConversation("u1")
     expect(created.id).toBe("cc_new")
     expect(fakes.conversations.docs.map((doc) => doc.id)).toEqual(["cc_new"])
+  })
+})
+
+describe("appendCofounderMessages", () => {
+  beforeEach(() => {
+    fakes.conversations.docs.length = 0
+  })
+
+  it("writes the title, preview and count with the turn", async () => {
+    seed({ id: "cc_1", messages: [], title: undefined, updatedAt: 1 })
+    await appendCofounderMessages("cc_1", "u1", [
+      { id: "m1", role: "user", content: "Why is my plan stuck?", at: 2 },
+      { id: "m2", role: "assistant", content: "Because the build is waiting.", at: 3 },
+    ])
+
+    const row = fakes.conversations.docs[0]
+    expect(row.title).toBe("Why is my plan stuck?")
+    expect(row.preview).toBe("Because the build is waiting.")
+    expect(row.messageCount).toBe(2)
+
+    const [summary] = await listCofounderConversations("u1")
+    expect(summary.title).toBe("Why is my plan stuck?")
+    expect(summary.preview).toBe("Because the build is waiting.")
+    expect(summary.messageCount).toBe(2)
+  })
+
+  it("keeps the name the founder gave the chat", async () => {
+    seed({ id: "cc_1", title: "Plan work", messages: [] })
+    await appendCofounderMessages("cc_1", "u1", [{ id: "m1", role: "user", content: "Another question", at: 2 }])
+    expect(fakes.conversations.docs[0].title).toBe("Plan work")
+  })
+
+  it("skips a message that is already saved", async () => {
+    seed({
+      id: "cc_1",
+      messages: [{ id: "m1", role: "user", content: "Asked once", at: 2 }],
+    })
+    await appendCofounderMessages("cc_1", "u1", [{ id: "m1", role: "user", content: "Asked once", at: 2 }])
+    expect((fakes.conversations.docs[0].messages as unknown[]).length).toBe(1)
+    expect(fakes.conversations.docs[0].messageCount).toBe(1)
+  })
+
+  it("ignores a conversation that is not the caller's", async () => {
+    seed({ id: "cc_1", userId: "u2", messages: [] })
+    await appendCofounderMessages("cc_1", "u1", [{ id: "m1", role: "user", content: "Hello", at: 2 }])
+    expect((fakes.conversations.docs[0].messages as unknown[]).length).toBe(0)
   })
 })

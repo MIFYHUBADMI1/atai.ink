@@ -242,7 +242,7 @@ export function SeoSpecialistPanelView(props: SeoSpecialistPanelViewProps) {
             size="sm"
             onClick={props.onOpenHistory}
             className="h-7 px-2 text-xs"
-            aria-label="Open saved chats"
+            aria-label="Chat history"
           >
             <History className="mr-1 size-3.5" aria-hidden />
             <span className="hidden sm:inline">History</span>
@@ -831,6 +831,7 @@ export function SeoSpecialistProvider({
         loading={savedChats.loading}
         error={savedChats.error}
         activeId={conversationId}
+        busy={sending}
         onOpenChat={(id) => {
           void (async () => {
             const conversation = await savedChats.load(id)

@@ -31,7 +31,7 @@ describe("ChatPane history entry", () => {
     const html = renderToStaticMarkup(<ChatPane {...base} historyCount={4} />)
     expect(html).toContain("History")
     expect(html).toContain(">4<")
-    expect(html).toContain('aria-label="Open saved chats"')
+    expect(html).toContain('aria-label="Chat history"')
   })
 
   it("hides the count when nothing is saved yet", () => {

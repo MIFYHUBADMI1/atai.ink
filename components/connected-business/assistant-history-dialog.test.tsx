@@ -45,7 +45,25 @@ describe("AssistantHistoryBody", () => {
   })
 
   it("marks the chat that is open on screen", () => {
-    expect(render({ activeId: "ac_1" })).toContain("Open")
+    const html = render({ activeId: "ac_1" })
+    expect(html).toContain("Current")
+    expect(html).toContain('aria-current="true"')
+  })
+
+  it("explains that switching waits for the reply", () => {
+    const html = render({ busy: true })
+    expect(html).toContain("Finish the reply to switch chats")
+  })
+
+  it("shows the saved count in the footer", () => {
+    expect(render()).toContain("1 saved chat")
+    expect(render({ items: [...items, { ...items[0], id: "ac_2" }] })).toContain("2 saved chats")
+  })
+
+  it("keeps the error visible outside the scrolling list", () => {
+    const html = render({ error: "Your chat history could not be loaded." })
+    expect(html).toContain('role="alert"')
+    expect(html).toContain("Your chat history could not be loaded.")
   })
 
   it("offers rename and delete on every row", () => {

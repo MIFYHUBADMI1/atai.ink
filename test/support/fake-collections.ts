@@ -25,6 +25,21 @@ export interface FakeUpdate {
   $set?: Record<string, unknown>
   $setOnInsert?: Record<string, unknown>
   $unset?: Record<string, unknown>
+  /** Top-level array fields only: `$each`, and `$slice` when given. */
+  $push?: Record<string, unknown>
+}
+
+function applyPush(target: Record<string, unknown>, push: Record<string, unknown> | undefined): void {
+  for (const [key, raw] of Object.entries(push ?? {})) {
+    const current = Array.isArray(target[key]) ? [...(target[key] as unknown[])] : []
+    const spec = raw as { $each?: unknown[]; $slice?: number }
+    const each = Array.isArray(spec?.$each) ? spec.$each : [raw]
+    let next = [...current, ...each]
+    if (typeof spec?.$slice === "number") {
+      next = spec.$slice < 0 ? next.slice(spec.$slice) : next.slice(0, spec.$slice)
+    }
+    target[key] = next
+  }
 }
 
 type UniqueRule<T> = string[] | { keys: string[]; when?: (doc: T) => boolean }
@@ -191,11 +206,13 @@ export function fakeCollection<T extends object>(
       // post-update row is validated before anything is written.
       const next = { ...doc } as Record<string, unknown>
       if (update.$set) Object.assign(next, update.$set)
+      applyPush(next, update.$push)
       for (const key of Object.keys(update.$unset ?? {})) delete next[key]
       if (violatesUnique(next as T, doc)) {
         throw Object.assign(new Error("E11000 duplicate key error"), { code: 11000 })
       }
       if (update.$set) Object.assign(doc, update.$set)
+      applyPush(doc as Record<string, unknown>, update.$push)
       for (const key of Object.keys(update.$unset ?? {})) {
         delete (doc as Record<string, unknown>)[key]
       }
@@ -210,6 +227,7 @@ export function fakeCollection<T extends object>(
       const matched = docs.filter((doc) => matches(doc, filter))
       for (const doc of matched) {
         if (update.$set) Object.assign(doc, update.$set)
+        applyPush(doc as Record<string, unknown>, update.$push)
         for (const key of Object.keys(update.$unset ?? {})) {
           delete (doc as Record<string, unknown>)[key]
         }

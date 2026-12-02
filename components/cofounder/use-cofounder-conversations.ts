@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 
 import type { CofounderConversationSummary, CofounderScope } from "@/lib/cofounder/workspace-types"
 import type { CofounderConversationMessage } from "@/lib/cofounder/types"
@@ -33,10 +33,20 @@ export function useCofounderConversations({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // The newest list, readable from callbacks without re-creating them.
+  const latest = useRef<AssistantConversationSummary[]>([])
+  const apply = useCallback((next: AssistantConversationSummary[]) => {
+    latest.current = next
+    setItems(next)
+  }, [])
+  // A slow first load must not overwrite a list that arrived after it.
+  const generation = useRef(0)
+
   const toItems = (rows: CofounderConversationSummary[]): AssistantConversationSummary[] =>
     rows.map((row) => ({ ...row, kind: "cofounder" as const }))
 
   const refresh = useCallback(async (): Promise<AssistantConversationSummary[]> => {
+    const mine = ++generation.current
     setLoading(true)
     try {
       const response = await fetch(`/api/cofounder/conversations?${queryFor(scope, includeGlobal)}`, {
@@ -47,35 +57,36 @@ export function useCofounderConversations({
         | null
       if (!response.ok) throw new Error(body?.error?.message ?? "Your chat history could not be loaded.")
       const conversations = toItems(body?.data?.conversations ?? [])
-      setItems(conversations)
-      setError(null)
+      if (mine === generation.current) {
+        apply(conversations)
+        setError(null)
+      }
       return conversations
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Your chat history could not be loaded.")
+      if (mine === generation.current) {
+        setError(e instanceof Error ? e.message : "Your chat history could not be loaded.")
+      }
       return []
     } finally {
-      setLoading(false)
+      if (mine === generation.current) setLoading(false)
     }
-  }, [scope, includeGlobal])
+  }, [scope, includeGlobal, apply])
 
-  const load = useCallback(
-    async (id: string): Promise<CofounderConversationMessage[] | null> => {
-      try {
-        const response = await fetch(`/api/cofounder/conversations/${id}`, { cache: "no-store" })
-        const body = (await response.json().catch(() => null)) as
-          | { data?: { conversation?: { messages?: CofounderConversationMessage[] } }; error?: { message?: string } }
-          | null
-        if (!response.ok || !body?.data?.conversation) {
-          throw new Error(body?.error?.message ?? "That chat could not be opened.")
-        }
-        return body.data.conversation.messages ?? []
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "That chat could not be opened.")
-        return null
+  const load = useCallback(async (id: string): Promise<CofounderConversationMessage[] | null> => {
+    try {
+      const response = await fetch(`/api/cofounder/conversations/${id}`, { cache: "no-store" })
+      const body = (await response.json().catch(() => null)) as
+        | { data?: { conversation?: { messages?: CofounderConversationMessage[] } }; error?: { message?: string } }
+        | null
+      if (!response.ok || !body?.data?.conversation) {
+        throw new Error(body?.error?.message ?? "That chat could not be opened.")
       }
-    },
-    [],
-  )
+      return body.data.conversation.messages ?? []
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "That chat could not be opened.")
+      return null
+    }
+  }, [])
 
   const create = useCallback(async (): Promise<string | null> => {
     try {
@@ -93,6 +104,7 @@ export function useCofounderConversations({
       if (!response.ok || !body?.data?.conversation?.id) {
         throw new Error(body?.error?.message ?? "A new chat could not be started.")
       }
+      setError(null)
       return body.data.conversation.id
     } catch (e) {
       setError(e instanceof Error ? e.message : "A new chat could not be started.")
@@ -104,8 +116,8 @@ export function useCofounderConversations({
     async (id: string, title: string): Promise<boolean> => {
       const clean = title.trim()
       if (!clean) return false
-      const previous = items
-      setItems((current) => current.map((item) => (item.id === id ? { ...item, title: clean } : item)))
+      const previous = latest.current
+      apply(previous.map((item) => (item.id === id ? { ...item, title: clean } : item)))
       try {
         const response = await fetch(`/api/cofounder/conversations/${id}`, {
           method: "PATCH",
@@ -113,32 +125,37 @@ export function useCofounderConversations({
           body: JSON.stringify({ title: clean }),
         })
         if (!response.ok) throw new Error("rename failed")
+        setError(null)
         return true
       } catch {
-        setItems(previous)
+        apply(previous)
         setError("That chat could not be renamed.")
         return false
       }
     },
-    [items],
+    [apply],
   )
 
   const remove = useCallback(
     async (id: string): Promise<boolean> => {
-      const previous = items
-      setItems((current) => current.filter((item) => item.id !== id))
+      const previous = latest.current
+      apply(previous.filter((item) => item.id !== id))
       try {
         const response = await fetch(`/api/cofounder/conversations/${id}`, { method: "DELETE" })
         if (!response.ok) throw new Error("delete failed")
+        setError(null)
         return true
       } catch {
-        setItems(previous)
+        apply(previous)
         setError("That chat could not be deleted.")
         return false
       }
     },
-    [items],
+    [apply],
   )
 
-  return { items, loading, error, refresh, load, create, rename, remove }
+  return useMemo(
+    () => ({ items, loading, error, setError, refresh, load, create, rename, remove }),
+    [items, loading, error, refresh, load, create, rename, remove],
+  )
 }

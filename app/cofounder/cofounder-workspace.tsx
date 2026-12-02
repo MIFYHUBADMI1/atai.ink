@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
 import { AssistantHistoryDialog } from "@/components/connected-business/assistant-history-dialog"
@@ -58,7 +58,22 @@ export function CofounderWorkspace({ config }: { config: CofounderWorkspaceConfi
   const [shortfall, setShortfall] = useState<JourneyCost | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const savedChats = useCofounderConversations({ scope })
+  const refreshSavedChats = savedChats.refresh
   const abortRef = useRef<AbortController | null>(null)
+  const savedRefreshTimer = useRef<number | null>(null)
+
+  // The drawer's count is right before the founder ever opens it, and it
+  // follows a scope change.
+  useEffect(() => {
+    void refreshSavedChats()
+  }, [refreshSavedChats])
+
+  useEffect(
+    () => () => {
+      if (savedRefreshTimer.current) window.clearTimeout(savedRefreshTimer.current)
+    },
+    [],
+  )
 
   const refreshConversation = useCallback(async () => {
     const params = new URLSearchParams({ scope: scope.kind })
@@ -108,20 +123,22 @@ export function CofounderWorkspace({ config }: { config: CofounderWorkspaceConfi
       setError(null)
       setHistoryOpen(false)
     },
-    [savedChats],
+    [savedChats, sending],
   )
 
   /** A new chat is a real row, so the first turn cannot resume the old one. */
-  const startNewChat = useCallback(async () => {
+  const startNewChat = useCallback(async (): Promise<boolean> => {
+    if (sending) return false
     const id = await savedChats.create()
-    if (!id) return
+    if (!id) return false
     abortRef.current?.abort()
     setConversationId(id)
     setMessages([])
     setSteps([])
     setWorklogVisible(false)
     setError(null)
-  }, [savedChats])
+    return true
+  }, [savedChats, sending])
 
   async function send() {
     const text = draft.trim()
@@ -165,7 +182,8 @@ export function CofounderWorkspace({ config }: { config: CofounderWorkspaceConfi
       setWorklogVisible(false)
       // The turn is saved when the stream ends; a beat later the drawer's
       // count and preview are current without a second read.
-      window.setTimeout(() => void savedChats.refresh(), 600)
+      if (savedRefreshTimer.current) window.clearTimeout(savedRefreshTimer.current)
+      savedRefreshTimer.current = window.setTimeout(() => void refreshSavedChats(), 600)
     } catch (e) {
       const err = e as ApiError
       if (err.code === "STOPPED") {
@@ -283,10 +301,7 @@ export function CofounderWorkspace({ config }: { config: CofounderWorkspaceConfi
             onOpenSettings={() => setMobileRailOpen(true)}
             onActionResolved={() => void refreshConversation().catch(() => undefined)}
             historyCount={savedChats.items.length}
-            onOpenHistory={() => {
-              setHistoryOpen(true)
-              void savedChats.refresh()
-            }}
+            onOpenHistory={() => setHistoryOpen(true)}
           />
           <aside className="hidden lg:block">
             <div className="sticky top-4 max-h-[calc(100dvh-15rem)] overflow-y-auto pr-1">{rail}</div>
@@ -312,8 +327,9 @@ export function CofounderWorkspace({ config }: { config: CofounderWorkspaceConfi
         loading={savedChats.loading}
         error={savedChats.error}
         activeId={conversationId}
+        busy={sending}
         onOpenChat={(id) => void openSavedChat(id)}
-        onNewChat={() => void startNewChat()}
+        onNewChat={startNewChat}
         onRename={(id, title) => savedChats.rename(id, title)}
         onDelete={async (id) => {
           const removed = await savedChats.remove(id)
