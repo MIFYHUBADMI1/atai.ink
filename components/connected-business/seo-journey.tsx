@@ -3,8 +3,6 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import ReactMarkdown from "react-markdown"
-import remarkGfm from "remark-gfm"
 import {
   ArrowRight,
   BarChart3,
@@ -30,6 +28,7 @@ import { Chip, SectionCard } from "@/components/connected-business/page-ui"
 import { type SeoPanelState } from "@/components/marketing/seo-audit-panel"
 import { SeoAnalysisPanel } from "@/components/connected-business/seo-analysis-panel"
 import { SeoSpecialistButton } from "@/components/connected-business/seo-specialist-panel"
+import { SeoSuggestionsWorkspace } from "@/components/connected-business/seo-suggestions-workspace"
 import {
   SEO_SPECIALIST_ACTION_EVENT,
   type SeoSpecialistAction,
@@ -39,7 +38,7 @@ import { SeoBriefDownloadButton } from "@/components/connected-business/seo-brie
 import { SeoBudgetDialog, type SeoBudgetCost, type SeoBudgetMode } from "@/components/connected-business/seo-budget-dialog"
 import { EngineTroublePanel } from "@/components/existing-business/engine-trouble-panel"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { Button } from "@/components/ui/button"
 import { formatTimestamp } from "@/lib/client/format"
 import { cn } from "@/lib/utils"
 import {
@@ -113,38 +112,6 @@ function RawSeoAnalysisPanel({
   )
 }
 
-const FOCUS_REQUESTS = [
-  {
-    id: "homepage_seo",
-    label: "Improve homepage SEO",
-    request: "Investigate the homepage and produce a detailed suggestion file for its search performance and conversion path.",
-  },
-  {
-    id: "search_visibility",
-    label: "Improve search visibility",
-    request: "Investigate why the site may be hard to discover in search and produce a detailed suggestion file for search visibility.",
-  },
-  {
-    id: "conversions",
-    label: "Improve website conversions",
-    request: "Investigate the website's conversion path and produce a detailed suggestion file for improving conversions.",
-  },
-  {
-    id: "content",
-    label: "Improve website content",
-    request: "Investigate the website content and produce a detailed suggestion file for making the pages clearer and more useful.",
-  },
-  {
-    id: "visitor_exits",
-    label: "Investigate visitor exits",
-    request: "Investigate the pages where visitors leave and produce a detailed suggestion file for reducing harmful exits.",
-  },
-  {
-    id: "growth_strategy",
-    label: "Develop an overall growth strategy",
-    request: "Produce a detailed overall growth strategy grounded in the current website, search and analytics evidence.",
-  },
-] as const
 
 const STATUS_LABEL: Record<SeoEvidenceSource["status"], string> = {
   waiting: "Waiting",
@@ -175,22 +142,6 @@ const OPPORTUNITY_CATEGORY_LABEL = {
   visitor_experience: "Visitor experience",
   technical_website: "Technical",
   site_wide_growth: "Site-wide growth",
-} as const
-
-const SUGGESTION_STATUS_TONE = {
-  queued: "muted",
-  generating: "primary",
-  completed: "success",
-  failed: "danger",
-} as const
-
-const IMPLEMENTATION_LABEL = {
-  proposed: "Proposed — not executed",
-  awaiting_approval: "Awaiting approval",
-  approved: "Approved",
-  in_progress: "In progress",
-  completed: "Completed",
-  blocked: "Blocked",
 } as const
 
 function n(value: number): string {
@@ -756,97 +707,7 @@ function OpportunityCard({ opportunity, onRequest }: { opportunity: SeoOpportuni
   )
 }
 
-function SuggestionStatusChip({ suggestion }: { suggestion: SeoSuggestionSummary }) {
-  return (
-    <Chip tone={SUGGESTION_STATUS_TONE[suggestion.status]}>
-      {suggestion.status === "generating" ? "Writing" : suggestion.status === "queued" ? "Queued" : suggestion.status === "completed" ? "Ready" : "Failed"}
-    </Chip>
-  )
-}
 
-function SuggestionDetail({
-  businessId,
-  detail,
-  onRetry,
-  retrying,
-}: {
-  businessId: string
-  detail: SeoSuggestionDoc | null
-  onRetry?: () => void
-  retrying?: boolean
-}) {
-  if (!detail) {
-    return <p className="text-sm text-muted-foreground">Select a suggestion file to read it.</p>
-  }
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <SuggestionStatusChip suggestion={detail} />
-        <Chip tone="muted">{IMPLEMENTATION_LABEL[detail.implementationStatus]}</Chip>
-        <span className="text-[10px] text-muted-foreground">Created {formatTimestamp(detail.createdAt)}</span>
-      </div>
-      <div>
-        <h3 className="break-words text-base font-semibold">{detail.title}</h3>
-        <p className="mt-1 text-xs leading-5 text-muted-foreground">
-          {detail.scope === "page" ? `Page ${detail.pagePath}` : detail.scope === "focus" ? detail.focus : detail.scope === "site" ? "Whole website" : "Custom request"}
-        </p>
-      </div>
-
-      {detail.status === "failed" ? (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
-          <p className="flex items-start gap-2 text-sm leading-6">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-500" />
-            <span>{detail.error ?? "The suggestion file could not be generated."}</span>
-          </p>
-          {onRetry ? (
-            <Button type="button" size="sm" variant="outline" className="mt-2" onClick={onRetry} disabled={retrying}>
-              Try again
-            </Button>
-          ) : null}
-        </div>
-      ) : detail.status !== "completed" ? (
-        <p className="text-sm leading-6 text-muted-foreground">
-          The co-founder is writing this suggestion file from the evidence snapshot below. This page will update when it finishes.
-        </p>
-      ) : (
-        <div className="rounded-xl border border-border/70 bg-background/60 p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Suggestion file</p>
-            <Link
-              href={`/api/businesses/${businessId}/seo-suggestions/${detail.id}?format=markdown`}
-              className={buttonVariants({ variant: "outline", size: "xs" })}
-            >
-              <FileText className="size-3" />
-              Download .md
-            </Link>
-          </div>
-          <div className="space-y-3 text-sm leading-6 text-foreground [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:text-sm [&_h3]:font-semibold [&_li]:ml-4 [&_li]:list-disc [&_ol]:ml-4 [&_ol]:list-decimal [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3 [&_code]:break-words">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{detail.content ?? ""}</ReactMarkdown>
-          </div>
-        </div>
-      )}
-
-      <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
-        <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Evidence used</p>
-        <ul className="mt-2 flex flex-col gap-1.5">
-          {detail.evidence.sources.map((source) => (
-            <li key={`${source.type}-${source.label}`} className="flex flex-wrap items-center gap-2 text-xs">
-              <Chip tone={source.completeness === "unavailable" ? "warning" : source.completeness === "complete" ? "success" : "muted"}>
-                {source.completeness}
-              </Chip>
-              <span className="font-medium">{source.label}</span>
-              {source.collectedAt ? <span className="text-muted-foreground">{formatTimestamp(source.collectedAt)}</span> : null}
-              {source.note ? <span className="break-words text-muted-foreground">— {source.note}</span> : null}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
-          This snapshot is kept with the file. A later crawl does not rewrite it. Generating a suggestion never changes the website.
-        </p>
-      </div>
-    </div>
-  )
-}
 
 export function SeoConversionJourney({
   businessId,
@@ -1927,219 +1788,38 @@ export function SeoConversionJourney({
       ) : null}
 
       {active === "understand" && subview === "suggestions" ? (
-        <div className="flex flex-col gap-5">
-          <SectionCard
-            icon={Sparkles}
-            title="Ask the SEO Specialist for a suggestion file"
-            description="The co-founder investigates the page or website and writes a persistent file with evidence, a plan, expected outcomes and a verification plan. Generating it does not change the website."
-          >
-            <div className="flex flex-col gap-5">
-              <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
-                <p className="text-sm leading-6">
-                  The co-founder can investigate a specific page, a particular problem or the entire website. Every request
-                  uses the latest available evidence and records the snapshot it used.
-                </p>
-                <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
-                  Generating a suggestion uses one co-founder message and does not execute any change.
-                </p>
-              </div>
-
-              {draft ? (
-                <div className="rounded-xl border border-primary/30 bg-primary/5 p-3">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-primary">Prepared request</p>
-                  <p className="mt-1 text-sm leading-6">{draft.request}</p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => void requestSuggestion({ ...draft, key: `draft-${draft.scope}-${draft.pagePath ?? draft.focus ?? "site"}` })}
-                      disabled={busyRequest !== null}
-                    >
-                      {busyRequest ? "Starting…" : "Generate suggestion file"}
-                    </Button>
-                    <Button type="button" size="sm" variant="ghost" onClick={() => setDraft(null)} disabled={busyRequest !== null}>
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Button
-                  type="button"
-                  onClick={() =>
-                    void requestSuggestion({
-                      scope: "site",
-                      request: "Produce an overall website improvement plan from the current evidence. Consider the relationships between the findings instead of treating each issue independently.",
-                      key: "site",
-                    })
-                  }
-                  disabled={busyRequest !== null}
-                  className="h-auto justify-start whitespace-normal py-3 text-left"
-                >
-                  <Globe className="size-4 shrink-0" />
-                  Get Overall Website Improvement Plan
-                </Button>
-                {FOCUS_REQUESTS.map((focus) => (
-                  <Button
-                    key={focus.id}
-                    type="button"
-                    variant="outline"
-                    onClick={() => void requestSuggestion({ scope: "focus", focus: focus.label, request: focus.request, key: focus.id })}
-                    disabled={busyRequest !== null}
-                    className="h-auto justify-start whitespace-normal py-3 text-left"
-                  >
-                    <SearchCheck className="size-4 shrink-0" />
-                    {focus.label}
-                  </Button>
-                ))}
-              </div>
-
-              <div className="border-t border-border/70 pt-4">
-                <h3 className="text-sm font-semibold">Page-specific suggestions</h3>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                  The co-founder receives the page's URL, title, content, crawl findings, search sample and analytics.
-                </p>
-                {journey.diagnosis.pages.length ? (
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                    {journey.diagnosis.pages.map((page) => (
-                      <Button
-                        key={page.path}
-                        type="button"
-                        variant="outline"
-                        onClick={() =>
-                          void requestSuggestion({
-                            scope: "page",
-                            pagePath: page.path,
-                            request: `Investigate ${page.path} and produce a detailed suggestion file for this page.`,
-                            key: `page-${page.path}`,
-                          })
-                        }
-                        disabled={busyRequest !== null}
-                        className="h-auto justify-start whitespace-normal py-3 text-left"
-                      >
-                        <FileText className="size-4 shrink-0" />
-                        Get Suggestion for {page.path}
-                      </Button>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="mt-2 text-sm text-muted-foreground">No page-level evidence is available yet.</p>
-                )}
-              </div>
-
-              <div className="border-t border-border/70 pt-4">
-                <h3 className="text-sm font-semibold">Describe your own request</h3>
-                <textarea
-                  value={customRequest}
-                  onChange={(event) => setCustomRequest(event.target.value)}
-                  rows={3}
-                  maxLength={1_000}
-                  aria-label="Describe the suggestion you want the co-founder to investigate"
-                  placeholder="For example: investigate why visitors leave the pricing page before starting a trial."
-                  className="mt-2 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm leading-6 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  className="mt-2"
-                  onClick={() => {
-                    const request = customRequest.trim()
-                    if (!request) return
-                    void requestSuggestion({ scope: "custom", request, key: `custom-${request.slice(0, 40)}` })
-                  }}
-                  disabled={busyRequest !== null || !customRequest.trim()}
-                >
-                  <Sparkles className="size-3.5" />
-                  Generate custom suggestion file
-                </Button>
-              </div>
-            </div>
-          </SectionCard>
-
-          <SectionCard
-            icon={FileText}
-            title="Suggestion files"
-            description="Generated files are kept here, with the evidence snapshot they used. They are proposals, not proof that anything was implemented."
-            actions={<Chip>{suggestions.length} file{suggestions.length === 1 ? "" : "s"}</Chip>}
-          >
-            {suggestionsError ? (
-              <p className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-5 text-muted-foreground">
-                {suggestionsError} The request controls above still work.
-              </p>
-            ) : null}
-            {suggestionsLoading ? (
-              <div className="flex flex-col gap-2" aria-busy="true" aria-live="polite">
-                <p className="text-sm text-muted-foreground">Loading saved suggestion files…</p>
-                <div className="h-12 animate-pulse rounded-xl bg-muted/40" />
-                <div className="h-12 animate-pulse rounded-xl bg-muted/40" />
-              </div>
-            ) : suggestions.length === 0 ? (
-              <p className="text-sm leading-6 text-muted-foreground">
-                No suggestion file has been generated yet. Choose a page, a focused request or the whole website above.
-              </p>
-            ) : (
-              <div className="flex flex-col gap-4">
-                <ul className="flex flex-col gap-2">
-                  {suggestions.map((suggestion) => (
-                    <li key={suggestion.id} className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => selectSuggestion(suggestion.id)}
-                        className={cn(
-                          "flex min-w-0 flex-1 flex-wrap items-center gap-2 rounded-xl border p-3 text-left transition-colors",
-                          selected === suggestion.id ? "border-primary/40 bg-primary/5" : "border-border/70 hover:bg-muted/40",
-                        )}
-                      >
-                        <SuggestionStatusChip suggestion={suggestion} />
-                        <span className="min-w-0 flex-1 break-words text-sm font-medium">{suggestion.title}</span>
-                        <span className="text-[10px] text-muted-foreground">{formatTimestamp(suggestion.createdAt)}</span>
-                      </button>
-                      <SeoSpecialistButton
-                        context={{
-                          id: `suggestion-${suggestion.id}`,
-                          kind: "suggestion",
-                          title: suggestion.title,
-                          status: suggestion.status,
-                          path: suggestion.pagePath ?? suggestion.focus ?? null,
-                          detail: `Scope: ${suggestion.scope}`,
-                        }}
-                      />
-                    </li>
-                  ))}
-                </ul>
-                <div className="border-t border-border/70 pt-4">
-                  <SuggestionDetail
-                    businessId={businessId}
-                    detail={detail}
-                    onRetry={
-                      detail
-                        ? () =>
-                            void requestSuggestion({
-                              scope: detail.scope,
-                              ...(detail.pagePath ? { pagePath: detail.pagePath } : {}),
-                              ...(detail.focus ? { focus: detail.focus } : {}),
-                              request: detail.request,
-                              key: `retry-${detail.id}`,
-                            })
-                        : undefined
-                    }
-                    retrying={busyRequest !== null}
-                  />
-                </div>
-              </div>
-            )}
-          </SectionCard>
-
-          <StageFooter
-            note={
-              allCompleted
-                ? "Journey complete. Every stage is marked complete; you can reopen any completed stage from the journey rail."
-                : "Finish this stage once you have the suggestion file you need. Completing it unlocks review of the whole journey."
-            }
-            {...(!allCompleted ? { actionLabel: "Complete stage", onAction: completeStage } : {})}
-          />
-        </div>
+        <SeoSuggestionsWorkspace
+          businessId={businessId}
+          suggestions={suggestions}
+          suggestionsLoading={suggestionsLoading}
+          suggestionsError={suggestionsError}
+          selected={selected}
+          detail={detail}
+          busyRequest={busyRequest}
+          draft={draft}
+          onClearDraft={() => setDraft(null)}
+          customRequest={customRequest}
+          onCustomRequest={setCustomRequest}
+          onRequest={(input) => void requestSuggestion(input)}
+          onSelect={selectSuggestion}
+          pages={journey.diagnosis.pages}
+          kpis={{
+            seoScore: journey.evidence.summary.seoScore,
+            pagesCrawled: journey.evidence.summary.pagesCrawled,
+            exitRate: journey.evidence.summary.analyticsReporting ? journey.evidence.summary.analyticsExitRate : null,
+            windowDays: journey.evidence.summary.analyticsWindowDays,
+          }}
+          footer={
+            <StageFooter
+              note={
+                allCompleted
+                  ? "Journey complete. Every stage is marked complete; you can reopen any completed stage from the journey rail."
+                  : "Finish this stage once you have the suggestion file you need. Completing it unlocks review of the whole journey."
+              }
+              {...(!allCompleted ? { actionLabel: "Complete stage", onAction: completeStage } : {})}
+            />
+          }
+        />
       ) : null}
 
       <SeoBudgetDialog
