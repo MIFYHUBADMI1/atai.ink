@@ -488,6 +488,16 @@ export function SeoSpecialistProvider({
    * the founder is still asking about the same audit. */
   const openContext = useCallback((next: SeoSpecialistContext | null) => {
     setContext(next)
+    if (next) {
+      // "Ask about this issue" is a new question about a named page: start a
+      // fresh chat instead of resuming a thread about another one. The old
+      // chat is still in History.
+      restored.current = true
+      setConversationId(null)
+      setMessages([])
+      setDraft("")
+      setError(null)
+    }
     setOpen(true)
   }, [])
 
