@@ -21,6 +21,8 @@ const UpsertSchema = z
     description: z.string().max(800).optional(),
     creditsPrice: z.number().int().min(1).max(1_000_000),
     blogPostCredits: z.number().int().min(0).max(50),
+    seoOptimisations: z.number().int().min(0).max(20).optional(),
+    visibilityLiftPercent: z.number().int().min(0).max(100).optional(),
     expertPostIncluded: z.boolean().optional(),
     expertPostSlaDays: z.number().int().min(0).max(30).optional(),
     active: z.boolean().optional(),

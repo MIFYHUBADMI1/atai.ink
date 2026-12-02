@@ -13,6 +13,8 @@ import "server-only"
 import { ObjectId } from "mongodb"
 
 import { consumeCredits, grantCredits } from "@/lib/billing/credit-service"
+import { subscribeNewsletter } from "@/lib/blog/store"
+import { usersCol } from "@/lib/db/collections"
 import { ensureGrowthPackageIndexes, growthPackagePurchasesCol } from "@/lib/db/growth-package-collections"
 import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logging/logger"
@@ -87,6 +89,8 @@ export async function purchaseGrowthPackage(input: {
     paidByUserId: input.userId,
     creditsPrice: pkg.creditsPrice,
     blogPostCredits: pkg.blogPostCredits,
+    seoOptimisations: pkg.seoOptimisations ?? 0,
+    visibilityLiftPercent: pkg.visibilityLiftPercent ?? 0,
     blogPostCreditsUsed: 0,
     blogPostCreditsRemaining: pkg.blogPostCredits,
     expertPostIncluded: pkg.expertPostIncluded,
@@ -133,6 +137,7 @@ export async function purchaseGrowthPackage(input: {
     throw new AppError("INSUFFICIENT_CREDITS")
   }
 
+  await subscribeBuyerToNewsletter(doc)
   await notifyPackagePurchase(doc, { businessId: input.businessId })
   logger.info("growth.packages", "package purchased", {
     purchaseId,
@@ -141,6 +146,30 @@ export async function purchaseGrowthPackage(input: {
     amount: pkg.creditsPrice,
   })
   return doc
+}
+
+/**
+ * A blog package buys work that is announced on the Atai blog, so the buyer is
+ * put on the newsletter at purchase time — asking them to find the subscribe
+ * form afterwards is a step they would skip, and the posts they paid for would
+ * go out to strangers. Best-effort: a failed subscribe never fails a paid
+ * purchase, and a buyer who already receives it is left alone.
+ */
+async function subscribeBuyerToNewsletter(purchase: GrowthPackagePurchaseDoc): Promise<void> {
+  if (purchase.kind !== "seo_visibility") return
+  try {
+    const user = await (await usersCol()).findOne(
+      { id: purchase.paidByUserId },
+      { projection: { email: 1 } },
+    )
+    if (!user?.email) return
+    await subscribeNewsletter(user.email, "growth_package")
+  } catch (error) {
+    logger.warn("growth.packages", "newsletter subscribe after purchase failed", {
+      purchaseId: purchase.id,
+      error: error instanceof Error ? error.message : String(error),
+    })
+  }
 }
 
 export async function listPurchasesForBusiness(businessId: string, opts: { limit?: number } = {}) {
@@ -270,6 +299,8 @@ export function packageView(pkg: GrowthPackageDoc): GrowthPackageOfferView {
     description: pkg.description,
     creditsPrice: pkg.creditsPrice,
     blogPostCredits: pkg.blogPostCredits,
+    seoOptimisations: pkg.seoOptimisations ?? 0,
+    visibilityLiftPercent: pkg.visibilityLiftPercent ?? 0,
     expertPostIncluded: pkg.expertPostIncluded,
     expertPostSlaDays: pkg.expertPostSlaDays,
     active: pkg.active,
@@ -284,6 +315,8 @@ export function purchaseView(purchase: GrowthPackagePurchaseDoc): GrowthPackageP
     packageName: purchase.packageName,
     creditsPrice: purchase.creditsPrice,
     blogPostCredits: purchase.blogPostCredits,
+    seoOptimisations: purchase.seoOptimisations ?? 0,
+    visibilityLiftPercent: purchase.visibilityLiftPercent ?? 0,
     blogPostCreditsUsed: purchase.blogPostCreditsUsed,
     // Legacy rows predate the stored counter; the arithmetic is the same.
     blogPostCreditsRemaining:

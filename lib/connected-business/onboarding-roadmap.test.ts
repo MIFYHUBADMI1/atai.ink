@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { buildOnboardingRoadmap, isRoadmapStepId } from "./onboarding-roadmap"
 
 describe("onboarding roadmap", () => {
-  it("is nine ordered steps, with the campaign launch as step four", () => {
+  it("is nine ordered steps, with the first blog post as step four", () => {
     const { steps, total } = buildOnboardingRoadmap({ analyticsReady: false })
 
     expect(total).toBe(9)
@@ -12,8 +12,8 @@ describe("onboarding roadmap", () => {
     expect(steps[1].title).toBe("Onboard Atai Analytics")
     expect(steps[2].title).toBe("Run SEO tests & optimizations")
     expect(steps[3].id).toBe("launch")
-    expect(steps[3].title).toBe("Launch your first campaign")
-    expect(steps[3].action).toBe("launch")
+    expect(steps[3].title).toBe("Publish your first blog post")
+    expect(steps[3].action).toBe("studio")
   })
 
   it("starts with the agent step complete and analytics current", () => {
@@ -36,26 +36,26 @@ describe("onboarding roadmap", () => {
     expect(roadmap.currentId).toBe("seo")
   })
 
-  it("makes the launch current only after the audit is done", () => {
+  it("makes the first post current only after the audit is done", () => {
     const roadmap = buildOnboardingRoadmap({ analyticsReady: true, seoReady: true })
 
     expect(roadmap.steps[2].state).toBe("completed")
     expect(roadmap.steps[3].state).toBe("current")
-    expect(roadmap.steps[3].action).toBe("launch")
+    expect(roadmap.steps[3].action).toBe("studio")
     expect(roadmap.completed).toBe(3)
     expect(roadmap.currentId).toBe("launch")
   })
 
-  it("completes the launch step only once a campaign has actually launched", () => {
-    const roadmap = buildOnboardingRoadmap({ analyticsReady: true, seoReady: true, launchReady: true })
+  it("completes the post step only once a post has actually been submitted", () => {
+    const roadmap = buildOnboardingRoadmap({ analyticsReady: true, seoReady: true, firstPostReady: true })
 
     expect(roadmap.steps[3].state).toBe("completed")
     expect(roadmap.completed).toBe(4)
     expect(roadmap.currentId).toBeNull()
   })
 
-  it("leaves the steps after the launch as placeholders that never mark themselves done", () => {
-    const { steps } = buildOnboardingRoadmap({ analyticsReady: true, seoReady: true, launchReady: true })
+  it("leaves the steps after the first post as placeholders that never mark themselves done", () => {
+    const { steps } = buildOnboardingRoadmap({ analyticsReady: true, seoReady: true, firstPostReady: true })
 
     for (const step of steps.slice(4)) {
       expect(step.state).toBe("upcoming")
@@ -84,7 +84,7 @@ describe("onboarding roadmap", () => {
     expect(roadmap.completed).toBe(3)
   })
 
-  it("honours a hand-marked launch step, for a campaign launched elsewhere", () => {
+  it("honours a hand-marked step four, for a founder who published elsewhere", () => {
     const roadmap = buildOnboardingRoadmap({
       analyticsReady: true,
       seoReady: true,

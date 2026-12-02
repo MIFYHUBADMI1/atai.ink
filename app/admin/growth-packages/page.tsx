@@ -26,6 +26,8 @@ type PackageRow = {
   description: string
   creditsPrice: number
   blogPostCredits: number
+  seoOptimisations: number
+  visibilityLiftPercent: number
   expertPostIncluded: boolean
   expertPostSlaDays: number
   active: boolean
@@ -209,6 +211,8 @@ function PackageEditor({
     description: pkg?.description ?? "",
     creditsPrice: pkg?.creditsPrice ?? 12_000,
     blogPostCredits: pkg?.blogPostCredits ?? 5,
+    seoOptimisations: pkg?.seoOptimisations ?? 2,
+    visibilityLiftPercent: pkg?.visibilityLiftPercent ?? 40,
     expertPostIncluded: pkg?.expertPostIncluded ?? true,
     expertPostSlaDays: pkg?.expertPostSlaDays ?? 2,
     active: pkg?.active ?? true,
@@ -269,6 +273,28 @@ function PackageEditor({
             max={50}
             value={form.blogPostCredits}
             onChange={(event) => setForm({ ...form, blogPostCredits: Number(event.target.value) })}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`optimisations-${pkg?.id ?? "new"}`}>Search-engine optimisations</Label>
+          <Input
+            id={`optimisations-${pkg?.id ?? "new"}`}
+            type="number"
+            min={0}
+            max={20}
+            value={form.seoOptimisations}
+            onChange={(event) => setForm({ ...form, seoOptimisations: Number(event.target.value) })}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`lift-${pkg?.id ?? "new"}`}>Visibility lift sold (%)</Label>
+          <Input
+            id={`lift-${pkg?.id ?? "new"}`}
+            type="number"
+            min={0}
+            max={100}
+            value={form.visibilityLiftPercent}
+            onChange={(event) => setForm({ ...form, visibilityLiftPercent: Number(event.target.value) })}
           />
         </div>
         <label className="flex items-center gap-2 text-sm">

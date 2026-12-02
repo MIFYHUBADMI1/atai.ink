@@ -16,7 +16,6 @@ import {
   Users,
 } from "lucide-react"
 
-import { LaunchCampaignDialog } from "@/components/connected-business/launch-campaign-dialog"
 import { SdkSetupCard } from "@/components/connected-business/sdk-setup-card"
 import { SetupKeysCard, type ServerCredential } from "@/components/connected-business/setup-keys-card"
 import { Chip } from "@/components/connected-business/page-ui"
@@ -31,7 +30,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { deleteJson, postJson } from "@/lib/client/api"
-import type { CampaignView } from "@/lib/connected-business/campaign-view"
 import type { OnboardingRoadmap, RoadmapStep } from "@/lib/connected-business/onboarding-roadmap"
 import { cn } from "@/lib/utils"
 
@@ -48,9 +46,9 @@ interface GuideResponse {
  *
  * Progress is shown, not hidden: a founder can see how far they have come and
  * what is next. Step 2 opens the analytics setup; step 3 opens the combined
- * SEO and conversion audit; step 4 opens the campaign launch. Completion is
+ * SEO and conversion audit; step 4 opens the Blog Studio. Completion is
  * re-read from the server after a key is created, a brief is downloaded, an
- * audit finishes, a campaign goes live or the founder marks a step done by
+ * audit finishes, a post is submitted or the founder marks a step done by
  * hand.
  */
 export function OnboardingRoadmapView({
@@ -58,8 +56,6 @@ export function OnboardingRoadmapView({
   roadmap,
   apiBaseUrl,
   canUnmarkAnalytics,
-  siteUrl,
-  campaigns,
 }: {
   businessId: string
   roadmap: OnboardingRoadmap
@@ -67,14 +63,9 @@ export function OnboardingRoadmapView({
   apiBaseUrl: string
   /** True only when step 2 is complete because the founder marked it, not because events exist. */
   canUnmarkAnalytics: boolean
-  /** The address the founder proved — the base of every tracked campaign link. */
-  siteUrl: string | null
-  /** The campaigns the page already read, so step 4 opens on content. */
-  campaigns: CampaignView[]
 }) {
   const router = useRouter()
   const [analyticsOpen, setAnalyticsOpen] = useState(false)
-  const [launchOpen, setLaunchOpen] = useState(false)
   const percent = roadmap.total > 0 ? Math.round((roadmap.completed / roadmap.total) * 100) : 0
   const analyticsCompleted = roadmap.steps.find((step) => step.id === "analytics")?.state === "completed"
 
@@ -109,7 +100,6 @@ export function OnboardingRoadmapView({
             step={step}
             businessId={businessId}
             onOpenAnalytics={() => setAnalyticsOpen(true)}
-            onOpenLaunch={() => setLaunchOpen(true)}
           />
         ))}
       </ol>
@@ -124,14 +114,6 @@ export function OnboardingRoadmapView({
         onCompleted={() => router.refresh()}
       />
 
-      <LaunchCampaignDialog
-        businessId={businessId}
-        siteUrl={siteUrl}
-        initialCampaigns={campaigns}
-        open={launchOpen}
-        onOpenChange={setLaunchOpen}
-        onCompleted={() => router.refresh()}
-      />
     </div>
   )
 }
@@ -140,12 +122,10 @@ function StepRow({
   step,
   businessId,
   onOpenAnalytics,
-  onOpenLaunch,
 }: {
   step: RoadmapStep
   businessId: string
   onOpenAnalytics: () => void
-  onOpenLaunch: () => void
 }) {
   const isCompleted = step.state === "completed"
   const isCurrent = step.state === "current"
@@ -190,17 +170,14 @@ function StepRow({
               {isCompleted ? "Review setup" : "Open setup"}
               <ChevronRight className="ml-1 size-4" aria-hidden />
             </Button>
-          ) : step.action === "launch" ? (
-            <Button
-              type="button"
-              size="sm"
-              variant={isCompleted ? "outline" : "default"}
-              className="mt-3 w-full sm:w-auto"
-              onClick={onOpenLaunch}
+          ) : step.action === "studio" ? (
+            <Link
+              href={`/business/${businessId}/growth/studio/blog`}
+              className={`${buttonVariants({ size: "sm", variant: isCompleted ? "outline" : "default" })} mt-3 w-full sm:w-auto`}
             >
-              {isCompleted ? "Review campaigns" : "Plan your launch"}
+              {isCompleted ? "Review your posts" : "Open the Blog Studio"}
               <ChevronRight className="ml-1 size-4" aria-hidden />
-            </Button>
+            </Link>
           ) : step.action === "seo" ? (
             <Link
               href={`/business/${businessId}/seo-conversion-audit`}

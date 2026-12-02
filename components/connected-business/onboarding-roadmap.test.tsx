@@ -14,38 +14,36 @@ const render = (input: Parameters<typeof buildOnboardingRoadmap>[0]) =>
       roadmap={buildOnboardingRoadmap(input)}
       apiBaseUrl="https://atai.ink"
       canUnmarkAnalytics={false}
-      siteUrl="https://bakery.example"
-      campaigns={[]}
     />,
   )
 
 describe("onboarding roadmap view", () => {
-  it("shows the campaign launch as step four, with its own action", () => {
+  it("shows the first blog post as step four, with its own action", () => {
     const html = render({ analyticsReady: true, seoReady: true })
 
-    expect(html).toContain("Launch your first campaign")
-    expect(html).toContain("Plan your launch")
+    expect(html).toContain("Publish your first blog post")
+    expect(html).toContain("Open the Blog Studio")
     expect(html).toContain("Current step")
   })
 
-  it("offers a review once a campaign has launched", () => {
-    const html = render({ analyticsReady: true, seoReady: true, launchReady: true })
+  it("offers a review once a post has been submitted", () => {
+    const html = render({ analyticsReady: true, seoReady: true, firstPostReady: true })
 
-    expect(html).toContain("Review campaigns")
+    expect(html).toContain("Review your posts")
     expect(html).toContain("Completed")
   })
 
-  it("keeps the launch upcoming until the audit is finished, but leaves the shortcut open", () => {
+  it("keeps the first post upcoming until the audit is finished, but leaves the shortcut open", () => {
     const html = render({ analyticsReady: true })
 
-    expect(html).toContain("Launch your first campaign")
+    expect(html).toContain("Publish your first blog post")
     expect(html).toContain("Upcoming")
     // Same as steps 2 and 3: the working surface opens early, the step itself
     // still waits for the one before it.
-    expect(html).toContain("Plan your launch")
+    expect(html).toContain("Open the Blog Studio")
   })
 
-  it("keeps the steps after the launch as coming-soon placeholders", () => {
+  it("keeps the steps after the first post as coming-soon placeholders", () => {
     const html = render({ analyticsReady: true, seoReady: true })
 
     expect(html).toContain("Review your co-founder&#x27;s plan")

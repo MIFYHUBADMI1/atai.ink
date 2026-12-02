@@ -10,17 +10,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
-const { mongo, consumeCredits, getGrowthPackage, notifyPackagePurchase } = await vi.hoisted(async () => {
-  const { createMongoMock } = await import("@/lib/blog/test-support/mongo-mock")
-  let counter = 0
-  return {
-    mongo: createMongoMock(),
-    consumeCredits: vi.fn(async () => ({ success: true, balance: 0 })),
-    getGrowthPackage: vi.fn(),
-    notifyPackagePurchase: vi.fn(async () => undefined),
-    nextId: () => `test${(counter += 1)}`,
-  }
-})
+const { mongo, consumeCredits, getGrowthPackage, notifyPackagePurchase, subscribeNewsletter, usersFindOne } =
+  await vi.hoisted(async () => {
+    const { createMongoMock } = await import("@/lib/blog/test-support/mongo-mock")
+    let counter = 0
+    return {
+      mongo: createMongoMock(),
+      consumeCredits: vi.fn(async () => ({ success: true, balance: 0 })),
+      getGrowthPackage: vi.fn(),
+      notifyPackagePurchase: vi.fn(async () => undefined),
+      subscribeNewsletter: vi.fn(async () => ({ alreadySubscribed: false })),
+      usersFindOne: vi.fn(),
+      nextId: () => `test${(counter += 1)}`,
+    }
+  })
 
 vi.mock("@/lib/db/growth-package-collections", () => ({
   growthPackagePurchasesCol: async () => mongo.collection("growth_package_purchases"),
@@ -32,6 +35,10 @@ vi.mock("./catalog", () => ({
   activeGrowthPackage: vi.fn(),
 }))
 vi.mock("./notify", () => ({ notifyPackagePurchase }))
+vi.mock("@/lib/blog/store", () => ({ subscribeNewsletter }))
+vi.mock("@/lib/db/collections", () => ({
+  usersCol: async () => ({ findOne: usersFindOne }),
+}))
 vi.mock("@/lib/store/store", () => ({ cryptoId: () => Math.random().toString(36).slice(2, 12) }))
 vi.mock("@/lib/logging/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
@@ -128,6 +135,10 @@ beforeEach(() => {
   consumeCredits.mockClear()
   consumeCredits.mockResolvedValue({ success: true, balance: 0 })
   notifyPackagePurchase.mockClear()
+  subscribeNewsletter.mockClear()
+  subscribeNewsletter.mockResolvedValue({ alreadySubscribed: false })
+  usersFindOne.mockReset()
+  usersFindOne.mockResolvedValue({ email: "founder@acme.com" })
   getGrowthPackage.mockReset()
   getGrowthPackage.mockResolvedValue(pkg)
 })
@@ -152,6 +163,25 @@ describe("purchaseGrowthPackage", () => {
     )
     expect(await purchases().countDocuments()).toBe(1)
     expect(notifyPackagePurchase).toHaveBeenCalledTimes(1)
+  })
+
+  it("subscribes the buyer to the blog newsletter when the package buys blog posts", async () => {
+    await purchaseGrowthPackage(request)
+
+    expect(subscribeNewsletter).toHaveBeenCalledWith("founder@acme.com", "growth_package")
+  })
+
+  it("never fails a paid purchase because the newsletter list is unreachable", async () => {
+    subscribeNewsletter.mockRejectedValue(new Error("list down"))
+
+    await expect(purchaseGrowthPackage(request)).resolves.toMatchObject({ status: "paid" })
+  })
+
+  it("does not subscribe anyone when the charge is refused", async () => {
+    consumeCredits.mockResolvedValue({ success: false, balance: 0 })
+
+    await expect(purchaseGrowthPackage(request)).rejects.toBeInstanceOf(AppError)
+    expect(subscribeNewsletter).not.toHaveBeenCalled()
   })
 
   it("deletes the row when the charge is refused, so a row on file means paid", async () => {

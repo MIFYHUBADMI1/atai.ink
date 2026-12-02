@@ -173,7 +173,7 @@ export function todayIso(): string {
 export function normalizeNewsletterSource(value?: string): string {
   const raw = (value ?? "").trim().toLowerCase()
   if (!raw) return "blog"
-  if (raw === "blog" || raw === "blog-index") return raw
+  if (raw === "blog" || raw === "blog-index" || raw === "growth_package") return raw
   if (raw.startsWith("article:")) {
     const slug = raw.slice("article:".length).replace(/[^a-z0-9-]/g, "").slice(0, 80)
     return slug ? `article:${slug}` : "blog"

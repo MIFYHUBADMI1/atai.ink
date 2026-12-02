@@ -58,6 +58,7 @@ import {
   approveContribution,
   contributionEntitlements,
   createContributionDraft,
+  hasSubmittedContribution,
   deleteContributionDraft,
   listContributionQueue,
   listContributionsForUser,
@@ -331,6 +332,26 @@ describe("editorial decisions", () => {
     await expect(
       rejectContribution({ contributionId: "bct_missing", adminId: "admin_1", note: "A perfectly long reason." }),
     ).rejects.toBeInstanceOf(AppError)
+  })
+})
+
+describe("roadmap evidence", () => {
+  it("counts a submitted post, but never a draft nobody finished", async () => {
+    seedPurchase()
+    const created = await draft()
+
+    expect(await hasSubmittedContribution(BUSINESS)).toBe(false)
+
+    await submitContribution({ contributionId: created.id, userId: OWNER })
+    expect(await hasSubmittedContribution(BUSINESS)).toBe(true)
+  })
+
+  it("does not let another business's post complete this one's step", async () => {
+    seedPurchase()
+    const created = await draft()
+    await submitContribution({ contributionId: created.id, userId: OWNER })
+
+    expect(await hasSubmittedContribution("biz_other")).toBe(false)
   })
 })
 

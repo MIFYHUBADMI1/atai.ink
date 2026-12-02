@@ -34,6 +34,8 @@ function offerView(pkg: {
   description: string
   creditsPrice: number
   blogPostCredits: number
+  seoOptimisations?: number
+  visibilityLiftPercent?: number
   expertPostIncluded: boolean
   expertPostSlaDays: number
 }): GrowthPackageOfferView {
@@ -45,6 +47,8 @@ function offerView(pkg: {
     description: pkg.description,
     creditsPrice: pkg.creditsPrice,
     blogPostCredits: pkg.blogPostCredits,
+    seoOptimisations: pkg.seoOptimisations ?? 0,
+    visibilityLiftPercent: pkg.visibilityLiftPercent ?? 0,
     expertPostIncluded: pkg.expertPostIncluded,
     expertPostSlaDays: pkg.expertPostSlaDays,
     active: true,

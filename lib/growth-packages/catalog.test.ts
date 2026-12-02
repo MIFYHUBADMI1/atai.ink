@@ -39,6 +39,23 @@ describe("normalizePackageInput", () => {
     expect(result.ok && result.value.expertPostSlaDays).toBe(2)
   })
 
+  it("keeps the search inclusions the admin typed", () => {
+    const result = normalizePackageInput({ ...VALID, seoOptimisations: 3, visibilityLiftPercent: 25 })
+    expect(result.ok && result.value.seoOptimisations).toBe(3)
+    expect(result.ok && result.value.visibilityLiftPercent).toBe(25)
+  })
+
+  it("reads a package saved before the inclusions existed as having none", () => {
+    const result = normalizePackageInput(VALID)
+    expect(result.ok && result.value.seoOptimisations).toBe(0)
+    expect(result.ok && result.value.visibilityLiftPercent).toBe(0)
+  })
+
+  it("refuses a visibility lift that is not a percentage", () => {
+    expect(normalizePackageInput({ ...VALID, visibilityLiftPercent: 140 }).ok).toBe(false)
+    expect(normalizePackageInput({ ...VALID, seoOptimisations: -1 }).ok).toBe(false)
+  })
+
   it("refuses an unknown package type", () => {
     const result = normalizePackageInput({ ...VALID, kind: "ads" as never })
     expect(result.ok).toBe(false)

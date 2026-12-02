@@ -362,6 +362,21 @@ export async function listContributionsForUser(input: {
   return rows.map((row, index) => contributionView(row, articles[index]))
 }
 
+/**
+ * True when this business has a post with an editor or on the blog.
+ *
+ * The onboarding roadmap needs evidence the founder finished a post, not that
+ * they opened a draft — a draft nobody submitted is not published work.
+ */
+export async function hasSubmittedContribution(businessId: string): Promise<boolean> {
+  await ensureBlogContributionIndexes()
+  const row = await (await blogContributionsCol()).findOne({
+    businessId,
+    status: { $in: ["in_review", "approved"] },
+  })
+  return row !== null
+}
+
 export async function listContributionQueue(): Promise<BlogContributionQueueView[]> {
   await ensureBlogContributionIndexes()
   const rows = await (await blogContributionsCol())

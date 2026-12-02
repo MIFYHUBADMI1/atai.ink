@@ -11,16 +11,16 @@
  * it). Step 2 is finished when Atai has recorded an analytics event, or when
  * the founder marks it complete by hand. Step 3 is finished when a completed
  * SEO audit exists, or when the founder marks it complete by hand. Step 4 is
- * finished when a campaign has actually left draft — a plan nobody launched is
- * not a launch — or when the founder marks it complete by hand. The remaining
- * steps are placeholders until each one is specified; they never mark
- * themselves done.
+ * finished when a post has actually been submitted for review — a draft nobody
+ * finished is not a published post — or when the founder marks it complete by
+ * hand. The remaining steps are placeholders until each one is specified; they
+ * never mark themselves done.
  */
 
 export type RoadmapStepState = "completed" | "current" | "upcoming"
 
-/** The interactive panel a step opens, when it has one. */
-export type RoadmapStepAction = "analytics" | "seo" | "launch"
+/** The working surface a step opens, when it has one. */
+export type RoadmapStepAction = "analytics" | "seo" | "studio"
 
 export interface RoadmapStep {
   id: string
@@ -42,8 +42,8 @@ export interface OnboardingRoadmap {
   currentId: string | null
 }
 
-// Placeholder titles for the steps after the launch. Replaced as each one is
-// specified.
+// Placeholder titles for the steps after the first post. Replaced as each one
+// is specified.
 const PLACEHOLDER_STEPS: Array<{ id: string; title: string }> = [
   { id: "plan", title: "Review your co-founder's plan" },
   { id: "money", title: "Connect your money view" },
@@ -72,15 +72,15 @@ export function buildOnboardingRoadmap(input: {
   analyticsReady: boolean
   /** True when a completed SEO audit exists for the business. */
   seoReady?: boolean
-  /** True when a campaign has left draft — the founder actually launched one. */
-  launchReady?: boolean
+  /** True when a post has been submitted for review — the founder finished one. */
+  firstPostReady?: boolean
   /** Steps a founder marked complete by hand, stored on the business. */
   completedStepIds?: readonly string[]
 }): OnboardingRoadmap {
   const marked = new Set(input.completedStepIds ?? [])
   const analyticsDone = input.analyticsReady || marked.has("analytics")
   const seoDone = input.seoReady === true || marked.has("seo")
-  const launchDone = input.launchReady === true || marked.has("launch")
+  const firstPostDone = input.firstPostReady === true || marked.has("launch")
   const steps: RoadmapStep[] = [
     {
       id: "agent",
@@ -108,13 +108,15 @@ export function buildOnboardingRoadmap(input: {
       action: "seo",
     },
     {
+      // The id stays "launch": founders who marked the old campaign step by
+      // hand keep that mark, and the stored value is still a known step.
       id: "launch",
       number: 4,
-      title: "Launch your first campaign",
+      title: "Publish your first blog post",
       description:
-        "Turn what the audit found into one campaign: pick the channel, get a link Atai can measure, and launch it. Atai plans and tracks the campaign — you decide when it goes live.",
-      state: launchDone ? "completed" : seoDone ? "current" : "upcoming",
-      action: "launch",
+        "Write a post from your growth package in the Atai Blog Studio and submit it for review. An Atai editor reads it before it goes live, and your blog package says how many posts you have left.",
+      state: firstPostDone ? "completed" : seoDone ? "current" : "upcoming",
+      action: "studio",
     },
     ...PLACEHOLDER_STEPS.map((step, index) => ({
       id: step.id,

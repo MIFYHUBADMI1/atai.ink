@@ -27,6 +27,8 @@ const SEED: SeedRow[] = [
       "Five posts you write in the Atai Blog Studio and submit for review, plus one research-backed article written by the Atai team.",
     creditsPrice: 12_000,
     blogPostCredits: 5,
+    seoOptimisations: 2,
+    visibilityLiftPercent: 40,
     expertPostIncluded: true,
     expertPostSlaDays: 2,
     active: true,
@@ -38,6 +40,8 @@ export const GROWTH_PACKAGE_BOUNDS = {
   description: 800,
   creditsPrice: [1, 1_000_000] as const,
   blogPostCredits: [0, 50] as const,
+  seoOptimisations: [0, 20] as const,
+  visibilityLiftPercent: [0, 100] as const,
   expertPostSlaDays: [0, 30] as const,
 }
 
@@ -90,6 +94,8 @@ export interface GrowthPackageInput {
   description?: string
   creditsPrice: number
   blogPostCredits: number
+  seoOptimisations?: number
+  visibilityLiftPercent?: number
   expertPostIncluded?: boolean
   expertPostSlaDays?: number
   active?: boolean
@@ -101,6 +107,8 @@ export interface NormalizedPackageInput {
   description: string
   creditsPrice: number
   blogPostCredits: number
+  seoOptimisations: number
+  visibilityLiftPercent: number
   expertPostIncluded: boolean
   expertPostSlaDays: number
   active: boolean
@@ -121,13 +129,32 @@ export function normalizePackageInput(input: GrowthPackageInput):
   const name = bounded(input.name, B.name)
   const creditsPrice = intInRange(input.creditsPrice, B.creditsPrice[0], B.creditsPrice[1])
   const blogPostCredits = intInRange(input.blogPostCredits, B.blogPostCredits[0], B.blogPostCredits[1])
+  // An older row predates these inclusions; it reads as "none" rather than
+  // failing to save because the admin left the new fields alone.
+  const seoOptimisations = intInRange(
+    input.seoOptimisations ?? 0,
+    B.seoOptimisations[0],
+    B.seoOptimisations[1],
+  )
+  const visibilityLiftPercent = intInRange(
+    input.visibilityLiftPercent ?? 0,
+    B.visibilityLiftPercent[0],
+    B.visibilityLiftPercent[1],
+  )
   const expertPostIncluded = input.expertPostIncluded !== false
   const expertPostSlaDays = intInRange(
     input.expertPostSlaDays ?? 2,
     B.expertPostSlaDays[0],
     B.expertPostSlaDays[1],
   )
-  if (!name || creditsPrice == null || blogPostCredits == null || expertPostSlaDays == null) {
+  if (
+    !name ||
+    creditsPrice == null ||
+    blogPostCredits == null ||
+    seoOptimisations == null ||
+    visibilityLiftPercent == null ||
+    expertPostSlaDays == null
+  ) {
     return { ok: false, message: "Check the package fields." }
   }
   if (expertPostIncluded && expertPostSlaDays === 0) {
@@ -145,6 +172,8 @@ export function normalizePackageInput(input: GrowthPackageInput):
       description: bounded(input.description, B.description),
       creditsPrice,
       blogPostCredits,
+      seoOptimisations,
+      visibilityLiftPercent,
       expertPostIncluded,
       expertPostSlaDays,
       active: input.active !== false,
@@ -156,8 +185,17 @@ export async function upsertGrowthPackage(input: GrowthPackageInput): Promise<Gr
   await ensureGrowthPackageIndexes()
   const normalized = normalizePackageInput(input)
   if (!normalized.ok) throw new AppError("VALIDATION", normalized.message, 422)
-  const { name, description, creditsPrice, blogPostCredits, expertPostIncluded, expertPostSlaDays, active } =
-    normalized.value
+  const {
+    name,
+    description,
+    creditsPrice,
+    blogPostCredits,
+    seoOptimisations,
+    visibilityLiftPercent,
+    expertPostIncluded,
+    expertPostSlaDays,
+    active,
+  } = normalized.value
 
   const now = Date.now()
   const col = await growthPackagesCol()
@@ -172,6 +210,8 @@ export async function upsertGrowthPackage(input: GrowthPackageInput): Promise<Gr
           description,
           creditsPrice,
           blogPostCredits,
+          seoOptimisations,
+          visibilityLiftPercent,
           expertPostIncluded,
           expertPostSlaDays,
           active,
@@ -192,6 +232,8 @@ export async function upsertGrowthPackage(input: GrowthPackageInput): Promise<Gr
     description,
     creditsPrice,
     blogPostCredits,
+    seoOptimisations,
+    visibilityLiftPercent,
     expertPostIncluded,
     expertPostSlaDays,
     active,

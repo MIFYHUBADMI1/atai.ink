@@ -37,6 +37,10 @@ export interface GrowthPackageDoc {
   creditsPrice: number
   /** Blog posts the buyer may write and submit for review. */
   blogPostCredits: number
+  /** Search-engine optimisation passes the package includes. */
+  seoOptimisations: number
+  /** The visibility lift the package is sold for, as a percentage. */
+  visibilityLiftPercent: number
   /** Whether one expert-written post is part of the package. */
   expertPostIncluded: boolean
   /** Business days after purchase the expert post is due. Operational SLA. */
@@ -55,6 +59,8 @@ export interface GrowthPackageOfferView {
   description: string
   creditsPrice: number
   blogPostCredits: number
+  seoOptimisations: number
+  visibilityLiftPercent: number
   expertPostIncluded: boolean
   expertPostSlaDays: number
   active: boolean
@@ -67,6 +73,8 @@ export interface GrowthPackagePurchaseView {
   packageName: string
   creditsPrice: number
   blogPostCredits: number
+  seoOptimisations: number
+  visibilityLiftPercent: number
   blogPostCreditsUsed: number
   blogPostCreditsRemaining: number
   expertPostIncluded: boolean
@@ -110,6 +118,9 @@ export interface GrowthPackagePurchaseDoc {
   paidByUserId: string
   creditsPrice: number
   blogPostCredits: number
+  /** Snapshots of what the package promised, so a later edit cannot rewrite it. */
+  seoOptimisations: number
+  visibilityLiftPercent: number
   blogPostCreditsUsed: number
   /** Kept in lockstep with `used` so a spend is one guarded, atomic update. */
   blogPostCreditsRemaining: number
