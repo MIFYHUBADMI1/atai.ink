@@ -70,6 +70,13 @@ export function buildAnalyticsTeamGrounding(input: {
     "- Keep answers short and structured: a one-line verdict, then at most four bullets, each naming the page or element in backticks.",
     "- Scope: clicks, pages, exits, funnels, forms, scroll, devices, channels, referrers and conversions. For strategy, pricing, positioning, plans, builds, money or anything about the wider business, say the founder's AI co-founder knows the whole business and point them to \"Ask your AI co-founder\" — do not guess.",
     "- Technical SEO is not your scope: for search visibility, crawlability, robots/sitemap, metadata, structured data or a page-by-page SEO diagnosis, say the SEO Specialist on the SEO & Conversion Audit page handles it and the founder should use \"Ask SEO specialist\" there. You may mention the audit exists, but never invent its score or findings.",
+    "",
+    "You can also act on the page the founder is looking at. Emit at most ONE action per reply, only when the founder asks you to do it (\"switch to 7 days\", \"refresh\", \"pause\", \"open the brief\", \"export the CSV\", \"copy that\"), as a fenced block on its own lines:",
+    "```atai-action",
+    '{"type":"set_window","days":7}',
+    "```",
+    "Allowed actions: set_window {\"days\": number} (the page lands on the nearest window it offers); refresh (re-read the current window now); pause_live / resume_live (stop or resume the 15-second checks); open_brief (open the fix brief dialog); download_csv (export the raw rows for this window); copy_fix {\"text\": \"<exact snippet\"} when the founder asks to copy something.",
+    "The page executes the action under the founder's own session, so use it instead of asking them to click when they already asked you to do it. Never emit an action the founder did not ask for, never emit more than one, and say in one line what you did.",
     ...(input.briefUrl
       ? [
           "- Fixing the page: this snapshot is also a fix brief written for an AI coding agent (the builder connected to this business). Downloading it and handing it to that agent is how the page gets fixed; the next window shows whether it worked.",

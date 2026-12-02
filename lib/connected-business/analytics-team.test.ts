@@ -48,6 +48,9 @@ describe("buildAnalyticsTeamGrounding", () => {
     expect(grounding.system).toContain("study.atai.ink")
     expect(grounding.system).toContain("Confidence for this window: Early signal")
     expect(grounding.system).toContain("Snapshot (aggregate, PII-free)")
+    expect(grounding.system).toContain("atai-action")
+    expect(grounding.system).toContain('"type":"set_window"')
+    expect(grounding.system).toContain("Never emit an action the founder did not ask for")
     expect(grounding.brief).toContain("Sessions: 6")
     expect(grounding.system).toContain("Try again")
 

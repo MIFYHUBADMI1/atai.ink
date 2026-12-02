@@ -12,12 +12,15 @@ import { Textarea } from "@/components/ui/textarea"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
 import {
   ANALYTICS_CHAT_CREDITS,
+  ANALYTICS_TEAM_ACTION_EVENT,
   analyticsBriefUrl,
+  parseAnalyticsTeamActions,
   analyticsStarterQuestions,
   analyticsTeamSnapshotLabel,
   buildAnalyticsTeamWorklogSteps,
   compactChatHistory,
   type AnalyticsStarterQuestion,
+  type AnalyticsTeamAction,
   type AnalyticsWorklogStep,
 } from "@/lib/analytics/product/team-chat"
 
@@ -322,6 +325,38 @@ export function AnalyticsTeamChat({
     if (new URLSearchParams(window.location.search).get("askAnalytics") === "1") setOpen(true)
   }, [])
 
+  /** A reply can command the live bar: window, refresh, pause, the brief and
+   * the CSV export run under the founder's own session, never a hidden path. */
+  const runActions = useCallback((actions: AnalyticsTeamAction[]) => {
+    if (!actions.length) return
+    let leavesPanel = false
+    for (const action of actions) {
+      if (action.type === "copy_fix") {
+        void navigator.clipboard
+          ?.writeText(action.text)
+          .then(() => toast.success("Snippet copied."))
+          .catch(() => toast.error("The snippet could not be copied."))
+        continue
+      }
+      window.dispatchEvent(new CustomEvent(ANALYTICS_TEAM_ACTION_EVENT, { detail: action }))
+      if (action.type === "set_window" || action.type === "download_csv") leavesPanel = true
+      toast.success(
+        action.type === "set_window"
+          ? `Switched the window to ${action.days} days.`
+          : action.type === "download_csv"
+            ? "Exporting the raw rows as CSV."
+            : action.type === "refresh"
+              ? "Refreshing the window now."
+              : action.type === "pause_live"
+                ? "Live checks paused."
+                : action.type === "resume_live"
+                  ? "Live checks resumed."
+                  : "Opened the fix brief.",
+      )
+    }
+    if (leavesPanel) setOpen(false)
+  }, [])
+
   const send = useCallback(
     async (text: string) => {
       const message = text.trim()
@@ -406,7 +441,9 @@ export function AnalyticsTeamChat({
               if (now - lastPaint < 60) return
               lastPaint = now
               setMessages((prev) =>
-                prev.map((item) => (item.id === assistantId ? { ...item, content: reply } : item)),
+                prev.map((item) =>
+                  item.id === assistantId ? { ...item, content: parseAnalyticsTeamActions(reply).text } : item,
+                ),
               )
             }
             if (reader) {
@@ -430,8 +467,10 @@ export function AnalyticsTeamChat({
               throw new Error("The Analytics Team returned an empty reply. You were not charged.")
             }
 
-            setMessages((prev) => prev.map((item) => (item.id === assistantId ? { ...item, content: reply } : item)))
+            const parsed = parseAnalyticsTeamActions(reply)
+            setMessages((prev) => prev.map((item) => (item.id === assistantId ? { ...item, content: parsed.text } : item)))
             setError(null)
+            runActions(parsed.actions)
             return
           } catch (e) {
             if (stopped.current) {
@@ -467,7 +506,7 @@ export function AnalyticsTeamChat({
         controller.current = null
       }
     },
-    [businessId, messages, sending, summary.windowDays],
+    [businessId, messages, sending, summary.windowDays, runActions],
   )
 
   return (

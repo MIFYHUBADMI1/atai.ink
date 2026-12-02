@@ -1,3 +1,5 @@
+import { boundedString, isRecord, parseActionBlocks } from "@/lib/ai/action-protocol"
+
 /** Flat price of one SEO Specialist message. Same as the Analytics Team. */
 export const SEO_SPECIALIST_CHAT_CREDITS = 20
 
@@ -139,44 +141,35 @@ export type SeoSpecialistAction =
   | { type: "create_suggestion"; scope: "page" | "site"; pagePath?: string; request: string }
   | { type: "copy_fix"; text: string }
 
-const ACTION_FENCE = /```atai-action[ \t]*\n([\s\S]*?)```/g
 const STAGES = new Set(["discover", "understand", "diagnose", "opportunities", "suggestions"])
 
 function toAction(value: unknown): SeoSpecialistAction | null {
-  if (!value || typeof value !== "object") return null
-  const raw = value as Record<string, unknown>
-  if (raw.type === "open_stage") {
-    return typeof raw.stage === "string" && STAGES.has(raw.stage)
-      ? { type: "open_stage", stage: raw.stage as Extract<SeoSpecialistAction, { type: "open_stage" }>["stage"] }
+  if (!isRecord(value)) return null
+  if (value.type === "open_stage") {
+    const stage = boundedString(value.stage, 40)
+    return stage && STAGES.has(stage)
+      ? { type: "open_stage", stage: stage as Extract<SeoSpecialistAction, { type: "open_stage" }>["stage"] }
       : null
   }
-  if (raw.type === "create_suggestion") {
-    if (typeof raw.request !== "string" || !raw.request.trim()) return null
-    const scope = raw.scope === "page" ? "page" : "site"
-    const pagePath = typeof raw.pagePath === "string" && raw.pagePath.trim() ? raw.pagePath.trim() : undefined
-    return { type: "create_suggestion", scope, ...(pagePath ? { pagePath } : {}), request: raw.request.slice(0, 2_000) }
+  if (value.type === "create_suggestion") {
+    const request = boundedString(value.request, 2_000)
+    if (!request) return null
+    const pagePath = boundedString(value.pagePath, 300) ?? undefined
+    return {
+      type: "create_suggestion",
+      scope: value.scope === "page" ? "page" : "site",
+      ...(pagePath ? { pagePath } : {}),
+      request,
+    }
   }
-  if (raw.type === "copy_fix") {
-    return typeof raw.text === "string" && raw.text.trim() ? { type: "copy_fix", text: raw.text.slice(0, 20_000) } : null
+  if (value.type === "copy_fix") {
+    const text = boundedString(value.text, 20_000)
+    return text ? { type: "copy_fix", text } : null
   }
   return null
 }
 
-/** Split the reply into what the founder reads and what the page executes. An
- * unknown or malformed block is dropped, never rendered as raw JSON. */
+/** Split the reply into what the founder reads and what the page executes. */
 export function parseSpecialistActions(reply: string): { text: string; actions: SeoSpecialistAction[] } {
-  const actions: SeoSpecialistAction[] = []
-  const text = reply
-    .replace(ACTION_FENCE, (_match, body: string) => {
-      try {
-        const parsed = toAction(JSON.parse(body))
-        if (parsed) actions.push(parsed)
-      } catch {
-        // A half-written block is not an instruction.
-      }
-      return ""
-    })
-    .replace(/\n{3,}/g, "\n\n")
-    .trim()
-  return { text, actions }
+  return parseActionBlocks(reply, toAction)
 }

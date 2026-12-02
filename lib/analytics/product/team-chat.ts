@@ -1,3 +1,4 @@
+import { boundedString, isRecord, parseActionBlocks } from "@/lib/ai/action-protocol"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
 
 /** The only model the Analytics Team may answer with, deployment-wide. */
@@ -131,4 +132,60 @@ export function compactChatHistory(
  * and the route all use this shape, so a link the model writes always works. */
 export function analyticsBriefUrl(businessId: string, windowDays: number): string {
   return `/api/businesses/${encodeURIComponent(businessId)}/analytics/brief?windowDays=${Math.max(1, Math.round(windowDays))}`
+}
+
+export const ANALYTICS_TEAM_ACTION_EVENT = "atai:analytics-team:action"
+
+/**
+ * What the Analytics Team may ask the page to do. Same wire format as the SEO
+ * Specialist: the page executes it under the founder's session, so the team
+ * never holds a credential and never bypasses the live bar's own controls.
+ */
+export type AnalyticsTeamAction =
+  | { type: "set_window"; days: number }
+  | { type: "refresh" }
+  | { type: "pause_live" }
+  | { type: "resume_live" }
+  | { type: "open_brief" }
+  | { type: "download_csv" }
+  | { type: "copy_fix"; text: string }
+
+function toAction(value: unknown): AnalyticsTeamAction | null {
+  if (!isRecord(value)) return null
+  switch (value.type) {
+    case "set_window": {
+      const raw = typeof value.days === "number" ? value.days : Number.parseInt(String(value.days ?? ""), 10)
+      return Number.isFinite(raw) && raw >= 1 && raw <= 365 ? { type: "set_window", days: Math.round(raw) } : null
+    }
+    case "refresh":
+      return { type: "refresh" }
+    case "pause_live":
+      return { type: "pause_live" }
+    case "resume_live":
+      return { type: "resume_live" }
+    case "open_brief":
+      return { type: "open_brief" }
+    case "download_csv":
+      return { type: "download_csv" }
+    case "copy_fix": {
+      const text = boundedString(value.text, 20_000)
+      return text ? { type: "copy_fix", text } : null
+    }
+    default:
+      return null
+  }
+}
+
+/** Split the reply into what the founder reads and what the page executes. */
+export function parseAnalyticsTeamActions(reply: string): { text: string; actions: AnalyticsTeamAction[] } {
+  return parseActionBlocks(reply, toAction)
+}
+
+/** The nearest window the page actually offers, so a request for 14d lands on
+ * the closest real range instead of a dead link. */
+export function nearestAnalyticsWindow(days: number, offered: number[]): number | null {
+  if (offered.length === 0) return null
+  return offered.reduce((best, candidate) =>
+    Math.abs(candidate - days) < Math.abs(best - days) ? candidate : best,
+  )
 }

@@ -8,6 +8,8 @@ import {
   analyticsTeamSnapshotLabel,
   buildAnalyticsTeamWorklogSteps,
   compactChatHistory,
+  nearestAnalyticsWindow,
+  parseAnalyticsTeamActions,
 } from "./team-chat"
 
 function summaryWith(overrides: Partial<ProductSummary>): ProductSummary {
@@ -110,5 +112,47 @@ describe("analyticsStarterQuestions", () => {
     const questions = analyticsStarterQuestions(emptyProductSummary(7))
     expect(questions.length).toBeGreaterThanOrEqual(3)
     expect(questions.map((starter) => starter.id)).toContain("meaning")
+  })
+})
+
+describe("analytics team page actions", () => {
+  it("parses the actions the live bar can perform", () => {
+    const { text, actions } = parseAnalyticsTeamActions(
+      [
+        "Switching the window for you.",
+        "```atai-action",
+        '{"type":"set_window","days":7}',
+        "```",
+        "```atai-action",
+        '{"type":"refresh"}',
+        "```",
+        "```atai-action",
+        '{"type":"download_csv"}',
+        "```",
+        "```atai-action",
+        '{"type":"copy_fix","text":"<script src=\\"x\\"></script>"}',
+        "```",
+      ].join("\n"),
+    )
+    expect(text).toBe("Switching the window for you.")
+    expect(actions).toEqual([
+      { type: "set_window", days: 7 },
+      { type: "refresh" },
+      { type: "download_csv" },
+      { type: "copy_fix", text: '<script src="x"></script>' },
+    ])
+  })
+
+  it("drops unknown types and impossible windows", () => {
+    const result = parseAnalyticsTeamActions(
+      '```atai-action\n{"type":"drop_database"}\n```\n```atai-action\n{"type":"set_window","days":4000}\n```\n```atai-action\n{"type":"set_window","days":"7"}\n```',
+    )
+    expect(result.actions).toEqual([{ type: "set_window", days: 7 }])
+  })
+
+  it("lands a requested window on the nearest one the page offers", () => {
+    expect(nearestAnalyticsWindow(14, [7, 30, 90])).toBe(7)
+    expect(nearestAnalyticsWindow(80, [7, 30, 90])).toBe(90)
+    expect(nearestAnalyticsWindow(30, [])).toBeNull()
   })
 })

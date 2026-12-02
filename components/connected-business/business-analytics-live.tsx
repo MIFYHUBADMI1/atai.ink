@@ -14,6 +14,11 @@ import type {
   ProductTimelineSession,
 } from "@/lib/analytics/product/insights"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
+import {
+  ANALYTICS_TEAM_ACTION_EVENT,
+  nearestAnalyticsWindow,
+  type AnalyticsTeamAction,
+} from "@/lib/analytics/product/team-chat"
 
 import { readAnalyticsBriefPrompt, shouldPromptAnalyticsBrief } from "@/lib/connected-business/analytics-brief-prompt"
 import { analyticsIssues } from "@/lib/connected-business/analytics-fix-brief"
@@ -203,6 +208,47 @@ export function BusinessAnalyticsLive({
     },
     [endpoint],
   )
+
+  // The Analytics Team commands the same controls the founder sees: window,
+  // refresh, pause, the brief and the CSV export — never a hidden path.
+  const actionsRef = useRef<(action: AnalyticsTeamAction) => void>(() => {})
+  actionsRef.current = (action) => {
+    switch (action.type) {
+      case "refresh":
+        void refresh("manual")
+        return
+      case "pause_live":
+        setAuto(false)
+        return
+      case "resume_live":
+        setAuto(true)
+        return
+      case "open_brief":
+        setBriefOpen(true)
+        return
+      case "download_csv":
+        window.location.assign(exportHref)
+        return
+      case "set_window": {
+        const days = nearestAnalyticsWindow(
+          action.days,
+          windows.map((item) => item.days),
+        )
+        const target = windows.find((item) => item.days === days)
+        if (target) window.location.assign(target.href)
+        return
+      }
+    }
+  }
+
+  useEffect(() => {
+    const run = (event: Event) => {
+      const action = (event as CustomEvent<AnalyticsTeamAction>).detail
+      if (action) actionsRef.current(action)
+    }
+    window.addEventListener(ANALYTICS_TEAM_ACTION_EVENT, run)
+    return () => window.removeEventListener(ANALYTICS_TEAM_ACTION_EVENT, run)
+  }, [])
 
   useEffect(() => {
     if (!auto) return
