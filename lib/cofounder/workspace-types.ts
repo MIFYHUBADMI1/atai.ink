@@ -49,6 +49,16 @@ export interface CofounderToolView {
   surfaces: Array<"build" | "operate">
 }
 
+/** One row in the co-founder's history drawer. Never the whole transcript. */
+export interface CofounderConversationSummary {
+  id: string
+  title: string
+  messageCount: number
+  preview: string
+  createdAt: number
+  updatedAt: number
+}
+
 export interface CofounderWorkspaceOption {
   kind: "project" | "business"
   id: string

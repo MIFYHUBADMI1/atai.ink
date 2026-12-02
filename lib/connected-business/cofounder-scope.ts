@@ -33,10 +33,23 @@ export interface ResolvedCofounderScope {
   conversation: CofounderConversationDoc
 }
 
-export async function resolveCofounderScope(
+export interface CofounderScopeAccess {
+  scope: CofounderScope
+  activeProjectId?: string
+  activeBusinessId?: string
+  currentSurface: "build" | "business"
+}
+
+/**
+ * Authorise a scope WITHOUT creating a conversation.
+ *
+ * History reads and "new chat" both need the scope's anchor, and neither may
+ * leave an empty transcript behind as a side effect of asking.
+ */
+export async function resolveCofounderScopeAccess(
   user: { id: string },
-  options: { scope?: CofounderScope; conversationId?: string } = {},
-): Promise<ResolvedCofounderScope> {
+  options: { scope?: CofounderScope } = {},
+): Promise<CofounderScopeAccess> {
   const scope: CofounderScope = options.scope ?? { kind: "none" }
 
   if (scope.kind === "business") {
@@ -49,17 +62,11 @@ export async function resolveCofounderScope(
       actor: userActor(user.id),
       permission: "growth.read",
     })
-    const conversation = await resolveBusinessConversation(
-      user.id,
-      anchor.projectId,
-      options.conversationId,
-    )
     return {
       scope,
       activeProjectId: anchor.projectId,
       activeBusinessId: scope.id,
       currentSurface: "business",
-      conversation,
     }
   }
 
@@ -68,20 +75,30 @@ export async function resolveCofounderScope(
     if (!project || project.userId !== user.id) {
       throw new AppError("NOT_FOUND", "We couldn't find that project.", 404)
     }
-    const conversation = await resolveCofounderConversation(user.id, {
-      ...(options.conversationId ? { conversationId: options.conversationId } : {}),
-      activeProjectId: project.id,
-    })
-    return {
-      scope,
-      activeProjectId: project.id,
-      currentSurface: "build",
-      conversation,
-    }
+    return { scope, activeProjectId: project.id, currentSurface: "build" }
+  }
+
+  return { scope: { kind: "none" }, currentSurface: "build" }
+}
+
+export async function resolveCofounderScope(
+  user: { id: string },
+  options: { scope?: CofounderScope; conversationId?: string } = {},
+): Promise<ResolvedCofounderScope> {
+  const access = await resolveCofounderScopeAccess(user, options)
+
+  if (access.scope.kind === "business" && access.activeProjectId) {
+    const conversation = await resolveBusinessConversation(
+      user.id,
+      access.activeProjectId,
+      options.conversationId,
+    )
+    return { ...access, conversation }
   }
 
   const conversation = await resolveCofounderConversation(user.id, {
     ...(options.conversationId ? { conversationId: options.conversationId } : {}),
+    ...(access.activeProjectId ? { activeProjectId: access.activeProjectId } : {}),
   })
-  return { scope: { kind: "none" }, currentSurface: "build", conversation }
+  return { ...access, conversation }
 }

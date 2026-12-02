@@ -1,8 +1,15 @@
 import "server-only"
 import { ObjectId, type Filter } from "mongodb"
-import { cofounderConversationsCol } from "@/lib/db/collections"
+import { cofounderConversationsCol, cofounderPendingActionsCol } from "@/lib/db/collections"
 import { cryptoId } from "@/lib/store/id"
+import {
+  CONVERSATION_TITLE_MAX,
+  DEFAULT_CONVERSATION_TITLE,
+  conversationPreviewFrom,
+  conversationTitleFrom,
+} from "@/lib/conversations/summary"
 import type { CofounderConversationDoc, CofounderConversationMessage } from "./types"
+import type { CofounderConversationSummary } from "./workspace-types"
 
 /**
  * Workspace-level Co-founder conversation persistence (spec section 27).
@@ -19,14 +26,12 @@ import type { CofounderConversationDoc, CofounderConversationMessage } from "./t
 
 const MAX_MESSAGES = 200
 
-export async function getCofounderConversation(id: string, userId: string): Promise<CofounderConversationDoc | null> {
-  const col = await cofounderConversationsCol()
-  const doc = await col.findOne({ id, userId })
-  if (!doc) return null
+function toDoc(doc: import("./types").CofounderConversationMongoDoc): CofounderConversationDoc {
   return {
     id: doc.id,
     userId: doc.userId,
     messages: doc.messages ?? [],
+    ...(doc.title ? { title: doc.title } : {}),
     activeProjectId: doc.activeProjectId,
     projectContextReferences: doc.projectContextReferences ?? [],
     createdAt: doc.createdAt,
@@ -34,20 +39,84 @@ export async function getCofounderConversation(id: string, userId: string): Prom
   }
 }
 
+export async function getCofounderConversation(id: string, userId: string): Promise<CofounderConversationDoc | null> {
+  const col = await cofounderConversationsCol()
+  const doc = await col.findOne({ id, userId })
+  if (!doc) return null
+  return toDoc(doc)
+}
+
 /** Load the user's most recent conversation, or null. */
 export async function getLatestCofounderConversation(userId: string): Promise<CofounderConversationDoc | null> {
   const col = await cofounderConversationsCol()
   const doc = await col.find({ userId }).sort({ updatedAt: -1 }).limit(1).next()
   if (!doc) return null
-  return {
-    id: doc.id,
-    userId: doc.userId,
-    messages: doc.messages ?? [],
-    activeProjectId: doc.activeProjectId,
-    projectContextReferences: doc.projectContextReferences ?? [],
-    createdAt: doc.createdAt,
-    updatedAt: doc.updatedAt,
+  return toDoc(doc)
+}
+
+/**
+ * The chats this founder can reopen for one scope, newest first.
+ *
+ * A conversation with no turns is not history: the workspace creates a row
+ * before a reply exists so it can name the turn, and a failed attempt must
+ * not leave an empty "New chat" behind. `includeGlobal` is for the floating
+ * panel, whose pool is the workspace-wide thread plus the current project's.
+ */
+export async function listCofounderConversations(
+  userId: string,
+  options: { activeProjectId?: string | null; includeGlobal?: boolean; limit?: number } = {},
+): Promise<CofounderConversationSummary[]> {
+  const col = await cofounderConversationsCol()
+  const filter: Filter<import("./types").CofounderConversationMongoDoc> = {
+    userId,
+    "messages.0": { $exists: true },
   }
+  if (options.activeProjectId) {
+    filter.activeProjectId = (
+      options.includeGlobal ? { $in: [options.activeProjectId, null] } : options.activeProjectId
+    ) as never
+  } else {
+    filter.activeProjectId = { $in: [null] } as never
+  }
+  const rows = await col
+    .find(filter)
+    .sort({ updatedAt: -1 })
+    .limit(Math.min(Math.max(options.limit ?? 40, 1), 100))
+    .toArray()
+  return rows.map(toSummary)
+}
+
+function toSummary(row: import("./types").CofounderConversationMongoDoc): CofounderConversationSummary {
+  const messages = row.messages ?? []
+  const firstQuestion = messages.find((message) => message.role === "user")
+  return {
+    id: row.id,
+    title: row.title?.trim() || (firstQuestion ? conversationTitleFrom(firstQuestion.content) : DEFAULT_CONVERSATION_TITLE),
+    messageCount: messages.length,
+    preview: conversationPreviewFrom(messages),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+export async function renameCofounderConversation(id: string, userId: string, title: string): Promise<boolean> {
+  const clean = title.trim().slice(0, CONVERSATION_TITLE_MAX)
+  if (!clean) return false
+  const col = await cofounderConversationsCol()
+  const result = await col.updateOne({ id, userId }, { $set: { title: clean, updatedAt: Date.now() } })
+  return result.matchedCount > 0
+}
+
+/** Deleting a transcript also retires the approvals that belong to it. */
+export async function deleteCofounderConversation(id: string, userId: string): Promise<boolean> {
+  const col = await cofounderConversationsCol()
+  const result = await col.deleteOne({ id, userId })
+  if (!result.deletedCount) return false
+  await (await cofounderPendingActionsCol()).updateMany(
+    { conversationId: id, status: { $in: ["pending", "approved"] } },
+    { $set: { status: "expired", expiresAt: Date.now() } },
+  )
+  return true
 }
 
 export async function createCofounderConversation(userId: string, activeProjectId?: string): Promise<CofounderConversationDoc> {
@@ -62,6 +131,12 @@ export async function createCofounderConversation(userId: string, activeProjectI
     updatedAt: now,
   }
   const col = await cofounderConversationsCol()
+  // An abandoned empty row (a chat opened, no turn landed) is not history.
+  await col.deleteMany({
+    userId,
+    ...(activeProjectId ? { activeProjectId } : { activeProjectId: { $in: [null] } }),
+    "messages.0": { $exists: false },
+  } as Filter<import("./types").CofounderConversationMongoDoc>)
   await col.insertOne({ ...doc, _id: new ObjectId() })
   return doc
 }
@@ -91,17 +166,7 @@ export async function resolveCofounderConversation(
     target ? { userId, activeProjectId: target } : { userId, activeProjectId: { $in: [null] } }
   ) as Filter<import("./types").CofounderConversationMongoDoc>
   const doc = await col.find(filter).sort({ updatedAt: -1 }).limit(1).next()
-  if (doc) {
-    return {
-      id: doc.id,
-      userId: doc.userId,
-      messages: doc.messages ?? [],
-      activeProjectId: doc.activeProjectId,
-      projectContextReferences: doc.projectContextReferences ?? [],
-      createdAt: doc.createdAt,
-      updatedAt: doc.updatedAt,
-    }
-  }
+  if (doc) return toDoc(doc)
 
   return createCofounderConversation(userId, target ?? undefined)
 }

@@ -3,6 +3,8 @@
 import { useCallback, useRef, useState } from "react"
 
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
+import { AssistantHistoryDialog } from "@/components/connected-business/assistant-history-dialog"
+import { useCofounderConversations } from "@/components/cofounder/use-cofounder-conversations"
 import { ChatPane } from "@/components/cofounder/workspace/chat-pane"
 import { ControlRail } from "@/components/cofounder/workspace/control-rail"
 import {
@@ -54,6 +56,8 @@ export function CofounderWorkspace({ config }: { config: CofounderWorkspaceConfi
   const [worklogVisible, setWorklogVisible] = useState(false)
   const [mobileRailOpen, setMobileRailOpen] = useState(false)
   const [shortfall, setShortfall] = useState<JourneyCost | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const savedChats = useCofounderConversations({ scope })
   const abortRef = useRef<AbortController | null>(null)
 
   const refreshConversation = useCallback(async () => {
@@ -88,6 +92,36 @@ export function CofounderWorkspace({ config }: { config: CofounderWorkspaceConfi
       setLoadingScope(false)
     }
   }
+
+  const openSavedChat = useCallback(
+    async (id: string) => {
+      // Switching transcript mid-answer would land the reply in the chat the
+      // founder just left.
+      if (sending) return
+      const saved = await savedChats.load(id)
+      if (!saved) return
+      abortRef.current?.abort()
+      setConversationId(id)
+      setMessages(saved)
+      setSteps([])
+      setWorklogVisible(false)
+      setError(null)
+      setHistoryOpen(false)
+    },
+    [savedChats],
+  )
+
+  /** A new chat is a real row, so the first turn cannot resume the old one. */
+  const startNewChat = useCallback(async () => {
+    const id = await savedChats.create()
+    if (!id) return
+    abortRef.current?.abort()
+    setConversationId(id)
+    setMessages([])
+    setSteps([])
+    setWorklogVisible(false)
+    setError(null)
+  }, [savedChats])
 
   async function send() {
     const text = draft.trim()
@@ -129,6 +163,9 @@ export function CofounderWorkspace({ config }: { config: CofounderWorkspaceConfi
       setConversationId(done.conversationId)
       setMessages(done.messages)
       setWorklogVisible(false)
+      // The turn is saved when the stream ends; a beat later the drawer's
+      // count and preview are current without a second read.
+      window.setTimeout(() => void savedChats.refresh(), 600)
     } catch (e) {
       const err = e as ApiError
       if (err.code === "STOPPED") {
@@ -245,6 +282,11 @@ export function CofounderWorkspace({ config }: { config: CofounderWorkspaceConfi
             error={error}
             onOpenSettings={() => setMobileRailOpen(true)}
             onActionResolved={() => void refreshConversation().catch(() => undefined)}
+            historyCount={savedChats.items.length}
+            onOpenHistory={() => {
+              setHistoryOpen(true)
+              void savedChats.refresh()
+            }}
           />
           <aside className="hidden lg:block">
             <div className="sticky top-4 max-h-[calc(100dvh-15rem)] overflow-y-auto pr-1">{rail}</div>
@@ -261,6 +303,24 @@ export function CofounderWorkspace({ config }: { config: CofounderWorkspaceConfi
           {rail}
         </DialogContent>
       </Dialog>
+
+      <AssistantHistoryDialog
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        assistantName="Co-founder"
+        items={savedChats.items}
+        loading={savedChats.loading}
+        error={savedChats.error}
+        activeId={conversationId}
+        onOpenChat={(id) => void openSavedChat(id)}
+        onNewChat={() => void startNewChat()}
+        onRename={(id, title) => savedChats.rename(id, title)}
+        onDelete={async (id) => {
+          const removed = await savedChats.remove(id)
+          if (removed && id === conversationId) await startNewChat()
+          return removed
+        }}
+      />
 
       <CreditsShortfallDialog
         open={shortfall !== null}

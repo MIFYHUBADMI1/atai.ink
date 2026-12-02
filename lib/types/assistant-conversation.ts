@@ -5,6 +5,9 @@
  */
 export type AssistantConversationKind = "seo_specialist" | "analytics_team"
 
+/** Every assistant with a history drawer; the co-founder has its own store. */
+export type ConversationKind = AssistantConversationKind | "cofounder"
+
 export interface AssistantConversationMessage {
   id: string
   role: "user" | "assistant"
@@ -31,7 +34,7 @@ export interface AssistantConversationMongoDoc extends AssistantConversationDoc 
 export interface AssistantConversationSummary {
   id: string
   title: string
-  kind: AssistantConversationKind
+  kind: ConversationKind
   messageCount: number
   preview: string
   createdAt: number

@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
-vi.mock("@/lib/db/collections", () => ({ cofounderConversationsCol: vi.fn() }))
+vi.mock("@/lib/db/collections", () => ({
+  cofounderConversationsCol: vi.fn(),
+  cofounderPendingActionsCol: vi.fn(),
+}))
 vi.mock("@/lib/store/id", () => ({ cryptoId: () => "id" }))
 
 import {
@@ -123,6 +126,7 @@ describe("resolveCofounderConversation — scope normalization", () => {
         rows.push(doc)
         return { acknowledged: true }
       },
+      deleteMany: async () => ({ deletedCount: 0 }),
     }
   }
 

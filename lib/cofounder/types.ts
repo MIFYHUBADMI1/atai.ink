@@ -274,6 +274,8 @@ export interface CofounderConversationDoc {
   id: string
   userId: string
   messages: CofounderConversationMessage[]
+  /** A name the founder gave this chat; otherwise the first question names it. */
+  title?: string
   activeProjectId?: string
   projectContextReferences: string[]
   createdAt: number

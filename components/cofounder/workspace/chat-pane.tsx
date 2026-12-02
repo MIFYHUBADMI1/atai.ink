@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import { ArrowUp, Mic, SlidersHorizontal, Sparkles, Square } from "lucide-react"
+import { ArrowUp, History, Mic, SlidersHorizontal, Sparkles, Square } from "lucide-react"
 
 import { CofounderActionCard } from "@/components/cofounder/action-cards"
 import { CofounderMarkdown } from "@/components/cofounder/markdown"
@@ -53,6 +53,8 @@ export function ChatPane({
   error,
   onOpenSettings,
   onActionResolved,
+  historyCount,
+  onOpenHistory,
 }: {
   name: string
   engineLabel: string
@@ -72,6 +74,9 @@ export function ChatPane({
   error: string | null
   onOpenSettings: () => void
   onActionResolved: () => void
+  /** Saved chats in this scope — the count is shown on the History button. */
+  historyCount: number
+  onOpenHistory: () => void
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const dictation = useVoiceDictation({ value: draft, setValue: onDraftChange })
@@ -106,6 +111,20 @@ export function ChatPane({
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            onClick={onOpenHistory}
+            aria-label="Open saved chats"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <History className="size-3.5" aria-hidden />
+            <span className="hidden sm:inline">History</span>
+            {historyCount > 0 ? (
+              <span className="rounded-full bg-muted px-1.5 text-[10px] font-semibold text-muted-foreground">
+                {historyCount}
+              </span>
+            ) : null}
+          </button>
           <button
             type="button"
             onClick={onOpenSettings}

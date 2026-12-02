@@ -2,20 +2,23 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
-import { Sparkles, X, ArrowUp, Loader2, Mic } from "lucide-react"
+import { Sparkles, X, ArrowUp, History, Loader2, Mic } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Skeleton } from "@/components/ui/skeleton"
+import { AssistantHistoryDialog } from "@/components/connected-business/assistant-history-dialog"
 import { CofounderActionCard } from "@/components/cofounder/action-cards"
 import { CofounderWorklog, buildCofounderWorklogSteps } from "@/components/cofounder/cofounder-worklog"
 import { CofounderMarkdown } from "@/components/cofounder/markdown"
+import { useCofounderConversations } from "@/components/cofounder/use-cofounder-conversations"
 import { jsonFetcher } from "@/lib/client/api"
 import { sendCofounderMessage } from "@/lib/client/cofounder"
 import { useVoiceDictation } from "@/lib/client/use-voice-dictation"
 import { resolveNavigationTarget } from "@/lib/navigation/routes"
 import type { CofounderConversationMessage } from "@/lib/cofounder/types"
+import type { CofounderScope } from "@/lib/cofounder/workspace-types"
 import { cn } from "@/lib/utils"
 
 /**
@@ -86,6 +89,7 @@ export function CofounderPanel() {
   const [error, setError] = useState<string | null>(null)
   const [lastRun, setLastRun] = useState<{ id: number; message: string } | null>(null)
   const [worklogVisible, setWorklogVisible] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
   const dictation = useVoiceDictation({ value: draft, setValue: setDraft })
 
@@ -131,6 +135,15 @@ export function CofounderPanel() {
   // Refresh the route-context when the path changes while the panel is open —
   // the co-founder follows the founder across surfaces (spec section 48).
   const routeContext = useMemo(() => surfaceFromPathname(pathname), [pathname])
+
+  // The panel's pool is the workspace-wide thread plus the current project's:
+  // a business transcript belongs to the business surface and must not be
+  // reopened here, where the build-surface tools would answer it.
+  const panelScope = useMemo<CofounderScope>(
+    () => (routeContext.activeProjectId ? { kind: "project", id: routeContext.activeProjectId } : { kind: "none" }),
+    [routeContext.activeProjectId],
+  )
+  const savedChats = useCofounderConversations({ scope: panelScope, includeGlobal: panelScope.kind === "project" })
 
   // Auto-scroll to the newest message. The ScrollArea viewport owns the
   // scroll (the inner content div does not), so anchor to a sentinel and let
@@ -180,6 +193,34 @@ export function CofounderPanel() {
     [router],
   )
 
+  const openSavedChat = useCallback(
+    async (id: string) => {
+      // Switching transcript mid-answer would land the reply in the chat the
+      // founder just left.
+      if (sending) return
+      const saved = await savedChats.load(id)
+      if (!saved) return
+      setConversationId(id)
+      setMessages(saved)
+      setLastRun(null)
+      setWorklogVisible(false)
+      setError(null)
+      setHistoryOpen(false)
+    },
+    [savedChats],
+  )
+
+  /** A new chat is a real row, so the first turn cannot resume the old one. */
+  const startNewChat = useCallback(async () => {
+    const id = await savedChats.create()
+    if (!id) return
+    setConversationId(id)
+    setMessages([])
+    setLastRun(null)
+    setWorklogVisible(false)
+    setError(null)
+  }, [savedChats])
+
   async function handleSend() {
     // Catch a sentence the user finished speaking but didn't finalize before
     // hitting send — the interim transcript is not in the field yet.
@@ -204,6 +245,7 @@ export function CofounderPanel() {
       const turn = await sendCofounderMessage(text, conversationId, routeContext)
       setConversationId(turn.conversationId)
       setMessages((prev) => [...prev.filter((m) => m.id !== optimistic.id), ...turn.messages])
+      window.setTimeout(() => void savedChats.refresh(), 600)
       followNavigation(turn.messages)
     } catch (e) {
       setMessages((prev) => prev.filter((m) => m.id !== optimistic.id))
@@ -225,8 +267,9 @@ export function CofounderPanel() {
   const hour = new Date().getHours()
 
   return (
-    <Dialog
-      open={open}
+    <>
+      <Dialog
+        open={open}
       onOpenChange={(next) => {
         if (!next) dictation.stop()
         setOpen(next)
@@ -257,9 +300,29 @@ export function CofounderPanel() {
               </p>
             </div>
           </div>
-          <Button variant="ghost" size="icon-sm" onClick={() => setOpen(false)} aria-label="Close co-founder">
-            <X className="size-4" />
-          </Button>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              aria-label="Open saved chats"
+              onClick={() => {
+                setHistoryOpen(true)
+                void savedChats.refresh()
+              }}
+            >
+              <History className="mr-1 size-3.5" aria-hidden />
+              <span className="hidden sm:inline">History</span>
+              {savedChats.items.length > 0 ? (
+                <span className="ml-1 rounded-full bg-muted px-1.5 text-[10px] font-semibold text-muted-foreground">
+                  {savedChats.items.length}
+                </span>
+              ) : null}
+            </Button>
+            <Button variant="ghost" size="icon-sm" onClick={() => setOpen(false)} aria-label="Close co-founder">
+              <X className="size-4" />
+            </Button>
+          </div>
         </div>
 
         {/* Conversation */}
@@ -437,6 +500,25 @@ export function CofounderPanel() {
           </p>
         </div>
       </DialogContent>
-    </Dialog>
+      </Dialog>
+
+      <AssistantHistoryDialog
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        assistantName="Co-founder"
+        items={savedChats.items}
+        loading={savedChats.loading}
+        error={savedChats.error}
+        activeId={conversationId ?? null}
+        onOpenChat={(id) => void openSavedChat(id)}
+        onNewChat={() => void startNewChat()}
+        onRename={(id, title) => savedChats.rename(id, title)}
+        onDelete={async (id) => {
+          const removed = await savedChats.remove(id)
+          if (removed && id === conversationId) await startNewChat()
+          return removed
+        }}
+      />
+    </>
   )
 }

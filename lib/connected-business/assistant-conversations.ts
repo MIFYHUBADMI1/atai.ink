@@ -2,6 +2,12 @@ import "server-only"
 
 import { ObjectId } from "mongodb"
 
+import {
+  CONVERSATION_TITLE_MAX,
+  DEFAULT_CONVERSATION_TITLE,
+  conversationPreviewFrom,
+  conversationTitleFrom,
+} from "@/lib/conversations/summary"
 import { assistantConversationsCol } from "@/lib/db/collections"
 import { cryptoId } from "@/lib/store/id"
 import type {
@@ -26,24 +32,13 @@ import type {
  */
 
 const MAX_MESSAGES = 200
-const MAX_TITLE = 80
-const DEFAULT_TITLE = "New chat"
+const MAX_TITLE = CONVERSATION_TITLE_MAX
+const DEFAULT_TITLE = DEFAULT_CONVERSATION_TITLE
 
-/** The title a saved chat gets from its first question. */
-export function titleFromMessage(text: string): string {
-  const clean = text.replace(/\s+/g, " ").trim()
-  if (!clean) return DEFAULT_TITLE
-  if (clean.length <= 60) return clean.slice(0, MAX_TITLE)
-  return `${clean.slice(0, 57).trimEnd()}…`
-}
-
-/** One line of the last reply, for the history row. */
-export function previewFromMessages(messages: AssistantConversationMessage[]): string {
-  const last = [...messages].reverse().find((message) => message.content.trim())
-  if (!last) return ""
-  const clean = last.content.replace(/[#*`>]/g, "").replace(/\s+/g, " ").trim()
-  return clean.length > 120 ? `${clean.slice(0, 117).trimEnd()}…` : clean
-}
+export {
+  conversationPreviewFrom as previewFromMessages,
+  conversationTitleFrom as titleFromMessage,
+} from "@/lib/conversations/summary"
 
 /**
  * The one rule for growing a transcript: ids already saved are skipped (a
@@ -66,7 +61,7 @@ export function nextConversationTitle(
 ): string {
   if (currentTitle && currentTitle !== DEFAULT_TITLE) return currentTitle
   const firstQuestion = messages.find((message) => message.role === "user")
-  return firstQuestion ? titleFromMessage(firstQuestion.content) : currentTitle
+  return firstQuestion ? conversationTitleFrom(firstQuestion.content) : currentTitle
 }
 
 function toDoc(row: AssistantConversationMongoDoc): AssistantConversationDoc {
@@ -89,7 +84,7 @@ function toSummary(row: AssistantConversationMongoDoc): AssistantConversationSum
     title: row.title,
     kind: row.kind,
     messageCount: messages.length,
-    preview: previewFromMessages(messages),
+    preview: conversationPreviewFrom(messages),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
