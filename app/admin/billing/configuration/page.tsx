@@ -1306,6 +1306,12 @@ export default function AdminConfigurationPage() {
               icon={Rocket}
             />
             <ControlLink
+              href="/admin/growth-packages"
+              title="Growth packages"
+              description="SEO & Visibility package price, included post credits, and expert-post queue."
+              icon={Rocket}
+            />
+            <ControlLink
               href="/admin/dodo-products"
               title="Dodo products"
               description="Provision provider products; map their ids in Catalog authoring."

@@ -1,9 +1,10 @@
 import Link from "next/link"
 
-import { PenLine } from "lucide-react"
+import { FileText, PenLine } from "lucide-react"
 
 import { MarketStudio } from "@/components/marketing/market-studio"
 import { PageHero, SectionCard } from "@/components/connected-business/page-ui"
+import { buttonVariants } from "@/components/ui/button"
 import { businessPageContext } from "@/lib/connected-business/page-context"
 import { NotConnected } from "@/components/connected-business/not-connected"
 import { isStudioWorkspaceEnabled } from "@/lib/marketing/feature-flags"
@@ -32,6 +33,17 @@ export default async function BusinessStudioPage({
             className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
           >
             ← Back to Growth
+          </Link>
+        }
+      />
+
+      <SectionCard
+        icon={FileText}
+        title="Blog Studio"
+        description="Write a post for the Atai blog. An editor reviews it before it is published, and a post credit is spent when you submit."
+        actions={
+          <Link href={`/business/${business.id}/growth/studio/blog`} className={buttonVariants({ size: "sm" })}>
+            Open the Blog Studio
           </Link>
         }
       />

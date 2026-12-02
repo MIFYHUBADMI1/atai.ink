@@ -7,7 +7,7 @@
  */
 
 import { buildTrackedUrl, channelToUtmMedium, slugify } from "@/lib/marketing/campaigns/utm"
-import type { CampaignChannel, CampaignDoc, CampaignStatus } from "@/lib/types/db"
+import type { CampaignChannel, CampaignDoc, CampaignKind, CampaignStatus } from "@/lib/types/db"
 
 export interface CampaignView {
   id: string
@@ -15,6 +15,9 @@ export interface CampaignView {
   objective: string
   channels: CampaignChannel[]
   status: CampaignStatus
+  /** `manual` for every row written before package campaigns existed. */
+  kind: CampaignKind
+  packageId: string | null
   plannedBudgetCents: number | null
   utmCampaign: string | null
   startDate: number | null
@@ -48,6 +51,8 @@ export function toCampaignView(doc: CampaignDoc): CampaignView {
     objective: doc.objective,
     channels: doc.channels,
     status: doc.status,
+    kind: doc.kind ?? "manual",
+    packageId: doc.packageId ?? null,
     plannedBudgetCents: doc.plannedBudgetCents,
     utmCampaign: doc.utmCampaign,
     startDate: doc.startDate,

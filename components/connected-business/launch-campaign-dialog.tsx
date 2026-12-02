@@ -18,7 +18,7 @@ import {
   trackedLinkFor,
   type CampaignView,
 } from "@/lib/connected-business/campaign-view"
-import type { CampaignChannel, CampaignStatus } from "@/lib/types/db"
+import type { CampaignChannel, CampaignKind, CampaignStatus } from "@/lib/types/db"
 import { cn } from "@/lib/utils"
 
 /**
@@ -117,6 +117,8 @@ export function LaunchCampaignBody({
   siteUrl,
   initialCampaigns,
   open,
+  initialKind = "manual",
+  requestForm = 0,
   onCompleted,
   onClose,
 }: {
@@ -124,6 +126,10 @@ export function LaunchCampaignBody({
   siteUrl: string | null
   initialCampaigns: CampaignView[]
   open: boolean
+  /** Set by the campaign type picker; the route still enforces the purchase. */
+  initialKind?: CampaignKind
+  /** Increments when the picker asks for the planner; opens the form. */
+  requestForm?: number
   onCompleted: () => void
   onClose: () => void
 }) {
@@ -153,6 +159,10 @@ export function LaunchCampaignBody({
     if (open) void load()
   }, [open, load])
 
+  useEffect(() => {
+    if (requestForm > 0) setFormOpen(true)
+  }, [requestForm])
+
   const hasLaunched = (campaigns ?? []).some(
     (campaign) => campaign.status === "active" || campaign.status === "paused" || campaign.status === "completed",
   )
@@ -181,6 +191,7 @@ export function LaunchCampaignBody({
     try {
       const data = await postJson<{ campaign: CampaignView }>(`/api/businesses/${businessId}/campaigns`, {
         name,
+        kind: initialKind,
         objective: form.objective.trim() || undefined,
         channels: form.channels,
         plannedBudgetCents,
@@ -304,6 +315,7 @@ export function LaunchCampaignBody({
               <Megaphone className="size-3.5" aria-hidden />
             </span>
             <p className="text-sm font-medium">New campaign</p>
+            {initialKind !== "manual" ? <Chip tone="primary">SEO &amp; Visibility package</Chip> : null}
           </div>
 
           <div className="flex flex-col gap-1.5">

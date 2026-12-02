@@ -17,6 +17,8 @@ export interface JourneyCost {
   required: number
   available: number
   shortfall: number
+  /** What the money buys, when it is one thing rather than a journey. */
+  label?: string
 }
 
 export const TOP_UP_HREF = "/billing/top-up"
@@ -39,7 +41,7 @@ export interface ShortfallCopy {
   cta: string
 }
 
-export type ShortfallVariant = "connect" | "message"
+export type ShortfallVariant = "connect" | "message" | "purchase"
 
 /**
  * The words and numbers of the refusal, kept apart from the markup so the
@@ -72,6 +74,22 @@ export function describeShortfall(
               },
             ]
           : []),
+        { label: "Your balance", value: cost.available, icon: null, tone: "balance" },
+        { label: "Still needed", value: cost.shortfall, icon: null, tone: "gap" },
+      ],
+      coveredPct,
+      coveredLine: `${coveredPct}% of the way covered by your balance.`,
+      cta: `Add ${credits(cost.shortfall)}`,
+    }
+  }
+
+  if (variant === "purchase") {
+    const item = cost.label?.trim() || "this package"
+    return {
+      headline: `You are ${credits(cost.shortfall)} short of ${item}`,
+      lead: `${item.charAt(0).toUpperCase()}${item.slice(1)} costs ${credits(cost.required)}. You have ${credits(cost.available)} today. Nothing has been taken from your balance.`,
+      rows: [
+        { label: item, value: cost.required, icon: "site", tone: "plain" },
         { label: "Your balance", value: cost.available, icon: null, tone: "balance" },
         { label: "Still needed", value: cost.shortfall, icon: null, tone: "gap" },
       ],

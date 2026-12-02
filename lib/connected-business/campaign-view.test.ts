@@ -13,6 +13,8 @@ const doc: CampaignDoc = {
   objective: "Bring back last spring's customers.",
   channels: ["email"],
   status: "draft",
+  kind: "manual",
+  packageId: null,
   plannedBudgetCents: 25000,
   utmCampaign: "spring-menu-launch",
   startDate: 1_800_000_000_000,
@@ -34,6 +36,8 @@ describe("campaign view", () => {
       objective: "Bring back last spring's customers.",
       channels: ["email"],
       status: "draft",
+      kind: "manual",
+      packageId: null,
       plannedBudgetCents: 25000,
       utmCampaign: "spring-menu-launch",
       startDate: 1_800_000_000_000,
@@ -43,6 +47,14 @@ describe("campaign view", () => {
     })
     expect(view).not.toHaveProperty("userId")
     expect(view).not.toHaveProperty("projectId")
+  })
+
+  it("reads a legacy row without a kind as a manual campaign", () => {
+    const legacy = { ...doc } as CampaignDoc
+    delete (legacy as { kind?: unknown }).kind
+    delete (legacy as { packageId?: unknown }).packageId
+
+    expect(toCampaignView(legacy)).toMatchObject({ kind: "manual", packageId: null })
   })
 
   it("counts a campaign as launched only after it leaves draft", () => {

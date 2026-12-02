@@ -333,6 +333,8 @@ export type LedgerTransactionType =
   | "builder_task"
   | "ad_campaign_charge"
   | "ad_campaign_refund"
+  | "growth_package_purchase"
+  | "growth_package_refund"
   | "feedback_reward"
   | RuntimeLedgerTransactionType
 

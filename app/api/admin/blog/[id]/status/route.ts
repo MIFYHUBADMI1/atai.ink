@@ -5,9 +5,7 @@ import { fail, handleRouteError, ok } from "@/lib/api/respond"
 import { readJsonBody } from "@/lib/api/request-body"
 import { blogPublishInputSchema } from "@/lib/blog/admin-schema"
 import { setArticleStatus, toAdminView } from "@/lib/blog/store"
-import { submitToIndexNow } from "@/lib/blog/indexnow"
-import { announceArticle, type AnnouncementResult } from "@/lib/blog/newsletter"
-import { logger } from "@/lib/logging/logger"
+import { publishArticle } from "@/lib/blog/publish"
 
 export const dynamic = "force-dynamic"
 
@@ -22,30 +20,18 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (!parsed.success) {
       throw new AppError("VALIDATION", parsed.error.issues[0]?.message ?? "Check the publishing action.", 422)
     }
-    const updated = await setArticleStatus(id, parsed.data.action, admin.id, parsed.data.scheduledFor)
-    // Publishing makes the article eligible for discovery. A submission ping
-    // is best-effort and never blocks the publish; it is not proof of indexing.
-    let indexing: Awaited<ReturnType<typeof submitToIndexNow>> | undefined
-    // The same applies to the newsletter announcement: a publish is never
-    // blocked by mail, but the admin is told exactly what happened.
-    let announcement: AnnouncementResult | undefined
+    // Publishing goes through the one publish path, so an approved customer
+    // post and an admin-written article are announced and indexed the same way.
     if (parsed.data.action === "publish") {
-      indexing = await submitToIndexNow([`/blog/${updated.slug}`]).catch(() => undefined)
-      announcement = await announceArticle(updated, { trigger: "publish", adminId: admin.id }).catch((error) => {
-        logger.error("api.admin.blog.status", "newsletter announcement failed", {
-          message: error instanceof Error ? error.message : String(error),
-        })
-        return {
-          status: "failed",
-          recipients: 0,
-          sentCount: 0,
-          failedCount: 0,
-          skippedCount: 0,
-          reason: "The announcement could not be prepared.",
-        } satisfies AnnouncementResult
+      const published = await publishArticle(id, admin.id)
+      return ok({
+        item: toAdminView(published.article),
+        indexing: published.indexing,
+        announcement: published.announcement,
       })
     }
-    return ok({ item: toAdminView(updated), indexing, announcement })
+    const updated = await setArticleStatus(id, parsed.data.action, admin.id, parsed.data.scheduledFor)
+    return ok({ item: toAdminView(updated) })
   } catch (error) {
     if (error instanceof AppError && error.code === "VALIDATION") return fail(error.code, error.message, error.status)
     return handleRouteError("api.admin.blog.status", error)

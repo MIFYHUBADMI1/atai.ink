@@ -6,10 +6,14 @@ import {
   listCampaigns,
   updateCampaignStatus,
 } from "@/lib/marketing/campaigns/service"
-import type { CampaignChannel, CampaignStatus } from "@/lib/types/db"
+import type { CampaignChannel, CampaignKind, CampaignStatus } from "@/lib/types/db"
+import { isCampaignKind } from "@/lib/types/db"
+import { PACKAGE_KIND_FOR_CAMPAIGN } from "@/lib/types/growth-packages"
+import { AppError } from "@/lib/errors"
 
 import { resolveBusinessAnchorProject } from "./anchor"
 import { toCampaignView, type CampaignView } from "./campaign-view"
+import { packageReadyFor } from "./growth-packages"
 
 export type { CampaignView } from "./campaign-view"
 
@@ -54,6 +58,8 @@ export async function createCampaignForBusiness(input: {
   businessId: string
   actor: Actor
   name: string
+  /** `manual` unless the caller picked a package campaign type. */
+  kind?: CampaignKind
   objective?: string
   channels?: CampaignChannel[]
   plannedBudgetCents?: number | null
@@ -67,10 +73,27 @@ export async function createCampaignForBusiness(input: {
     actor: input.actor,
     permission: "growth.publish",
   })
+
+  const kind: CampaignKind = isCampaignKind(input.kind) ? input.kind : "manual"
+  let packageId: string | null = null
+  if (kind !== "manual") {
+    // A package campaign is a promise Atai owes work. It cannot be planned
+    // before the package is bought — the store alone cannot check that.
+    const packageKind = PACKAGE_KIND_FOR_CAMPAIGN[kind]
+    if (!packageKind) throw new AppError("VALIDATION", "That campaign type is not available.", 422)
+    const readiness = await packageReadyFor(input.businessId, packageKind)
+    if (!readiness.purchased) {
+      throw new AppError("VALIDATION", "Buy the package before starting this campaign type.", 402)
+    }
+    packageId = readiness.purchase?.packageId ?? null
+  }
+
   const created = await createCampaign({
     userId: ownerId,
     projectId: project.id,
     name: input.name,
+    kind,
+    packageId,
     objective: input.objective,
     channels: input.channels,
     plannedBudgetCents: input.plannedBudgetCents ?? null,

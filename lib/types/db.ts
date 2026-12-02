@@ -1141,6 +1141,19 @@ export type CampaignChannel = "email" | "social" | "content" | "seo" | "referral
 export type CampaignOrigin = "ai_generated" | "user_created"
 
 /**
+ * What kind of campaign this is. `manual` is a plan the founder runs; a
+ * package kind is a campaign type that requires the matching purchase to
+ * exist, which is what separates "I will post this" from "Atai owes me work".
+ */
+export type CampaignKind = "manual" | "seo_package"
+
+export const CAMPAIGN_KINDS: readonly CampaignKind[] = ["manual", "seo_package"]
+
+export function isCampaignKind(value: unknown): value is CampaignKind {
+  return typeof value === "string" && (CAMPAIGN_KINDS as readonly string[]).includes(value)
+}
+
+/**
  * A campaign PLAN — objectives/channels/budget are TRACKED, not executed or
  * spent. There is deliberately no execution/attempt table here: `campaign_executions`
  * needs the job substrate (Phase 0) which does not exist and is not faked, so a
@@ -1161,6 +1174,11 @@ export interface CampaignDoc {
   objective: string
   channels: CampaignChannel[]
   status: CampaignStatus
+  /** Defaults to `manual`. A package kind can only be created when the
+   *  business owns the matching purchase. */
+  kind: CampaignKind
+  /** The package this campaign was planned from, when it has one. */
+  packageId: string | null
   /** Planned budget as tracked by the founder (integer cents). Never spend. */
   plannedBudgetCents: number | null
   /** UTM `campaign` slug for tracked links (convention helper only). */

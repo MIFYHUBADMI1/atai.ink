@@ -23,6 +23,7 @@ export type BusinessPage =
   | "growth"
   | "growth/studio"
   | "growth/seo"
+  | "campaigns"
   | "plan"
   | "money"
   | "settings"
@@ -93,6 +94,7 @@ const BUILD_PAGES: Record<BusinessPage, string> = {
   growth: "market",
   "growth/studio": "studio",
   "growth/seo": "market/seo",
+  campaigns: "campaigns",
   plan: "plan",
   money: "finances",
   settings: "",
@@ -104,6 +106,7 @@ const BUSINESS_PAGES: Record<BusinessPage, string> = {
   growth: "growth",
   "growth/studio": "growth/studio",
   "growth/seo": "seo-conversion-audit",
+  campaigns: "growth/campaigns",
   plan: "plan",
   money: "money",
   settings: "settings",

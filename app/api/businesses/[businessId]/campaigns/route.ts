@@ -24,6 +24,8 @@ const ChannelSchema = z.enum(["email", "social", "content", "seo", "referral", "
 const BodySchema = z
   .object({
     name: z.string().trim().min(1).max(120),
+    /** `manual` (the default) or a package type the business has bought. */
+    kind: z.enum(["manual", "seo_package"]).optional(),
     objective: z.string().trim().max(2000).optional(),
     channels: z.array(ChannelSchema).max(6).optional(),
     plannedBudgetCents: z.number().int().min(0).max(1_000_000_000).nullish(),

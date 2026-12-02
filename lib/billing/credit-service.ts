@@ -1925,6 +1925,10 @@ function formatTransactionReason(type: LedgerTransactionType, metadata?: Record<
       return "Atai promotional campaign"
     case "ad_campaign_refund":
       return "Promotional campaign refund"
+    case "growth_package_purchase":
+      return "Growth package"
+    case "growth_package_refund":
+      return "Growth package refund"
     case "subscription_expiration":
       return "Subscription credits expired"
     case "credit_reconciliation":

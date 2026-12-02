@@ -499,6 +499,12 @@ export default function AdminBillingPage() {
               icon={Package}
             />
             <QuickLink
+              href="/admin/growth-packages"
+              title="Growth Packages"
+              description="SEO & Visibility package price, post credits, and the expert-post queue."
+              icon={Package}
+            />
+            <QuickLink
               href="/admin/billing/reconciliation"
               title="Reconciliation"
               description="Compare payments, credit grants, and entitlements before changing prices."

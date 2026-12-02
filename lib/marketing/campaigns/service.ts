@@ -31,7 +31,9 @@ import type {
   CampaignStatus,
   CampaignChannel,
   CampaignOrigin,
+  CampaignKind,
 } from "@/lib/types/db"
+import { isCampaignKind } from "@/lib/types/db"
 
 const CAMPAIGN_STATUSES: readonly CampaignStatus[] = [
   "draft",
@@ -127,6 +129,10 @@ export async function createCampaign(input: {
   projectId: string
   name: string
   objective?: string
+  /** Defaults to `manual`. Callers that accept a package kind must verify the
+   *  purchase first — this store has no idea what a business owns. */
+  kind?: unknown
+  packageId?: unknown
   channels?: unknown
   plannedBudgetCents?: number | null
   utmCampaign?: string | null
@@ -147,6 +153,11 @@ export async function createCampaign(input: {
 
   const assetIds = await normalizeAssetIds(input.assetIds, input.projectId)
   const origin = isCampaignOrigin(input.origin) ? input.origin : "user_created"
+  const kind = isCampaignKind(input.kind) ? input.kind : "manual"
+  const packageId =
+    kind !== "manual" && typeof input.packageId === "string" && input.packageId.trim()
+      ? input.packageId.trim().slice(0, 80)
+      : null
   const now = Date.now()
   const id = `campaign_${cryptoId()}`
   const doc: CampaignDoc = {
@@ -158,6 +169,8 @@ export async function createCampaign(input: {
     objective: (input.objective ?? "").trim(),
     channels: normalizeChannels(input.channels),
     status: "draft",
+    kind,
+    packageId,
     plannedBudgetCents: budgetOrNull(input.plannedBudgetCents),
     utmCampaign:
       typeof input.utmCampaign === "string" && input.utmCampaign.trim()
@@ -186,6 +199,7 @@ export async function createCampaign(input: {
     projectId: input.projectId,
     campaignId: id,
     origin,
+    kind,
   })
   return doc
 }

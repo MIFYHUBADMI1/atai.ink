@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { BadgeCheck, Compass, Globe, ListChecks, PenLine, ShieldQuestion } from "lucide-react"
+import { BadgeCheck, Compass, Globe, ListChecks, Megaphone, PenLine, ShieldQuestion } from "lucide-react"
 
 import { NotConnected } from "@/components/connected-business/not-connected"
 import { Chip, PageHero, SectionCard } from "@/components/connected-business/page-ui"
@@ -161,17 +161,33 @@ export default async function BusinessGrowthPage({
       ) : null}
 
       <SectionCard
+        icon={Megaphone}
+        title="Campaigns"
+        description="Plan a campaign and share its tracked link, or buy the package that puts Atai's SEO work behind your business."
+        actions={
+          <Link href={businessBase(business.id).href("campaigns")} className={buttonVariants()}>
+            Open campaigns
+          </Link>
+        }
+      />
+
+      <SectionCard
         icon={PenLine}
         title="Create & publish"
         description="Draft posts, pages and emails in your own voice. Nothing is published or sent automatically."
         actions={
-          studioEnabled ? (
-            <Link href={`/business/${business.id}/growth/studio`} className={buttonVariants()}>
-              Open the Studio
+          <span className="flex flex-wrap items-center gap-2">
+            <Link href={`/business/${business.id}/growth/studio/blog`} className={buttonVariants({ variant: "outline" })}>
+              Blog Studio
             </Link>
-          ) : (
-            <span className="text-xs text-muted-foreground">The Studio is not enabled for this account yet.</span>
-          )
+            {studioEnabled ? (
+              <Link href={`/business/${business.id}/growth/studio`} className={buttonVariants()}>
+                Open the Studio
+              </Link>
+            ) : (
+              <span className="text-xs text-muted-foreground">The Studio is not enabled for this account yet.</span>
+            )}
+          </span>
         }
       />
     </div>
