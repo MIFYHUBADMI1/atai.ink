@@ -110,6 +110,7 @@ export function BusinessAnalyticsLive({
     hostname: hostname ?? null,
     summary: data.summary,
     funnel: data.funnel,
+    retention: data.retention,
   }
   const [auto, setAuto] = useState(true)
   const [status, setStatus] = useState<"idle" | "checking" | "error">("idle")

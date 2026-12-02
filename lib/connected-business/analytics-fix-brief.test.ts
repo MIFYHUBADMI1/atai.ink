@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import type { ProductFunnel } from "@/lib/analytics/product/insights"
+import type { ProductFunnel, ProductRetention } from "@/lib/analytics/product/insights"
 import { emptyProductSummary, type ProductSummary } from "@/lib/analytics/product/summary"
 
 import { analyticsFixBriefFilename, analyticsIssues, buildAnalyticsFixBrief } from "./analytics-fix-brief"
@@ -163,5 +163,117 @@ describe("buildAnalyticsFixBrief", () => {
       "analytics-fix-brief-shop.example.com-2023-11-14.md",
     )
     expect(analyticsFixBriefFilename(null, 1_700_000_000_000)).toBe("analytics-fix-brief-site-2023-11-14.md")
+  })
+})
+
+describe("issues from the rest of the window", () => {
+  it("raises a form that most starters leave", () => {
+    const summary = summaryWith({
+      forms: [{ id: "checkout", started: 10, submitted: 3, abandoned: 7, errors: 2, completionRate: 0.3 }],
+    })
+    const issue = analyticsIssues({ summary, funnel: quietFunnel }).find((item) => item.kind === "form_dropoff")
+
+    expect(issue?.weight).toBe(7)
+    expect(issue?.evidence).toContain("10 starts → 3 submitted")
+    expect(issue?.evidence).toContain("7 abandons")
+
+    const healthy = summaryWith({
+      forms: [{ id: "checkout", started: 10, submitted: 8, abandoned: 2, errors: 0, completionRate: 0.8 }],
+    })
+    expect(analyticsIssues({ summary: healthy, funnel: quietFunnel })).toEqual([])
+  })
+
+  it("raises a page people stop reading early", () => {
+    const shallow = summaryWith({
+      scroll: { samples: 20, averageDepth: 0.3, byPage: [{ path: "/pricing", samples: 8, averageDepth: 0.2 }] },
+    })
+    const issue = analyticsIssues({ summary: shallow, funnel: quietFunnel }).find((item) => item.kind === "shallow_scroll")
+
+    expect(issue?.path).toBe("/pricing")
+    expect(issue?.evidence).toContain("20% depth")
+
+    const deep = summaryWith({
+      scroll: { samples: 20, averageDepth: 0.7, byPage: [{ path: "/pricing", samples: 8, averageDepth: 0.7 }] },
+    })
+    expect(analyticsIssues({ summary: deep, funnel: quietFunnel })).toEqual([])
+  })
+
+  it("raises site-wide bounce only with traffic behind it", () => {
+    const bouncy = summaryWith({ sessions: 40, bounceRate: 0.8 })
+    expect(analyticsIssues({ summary: bouncy, funnel: quietFunnel }).map((item) => item.kind)).toContain("high_bounce")
+
+    const steady = summaryWith({ sessions: 40, bounceRate: 0.5 })
+    expect(analyticsIssues({ summary: steady, funnel: quietFunnel })).toEqual([])
+  })
+
+  it("raises a recorded conversion that is rarely reached", () => {
+    const rare = summaryWith({
+      uniqueConverters: 2,
+      conversionRate: 0.01,
+      conversions: [{ name: "signup", count: 2, visitors: 2, revenueMinor: 0 }],
+    })
+    const issue = analyticsIssues({ summary: rare, funnel: quietFunnel }).find((item) => item.kind === "low_conversion")
+    expect(issue?.evidence).toContain("2 of 30 visitors converted (1%)")
+
+    // No conversion was ever recorded: silence, not a 0% conversion claim.
+    const unrecorded = summaryWith({ uniqueConverters: 0, conversionRate: 0 })
+    expect(analyticsIssues({ summary: unrecorded, funnel: quietFunnel })).toEqual([])
+  })
+
+  it("raises weak return visits from a real cohort", () => {
+    const weak: ProductRetention = {
+      unit: "week",
+      periods: 2,
+      sampled: false,
+      cohorts: [{ cohort: "2023-11-06", users: 20, retained: [20, 2] }],
+    }
+    const issue = analyticsIssues({ summary: summaryWith(), funnel: quietFunnel, retention: weak }).find(
+      (item) => item.kind === "weak_retention",
+    )
+    expect(issue?.evidence).toContain("2 of 20 visitors")
+
+    const strong: ProductRetention = { ...weak, cohorts: [{ cohort: "2023-11-06", users: 20, retained: [20, 12] }] }
+    expect(analyticsIssues({ summary: summaryWith(), funnel: quietFunnel, retention: strong })).toEqual([])
+  })
+})
+
+describe("the brief uses the whole window", () => {
+  const rich = {
+    businessName: "Acme",
+    hostname: "shop.example.com",
+    windowDays: 30,
+    summary: summaryWith({
+      devices: [
+        { device: "mobile", sessions: 24 },
+        { device: "desktop", sessions: 16 },
+      ],
+      channels: [
+        { channel: "search", sessions: 20 },
+        { channel: "direct", sessions: 20 },
+      ],
+      referrers: [{ host: "instagram.com", sessions: 12 }],
+      geo: { countries: [{ name: "United States", sessions: 20, visitors: 15 }], regions: [], cities: [] },
+      journeys: [{ steps: ["/", "/pricing", "/checkout"], sessions: 9 }],
+      revenue: { byCurrency: [{ currency: "USD", totalMinor: 12000, conversions: 3 }] },
+      intent: { averageScore: 42, high: 3, medium: 5, low: 2 },
+      sampled: true,
+    }),
+    funnel: quietFunnel,
+  }
+
+  it("carries devices, channels, referrers, journeys and revenue", () => {
+    const brief = buildAnalyticsFixBrief(rich)
+    expect(brief).toContain("- Devices: mobile 60% · desktop 40%")
+    expect(brief).toContain("- Channels: search 50% · direct 50%")
+    expect(brief).toContain("- Referrers: instagram.com 12")
+    expect(brief).toContain("- Countries: United States 15")
+    expect(brief).toContain("## How people move")
+    expect(brief).toContain("/ → /pricing → /checkout (9 sessions)")
+    expect(brief).toContain("- Revenue: 120.00 USD (3 conversions)")
+    expect(brief).toContain("- Intent: 42/100 average")
+  })
+
+  it("says when the read was capped", () => {
+    expect(buildAnalyticsFixBrief(rich)).toContain("these numbers are a floor, not a total")
   })
 })

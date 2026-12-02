@@ -1,4 +1,4 @@
-import type { ProductFunnel } from "@/lib/analytics/product/insights"
+import type { ProductFunnel, ProductRetention } from "@/lib/analytics/product/insights"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
 
 /**
@@ -6,12 +6,25 @@ import type { ProductSummary } from "@/lib/analytics/product/summary"
  * analytics page already shows. It never calls a model and never charges a
  * credit: the page generated it, the agent implements it.
  *
+ * Every detector reads the recorded window, and each one needs both volume and
+ * a real loss before it becomes an issue — a page with two views and one exit
+ * is not a leak, it is a quiet week.
+ *
  * The brief opens with guardrails because the agent is being pointed at a
  * live site: the friction is UI/UX, and an auth or schema "fix" made in
  * passing is a production incident, not an improvement.
  */
 
-export type AnalyticsIssueKind = "rage_clicks" | "dead_clicks" | "high_exit" | "funnel_dropoff"
+export type AnalyticsIssueKind =
+  | "rage_clicks"
+  | "dead_clicks"
+  | "high_exit"
+  | "funnel_dropoff"
+  | "form_dropoff"
+  | "shallow_scroll"
+  | "high_bounce"
+  | "low_conversion"
+  | "weak_retention"
 
 export interface AnalyticsIssue {
   kind: AnalyticsIssueKind
@@ -28,6 +41,8 @@ export interface AnalyticsIssue {
 export interface AnalyticsIssueInput {
   summary: ProductSummary
   funnel: ProductFunnel
+  /** Cohorts are optional: a window shorter than a day has none. */
+  retention?: ProductRetention | null
 }
 
 /** A page needs both volume and a majority leaving to count as a leak. */
@@ -36,6 +51,21 @@ const EXIT_MIN_RATE = 0.5
 /** A funnel step needs a real sample and a real loss to be actionable. */
 const FUNNEL_MIN_REACHED = 5
 const FUNNEL_MIN_DROP = 0.4
+/** A form needs a few starts before an abandonment rate means anything. */
+const FORM_MIN_STARTS = 3
+const FORM_MAX_COMPLETION = 0.5
+/** Scroll advice needs a few samples per page and a shallow read. */
+const SCROLL_MIN_SAMPLES = 3
+const SCROLL_MAX_DEPTH = 0.4
+/** Site-level bounce needs a window with real traffic. */
+const BOUNCE_MIN_SESSIONS = 10
+const BOUNCE_MIN_RATE = 0.7
+/** Conversion advice only when the app recorded conversions at all. */
+const CONVERSION_MIN_SESSIONS = 30
+const CONVERSION_MAX_RATE = 0.02
+/** Retention advice needs a cohort large enough to read. */
+const RETENTION_MIN_USERS = 10
+const RETENTION_MAX_RATE = 0.2
 const MAX_ISSUES = 8
 
 function plural(count: number, one: string, many = `${one}s`): string {
@@ -51,12 +81,13 @@ function quote(value: string): string {
 }
 
 /**
- * The friction the recorded events actually support: rage clicks, dead clicks,
- * pages that end visits, and the worst funnel drop. A page with no events, or
- * with signals too thin to act on, produces no issue — and therefore no prompt.
+ * The friction the recorded events actually support, across every part of the
+ * window: clicks, exits, funnels, forms, scroll, conversion, bounce and
+ * return visits. Ordering is by the traffic each issue touches.
  */
-export function analyticsIssues({ summary, funnel }: AnalyticsIssueInput): AnalyticsIssue[] {
+export function analyticsIssues({ summary, funnel, retention }: AnalyticsIssueInput): AnalyticsIssue[] {
   const issues: AnalyticsIssue[] = []
+  const days = summary.windowDays
 
   for (const target of summary.engagement.topRageTargets.slice(0, 3)) {
     if (target.count <= 0) continue
@@ -64,7 +95,7 @@ export function analyticsIssues({ summary, funnel }: AnalyticsIssueInput): Analy
       kind: "rage_clicks",
       path: target.path,
       title: `Rage clicks on ${quote(target.label)}`,
-      evidence: `${plural(target.count, "rage click")} on ${target.label} at ${target.path} in the last ${summary.windowDays} days.`,
+      evidence: `${plural(target.count, "rage click")} on ${target.label} at ${target.path} in the last ${days} days.`,
       meaning:
         "People pressed this control again and again, which usually means it looked clickable but nothing happened, or it stayed disabled without saying why.",
       fix: "Make the control answer the first press: show a pending state, disable it only with a visible reason, or repair the handler/route behind it. A click that opens something should open it without a page reload.",
@@ -78,7 +109,7 @@ export function analyticsIssues({ summary, funnel }: AnalyticsIssueInput): Analy
       kind: "dead_clicks",
       path: target.path,
       title: `Dead clicks on ${quote(target.label)}`,
-      evidence: `${plural(target.count, "dead click")} on ${target.label} at ${target.path} in the last ${summary.windowDays} days.`,
+      evidence: `${plural(target.count, "dead click")} on ${target.label} at ${target.path} in the last ${days} days.`,
       meaning:
         "A dead click is a press on something that is not a control — a styled box, an image, or a label that looks like a link.",
       fix: "Either make the element act (a real link or button, with a focus state) or stop it looking interactive. Do not attach a handler to a decorative element just to satisfy the metric.",
@@ -118,6 +149,86 @@ export function analyticsIssues({ summary, funnel }: AnalyticsIssueInput): Analy
     })
   }
 
+  for (const form of summary.forms.slice(0, 2)) {
+    if (form.started < FORM_MIN_STARTS) continue
+    if (form.completionRate > FORM_MAX_COMPLETION) continue
+    issues.push({
+      kind: "form_dropoff",
+      path: "/",
+      title: `Form ${quote(form.id)} loses most of the people who start it`,
+      evidence: `${plural(form.started, "start")} → ${form.submitted} submitted (${percent(form.completionRate)}); ${plural(form.abandoned, "abandon")}${form.errors > 0 ? ` and ${plural(form.errors, "error")}` : ""}.`,
+      meaning:
+        "People begin the form and stop before it is sent. The friction is inside it: unclear labels, validation that hides the mistake, or a submit that gives no sign it worked.",
+      fix: "Validate each field where it is filled and say what is wrong in plain words next to it. Keep the values when submission fails, make the submit state visible, and remove fields that are not needed to complete the task.",
+      weight: form.abandoned,
+    })
+  }
+
+  for (const page of summary.scroll.byPage) {
+    if (page.samples < SCROLL_MIN_SAMPLES) continue
+    if (page.averageDepth > SCROLL_MAX_DEPTH) continue
+    issues.push({
+      kind: "shallow_scroll",
+      path: page.path,
+      title: `${quote(page.path)} is read only ${percent(page.averageDepth)} of the way down`,
+      evidence: `${plural(page.samples, "scroll sample")} averaged ${percent(page.averageDepth)} depth on this page.`,
+      meaning:
+        "Visitors stop reading early. Either the page asks for attention before it gives anything back, or the content they came for sits below the fold.",
+      fix: "Lead with the outcome on the first screen: one clear heading, one sentence of proof and the next action. Move details below and cut what repeats.",
+      weight: page.samples,
+    })
+  }
+
+  if (summary.sessions >= BOUNCE_MIN_SESSIONS && summary.bounceRate >= BOUNCE_MIN_RATE) {
+    issues.push({
+      kind: "high_bounce",
+      path: "/",
+      title: "Most visits end on the first page",
+      evidence: `${percent(summary.bounceRate)} of ${plural(summary.sessions, "session")} left after a single page view.`,
+      meaning:
+        "The first screen does not answer what the visitor came for, or the path forward is not visible without scrolling.",
+      fix: "Make the first screen name the offer, show the next action and load fast on a phone. If the entry page is a landing page, put one call to action above the fold and repeat it once further down.",
+      weight: Math.round(summary.sessions * summary.bounceRate),
+    })
+  }
+
+  const recordedConversions = summary.conversions.length > 0 || summary.uniqueConverters > 0
+  if (
+    recordedConversions &&
+    summary.sessions >= CONVERSION_MIN_SESSIONS &&
+    summary.conversionRate < CONVERSION_MAX_RATE
+  ) {
+    issues.push({
+      kind: "low_conversion",
+      path: "/",
+      title: "Visitors rarely reach a conversion",
+      evidence: `${summary.uniqueConverters} of ${plural(summary.visitors, "visitor")} converted (${percent(summary.conversionRate)}) across ${plural(summary.sessions, "session")}.`,
+      meaning:
+        "The goal is recorded but rarely reached. Either it is hard to find, the steps before it are heavy, or a failure state is sending people away silently.",
+      fix: "Make the goal visible from the pages that lead to it, reduce the steps in between, and check the error state on the way. Name the benefit next to the action, not only the action.",
+      weight: summary.sessions - summary.uniqueConverters,
+    })
+  }
+
+  const cohort = (retention?.cohorts ?? [])
+    .filter((item) => item.users >= RETENTION_MIN_USERS && item.retained.length > 1)
+    .sort((a, b) => b.users - a.users)[0]
+  if (cohort) {
+    const rate = cohort.retained[1] / Math.max(1, cohort.users)
+    if (rate < RETENTION_MAX_RATE) {
+      issues.push({
+        kind: "weak_retention",
+        path: "/",
+        title: "Few visitors come back",
+        evidence: `${cohort.retained[1]} of ${cohort.users} visitors from the ${cohort.cohort} cohort returned in the next ${retention?.unit ?? "period"}.`,
+        meaning:
+          "A first visit rarely turns into a second. People found what they needed once, or nothing asked them to return.",
+        fix: "End the first session with a reason to come back (saved work, a clear next step, an optional reminder) and make the returning state — empty states, saved items, history — worth opening.",
+        weight: cohort.users,
+      })
+    }
+  }
+
   return issues.sort((a, b) => b.weight - a.weight || a.path.localeCompare(b.path)).slice(0, MAX_ISSUES)
 }
 
@@ -126,6 +237,15 @@ export interface AnalyticsBriefInput extends AnalyticsIssueInput {
   hostname: string | null
   windowDays: number
   generatedAt?: number
+}
+
+function hostLabel(hostname: string | null, fallback: string): string {
+  if (!hostname) return fallback
+  try {
+    return new URL(hostname).hostname
+  } catch {
+    return hostname
+  }
 }
 
 export function analyticsFixBriefFilename(hostname: string | null | undefined, generatedAt = Date.now()): string {
@@ -145,17 +265,12 @@ export function analyticsFixBriefFilename(hostname: string | null | undefined, g
   return `analytics-fix-brief-${safeHost}-${day}.md`
 }
 
-function hostLabel(hostname: string | null, fallback: string): string {
-  if (!hostname) return fallback
-  try {
-    return new URL(hostname).hostname
-  } catch {
-    return hostname
-  }
-}
-
 function stamp(ms: number): string {
   return new Date(ms).toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC")
+}
+
+function money(minor: number, currency: string): string {
+  return `${(minor / 100).toFixed(2)} ${currency}`
 }
 
 const GUARDRAILS = `## Coding Agent Guardrails
@@ -183,15 +298,130 @@ function issueSection(issue: AnalyticsIssue, index: number): string {
   ].join("\n")
 }
 
+function topList(rows: Array<{ label: string; count: number }>, limit: number): string {
+  return rows
+    .slice(0, limit)
+    .map((row) => `${row.label} ${row.count}`)
+    .join(" · ")
+}
+
 /**
- * The Markdown a founder hands to Cursor, Lovable, Bolt, Replit or any agent.
- * Guardrails come first; the evidence and the fixes come after.
+ * Everything the window recorded, in the order an agent should read it:
+ * guardrails, the numbers, how people move, then the issues and how to check
+ * the fix. A line the window had nothing for is left out.
  */
 export function buildAnalyticsFixBrief(input: AnalyticsBriefInput): string {
   const generatedAt = input.generatedAt ?? Date.now()
   const issues = analyticsIssues(input)
   const { summary } = input
   const site = hostLabel(input.hostname, input.businessName)
+
+  const numbers: string[] = [
+    `- Sessions: ${summary.sessions} · visitors: ${summary.visitors} (${summary.newVisitors} new, ${summary.returningVisitors} returning)`,
+    `- Page views: ${summary.pageViews} · ${summary.pagesPerSession.toFixed(1)} pages per session`,
+    `- Leave after one page: ${percent(summary.bounceRate)}`,
+    `- Conversion rate: ${percent(summary.conversionRate)} (${summary.uniqueConverters} unique converters)`,
+  ]
+  if (summary.medianSessionMs) numbers.push(`- Median session: ${Math.round(summary.medianSessionMs / 1000)}s`)
+  if (summary.devices.length > 0) {
+    const total = summary.devices.reduce((sum, item) => sum + item.sessions, 0) || 1
+    numbers.push(
+      `- Devices: ${summary.devices
+        .slice(0, 3)
+        .map((item) => `${item.device} ${percent(item.sessions / total)}`)
+        .join(" · ")}`,
+    )
+  }
+  if (summary.channels.length > 0) {
+    const total = summary.channels.reduce((sum, item) => sum + item.sessions, 0) || 1
+    numbers.push(
+      `- Channels: ${summary.channels
+        .slice(0, 3)
+        .map((item) => `${item.channel} ${percent(item.sessions / total)}`)
+        .join(" · ")}`,
+    )
+  }
+  if (summary.referrers.length > 0) {
+    numbers.push(
+      `- Referrers: ${topList(
+        summary.referrers.map((item) => ({ label: item.host, count: item.sessions })),
+        3,
+      )}`,
+    )
+  }
+  if (summary.geo.countries.length > 0) {
+    numbers.push(
+      `- Countries: ${topList(
+        summary.geo.countries.map((item) => ({ label: item.name, count: item.visitors })),
+        3,
+      )}`,
+    )
+  }
+  if (summary.scroll.samples > 0 && typeof summary.scroll.averageDepth === "number") {
+    numbers.push(
+      `- Scroll depth: ${percent(summary.scroll.averageDepth)} average over ${plural(summary.scroll.samples, "sample")}`,
+    )
+  }
+  if (summary.revenue.byCurrency.length > 0) {
+    numbers.push(
+      `- Revenue: ${summary.revenue.byCurrency
+        .map((item) => `${money(item.totalMinor, item.currency)} (${plural(item.conversions, "conversion")})`)
+        .join(" · ")}`,
+    )
+  }
+  if (summary.conversions.length > 0) {
+    numbers.push(
+      `- Conversions recorded: ${topList(
+        summary.conversions.map((item) => ({ label: item.name, count: item.count })),
+        4,
+      )}`,
+    )
+  }
+  if (summary.intent.averageScore > 0) {
+    numbers.push(
+      `- Intent: ${Math.round(summary.intent.averageScore)}/100 average (high ${summary.intent.high} · medium ${summary.intent.medium} · low ${summary.intent.low})`,
+    )
+  }
+  if (summary.sampled) {
+    numbers.push("- The read hit its event cap: these numbers are a floor, not a total.")
+  }
+
+  const movement: string[] = []
+  if (summary.journeys.length > 0) {
+    movement.push(
+      `- Journeys: ${summary.journeys
+        .slice(0, 5)
+        .map((journey) => `${journey.steps.join(" → ")} (${plural(journey.sessions, "session")})`)
+        .join("; ")}`,
+    )
+  }
+  if (summary.entryPages.length > 0) {
+    movement.push(
+      `- Entry pages: ${topList(
+        summary.entryPages.map((page) => ({ label: page.path, count: page.sessions })),
+        3,
+      )}`,
+    )
+  }
+  if (summary.exitPages.length > 0) {
+    movement.push(
+      `- Exit pages: ${topList(
+        summary.exitPages.map((page) => ({ label: page.path, count: page.sessions })),
+        3,
+      )}`,
+    )
+  }
+  if (summary.topPages.length > 0) {
+    movement.push(
+      `- Most viewed: ${summary.topPages
+        .slice(0, 3)
+        .map(
+          (page) =>
+            `${page.path} (${page.views}${page.medianMs ? `, ${Math.round(page.medianMs / 1000)}s median` : ""})`,
+        )
+        .join(" · ")}`,
+    )
+  }
 
   const lines = [
     `# Analytics fix brief — ${site}`,
@@ -202,13 +432,9 @@ export function buildAnalyticsFixBrief(input: AnalyticsBriefInput): string {
     "",
     "## What the data says",
     "",
-    `- Sessions: ${summary.sessions}`,
-    `- Visitors: ${summary.visitors}`,
-    `- Page views: ${summary.pageViews}`,
-    `- Leave after one page: ${percent(summary.bounceRate)}`,
-    `- Conversion rate: ${percent(summary.conversionRate)}`,
-    `- Median session: ${summary.medianSessionMs ? `${Math.round(summary.medianSessionMs / 1000)}s` : "not recorded"}`,
+    ...numbers,
     "",
+    ...(movement.length > 0 ? ["## How people move", "", ...movement, ""] : []),
     "## Issues to fix",
     "",
     issues.length > 0
@@ -217,7 +443,7 @@ export function buildAnalyticsFixBrief(input: AnalyticsBriefInput): string {
     "",
     "## Verification",
     "",
-    "- Re-read the same window after the fix; the signal that raised the issue must fall (rage/dead clicks to zero, the page's exit rate below half, the funnel step's loss below 40%).",
+    "- Re-read the same window after the fix; the signal that raised the issue must fall (rage/dead clicks to zero, the page's exit rate below half, the funnel step's loss below 40%, the form's completion above half).",
     "- Check the flow on a phone as well as a desktop.",
     "- Confirm nothing else moved: the snippet and SDK calls are unchanged, sign-in still works, and the existing test suite passes.",
     "",

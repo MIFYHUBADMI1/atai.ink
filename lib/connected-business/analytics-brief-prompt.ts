@@ -1,4 +1,4 @@
-import type { ProductFunnel } from "@/lib/analytics/product/insights"
+import type { ProductFunnel, ProductRetention } from "@/lib/analytics/product/insights"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
 
 import { analyticsIssues } from "./analytics-fix-brief"
@@ -82,13 +82,14 @@ function clearRecord(scope: string, store: Store | null): void {
 export function shouldPromptAnalyticsBrief(input: {
   summary: ProductSummary
   funnel: ProductFunnel
+  retention?: ProductRetention | null
   lastPromptedAt?: number | null
   now?: number
 }): boolean {
   const { summary, funnel } = input
   const now = input.now ?? Date.now()
   if (summary.sessions <= 0 || summary.totalEvents <= 0) return false
-  if (analyticsIssues({ summary, funnel }).length === 0) return false
+  if (analyticsIssues({ summary, funnel, retention: input.retention }).length === 0) return false
   if (input.lastPromptedAt && now - input.lastPromptedAt < ANALYTICS_BRIEF_COOLDOWN_MS) return false
   return true
 }

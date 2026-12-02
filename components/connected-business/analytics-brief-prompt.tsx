@@ -4,7 +4,7 @@ import { Download, Sparkles, X } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 
-import type { ProductFunnel } from "@/lib/analytics/product/insights"
+import type { ProductFunnel, ProductRetention } from "@/lib/analytics/product/insights"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
 import {
   analyticsFixBriefFilename,
@@ -30,6 +30,7 @@ export interface AnalyticsBriefContext {
   hostname: string | null
   summary: ProductSummary
   funnel: ProductFunnel
+  retention: ProductRetention
 }
 
 function briefInput(context: AnalyticsBriefContext, generatedAt: number): AnalyticsBriefInput {
@@ -39,6 +40,7 @@ function briefInput(context: AnalyticsBriefContext, generatedAt: number): Analyt
     windowDays: context.summary.windowDays,
     summary: context.summary,
     funnel: context.funnel,
+    retention: context.retention,
     generatedAt,
   }
 }
@@ -93,13 +95,18 @@ export function AnalyticsBriefPrompt({ context }: { context: AnalyticsBriefConte
       shouldPromptAnalyticsBrief({
         summary: context.summary,
         funnel: context.funnel,
+        retention: context.retention,
         lastPromptedAt: readAnalyticsBriefPrompt(context.scope),
       }),
     )
-  }, [context.scope, context.summary, context.funnel])
+  }, [context.scope, context.summary, context.funnel, context.retention])
 
   if (!visible) return null
-  const issueCount = analyticsIssues({ summary: context.summary, funnel: context.funnel }).length
+  const issueCount = analyticsIssues({
+    summary: context.summary,
+    funnel: context.funnel,
+    retention: context.retention,
+  }).length
   if (issueCount === 0) return null
 
   function dismiss() {
