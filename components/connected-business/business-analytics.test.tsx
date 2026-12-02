@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 import { emptyProductSummary } from "@/lib/analytics/product/summary"
 import type { ProductComparison, ProductFunnel, ProductRetention, ProductTimelineSession } from "@/lib/analytics/product/insights"
 
-import { BusinessAnalyticsView } from "./business-analytics"
+import { BusinessAnalyticsView, referrerLabel } from "./business-analytics"
 
 const summary = {
   ...emptyProductSummary(30),
@@ -248,7 +248,8 @@ describe("BusinessAnalyticsView", () => {
     // the full path is available on hover even when the row truncates it
     expect(html).toContain('title="/checkout/success"')
     expect(html).toContain("bg-emerald-500/15")
-    expect(html).toContain("bg-amber-500/15")
+    // Exit rows shade by severity: 75% is a bottleneck, so it is rose.
+    expect(html).toContain("bg-rose-500/20")
   })
 
   it("shows a styled empty state when no external referrer was recorded", () => {
@@ -273,8 +274,58 @@ describe("BusinessAnalyticsView", () => {
 
     expect(html).toContain("https://google.com/search?q=atai")
     expect(html).toContain('title="https://news.ycombinator.com/item?id=1"')
+    expect(html).toContain(">google.com/search?q=atai<")
+    expect(html).not.toContain(">https://google.com")
     expect(html).toContain("75%")
     expect(html).toContain("bg-sky-500/15")
+  })
+
+  it("summarises each card, anchors it with a footer and shades exit severity", () => {
+    const html = render()
+
+    expect(html).toContain("4 entries")
+    expect(html).toContain("top 100%")
+    expect(html).toContain("2 exits")
+    expect(html).toContain("2 referred visits")
+    expect(html).toContain("Top entry: / (100%)")
+    expect(html).toContain("1 exit page recorded")
+    expect(html).toContain("Direct / untracked visits excluded")
+    // A page that ends every visit is the bottleneck, so the row is rose.
+    expect(html).toContain("bg-rose-500/20")
+  })
+
+  it("shades exit rows by share: rose, amber and neutral", () => {
+    const html = render({
+      summary: {
+        ...summary,
+        exitPages: [
+          { path: "/checkout", sessions: 6 },
+          { path: "/pricing", sessions: 3 },
+          { path: "/about", sessions: 1 },
+        ],
+      },
+    })
+
+    expect(html).toContain("bg-rose-500/20")
+    expect(html).toContain("bg-amber-500/20")
+    expect(html).toContain("bg-slate-500/10")
+  })
+
+  it("splits the share bar into one segment per row", () => {
+    const html = render({
+      summary: {
+        ...summary,
+        entryPages: [
+          { path: "/", sessions: 3 },
+          { path: "/pricing", sessions: 2 },
+        ],
+      },
+    })
+
+    expect(html).toContain("5 entries")
+    expect(html).toContain("top 60%")
+    expect(html).toContain("width:60%")
+    expect(html).toContain("width:40%")
   })
 })
 
@@ -306,5 +357,13 @@ describe("At a glance cards", () => {
     expect(html.match(/rounded-\[2px\]/g)?.length).toBe(90)
     // The two quiet days between the recorded ones stay visible as muted ticks.
     expect(html).toContain("var(--muted-foreground)")
+  })
+})
+
+describe("referrerLabel", () => {
+  it("strips the scheme and a leading www but keeps the path", () => {
+    expect(referrerLabel("https://www.atai.ink/pricing?utm=1")).toBe("atai.ink/pricing?utm=1")
+    expect(referrerLabel("http://google.com/")).toBe("google.com/")
+    expect(referrerLabel("news.ycombinator.com/item?id=1")).toBe("news.ycombinator.com/item?id=1")
   })
 })

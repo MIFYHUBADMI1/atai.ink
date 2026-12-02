@@ -325,18 +325,23 @@ export function BusinessAnalyticsLive({
         }}
       />
 
-      <AnalyticsReport
-        summary={data.summary}
-        comparison={data.comparison}
-        funnel={data.funnel}
-        retention={data.retention}
-        timeline={data.timeline}
-        siteUrl={siteUrl}
-        screenshotHref={screenshotHref}
-        keysHref={keysHref}
-        exportHref={exportHref}
-        briefAction={briefAction}
-      />
+      {/* Keyed by the window: switching 30 → 7 → 90 remounts the report, so the
+          entrance animation replays exactly once per window change and never
+          on a poll. */}
+      <div key={data.summary.windowDays} className="animate-analytics-window">
+        <AnalyticsReport
+          summary={data.summary}
+          comparison={data.comparison}
+          funnel={data.funnel}
+          retention={data.retention}
+          timeline={data.timeline}
+          siteUrl={siteUrl}
+          screenshotHref={screenshotHref}
+          keysHref={keysHref}
+          exportHref={exportHref}
+          briefAction={briefAction}
+        />
+      </div>
     </div>
   )
 }

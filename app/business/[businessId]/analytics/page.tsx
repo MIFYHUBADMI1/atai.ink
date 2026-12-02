@@ -152,7 +152,11 @@ export default async function BusinessAnalyticsPage({
         </div>
       </header>
 
+      {/* Keyed by the active window: a new window is new data, so the live
+          component starts from the server's answer instead of keeping the
+          previous window's state. */}
       <BusinessAnalyticsLive
+        key={windowDays}
         initial={{ summary, comparison: comparison?.comparison ?? null, funnel, retention, timeline }}
         endpoint={liveEndpoint}
         keysHref={keysHref}

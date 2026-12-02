@@ -39,6 +39,10 @@ describe("BusinessAnalyticsLive", () => {
     expect(html).toContain("No visits recorded yet")
   })
 
+  it("animates the report block so a window change reads as a redraw", () => {
+    expect(render()).toContain("animate-analytics-window")
+  })
+
   it("keeps the console detail out of the rendered page", () => {
     expect(render()).not.toContain("[Atai analytics] data received")
   })

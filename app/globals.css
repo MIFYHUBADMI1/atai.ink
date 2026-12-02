@@ -2600,3 +2600,33 @@ html.heavy-mode-active>body>* {
   content-visibility: auto;
   contain-intrinsic-size: auto 120px;
 }
+
+/* ═══ Analytics: a window change should feel like the board redrew itself ═══
+   The report block is keyed by the active window, so switching 30 → 7 → 90
+   replays this once: a short rise, a hair of scale and a soft de-blur. The
+   values are real; only the arrival is animated. */
+@keyframes analytics-window-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.996);
+    filter: blur(3px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+.animate-analytics-window {
+  animation: analytics-window-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-analytics-window {
+    animation: none !important;
+    filter: none;
+  }
+}
