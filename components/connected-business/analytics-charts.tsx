@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react"
 import {
   Area,
   AreaChart,
@@ -9,6 +10,7 @@ import {
   CartesianGrid,
   Cell,
   ComposedChart,
+  LabelList,
   Line,
   Pie,
   PieChart,
@@ -129,7 +131,98 @@ export function KpiSparkline({ values, color = "var(--primary)" }: { values: num
   )
 }
 
-/** Trend over time: page views as an area, visits and visitors as lines. */
+/**
+ * The day-over-day change, computed from the series the server already sent.
+ * Two days are the minimum, and a zero previous value has no percentage to
+ * report — both cases return null and the badge stays hidden.
+ */
+export function dayOverDayChange(values: number[]): number | null {
+  if (values.length < 2) return null
+  const previous = values[values.length - 2]
+  const current = values[values.length - 1]
+  if (!Number.isFinite(previous) || !Number.isFinite(current) || previous === 0) return null
+  return ((current - previous) / previous) * 100
+}
+
+function DeltaBadge({ change }: { change: number | null }) {
+  if (change === null) return null
+  const rounded = Math.round(change)
+  if (rounded === 0) {
+    return (
+      <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground">
+        <Minus className="size-2.5" aria-hidden />
+        0%
+      </span>
+    )
+  }
+  const up = rounded > 0
+  return (
+    <span
+      className={
+        up
+          ? "inline-flex items-center gap-0.5 rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-400"
+          : "inline-flex items-center gap-0.5 rounded-full bg-rose-500/10 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-rose-700 dark:text-rose-400"
+      }
+    >
+      {up ? <ArrowUpRight className="size-2.5" aria-hidden /> : <ArrowDownRight className="size-2.5" aria-hidden />}
+      {Math.abs(rounded)}%
+    </span>
+  )
+}
+
+function TrafficKpi({ label, value, change }: { label: string; value: number; change: number | null }) {
+  return (
+    <div className="min-w-0 rounded-xl border border-border/70 bg-background/40 p-3">
+      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">{label}</p>
+      <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span className="text-2xl font-semibold tabular-nums tracking-tight">{value.toLocaleString("en-US")}</span>
+        <DeltaBadge change={change} />
+      </div>
+      <p className="mt-0.5 text-[10px] text-muted-foreground">latest day</p>
+    </div>
+  )
+}
+
+interface ValueLabelProps {
+  x?: number | string
+  y?: number | string
+  value?: number | string
+  index?: number
+}
+
+function ValueLabel({
+  x,
+  y,
+  value,
+  index,
+  lastIndex,
+  everyBar,
+  fill,
+}: ValueLabelProps & { lastIndex: number; everyBar: boolean; fill: string }) {
+  if (!everyBar && index !== lastIndex) return null
+  const numeric = typeof value === "number" ? value : Number(value)
+  if (!Number.isFinite(numeric)) return null
+  return (
+    <text x={Number(x)} y={Number(y) - 4} textAnchor="middle" fontSize={9} fill={fill} opacity={0.9}>
+      {numeric}
+    </text>
+  )
+}
+
+function valueLabel(fill: string, everyBar: boolean, lastIndex: number) {
+  return (props: ValueLabelProps) => (
+    <ValueLabel {...props} lastIndex={lastIndex} everyBar={everyBar} fill={fill} />
+  )
+}
+
+/**
+ * Trend over time. Above the chart, one card per series carries the latest
+ * day and its day-over-day change. Few days render as grouped bars with the
+ * number above each bar (up to ten days; a denser window labels the last
+ * one), and a longer window keeps the area/lines. From five days on, page
+ * views sit on the left axis and the two people counts on the right, so they
+ * are not squashed under the view total.
+ */
 export function TrafficTrendChart({ daily, height = 280 }: { daily: ProductDayStat[]; height?: number }) {
   const mounted = useMounted()
   const data = useMemo(
@@ -143,69 +236,191 @@ export function TrafficTrendChart({ daily, height = 280 }: { daily: ProductDaySt
     [daily],
   )
 
-  if (!mounted || data.length === 0) {
+  const latest = data[data.length - 1]
+  const viewsChange = dayOverDayChange(data.map((day) => day.pageViews))
+  const sessionsChange = dayOverDayChange(data.map((day) => day.sessions))
+  const visitorsChange = dayOverDayChange(data.map((day) => day.visitors))
+
+  if (data.length === 0) {
     return <div style={{ height }} className="w-full rounded-xl border border-dashed border-border/70 bg-muted/20" aria-hidden />
   }
 
+  const useBars = data.length <= 14
+  const dualAxis = data.length >= 5
+  const everyBar = data.length <= 10
+  const lastIndex = data.length - 1
+
   return (
-    <div style={{ height }} dir="ltr" className="w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -12 }}>
-          <defs>
-            <linearGradient id="analytics-views" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.28} />
-              <stop offset="100%" stopColor="var(--primary)" stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid stroke="currentColor" strokeOpacity={0.08} vertical={false} />
-          <XAxis
-            dataKey="label"
-            tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
-            tickLine={false}
-            axisLine={{ stroke: "var(--border)" }}
-            minTickGap={24}
-          />
-          <YAxis
-            tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
-            tickLine={false}
-            axisLine={false}
-            width={40}
-            allowDecimals={false}
-          />
-          <Tooltip content={<AnalyticsTooltip />} cursor={{ stroke: "var(--border)" }} />
-          <Area
-            type="monotone"
-            dataKey="pageViews"
-            name="Page views"
-            stroke="var(--primary)"
-            strokeWidth={2}
-            fill="url(#analytics-views)"
-            dot={false}
-            activeDot={{ r: 3 }}
-            isAnimationActive={false}
-          />
-          <Line
-            type="monotone"
-            dataKey="sessions"
-            name="Visits"
-            stroke="var(--color-emerald-500)"
-            strokeWidth={2}
-            dot={false}
-            activeDot={{ r: 3 }}
-            isAnimationActive={false}
-          />
-          <Line
-            type="monotone"
-            dataKey="visitors"
-            name="Visitors"
-            stroke="var(--color-amber-500)"
-            strokeWidth={2}
-            dot={false}
-            activeDot={{ r: 3 }}
-            isAnimationActive={false}
-          />
-        </ComposedChart>
-      </ResponsiveContainer>
+    <div className="flex flex-col gap-4">
+      <div className="grid gap-2 sm:grid-cols-3">
+        <TrafficKpi label="Page views" value={latest.pageViews} change={viewsChange} />
+        <TrafficKpi label="Visits" value={latest.sessions} change={sessionsChange} />
+        <TrafficKpi label="Visitors" value={latest.visitors} change={visitorsChange} />
+      </div>
+
+      <div style={{ height }} dir="ltr" className="w-full">
+        {!mounted ? (
+          <div className="size-full rounded-xl border border-dashed border-border/70 bg-muted/20" aria-hidden />
+        ) : useBars ? (
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={data} margin={{ top: 18, right: dualAxis ? 2 : 8, bottom: 0, left: -12 }} barGap={2} barCategoryGap="22%">
+              <CartesianGrid stroke="currentColor" strokeOpacity={0.08} vertical={false} />
+              <XAxis
+                dataKey="label"
+                tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
+                tickLine={false}
+                axisLine={{ stroke: "var(--border)" }}
+                minTickGap={12}
+              />
+              <YAxis
+                yAxisId="views"
+                tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
+                tickLine={false}
+                axisLine={false}
+                width={36}
+                allowDecimals={false}
+              />
+              {dualAxis ? (
+                <YAxis
+                  yAxisId="people"
+                  orientation="right"
+                  tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
+                  tickLine={false}
+                  axisLine={false}
+                  width={30}
+                  allowDecimals={false}
+                />
+              ) : null}
+              <Tooltip content={<AnalyticsTooltip />} cursor={{ fill: "var(--accent)", fillOpacity: 0.25 }} />
+              <Bar
+                yAxisId="views"
+                dataKey="pageViews"
+                name="Page views"
+                fill="var(--primary)"
+                fillOpacity={0.9}
+                radius={[4, 4, 0, 0]}
+                maxBarSize={16}
+                isAnimationActive={false}
+              >
+                <LabelList dataKey="pageViews" content={valueLabel("var(--primary)", everyBar, lastIndex) as never} />
+              </Bar>
+              <Bar
+                yAxisId={dualAxis ? "people" : "views"}
+                dataKey="sessions"
+                name="Visits"
+                fill="var(--color-emerald-500)"
+                fillOpacity={0.9}
+                radius={[4, 4, 0, 0]}
+                maxBarSize={16}
+                isAnimationActive={false}
+              >
+                <LabelList
+                  dataKey="sessions"
+                  content={valueLabel("var(--color-emerald-600)", everyBar, lastIndex) as never}
+                />
+              </Bar>
+              <Bar
+                yAxisId={dualAxis ? "people" : "views"}
+                dataKey="visitors"
+                name="Visitors"
+                fill="var(--color-amber-500)"
+                fillOpacity={0.9}
+                radius={[4, 4, 0, 0]}
+                maxBarSize={16}
+                isAnimationActive={false}
+              >
+                <LabelList
+                  dataKey="visitors"
+                  content={valueLabel("var(--color-amber-600)", everyBar, lastIndex) as never}
+                />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart data={data} margin={{ top: 18, right: 2, bottom: 0, left: -12 }}>
+              <defs>
+                <linearGradient id="analytics-views" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.28} />
+                  <stop offset="100%" stopColor="var(--primary)" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid stroke="currentColor" strokeOpacity={0.08} vertical={false} />
+              <XAxis
+                dataKey="label"
+                tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
+                tickLine={false}
+                axisLine={{ stroke: "var(--border)" }}
+                minTickGap={24}
+              />
+              <YAxis
+                yAxisId="views"
+                tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
+                tickLine={false}
+                axisLine={false}
+                width={36}
+                allowDecimals={false}
+              />
+              <YAxis
+                yAxisId="people"
+                orientation="right"
+                tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
+                tickLine={false}
+                axisLine={false}
+                width={30}
+                allowDecimals={false}
+              />
+              <Tooltip content={<AnalyticsTooltip />} cursor={{ stroke: "var(--border)" }} />
+              <Area
+                yAxisId="views"
+                type="monotone"
+                dataKey="pageViews"
+                name="Page views"
+                stroke="var(--primary)"
+                strokeWidth={2}
+                fill="url(#analytics-views)"
+                dot={false}
+                activeDot={{ r: 3 }}
+                isAnimationActive={false}
+              >
+                <LabelList dataKey="pageViews" content={valueLabel("var(--primary)", false, lastIndex) as never} />
+              </Area>
+              <Line
+                yAxisId="people"
+                type="monotone"
+                dataKey="sessions"
+                name="Visits"
+                stroke="var(--color-emerald-500)"
+                strokeWidth={2}
+                dot={false}
+                activeDot={{ r: 3 }}
+                isAnimationActive={false}
+              >
+                <LabelList
+                  dataKey="sessions"
+                  content={valueLabel("var(--color-emerald-600)", false, lastIndex) as never}
+                />
+              </Line>
+              <Line
+                yAxisId="people"
+                type="monotone"
+                dataKey="visitors"
+                name="Visitors"
+                stroke="var(--color-amber-500)"
+                strokeWidth={2}
+                dot={false}
+                activeDot={{ r: 3 }}
+                isAnimationActive={false}
+              >
+                <LabelList
+                  dataKey="visitors"
+                  content={valueLabel("var(--color-amber-600)", false, lastIndex) as never}
+                />
+              </Line>
+            </ComposedChart>
+          </ResponsiveContainer>
+        )}
+      </div>
     </div>
   )
 }

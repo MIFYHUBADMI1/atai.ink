@@ -418,7 +418,7 @@ function TrendCard({ summary }: { summary: ProductSummary }) {
     <SectionCard
       icon={Activity}
       title="Traffic over time"
-      description="Page views, visits and visitors per day. Hover any point to read the exact numbers."
+      description="Page views, visits and visitors per day, with the latest day and its change against the day before."
       actions={
         <ChartLegend
           items={[
