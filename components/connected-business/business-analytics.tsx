@@ -720,17 +720,11 @@ function AudienceCard({ summary }: { summary: ProductSummary }) {
 
 type TrafficTone = "entry" | "exit" | "referrer"
 
-const TRAFFIC_TONES: Record<TrafficTone, string> = {
-  entry: "bg-emerald-500/15",
-  exit: "bg-amber-500/15",
-  referrer: "bg-sky-500/15",
-}
-
-/** Segment palettes: emerald for entries, amber/rose for exits, cool tints for referrers. */
-const SHARE_PALETTES: Record<TrafficTone, string[]> = {
-  entry: ["bg-emerald-500", "bg-emerald-400/90", "bg-emerald-300/90", "bg-emerald-200/80"],
-  exit: ["bg-amber-500", "bg-rose-500", "bg-amber-400/90", "bg-rose-400/90"],
-  referrer: ["bg-indigo-500", "bg-sky-500", "bg-violet-500", "bg-indigo-400/90", "bg-sky-400/90"],
+/** Soft fills behind each row: emerald for entries, amber/rose for exits, a cool tint for referrers. */
+const TRAFFIC_FILLS: Record<TrafficTone, string> = {
+  entry: "bg-gradient-to-r from-emerald-500/25 to-emerald-500/5",
+  exit: "bg-gradient-to-r from-amber-500/25 to-amber-500/5",
+  referrer: "bg-gradient-to-r from-sky-500/20 to-sky-500/5",
 }
 
 const DOMAIN_TONES = [
@@ -749,25 +743,23 @@ function domainTone(host: string): string {
   return DOMAIN_TONES[hashOf(host) % DOMAIN_TONES.length]
 }
 
-/** Referrers keep a deterministic tint between the bar and the letter badge. */
-function segmentTone(tone: TrafficTone, key: string, index: number): string {
-  const palette = SHARE_PALETTES[tone]
-  return tone === "referrer" ? palette[hashOf(key) % palette.length] : palette[index % palette.length]
-}
-
-/** Exit rows shade by severity: a real bottleneck is rose, a warm one amber. */
+/** A real bottleneck is rose; a warm exit is amber. The fill carries the meaning. */
 function exitFill(share: number): string {
-  if (share >= 0.4) return "bg-rose-500/20"
-  if (share >= 0.2) return "bg-amber-500/20"
-  return "bg-slate-500/10 dark:bg-slate-400/10"
+  return share >= 0.3
+    ? "bg-gradient-to-r from-rose-500/25 to-rose-500/5"
+    : "bg-gradient-to-r from-amber-500/25 to-amber-500/5"
 }
 
+/**
+ * The closest thing to a favicon we can draw without telling a third party who
+ * referred the visit: a tinted tile with the domain's first letter.
+ */
 function DomainMark({ host }: { host: string }) {
   const letter = host.replace(/^www\./, "").trim().charAt(0).toUpperCase() || "?"
   return (
     <span
       aria-hidden
-      className={`grid size-5 shrink-0 place-items-center rounded-md text-[10px] font-semibold uppercase ${domainTone(host)}`}
+      className={`grid size-5 shrink-0 place-items-center rounded-[6px] text-[10px] font-semibold uppercase ring-1 ring-inset ring-black/5 dark:ring-white/10 ${domainTone(host)}`}
     >
       {letter}
     </span>
@@ -800,20 +792,20 @@ function ProgressRow({
 }) {
   const width = Math.min(100, Math.max(0, ratio * 100))
   return (
-    <li className="relative min-w-0 overflow-hidden rounded-lg">
+    <li className="relative min-w-0 overflow-hidden rounded-lg transition-colors hover:bg-muted/25">
       <span
         aria-hidden
-        className={`absolute inset-y-0 left-0 rounded-lg ${fillClass ?? TRAFFIC_TONES[tone]}`}
+        className={`absolute inset-y-0 left-0 rounded-lg ${fillClass ?? TRAFFIC_FILLS[tone]}`}
         style={{ width: `${width}%` }}
       />
-      <div className="relative flex min-w-0 items-center gap-2 px-2.5 py-1.5 text-xs">
+      <div className="relative flex min-w-0 items-center gap-2 px-2 py-1.5">
         {leading}
-        <span className="min-w-0 flex-1 truncate font-mono" title={title ?? label}>
+        <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] leading-5" title={title ?? label}>
           {label}
         </span>
-        <span className="shrink-0 tabular-nums text-muted-foreground">
-          {value.toLocaleString("en-US")}
-          <span aria-hidden className="mx-1 text-muted-foreground/50">
+        <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground">
+          <span className="font-medium text-foreground/80">{value.toLocaleString("en-US")}</span>
+          <span aria-hidden className="mx-1 text-muted-foreground/40">
             •
           </span>
           {Math.round(ratio * 100)}%
@@ -823,32 +815,14 @@ function ProgressRow({
   )
 }
 
-function ShareStrip({
-  totalLabel,
-  topShare,
-  segments,
-}: {
-  totalLabel: string
-  topShare: number | null
-  segments: Array<{ key: string; share: number; tone: string }>
-}) {
+/** The one-line summary above a list: how many visits, and how concentrated they are. */
+function TrafficMeta({ totalLabel, topShare }: { totalLabel: string; topShare: number | null }) {
   return (
-    <div className="min-w-0">
-      <div className="flex items-baseline justify-between gap-2 text-[11px]">
-        <span className="font-medium text-foreground">{totalLabel}</span>
-        <span className="tabular-nums text-muted-foreground">
-          {topShare === null ? "—" : `top ${Math.round(topShare * 100)}%`}
-        </span>
-      </div>
-      <div className="mt-1.5 flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted" aria-hidden>
-        {segments.map((segment) => (
-          <span
-            key={segment.key}
-            className={`h-full ${segment.tone}`}
-            style={{ width: `${Math.max(0, Math.min(1, segment.share)) * 100}%` }}
-          />
-        ))}
-      </div>
+    <div className="flex items-baseline justify-between gap-2 text-[11px]">
+      <span className="font-medium text-muted-foreground">{totalLabel}</span>
+      <span className="tabular-nums text-muted-foreground/80">
+        {topShare === null ? "—" : `top ${Math.round(topShare * 100)}%`}
+      </span>
     </div>
   )
 }
@@ -863,9 +837,11 @@ function PagePathRows({
   empty: string
 }) {
   const total = pages.reduce((sum, page) => sum + page.sessions, 0)
-  if (pages.length === 0) return <p className="text-xs text-muted-foreground">{empty}</p>
+  if (pages.length === 0) {
+    return <p className="py-6 text-center text-xs text-muted-foreground">{empty}</p>
+  }
   return (
-    <ul className="flex flex-col gap-1.5">
+    <ul className="flex flex-col gap-1">
       {pages.map((page) => {
         const share = total > 0 ? page.sessions / total : 0
         return (
@@ -887,18 +863,20 @@ function ReferrerRows({ referrers }: { referrers: ProductSummary["referrerUrls"]
   const total = referrers.reduce((sum, referrer) => sum + referrer.sessions, 0)
   if (referrers.length === 0) {
     return (
-      <div className="flex flex-col items-start gap-2 rounded-xl border border-dashed border-border/70 bg-muted/10 p-4">
-        <span className="grid size-8 place-items-center rounded-lg bg-muted text-muted-foreground">
+      <div className="flex min-h-[168px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border/70 bg-muted/10 px-4 py-6 text-center">
+        <span className="grid size-9 place-items-center rounded-xl bg-muted text-muted-foreground">
           <Link2 className="size-4" aria-hidden />
         </span>
         <p className="text-sm font-medium text-foreground/80">No external referrers</p>
-        <p className="text-xs leading-5 text-muted-foreground">Visitors arrived directly or from untracked sources</p>
+        <p className="max-w-[22ch] text-xs leading-5 text-muted-foreground">
+          Visitors arrived directly or from untracked sources
+        </p>
       </div>
     )
   }
 
   return (
-    <ul className="flex flex-col gap-1.5">
+    <ul className="flex flex-col gap-1">
       {referrers.map((referrer) => (
         <ProgressRow
           key={`${referrer.host}-${referrer.url}`}
@@ -914,25 +892,16 @@ function ReferrerRows({ referrers }: { referrers: ProductSummary["referrerUrls"]
   )
 }
 
-function sharesOf(rows: Array<{ key: string; sessions: number }>, tone: TrafficTone) {
+function topShareOf(rows: Array<{ sessions: number }>): number | null {
   const total = rows.reduce((sum, row) => sum + row.sessions, 0)
-  return rows.map((row, index) => ({
-    key: row.key,
-    share: total > 0 ? row.sessions / total : 0,
-    tone: segmentTone(tone, row.key, index),
-  }))
+  const top = rows[0]
+  return top && total > 0 ? top.sessions / total : null
 }
 
-function TrafficDetailCard({ summary }: { summary: ProductSummary }) {
-  const entryRows = summary.entryPages.map((page) => ({ key: page.path, sessions: page.sessions }))
-  const exitRows = summary.exitPages.map((page) => ({ key: page.path, sessions: page.sessions }))
-  const referrerRows = summary.referrerUrls.map((referrer) => ({ key: referrer.url, sessions: referrer.sessions }))
-
+export function TrafficDetailCard({ summary }: { summary: ProductSummary }) {
   const entryTotal = summary.entryPages.reduce((sum, page) => sum + page.sessions, 0)
+  const exitTotal = summary.exitPages.reduce((sum, page) => sum + page.sessions, 0)
   const referrerTotal = summary.referrerUrls.reduce((sum, referrer) => sum + referrer.sessions, 0)
-  const topEntry = summary.entryPages[0]
-  const topEntryShare = topEntry && entryTotal > 0 ? topEntry.sessions / entryTotal : null
-  const exitPagesCount = summary.exitPages.length
 
   return (
     <section className="flex flex-col gap-3">
@@ -948,74 +917,52 @@ function TrafficDetailCard({ summary }: { summary: ProductSummary }) {
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <SectionCard
           icon={LogIn}
           title="Entry pages"
-          description="Share of visits by the page they started on."
+          description="Where visits begin."
           className="flex h-full flex-col"
-          bodyClassName="flex flex-1 flex-col justify-between gap-3"
+          bodyClassName="flex flex-1 flex-col gap-3"
         >
-          <div className="flex flex-col gap-3">
-            <ShareStrip
-              totalLabel={`${entryTotal} ${entryTotal === 1 ? "entry" : "entries"}`}
-              topShare={topEntryShare}
-              segments={sharesOf(entryRows, "entry")}
-            />
-            <PagePathRows pages={summary.entryPages} tone="entry" empty="No entry page was recorded in this window." />
-          </div>
-          <p className="border-t border-border/70 pt-2 text-[11px] text-muted-foreground">
-            {topEntry && topEntryShare !== null
-              ? `Top entry: ${topEntry.path} (${Math.round(topEntryShare * 100)}%)`
-              : "No entry recorded yet"}
-          </p>
+          <TrafficMeta
+            totalLabel={`${entryTotal.toLocaleString("en-US")} ${entryTotal === 1 ? "entry" : "entries"}`}
+            topShare={topShareOf(summary.entryPages)}
+          />
+          <PagePathRows pages={summary.entryPages} tone="entry" empty="No entry page was recorded in this window." />
         </SectionCard>
 
         <SectionCard
           icon={LogOut}
           title="Exit pages"
-          description="Share of visits by the page they ended on."
+          description="Where visits end."
           className="flex h-full flex-col"
-          bodyClassName="flex flex-1 flex-col justify-between gap-3"
+          bodyClassName="flex flex-1 flex-col gap-3"
         >
-          <div className="flex flex-col gap-3">
-            <ShareStrip
-              totalLabel={`${summary.exitPages.reduce((sum, page) => sum + page.sessions, 0)} ${
-                summary.exitPages.reduce((sum, page) => sum + page.sessions, 0) === 1 ? "exit" : "exits"
-              }`}
-              topShare={
-                summary.exitPages[0] && summary.exitPages[0].sessions > 0
-                  ? summary.exitPages[0].sessions /
-                    Math.max(1, summary.exitPages.reduce((sum, page) => sum + page.sessions, 0))
-                  : null
-              }
-              segments={sharesOf(exitRows, "exit")}
-            />
-            <PagePathRows pages={summary.exitPages} tone="exit" empty="No exit page was recorded in this window." />
-          </div>
-          <p className="border-t border-border/70 pt-2 text-[11px] text-muted-foreground">
-            {exitPagesCount} exit page{exitPagesCount === 1 ? "" : "s"} recorded
-          </p>
+          <TrafficMeta
+            totalLabel={`${exitTotal.toLocaleString("en-US")} ${exitTotal === 1 ? "exit" : "exits"}`}
+            topShare={topShareOf(summary.exitPages)}
+          />
+          <PagePathRows pages={summary.exitPages} tone="exit" empty="No exit page was recorded in this window." />
         </SectionCard>
 
         <SectionCard
           icon={Globe2}
           title="Referrer addresses"
-          description="Share of referred visits by the full address they arrived from."
-          className="flex h-full flex-col"
-          bodyClassName="flex flex-1 flex-col justify-between gap-3"
+          description="Where referred visits came from."
+          className="flex h-full flex-col md:col-span-2 lg:col-span-1"
+          bodyClassName="flex flex-1 flex-col gap-3"
         >
-          <div className="flex flex-col gap-3">
-            <ShareStrip
-              totalLabel={`${referrerTotal} referred ${referrerTotal === 1 ? "visit" : "visits"}`}
-              topShare={
-                summary.referrerUrls[0] && referrerTotal > 0 ? summary.referrerUrls[0].sessions / referrerTotal : null
-              }
-              segments={sharesOf(referrerRows, "referrer")}
+          {summary.referrerUrls.length > 0 ? (
+            <TrafficMeta
+              totalLabel={`${referrerTotal.toLocaleString("en-US")} referred ${
+                referrerTotal === 1 ? "visit" : "visits"
+              }`}
+              topShare={topShareOf(summary.referrerUrls)}
             />
-            <ReferrerRows referrers={summary.referrerUrls} />
-          </div>
-          <p className="border-t border-border/70 pt-2 text-[11px] text-muted-foreground">
+          ) : null}
+          <ReferrerRows referrers={summary.referrerUrls} />
+          <p className="mt-auto border-t border-border/70 pt-2 text-[11px] text-muted-foreground">
             Direct / untracked visits excluded
           </p>
         </SectionCard>

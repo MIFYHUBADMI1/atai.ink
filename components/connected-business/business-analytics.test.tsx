@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 import { emptyProductSummary } from "@/lib/analytics/product/summary"
 import type { ProductComparison, ProductFunnel, ProductRetention, ProductTimelineSession } from "@/lib/analytics/product/insights"
 
-import { BusinessAnalyticsView, referrerLabel } from "./business-analytics"
+import { BusinessAnalyticsView, TrafficDetailCard, referrerLabel } from "./business-analytics"
 
 const summary = {
   ...emptyProductSummary(30),
@@ -247,9 +247,9 @@ describe("BusinessAnalyticsView", () => {
     expect(html).toContain("50%")
     // the full path is available on hover even when the row truncates it
     expect(html).toContain('title="/checkout/success"')
-    expect(html).toContain("bg-emerald-500/15")
-    // Exit rows shade by severity: 75% is a bottleneck, so it is rose.
-    expect(html).toContain("bg-rose-500/20")
+    expect(html).toContain("from-emerald-500/25")
+    // Exit rows shade by severity: half the visits ending here is a bottleneck, so it is rose.
+    expect(html).toContain("from-rose-500/25")
   })
 
   it("shows a styled empty state when no external referrer was recorded", () => {
@@ -277,24 +277,22 @@ describe("BusinessAnalyticsView", () => {
     expect(html).toContain(">google.com/search?q=atai<")
     expect(html).not.toContain(">https://google.com")
     expect(html).toContain("75%")
-    expect(html).toContain("bg-sky-500/15")
+    expect(html).toContain("from-sky-500/20")
   })
 
-  it("summarises each card, anchors it with a footer and shades exit severity", () => {
+  it("summarises each card and shades the worst exit", () => {
     const html = render()
 
     expect(html).toContain("4 entries")
     expect(html).toContain("top 100%")
     expect(html).toContain("2 exits")
     expect(html).toContain("2 referred visits")
-    expect(html).toContain("Top entry: / (100%)")
-    expect(html).toContain("1 exit page recorded")
     expect(html).toContain("Direct / untracked visits excluded")
     // A page that ends every visit is the bottleneck, so the row is rose.
-    expect(html).toContain("bg-rose-500/20")
+    expect(html).toContain("from-rose-500/25")
   })
 
-  it("shades exit rows by share: rose, amber and neutral", () => {
+  it("shades exit rows by share: the bottleneck is rose, the rest amber", () => {
     const html = render({
       summary: {
         ...summary,
@@ -306,12 +304,12 @@ describe("BusinessAnalyticsView", () => {
       },
     })
 
-    expect(html).toContain("bg-rose-500/20")
-    expect(html).toContain("bg-amber-500/20")
-    expect(html).toContain("bg-slate-500/10")
+    expect(html).toContain("from-rose-500/25")
+    expect(html).toContain("from-amber-500/25")
+    expect(html).not.toContain("bg-slate-500/10")
   })
 
-  it("splits the share bar into one segment per row", () => {
+  it("sizes every row against the whole card, not the biggest row", () => {
     const html = render({
       summary: {
         ...summary,
@@ -365,5 +363,41 @@ describe("referrerLabel", () => {
     expect(referrerLabel("https://www.atai.ink/pricing?utm=1")).toBe("atai.ink/pricing?utm=1")
     expect(referrerLabel("http://google.com/")).toBe("google.com/")
     expect(referrerLabel("news.ycombinator.com/item?id=1")).toBe("news.ycombinator.com/item?id=1")
+  })
+})
+
+describe("TrafficDetailCard", () => {
+  const traffic = (overrides: Record<string, unknown> = {}) => ({ ...summary, ...overrides }) as never
+
+  it("lays the three lists side by side on desktop and stacks them on a phone", () => {
+    const html = renderToStaticMarkup(<TrafficDetailCard summary={traffic()} />)
+    expect(html).toContain("md:grid-cols-2")
+    expect(html).toContain("lg:grid-cols-3")
+  })
+
+  it("says a list is empty instead of drawing an empty card", () => {
+    const html = renderToStaticMarkup(<TrafficDetailCard summary={traffic({ entryPages: [], exitPages: [] })} />)
+    expect(html).toContain("No entry page was recorded in this window.")
+    expect(html).toContain("No exit page was recorded in this window.")
+    expect(html).toContain("0 entries")
+  })
+
+  it("does not show a referrer total when there is nothing to total", () => {
+    const html = renderToStaticMarkup(<TrafficDetailCard summary={traffic({ referrerUrls: [] })} />)
+    expect(html).not.toContain("0 referred visits")
+    expect(html).toContain("No external referrers")
+  })
+
+  it("gives every row a hover tooltip with the full address", () => {
+    const html = renderToStaticMarkup(
+      <TrafficDetailCard
+        summary={traffic({
+          entryPages: [{ path: "/blog/a-very-long-post-title-that-will-not-fit", sessions: 3 }],
+          referrerUrls: [{ host: "x.com", url: "https://x.com/atai_ink/status/1", sessions: 1, visitors: 1 }],
+        })}
+      />,
+    )
+    expect(html).toContain('title="/blog/a-very-long-post-title-that-will-not-fit"')
+    expect(html).toContain('title="https://x.com/atai_ink/status/1"')
   })
 })
