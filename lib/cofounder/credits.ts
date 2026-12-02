@@ -24,6 +24,10 @@ export async function chargeCofounderMessage(
   userId: string,
   conversationId: string,
   tier: CofounderModelTier,
+  /** Caller-supplied idempotency key. A background job keys its charge to the
+   * attempt it owns, so a duplicated run of that attempt bills once while a
+   * genuinely new attempt bills again. */
+  idempotencyKeyOverride?: string,
 ): Promise<string | null> {
   const amount = tier.creditsPerMessage
   if (amount <= 0) return null
@@ -42,7 +46,7 @@ export async function chargeCofounderMessage(
   // One billable event per message. The conversation id scopes the key so a
   // retried POST of the same turn can't double-charge; Date.now() keeps
   // distinct messages distinct.
-  const idempotencyKey = `cofounder_msg_${conversationId}_${cryptoId()}`
+  const idempotencyKey = idempotencyKeyOverride ?? `cofounder_msg_${conversationId}_${cryptoId()}`
   const result = await consumeCredits({
     userId,
     amount,

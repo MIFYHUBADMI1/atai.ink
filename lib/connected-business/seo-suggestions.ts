@@ -17,6 +17,7 @@ import { buildSeoOptimizationReport, type SeoOptimizationReport } from "@/lib/co
 import { buildSeoJourney } from "@/lib/connected-business/seo-journey"
 import { seoSpecialistModelTier } from "@/lib/connected-business/seo-specialist"
 import { loggerSafe, runAgentTurn } from "@/lib/cofounder/agent"
+import { refundCofounderMessage } from "@/lib/cofounder/credits"
 import { buildIntakeView } from "@/lib/existing-business/view"
 import { getLatestSeoAudit } from "@/lib/marketing/seo/service"
 import type { Actor } from "@/lib/business/permissions"
@@ -576,41 +577,62 @@ export async function requestSeoSuggestion(input: RequestSeoSuggestionInput): Pr
     saved = (await col.findOne({ id: saved.id })) ?? saved
   }
 
+  // Reset only a file that is genuinely free: queued, failed, or a generating
+  // run past its stale window. The filter is atomic, so a fresh run started by
+  // another member in the meantime is not reset underneath it. Clearing
+  // `attemptId` retires the old run's right to write.
   const reset = await col.updateOne(
     {
       id: saved.id,
-      status: { $in: ["queued", "failed", "generating"] },
+      $or: [
+        { status: { $in: ["queued", "failed"] } },
+        { status: "generating", startedAt: { $lt: Date.now() - STALE_GENERATION_MS } },
+      ],
     },
     {
       $set: { status: "queued", updatedAt: Date.now() },
-      $unset: { error: "" },
+      $unset: { error: "", attemptId: "", startedAt: "" },
     },
   )
   saved = (await col.findOne({ id: saved.id })) ?? saved
   return { suggestion: toSummary(saved), started: reset.modifiedCount > 0 || saved.status === "queued" }
 }
 
+export function seoSuggestionChargeKey(suggestionId: string, attemptId: string): string {
+  return `seo_suggestion_${suggestionId}_${attemptId}`
+}
+
 export async function generateSeoSuggestion(suggestionId: string): Promise<void> {
   const col = await seoSuggestionsCol()
   const now = Date.now()
-  const claim = await col.updateOne(
+  const attemptId = cryptoId()
+
+  // Claim atomically: the filter and the write happen in one operation, so
+  // exactly one worker owns this attempt. The returned document carries the
+  // token this run must present on every later write.
+  const claimed = (await col.findOneAndUpdate(
     { id: suggestionId, status: { $in: ["queued", "failed"] } },
     {
-      $set: { status: "generating", startedAt: now, updatedAt: now },
+      $set: { status: "generating", attemptId, startedAt: now, updatedAt: now },
       $inc: { attempts: 1 },
       $unset: { error: "" },
     },
-  )
-  if (claim.modifiedCount === 0) return
+    { returnDocument: "after" },
+  )) as SeoSuggestionDoc | null
+  if (!claimed || claimed.attemptId !== attemptId || claimed.status !== "generating") return
 
-  const doc = await col.findOne({ id: suggestionId })
-  if (!doc) return
+  const doc = claimed
+  const tier = seoSpecialistModelTier()
+  const chargeKey = seoSuggestionChargeKey(suggestionId, attemptId)
+  let chargeKept = false
+  let conversationId = ""
 
   try {
     const user = await (await usersCol()).findOne({ id: doc.userId })
     if (!user) throw new AppError("UNAUTHORIZED", "The account that requested this file is no longer available.")
 
     const conversation = await resolveBusinessConversation(doc.userId, doc.projectId)
+    conversationId = conversation.id
     const turn = await runAgentTurn({
       user: { id: user.id, name: user.name, email: user.email, emailVerified: user.emailVerified },
       message: buildSeoSuggestionPrompt({
@@ -631,15 +653,23 @@ export async function generateSeoSuggestion(suggestionId: string): Promise<void>
       maxOutputTokens: 6_000,
       // Every AI answer on this surface is an SEO Specialist message: flat 20
       // credits on the free specialist engine, not the founder's chat tier.
-      modelTier: seoSpecialistModelTier(),
+      modelTier: tier,
+      // Keyed to this attempt: a duplicated run of the same attempt bills once,
+      // and a retry (a new attempt) bills as a new message.
+      chargeKey,
     })
+    chargeKept = true
 
     if (looksLikeAgentFailure(turn.reply)) {
+      await refundCofounderMessage(doc.userId, conversation.id, tier, chargeKey)
+      chargeKept = false
       throw new AppError("AI_UNAVAILABLE", "The SEO Specialist did not return a usable suggestion file.")
     }
 
-    await col.updateOne(
-      { id: suggestionId },
+    // Filtered by the attempt token: a run whose attempt was superseded while
+    // it was thinking writes nothing and keeps no charge.
+    const completed = await col.updateOne(
+      { id: suggestionId, attemptId, status: "generating" },
       {
         $set: {
           status: "completed",
@@ -651,17 +681,29 @@ export async function generateSeoSuggestion(suggestionId: string): Promise<void>
         $unset: { error: "" },
       },
     )
+    if (completed.modifiedCount === 0) {
+      await refundCofounderMessage(doc.userId, conversation.id, tier, chargeKey)
+      chargeKept = false
+      loggerSafe("warn", "SEO suggestion superseded before write", { suggestionId, attemptId })
+    }
   } catch (error) {
+    if (chargeKept) {
+      await refundCofounderMessage(doc.userId, conversationId, tier, chargeKey).catch(() => undefined)
+      chargeKept = false
+    }
     const message =
       error instanceof AppError && error.code === "INSUFFICIENT_CREDITS"
         ? "Not enough credits for this suggestion file. It costs 20 credits — top up and try again."
         : "The SEO Specialist could not finish this suggestion file. Try again in a moment."
+    // Only the owning attempt may mark the file failed; a superseded run must
+    // not overwrite the newer attempt's state.
     await col.updateOne(
-      { id: suggestionId },
+      { id: suggestionId, attemptId },
       { $set: { status: "failed", error: message, updatedAt: Date.now() } },
     )
     loggerSafe("error", "SEO suggestion generation failed", {
       suggestionId,
+      attemptId,
       message: error instanceof Error ? error.message : String(error),
     })
   }

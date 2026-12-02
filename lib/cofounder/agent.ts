@@ -68,6 +68,9 @@ export interface AgentTurnInput {
   /** Pin the engine and price for a surface with its own flat rate. Defaults
    * to the user's /settings/ai tier. */
   modelTier?: CofounderModelTier
+  /** Ledger idempotency key for the charge. Background jobs pass one tied to
+   * the attempt they own so a duplicate run cannot bill twice. */
+  chargeKey?: string
 }
 
 export interface AgentTurnResult {
@@ -269,7 +272,12 @@ export async function runAgentTurn(input: AgentTurnInput): Promise<AgentTurnResu
   // Per-user model tier (/settings/ai). Paid tiers charge once per message
   // before the turn runs; free tiers never touch the ledger. The charge key
   // is kept so a failed turn can be refunded.
-  const chargeKey = await chargeCofounderMessage(input.user.id, input.conversationId, resolved.tier)
+  const chargeKey = await chargeCofounderMessage(
+    input.user.id,
+    input.conversationId,
+    resolved.tier,
+    input.chargeKey,
+  )
 
   let finalText = ""
   const preparedActions: AgentTurnResult["preparedActions"] = []

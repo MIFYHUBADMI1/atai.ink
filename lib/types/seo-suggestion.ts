@@ -157,6 +157,10 @@ export interface SeoSuggestionDoc {
   content?: string
   error?: string
   attempts: number
+  /** Token for the run that currently owns this file. Every write a run makes
+   * is filtered by it, so a slow or resurrected worker cannot complete a newer
+   * attempt or mark a newer run failed. */
+  attemptId?: string
   evidence: SeoSuggestionEvidence
   createdAt: number
   updatedAt: number

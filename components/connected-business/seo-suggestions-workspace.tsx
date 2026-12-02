@@ -658,7 +658,7 @@ function DocumentCanvas({
   // The reader owns its own height. A long file scrolls inside the canvas
   // instead of stretching the page, so the action hub never drifts away.
   return (
-    <section className="flex max-h-[70dvh] min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card lg:h-[calc(100dvh-8rem)] lg:max-h-[52rem]">
+    <section className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card lg:h-[calc(100dvh-8rem)] lg:max-h-[70dvh]">
       <header className="shrink-0 border-b border-border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
           <div className="min-w-0">

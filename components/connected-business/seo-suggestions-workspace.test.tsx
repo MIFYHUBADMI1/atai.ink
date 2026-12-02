@@ -94,7 +94,9 @@ describe("SeoSuggestionsWorkspace", () => {
   it("bounds the reader so a long file scrolls inside the canvas, not the page", () => {
     const html = render()
     // the canvas owns its height and its own scroll container
-    expect(html).toContain("max-h-[70dvh]")
+    // Contained on desktop only; on phones the page scrolls naturally.
+    expect(html).toContain("lg:max-h-[70dvh]")
+    expect(html).not.toMatch(/(^|[" ])max-h-\[70dvh\]/)
     expect(html).toContain("lg:h-[calc(100dvh-8rem)]")
     expect(html).toContain("overflow-y-auto")
     // the file switcher list is capped too, so many files cannot stretch the column
