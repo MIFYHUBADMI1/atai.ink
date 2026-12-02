@@ -56,7 +56,7 @@ export const SEO_JOURNEY_STAGES = [
     number: "05",
     title: "Suggestions & Improvement Plans",
     shortTitle: "Suggestions",
-    description: "Ask the co-founder for a detailed, persistent plan.",
+    description: "Ask the SEO Specialist for a detailed, persistent plan.",
   },
 ] as const
 
@@ -71,7 +71,7 @@ export const SEO_UNDERSTAND_VIEWS = [
   { id: "understand", label: "Understand", description: "The strict AI report: score, findings, risks and next actions." },
   { id: "diagnose", label: "Diagnosis", description: "Connect technical findings with visitor behaviour." },
   { id: "opportunities", label: "Opportunities", description: "Evidence-backed improvements, not a generic checklist." },
-  { id: "suggestions", label: "Suggestions", description: "Ask the co-founder for a persistent improvement plan." },
+  { id: "suggestions", label: "Suggestions", description: "Ask the SEO Specialist for a persistent improvement plan." },
 ] as const
 
 export type SeoUnderstandView = (typeof SEO_UNDERSTAND_VIEWS)[number]["id"]
@@ -428,7 +428,7 @@ function evidenceSources(input: SeoJourneyInput): SeoEvidenceSource[] {
         pagesRead > 0
           ? `Atai read ${counted(pagesRead, "page")} from ${reading?.finalUrl ?? input.hostname ?? "the site"} and kept the titles, headings and content digest.`
           : input.websiteError ??
-            "Read the verified site to give the co-founder current page evidence instead of relying on an old assessment.",
+            "Read the verified site to give the SEO Specialist current page evidence instead of relying on an old assessment.",
       ...(reading?.capturedAt ? { observedAt: reading.capturedAt } : {}),
     },
     {
@@ -611,7 +611,7 @@ function understanding(input: SeoJourneyInput): BusinessUnderstanding {
   const confirmation: UnderstandingGroup = {
     id: "requires_confirmation",
     title: "Requires founder confirmation",
-    description: "The co-founder cannot verify these from the public site alone.",
+    description: "The SEO Specialist cannot verify these from the public site alone.",
     items: [
       ...(assessment?.openQuestions ?? []).map((question) => ({
         title: "Open question",
@@ -622,7 +622,7 @@ function understanding(input: SeoJourneyInput): BusinessUnderstanding {
         ? [
             {
               title: "Business description and target customer",
-              detail: "No stored assessment exists. Confirm what the business sells and who it serves before the co-founder treats the website as the whole story.",
+              detail: "No stored assessment exists. Confirm what the business sells and who it serves before the SEO Specialist treats the website as the whole story.",
               basis: "assumption" as const,
             },
           ]
@@ -888,7 +888,7 @@ function stageSummary(
       : "No opportunities supported by evidence yet"
   }
   return opportunityItems.length > 0
-    ? "Ask the co-founder for a page or site plan"
+    ? "Ask the SEO Specialist for a page or site plan"
     : "Waiting for opportunities"
 }
 

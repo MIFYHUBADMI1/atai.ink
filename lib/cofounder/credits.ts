@@ -51,8 +51,11 @@ export async function chargeCofounderMessage(
     referenceType: "cofounder_conversation",
     referenceId: conversationId,
     metadata: {
-      reason: `AI co-founder message (${tier.name} tier)`,
-      feature: "cofounder_model",
+      reason:
+        tier.id === "seo_specialist"
+          ? "SEO Specialist message"
+          : `AI co-founder message (${tier.name} tier)`,
+      feature: tier.id === "seo_specialist" ? "seo_specialist" : "cofounder_model",
       tier: tier.id,
       model: tier.modelId,
     },

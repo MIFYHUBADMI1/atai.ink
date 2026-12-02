@@ -366,7 +366,7 @@ function ActionHub({
           />
           <div className="flex flex-wrap items-center justify-between gap-2 px-1.5 pb-1">
             <span className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-              Cost: 1 co-founder message
+              Cost: 20 credits
             </span>
             <Button
               type="button"
@@ -677,7 +677,7 @@ function DocumentCanvas({
           </div>
         ) : detail.status !== "completed" ? (
           <p className="px-4 pb-4 text-sm leading-6 text-muted-foreground">
-            The co-founder is writing this file from the evidence snapshot it captured. This page updates when it finishes.
+            The SEO Specialist is writing this file from the evidence snapshot it captured. This page updates when it finishes.
           </p>
         ) : (
           <div className="animate-in fade-in-0 border-t border-border px-5 py-4 duration-300">

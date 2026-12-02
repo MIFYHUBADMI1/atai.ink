@@ -14,7 +14,7 @@ import {
   listSeoSuggestionSummaries,
   requestSeoSuggestion,
 } from "@/lib/connected-business/seo-suggestions"
-import { resolveCofounderModel } from "@/lib/cofounder/model"
+import { SEO_SPECIALIST_CHAT_CREDITS } from "@/lib/connected-business/seo-specialist-chat"
 import { keepAlive } from "@/lib/server/keep-alive"
 
 export const runtime = "nodejs"
@@ -60,17 +60,14 @@ async function post(req: Request, context: { params: Promise<{ businessId: strin
     const parsed = BodySchema.safeParse(await req.json().catch(() => ({})))
     if (!parsed.success) return fail("VALIDATION", "Check the suggestion request and try again.", 422)
 
-    const resolved = await resolveCofounderModel(user.id)
+    // Every AI answer on the SEO surface is an SEO Specialist message: a flat
+    // 20 credits, whatever the account's chat tier is.
     const available = await getAvailableCredits(user.id).catch(() => 0)
-    if (resolved.tier.creditsPerMessage > 0 && available < resolved.tier.creditsPerMessage) {
+    if (available < SEO_SPECIALIST_CHAT_CREDITS) {
       return failInsufficientCredits({
-        required: resolved.tier.creditsPerMessage,
+        required: SEO_SPECIALIST_CHAT_CREDITS,
         available,
-        meta: {
-          kind: "seo_suggestion",
-          tier: resolved.tier.id,
-          engine: resolved.tier.name,
-        },
+        meta: { kind: "seo_suggestion", feature: "seo_specialist" },
       })
     }
 

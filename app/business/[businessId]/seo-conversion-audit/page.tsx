@@ -37,7 +37,7 @@ function hostnameOf(url?: string | null): string | null {
  *
  * It owns the first read, the crawl, the live search sample and the page-level
  * analytics read. Growth keeps the strategy surface; this page is where a
- * founder walks the evidence-first journey and asks the co-founder for a
+ * founder walks the evidence-first journey and asks the SEO Specialist for a
  * persistent suggestion file.
  */
 export default async function BusinessSeoConversionAuditPage({

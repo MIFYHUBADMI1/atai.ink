@@ -8,7 +8,11 @@ vi.mock("@/lib/billing/credit-service", () => ({
 
 import { emptyProductSummary } from "@/lib/analytics/product/summary"
 import { buildSeoJourney } from "@/lib/connected-business/seo-journey"
-import { buildSeoSpecialistGrounding, chargeSeoSpecialistMessage } from "@/lib/connected-business/seo-specialist"
+import {
+  buildSeoSpecialistGrounding,
+  chargeSeoSpecialistMessage,
+  seoSpecialistModelTier,
+} from "@/lib/connected-business/seo-specialist"
 import type { SeoBriefInput } from "@/lib/connected-business/seo-fix-brief"
 
 function brief(): SeoBriefInput {
@@ -35,6 +39,15 @@ function brief(): SeoBriefInput {
     run: { verified: true, pagesRead: 0, score: null, windowDays: 30 },
   }
 }
+
+describe("seoSpecialistModelTier", () => {
+  it("prices every specialist turn at 20 credits on the free specialist engine", () => {
+    const tier = seoSpecialistModelTier()
+    expect(tier.creditsPerMessage).toBe(20)
+    expect(tier.id).toBe("seo_specialist")
+    expect(tier.modelId).toMatch(/:free$/)
+  })
+})
 
 describe("buildSeoSpecialistGrounding", () => {
   it("carries the audit, the clicked item and both sibling specialists", () => {

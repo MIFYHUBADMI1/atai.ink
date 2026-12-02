@@ -15,6 +15,7 @@ import { resolveBusinessAnchor, verifiedHostnameForBusiness } from "@/lib/connec
 import { resolveBusinessConversation } from "@/lib/connected-business/cofounder"
 import { buildSeoOptimizationReport, type SeoOptimizationReport } from "@/lib/connected-business/seo-optimization"
 import { buildSeoJourney } from "@/lib/connected-business/seo-journey"
+import { seoSpecialistModelTier } from "@/lib/connected-business/seo-specialist"
 import { loggerSafe, runAgentTurn } from "@/lib/cofounder/agent"
 import { buildIntakeView } from "@/lib/existing-business/view"
 import { getLatestSeoAudit } from "@/lib/marketing/seo/service"
@@ -36,7 +37,7 @@ import type {
  * The request is resolved server-side: the browser names a business, a scope
  * and (for a page) a path, never an anchor project id or an audit URL. The
  * evidence snapshot is taken at request time and stored with the file, so a
- * later crawl cannot silently rewrite what the co-founder was shown.
+ * later crawl cannot silently rewrite what the SEO Specialist was shown.
  */
 
 const MAX_SUGGESTIONS = 20
@@ -209,7 +210,7 @@ async function currentEvidence(input: {
   if (!report) {
     throw new AppError(
       "VALIDATION",
-      "Run the SEO crawl before asking the co-founder for a suggestion file.",
+      "Run the SEO crawl before asking the SEO Specialist for a suggestion file.",
       409,
     )
   }
@@ -412,7 +413,7 @@ export function buildSeoSuggestionPrompt(input: {
     .join("\n")
 
   return [
-    "You are the Atai co-founder. Produce a detailed suggestion file, not a short chat reply.",
+    "You are the Atai SEO Specialist. Produce a detailed suggestion file, not a short chat reply.",
     "Write in Markdown and use exactly these sections:",
     "1. Executive overview — what needs improvement, why it matters, and what the work aims to achieve.",
     "2. Current situation — what the page or website currently looks like and what the examination found.",
@@ -493,7 +494,7 @@ export async function requestSeoSuggestion(input: RequestSeoSuggestionInput): Pr
     throw new AppError("VALIDATION", "Choose a focused improvement first.", 422)
   }
   if (input.scope === "custom" && !input.request?.trim()) {
-    throw new AppError("VALIDATION", "Describe the improvement you want the co-founder to investigate.", 422)
+    throw new AppError("VALIDATION", "Describe the improvement you want the SEO Specialist to investigate.", 422)
   }
 
   const { evidence, report, reading } = await currentEvidence({
@@ -628,10 +629,13 @@ export async function generateSeoSuggestion(suggestionId: string): Promise<void>
       currentSurface: "business",
       throwOnError: true,
       maxOutputTokens: 6_000,
+      // Every AI answer on this surface is an SEO Specialist message: flat 20
+      // credits on the free specialist engine, not the founder's chat tier.
+      modelTier: seoSpecialistModelTier(),
     })
 
     if (looksLikeAgentFailure(turn.reply)) {
-      throw new AppError("AI_UNAVAILABLE", "The co-founder did not return a usable suggestion file.")
+      throw new AppError("AI_UNAVAILABLE", "The SEO Specialist did not return a usable suggestion file.")
     }
 
     await col.updateOne(
@@ -650,8 +654,8 @@ export async function generateSeoSuggestion(suggestionId: string): Promise<void>
   } catch (error) {
     const message =
       error instanceof AppError && error.code === "INSUFFICIENT_CREDITS"
-        ? "Not enough credits for this suggestion file. Top up and try again."
-        : "The co-founder could not finish this suggestion file. Try again in a moment."
+        ? "Not enough credits for this suggestion file. It costs 20 credits — top up and try again."
+        : "The SEO Specialist could not finish this suggestion file. Try again in a moment."
     await col.updateOne(
       { id: suggestionId },
       { $set: { status: "failed", error: message, updatedAt: Date.now() } },

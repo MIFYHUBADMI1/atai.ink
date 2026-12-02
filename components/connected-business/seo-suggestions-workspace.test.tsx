@@ -74,7 +74,7 @@ describe("SeoSuggestionsWorkspace", () => {
 
   it("uses a modern command bar with the price badge and an inline Generate", () => {
     const html = render()
-    expect(html).toContain("Cost: 1 co-founder message")
+    expect(html).toContain("Cost: 20 credits")
     expect(html).toContain("placeholder=\"Describe your own request")
     expect(html).toContain("Generate")
   })

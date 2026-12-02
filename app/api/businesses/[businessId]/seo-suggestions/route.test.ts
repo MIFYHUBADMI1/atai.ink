@@ -13,7 +13,6 @@ const mocks = vi.hoisted(() => ({
   requestSeoSuggestion: vi.fn(),
   generateSeoSuggestion: vi.fn(),
   listSeoSuggestionSummaries: vi.fn(),
-  resolveCofounderModel: vi.fn(),
   getAvailableCredits: vi.fn(),
   keepAlive: vi.fn(),
 }))
@@ -27,7 +26,6 @@ vi.mock("@/lib/connected-business/seo-suggestions", () => ({
   generateSeoSuggestion: mocks.generateSeoSuggestion,
   listSeoSuggestionSummaries: mocks.listSeoSuggestionSummaries,
 }))
-vi.mock("@/lib/cofounder/model", () => ({ resolveCofounderModel: mocks.resolveCofounderModel }))
 vi.mock("@/lib/billing/credit-service", () => ({ getAvailableCredits: mocks.getAvailableCredits }))
 vi.mock("@/lib/server/keep-alive", () => ({ keepAlive: mocks.keepAlive }))
 vi.mock("@/lib/api/ai-protection", () => ({
@@ -66,10 +64,6 @@ describe("business SEO suggestion routes", () => {
     mocks.resolveBusinessAnchor.mockResolvedValue({ businessId: BUSINESS_ID, projectId: "project-1" })
     mocks.requestSeoSuggestion.mockResolvedValue({ suggestion, started: true })
     mocks.listSeoSuggestionSummaries.mockResolvedValue([suggestion])
-    mocks.resolveCofounderModel.mockResolvedValue({
-      tier: { id: "standard", name: "Standard", creditsPerMessage: 10 },
-      model: {},
-    })
     mocks.getAvailableCredits.mockResolvedValue(100)
     mocks.generateSeoSuggestion.mockResolvedValue(undefined)
   })
@@ -96,6 +90,17 @@ describe("business SEO suggestion routes", () => {
     expect(mocks.keepAlive).toHaveBeenCalledTimes(1)
   })
 
+  it("charges the flat SEO Specialist price, not the account's chat tier", async () => {
+    mocks.getAvailableCredits.mockResolvedValue(15)
+
+    const response = await POST(request({ scope: "site" }), { params })
+    const body = (await response.json()) as { error: { meta?: { required: number } } }
+
+    expect(response.status).toBe(402)
+    expect(body.error.meta?.required).toBe(20)
+    expect(mocks.requestSeoSuggestion).not.toHaveBeenCalled()
+  })
+
   it("refuses before creating a file when the balance is short", async () => {
     mocks.getAvailableCredits.mockResolvedValue(2)
 
@@ -104,7 +109,7 @@ describe("business SEO suggestion routes", () => {
 
     expect(response.status).toBe(402)
     expect(body.error.code).toBe("INSUFFICIENT_CREDITS")
-    expect(body.error.meta).toMatchObject({ required: 10, available: 2 })
+    expect(body.error.meta).toMatchObject({ required: 20, available: 2 })
     expect(mocks.requestSeoSuggestion).not.toHaveBeenCalled()
     expect(mocks.keepAlive).not.toHaveBeenCalled()
   })

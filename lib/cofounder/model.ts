@@ -73,6 +73,13 @@ export async function resolveCofounderModel(userId: string): Promise<ResolvedCof
   return { tier, modelId: tier.modelId, model: openRouterChatModel(tier.modelId) }
 }
 
+/** Resolve a caller-pinned tier instead of the user's stored choice. Used by
+ * surfaces that charge their own flat price on their own engine (the SEO
+ * Specialist's 20-credit message), so the agent pipeline stays untouched. */
+export function pinnedCofounderModel(tier: CofounderModelTier): ResolvedCofounderModel {
+  return { tier, modelId: tier.modelId, model: openRouterChatModel(tier.modelId) }
+}
+
 /** Catalog for API/UI serialization. */
 export async function listCofounderModelTiers(): Promise<readonly CofounderModelTier[]> {
   return listCofounderTiers()

@@ -49,7 +49,7 @@ export async function buildSeoExportPayload(
       suggestions = await loadSuggestions(input.journey.businessId)
     } catch {
       suggestions = null
-      suggestionsNote = "The co-founder suggestion files could not be loaded for this export."
+      suggestionsNote = "The SEO Specialist suggestion files could not be loaded for this export."
     }
   }
 

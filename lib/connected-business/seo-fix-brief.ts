@@ -37,7 +37,7 @@ export interface SeoBriefRunMeta {
   windowDays?: number
 }
 
-/** One co-founder file, exactly as the Suggestions step lists it. */
+/** One SEO Specialist file, exactly as the Suggestions step lists it. */
 export interface SeoBriefSuggestionFile {
   id: string
   title: string
@@ -531,7 +531,7 @@ function suggestionFilename(file: SeoBriefSuggestionFile): string {
   return `${slug}.md`
 }
 
-/** Stage 05: every co-founder file, with its body or its failure. */
+/** Stage 05: every SEO Specialist file, with its body or its failure. */
 function suggestionSection(
   input: SeoBriefInput,
   heading = "## 11. Co-founder suggestion files (Stage 05)",
@@ -1195,7 +1195,7 @@ export function buildFullSeoClipboardSummary(input: SeoBriefInput): string {
     lines.push("_No evidence-backed opportunity is available yet._", "")
   }
 
-  lines.push(...suggestionSection(input, "## Stage 05 — Suggestions: co-founder files"))
+  lines.push(...suggestionSection(input, "## Stage 05 — Suggestions: SEO Specialist files"))
 
   return lines
     .join("\n")

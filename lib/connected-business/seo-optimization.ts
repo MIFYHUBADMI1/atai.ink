@@ -257,7 +257,7 @@ function overallPrompt(
       ? `${search.results.length} page${search.results.length === 1 ? "" : "s"} in the built-in search sample for ${search.query}`
       : "search sample unavailable"
   return [
-    `Act as my SEO and conversion co-founder for ${audit.url}.`,
+    `Act as my SEO and conversion specialist for ${audit.url}.`,
     `Atai audit: score ${score ?? "not available"}/100, ${audit.score.pass} passed, ${audit.score.fail} to improve, ${audit.pagesCrawled} pages crawled.`,
     `Native analytics for the last ${summary.windowDays} days: ${summary.sessions} sessions, ${summary.pageViews} page views, ${summary.visitors} visitors, ${pct(summary.conversionRate)} visitor conversion${summary.sampled ? " (sampled floor)" : ""}.`,
     `Search visibility: ${searchText}.`,

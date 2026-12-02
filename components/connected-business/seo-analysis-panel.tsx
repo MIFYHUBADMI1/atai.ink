@@ -68,7 +68,7 @@ function ScoreDial({ score }: { score: number | null }) {
 async function copyPrompt(text: string) {
   try {
     await navigator.clipboard.writeText(text)
-    toast.success("Fix prompt copied — paste it into your coding agent or co-founder.")
+    toast.success("Fix prompt copied — paste it into your coding agent.")
   } catch {
     toast.error("The prompt could not be copied. Select the text and copy it manually.")
   }

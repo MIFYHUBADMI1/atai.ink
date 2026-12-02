@@ -8,6 +8,7 @@ import {
   SEO_SPECIALIST_CHAT_CREDITS,
   type SeoSpecialistContext,
 } from "@/lib/connected-business/seo-specialist-chat"
+import type { CofounderModelTier } from "@/lib/cofounder/models"
 import { logger } from "@/lib/logging/logger"
 
 /** Same free-tier policy as the Analytics Team, so the two panels cost the same
@@ -18,6 +19,22 @@ export function seoSpecialistChatModelId(): string {
 
 export function seoSpecialistChatFallbackModelId(): string {
   return analyticsChatFallbackModelId() ?? DEFAULT_FALLBACK_MODEL_ID
+}
+
+/**
+ * The SEO Specialist's flat price and engine, shaped as an agent-model tier so
+ * a specialist turn can run through the normal agent pipeline. 20 credits per
+ * message on the free specialist engine — never the founder's /settings/ai
+ * tier, which would price an SEO answer as a co-founder answer.
+ */
+export function seoSpecialistModelTier(): CofounderModelTier {
+  return {
+    id: "seo_specialist",
+    name: "SEO Specialist",
+    strength: "Search and conversion work on the free specialist engine.",
+    modelId: seoSpecialistChatModelId(),
+    creditsPerMessage: SEO_SPECIALIST_CHAT_CREDITS,
+  }
 }
 
 export interface SeoSpecialistGrounding {

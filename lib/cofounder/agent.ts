@@ -3,7 +3,7 @@ import { generateText, tool, stepCountIs, type ToolSet } from "ai"
 import { z } from "zod"
 import { store } from "@/lib/store/store"
 import { usersCol } from "@/lib/db/collections"
-import { resolveCofounderModel, type ResolvedCofounderModel } from "./model"
+import { pinnedCofounderModel, resolveCofounderModel, type ResolvedCofounderModel } from "./model"
 import { chargeCofounderMessage, refundCofounderMessage } from "./credits"
 import { buildAgentContextBlock, buildCofounderSystemPrompt } from "./prompts"
 import { buildActiveProjectBrief } from "./context"
@@ -16,6 +16,7 @@ import { readCofounderSettings, type ResolvedCofounderSettings } from "./profile
 import { buildFounderProfile } from "./founder-profile"
 import { wrapUntrustedContent } from "@/lib/planning/utils/security"
 import type { CofounderConversationMessage, ToolContext, ToolDefinition } from "./types"
+import type { CofounderModelTier } from "./models"
 import { aiSignal } from "@/lib/api/ai-context"
 
 /**
@@ -64,6 +65,9 @@ export interface AgentTurnInput {
   throwOnError?: boolean
   /** Larger files need a larger ceiling than a chat turn. */
   maxOutputTokens?: number
+  /** Pin the engine and price for a surface with its own flat rate. Defaults
+   * to the user's /settings/ai tier. */
+  modelTier?: CofounderModelTier
 }
 
 export interface AgentTurnResult {
@@ -251,7 +255,7 @@ export async function prepareAgentTurn(input: AgentTurnInput): Promise<PreparedA
     `---\nFOUNDER MESSAGE:\n${input.message}`,
   ].join("\n\n")
 
-  const resolved = await resolveCofounderModel(input.user.id)
+  const resolved = input.modelTier ? pinnedCofounderModel(input.modelTier) : await resolveCofounderModel(input.user.id)
 
   return { ctx, surface, settings, system, prompt, tools, resolved }
 }

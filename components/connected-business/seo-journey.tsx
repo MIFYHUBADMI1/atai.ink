@@ -776,7 +776,7 @@ export function SeoConversionJourney({
     understand: "Now that the evidence is in, this is what the business looks like today.",
     diagnose: "Here is what the evidence shows, and what may be holding the business back.",
     opportunities: "These are the improvements the current evidence can support.",
-    suggestions: "Now let's turn the evidence into a practical plan from your co-founder.",
+    suggestions: "Now let's turn the evidence into a practical plan from your SEO Specialist.",
   }
   const nextStageFor = (id: SeoJourneyStageId): SeoJourneyStage | undefined => {
     const index = journey.stages.findIndex((stage) => stage.id === id)
@@ -1332,7 +1332,7 @@ export function SeoConversionJourney({
       setDraft(null)
       toast.success(
         body.data.started
-          ? "Your co-founder is writing the suggestion file. This page will update when it finishes."
+          ? "Your SEO Specialist is writing the suggestion file. This page will update when it finishes."
           : "That request already has a suggestion file. Opening it now.",
       )
     } catch {
@@ -1777,7 +1777,7 @@ export function SeoConversionJourney({
                 next={nextStageFor("opportunities")}
                 note={
                   nextStageFor("opportunities")?.available
-                    ? "The final section asks the co-founder to turn an opportunity into a detailed suggestion file."
+                    ? "The final section asks the SEO Specialist to turn an opportunity into a detailed suggestion file."
                     : nextStageFor("opportunities")?.blockedReason ?? "The suggestion workspace opens when opportunities exist."
                 }
                 onContinue={() => setSubview("suggestions")}

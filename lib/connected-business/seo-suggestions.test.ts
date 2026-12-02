@@ -97,6 +97,21 @@ const evidence: SeoSuggestionEvidence = {
   },
 }
 
+describe("buildSeoSuggestionPrompt", () => {
+  it("writes as the SEO Specialist, never the co-founder", () => {
+    const prompt = buildSeoSuggestionPrompt({
+      title: "Suggestion — /pricing",
+      request: "Investigate the pricing page",
+      scope: "page",
+      pagePath: "/pricing",
+      evidence,
+    })
+    expect(prompt).toContain("You are the Atai SEO Specialist")
+    expect(prompt.toLowerCase()).not.toContain("co-founder")
+    expect(prompt).toContain("<evidence>")
+  })
+})
+
 describe("SEO suggestion files", () => {
   it("recognises only the supported scopes", () => {
     expect(isSeoSuggestionScope("page")).toBe(true)
