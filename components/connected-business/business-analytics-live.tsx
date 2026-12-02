@@ -1,6 +1,10 @@
 "use client"
 
+import Link from "next/link"
+import { Pause, Play, RefreshCw } from "lucide-react"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
+
+import { cn } from "@/lib/utils"
 
 import { missingCollectorSignals } from "@/lib/analytics/product/diagnostics"
 import type {
@@ -20,6 +24,12 @@ import { BusinessAnalyticsView } from "./business-analytics"
 // The live bar re-renders every 15s for its clock; the report only re-renders
 // when a poll actually returned different data.
 const AnalyticsReport = memo(BusinessAnalyticsView)
+
+/** The window switcher is a set of links, so the choice stays in the URL. */
+export interface AnalyticsWindowLink {
+  days: number
+  href: string
+}
 
 export interface BusinessAnalyticsLiveData {
   summary: ProductSummary
@@ -96,6 +106,7 @@ export function BusinessAnalyticsLive({
   businessName,
   hostname,
   businessId,
+  windows = [],
 }: {
   initial: BusinessAnalyticsLiveData
   endpoint: string
@@ -106,6 +117,8 @@ export function BusinessAnalyticsLive({
   businessName: string
   hostname?: string | null
   businessId: string
+  /** 7/30/90-day links rendered as the toolbar's segmented control. */
+  windows?: AnalyticsWindowLink[]
 }) {
   const [data, setData] = useState(initial)
   const [briefOpen, setBriefOpen] = useState(false)
@@ -227,39 +240,79 @@ export function BusinessAnalyticsLive({
     }
   }, [briefOpen, businessId, data.summary, data.funnel, data.retention])
 
+  const liveLabel =
+    status === "checking"
+      ? "Checking for new events…"
+      : status === "error"
+        ? "Live check failed"
+        : auto
+          ? "Live · every 15s"
+          : "Live paused"
+  const checkedLabel = lastCheckedAt
+    ? `${auto ? "Checked" : "Last checked"} ${clock(lastCheckedAt)}`
+    : "Waiting for first check"
+  const dotClass =
+    status === "error" ? "bg-destructive" : !auto ? "bg-amber-500" : "bg-emerald-500 animate-pulse"
+
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-card px-3 py-2 text-xs">
-        <span className="inline-flex items-center gap-1.5 font-medium">
-          <span
-            className={`size-1.5 rounded-full ${
-              status === "error" ? "bg-destructive" : auto ? "bg-emerald-500" : "bg-muted-foreground"
-            }`}
-          />
-          {status === "checking" ? "Checking for new events…" : status === "error" ? "Live check failed" : auto ? "Live · every 15s" : "Live paused"}
-        </span>
-        <span className="text-muted-foreground">
-          {lastCheckedAt ? `Last checked ${clock(lastCheckedAt)}` : "Waiting for first check"}
-        </span>
-        <button
-          type="button"
-          onClick={() => void refresh("manual")}
-          disabled={status === "checking"}
-          className="rounded-full border border-border px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
-        >
-          Refresh now
-        </button>
-        <button
-          type="button"
-          onClick={() => setAuto((current) => !current)}
-          className="rounded-full border border-border px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-muted"
-        >
-          {auto ? "Pause live" : "Resume live"}
-        </button>
-        <span className="text-muted-foreground">
-          Console: <code>[Atai analytics] data received</code>
-        </span>
-        {error ? <span className="text-destructive">{error}</span> : null}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5">
+        {windows.length > 0 ? (
+          <div
+            role="group"
+            aria-label="Window"
+            className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-0.5"
+          >
+            {windows.map((item) => {
+              const active = item.days === data.summary.windowDays
+              return (
+                <Link
+                  key={item.days}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                    active
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {item.days}d
+                </Link>
+              )
+            })}
+          </div>
+        ) : null}
+
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+            <span className={cn("size-1.5 rounded-full", dotClass)} aria-hidden />
+            {liveLabel}
+          </span>
+          <span className="text-muted-foreground">{checkedLabel}</span>
+          {error ? <span className="text-destructive">{error}</span> : null}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void refresh("manual")}
+            disabled={status === "checking"}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+          >
+            <RefreshCw className={cn("size-3.5", status === "checking" && "animate-spin")} aria-hidden />
+            Refresh now
+          </button>
+          <button
+            type="button"
+            onClick={() => setAuto((current) => !current)}
+            aria-pressed={!auto}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+          >
+            {auto ? <Pause className="size-3.5" aria-hidden /> : <Play className="size-3.5" aria-hidden />}
+            {auto ? "Pause live" : "Resume live"}
+          </button>
+        </div>
       </div>
 
       <AnalyticsBriefModal

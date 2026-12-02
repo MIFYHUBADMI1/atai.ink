@@ -18,6 +18,13 @@ function render(summary = emptyProductSummary(30)) {
       endpoint="/api/businesses/biz_1/analytics?windowDays=30&compare=1"
       keysHref="/business/biz_1/settings"
       exportHref="/api/businesses/biz_1/analytics?format=csv"
+      businessName="Acme"
+      businessId="biz_1"
+      windows={[
+        { days: 7, href: "/business/biz_1/analytics?windowDays=7" },
+        { days: 30, href: "/business/biz_1/analytics?windowDays=30" },
+        { days: 90, href: "/business/biz_1/analytics?windowDays=90" },
+      ]}
     />,
   )
 }
@@ -26,11 +33,23 @@ describe("BusinessAnalyticsLive", () => {
   it("shows a live control bar and keeps the analytics view underneath", () => {
     const html = render()
 
-    expect(html).toContain("Live")
+    expect(html).toContain("Live · every 15s")
     expect(html).toContain("Refresh now")
     expect(html).toContain("Pause live")
-    expect(html).toContain("[Atai analytics] data received")
     expect(html).toContain("No visits recorded yet")
+  })
+
+  it("keeps the console detail out of the rendered page", () => {
+    expect(render()).not.toContain("[Atai analytics] data received")
+  })
+
+  it("renders the window switcher as links and marks the active window", () => {
+    const html = render()
+
+    expect(html).toContain('href="/business/biz_1/analytics?windowDays=7"')
+    expect(html).toContain('href="/business/biz_1/analytics?windowDays=30"')
+    expect(html).toContain('href="/business/biz_1/analytics?windowDays=90"')
+    expect(html).toContain('aria-current="page"')
   })
 
   it("never introduces a project-surface link", () => {

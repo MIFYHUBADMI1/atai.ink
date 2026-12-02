@@ -1,9 +1,9 @@
 import Link from "next/link"
-import { BarChart3, Download, KeyRound, TrendingUp } from "lucide-react"
+import { Download, Globe2, KeyRound, TrendingUp } from "lucide-react"
 
 import { BusinessAnalyticsLive } from "@/components/connected-business/business-analytics-live"
 import { NotConnected } from "@/components/connected-business/not-connected"
-import { Chip, PageHero } from "@/components/connected-business/page-ui"
+import { Chip } from "@/components/connected-business/page-ui"
 import { buttonVariants } from "@/components/ui/button"
 import { verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
 import { auditableSiteUrl, previewSiteUrl } from "@/lib/connected-business/site-url"
@@ -108,60 +108,49 @@ export default async function BusinessAnalyticsPage({
   const liveEndpoint = `/api/businesses/${business.id}/analytics?${liveParams.toString()}`
   const screenshotHref = `/api/businesses/${business.id}/site-preview`
 
-  return (
-    <div className="flex flex-col gap-6">
-      <PageHero
-        eyebrow="Analytics"
-        title={`What visitors do on ${hostname ?? business.name}`}
-        description="The whole journey in one place: acquisition, pages, clicks, revenue, funnels, retention and the sessions behind every number. Measured by the snippet or the SDK — never inferred from a third party."
-        meta={
-          <>
-            <Chip tone={summary.sessions > 0 ? "success" : "warning"}>
-              <BarChart3 className="size-3" aria-hidden />
-              {summary.sessions > 0 ? "Reporting" : "Not reporting yet"}
-            </Chip>
-            <Chip>Last {summary.windowDays} days</Chip>
-            {hostname ? <Chip tone="primary">{hostname}</Chip> : null}
-            {summary.sampled ? <Chip tone="warning">Sampled read</Chip> : null}
-          </>
-        }
-        actions={
-          <>
-            <Link href={`/business/${business.id}/growth`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-              <TrendingUp className="size-3.5" aria-hidden />
-              Growth
-            </Link>
-            <Link href={keysHref} className={buttonVariants({ variant: "outline", size: "sm" })}>
-              <KeyRound className="size-3.5" aria-hidden />
-              Browser key
-            </Link>
-            {summary.sessions > 0 ? (
-              <Link href={exportHref} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                <Download className="size-3.5" aria-hidden />
-                Export CSV
-              </Link>
-            ) : null}
-          </>
-        }
-      />
+  const windows = [7, 30, 90].map((days) => ({
+    days,
+    href: `/business/${business.id}/analytics?windowDays=${days}`,
+  }))
+  const siteLabel = hostname ?? business.name
 
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Window</span>
-        {[7, 30, 90].map((days) => (
-          <Link
-            key={days}
-            href={`/business/${business.id}/analytics?windowDays=${days}`}
-            aria-current={days === windowDays ? "page" : undefined}
-            className={
-              days === windowDays
-                ? "rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground"
-                : "rounded-full border border-border px-3 py-1 text-xs text-muted-foreground hover:text-foreground"
-            }
-          >
-            {days} days
+  return (
+    <div className="flex flex-col gap-5">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Analytics</h1>
+            <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 text-[11px] text-muted-foreground">
+              <Globe2 className="size-3 shrink-0" aria-hidden />
+              <span className="truncate">{siteLabel}</span>
+              <span aria-hidden>·</span>
+              <span className="whitespace-nowrap">Last {summary.windowDays} days</span>
+            </span>
+            {summary.sampled ? <Chip tone="warning">Sampled read</Chip> : null}
+            {summary.sessions === 0 ? <Chip tone="warning">Not reporting yet</Chip> : null}
+          </div>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
+            What visitors do on {siteLabel}: sessions, paths, clicks, revenue and the friction worth fixing.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href={`/business/${business.id}/growth`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <TrendingUp className="size-3.5" aria-hidden />
+            Growth
           </Link>
-        ))}
-      </div>
+          <Link href={keysHref} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <KeyRound className="size-3.5" aria-hidden />
+            Browser keys
+          </Link>
+          {summary.sessions > 0 ? (
+            <Link href={exportHref} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              <Download className="size-3.5" aria-hidden />
+              Export CSV
+            </Link>
+          ) : null}
+        </div>
+      </header>
 
       <BusinessAnalyticsLive
         initial={{ summary, comparison: comparison?.comparison ?? null, funnel, retention, timeline }}
@@ -173,6 +162,7 @@ export default async function BusinessAnalyticsPage({
         businessName={business.name}
         hostname={hostname}
         businessId={business.id}
+        windows={windows}
       />
     </div>
   )
