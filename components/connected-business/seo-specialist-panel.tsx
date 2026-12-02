@@ -23,11 +23,14 @@ import { Textarea } from "@/components/ui/textarea"
 import { compactChatHistory } from "@/lib/analytics/product/team-chat"
 import type { SeoBriefInput } from "@/lib/connected-business/seo-fix-brief"
 import {
+  SEO_SPECIALIST_ACTION_EVENT,
   SEO_SPECIALIST_CHAT_CREDITS,
   buildSeoSpecialistWorklogSteps,
+  parseSpecialistActions,
   seoSpecialistSnapshotLabel,
   seoSpecialistStarterQuestions,
   suggestionRequestFromReply,
+  type SeoSpecialistAction,
   type SeoSpecialistContext,
   type SeoSpecialistStarter,
   type SeoSpecialistWorklogStep,
@@ -242,7 +245,8 @@ export function SeoSpecialistPanelView(props: SeoSpecialistPanelViewProps) {
                 <p className="text-sm font-medium">{props.context ? "Ask about this item" : "Ask about this audit"}</p>
                 <p className="mt-1 text-xs leading-5 text-muted-foreground">
                   I read the same five-stage brief you can download: the crawl, the AI report, the diagnosis, the
-                  opportunities and the suggestion files. Every answer is grounded in that evidence.
+                  opportunities and the suggestion files. Ask me to open a stage, start a Stage 05 file or copy a
+                  fix — I can do it on this page for you.
                 </p>
               </div>
               <div className="flex flex-col gap-2">
@@ -419,6 +423,30 @@ export function SeoSpecialistProvider({
 
   const api = useMemo<SeoSpecialistApi>(() => ({ open: openContext }), [openContext])
 
+  /** A reply can command the page: switch stage, start a Stage 05 file, copy a
+   * snippet. The page performs it under the founder's own session. */
+  const runActions = useCallback((actions: SeoSpecialistAction[]) => {
+    if (!actions.length) return
+    let leavesPanel = false
+    for (const action of actions) {
+      if (action.type === "copy_fix") {
+        void navigator.clipboard
+          ?.writeText(action.text)
+          .then(() => toast.success("Fix copied — paste it into the code or the fix prompt."))
+          .catch(() => toast.error("The fix could not be copied."))
+        continue
+      }
+      window.dispatchEvent(new CustomEvent(SEO_SPECIALIST_ACTION_EVENT, { detail: action }))
+      leavesPanel = true
+      toast.success(
+        action.type === "create_suggestion"
+          ? "Writing the Stage 05 file — it appears under Suggestions."
+          : "Opened that stage in the audit.",
+      )
+    }
+    if (leavesPanel) setOpen(false)
+  }, [])
+
   const send = useCallback(
     async (text: string) => {
       const message = text.trim()
@@ -492,7 +520,11 @@ export function SeoSpecialistProvider({
               const now = Date.now()
               if (now - lastPaint < 60) return
               lastPaint = now
-              setMessages((prev) => prev.map((item) => (item.id === assistantId ? { ...item, content: reply } : item)))
+              setMessages((prev) =>
+                prev.map((item) =>
+                  item.id === assistantId ? { ...item, content: parseSpecialistActions(reply).text } : item,
+                ),
+              )
             }
             if (reader) {
               for (;;) {
@@ -515,8 +547,10 @@ export function SeoSpecialistProvider({
               throw new Error("The SEO Specialist returned an empty reply. You were not charged.")
             }
 
-            setMessages((prev) => prev.map((item) => (item.id === assistantId ? { ...item, content: reply } : item)))
+            const parsed = parseSpecialistActions(reply)
+            setMessages((prev) => prev.map((item) => (item.id === assistantId ? { ...item, content: parsed.text } : item)))
             setError(null)
+            runActions(parsed.actions)
             return
           } catch (e) {
             if (stopped.current) {
@@ -550,7 +584,7 @@ export function SeoSpecialistProvider({
         controller.current = null
       }
     },
-    [businessId, context, messages, sending],
+    [businessId, context, messages, sending, runActions],
   )
 
   const copyReply = useCallback((_id: string, content: string) => {

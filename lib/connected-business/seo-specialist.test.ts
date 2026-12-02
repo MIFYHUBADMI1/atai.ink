@@ -72,6 +72,11 @@ describe("buildSeoSpecialistGrounding", () => {
     expect(grounding.system).toContain("Snapshot (the five-stage audit brief):")
     expect(grounding.snapshot).toContain("Crawl scope and limits")
     expect(grounding.snapshot).toContain("Diagnosis metrics by group")
+    // The panel's action protocol: the specialist can command the page.
+    expect(grounding.system).toContain("atai-action")
+    expect(grounding.system).toContain('"type":"open_stage"')
+    expect(grounding.system).toContain("discover (run/read the audit)")
+    expect(grounding.system).toContain("only when the founder explicitly asks for a file")
   })
 
   it("says the audit is the context when nothing was clicked", () => {

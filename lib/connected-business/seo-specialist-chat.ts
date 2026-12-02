@@ -125,3 +125,58 @@ export function suggestionRequestFromReply(input: {
     request: `${header}Base it on this specialist answer, and rewrite it as a file an AI coding agent can follow:\n\n${clipped}`,
   }
 }
+
+export const SEO_SPECIALIST_ACTION_EVENT = "atai:seo-specialist:action"
+
+/**
+ * What the specialist may ask the page to do. Actions are emitted by the model
+ * as a fenced block, executed by the page the founder is already on, so every
+ * privileged call (a charged suggestion file) still runs under the founder's
+ * own session — the model never gets a credential of its own.
+ */
+export type SeoSpecialistAction =
+  | { type: "open_stage"; stage: "discover" | "understand" | "diagnose" | "opportunities" | "suggestions" }
+  | { type: "create_suggestion"; scope: "page" | "site"; pagePath?: string; request: string }
+  | { type: "copy_fix"; text: string }
+
+const ACTION_FENCE = /```atai-action[ \t]*\n([\s\S]*?)```/g
+const STAGES = new Set(["discover", "understand", "diagnose", "opportunities", "suggestions"])
+
+function toAction(value: unknown): SeoSpecialistAction | null {
+  if (!value || typeof value !== "object") return null
+  const raw = value as Record<string, unknown>
+  if (raw.type === "open_stage") {
+    return typeof raw.stage === "string" && STAGES.has(raw.stage)
+      ? { type: "open_stage", stage: raw.stage as Extract<SeoSpecialistAction, { type: "open_stage" }>["stage"] }
+      : null
+  }
+  if (raw.type === "create_suggestion") {
+    if (typeof raw.request !== "string" || !raw.request.trim()) return null
+    const scope = raw.scope === "page" ? "page" : "site"
+    const pagePath = typeof raw.pagePath === "string" && raw.pagePath.trim() ? raw.pagePath.trim() : undefined
+    return { type: "create_suggestion", scope, ...(pagePath ? { pagePath } : {}), request: raw.request.slice(0, 2_000) }
+  }
+  if (raw.type === "copy_fix") {
+    return typeof raw.text === "string" && raw.text.trim() ? { type: "copy_fix", text: raw.text.slice(0, 20_000) } : null
+  }
+  return null
+}
+
+/** Split the reply into what the founder reads and what the page executes. An
+ * unknown or malformed block is dropped, never rendered as raw JSON. */
+export function parseSpecialistActions(reply: string): { text: string; actions: SeoSpecialistAction[] } {
+  const actions: SeoSpecialistAction[] = []
+  const text = reply
+    .replace(ACTION_FENCE, (_match, body: string) => {
+      try {
+        const parsed = toAction(JSON.parse(body))
+        if (parsed) actions.push(parsed)
+      } catch {
+        // A half-written block is not an instruction.
+      }
+      return ""
+    })
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+  return { text, actions }
+}

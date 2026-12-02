@@ -30,6 +30,7 @@ import { Chip, SectionCard } from "@/components/connected-business/page-ui"
 import { type SeoPanelState } from "@/components/marketing/seo-audit-panel"
 import { SeoAnalysisPanel } from "@/components/connected-business/seo-analysis-panel"
 import { SeoSpecialistButton } from "@/components/connected-business/seo-specialist-panel"
+import { SEO_SPECIALIST_ACTION_EVENT, type SeoSpecialistAction } from "@/lib/connected-business/seo-specialist-chat"
 import { SeoBriefDownloadButton } from "@/components/connected-business/seo-brief-download"
 import { SeoBudgetDialog, type SeoBudgetCost, type SeoBudgetMode } from "@/components/connected-business/seo-budget-dialog"
 import { EngineTroublePanel } from "@/components/existing-business/engine-trouble-panel"
@@ -1240,6 +1241,8 @@ export function SeoConversionJourney({
     requestAnimationFrame(() => document.getElementById("seo-journey")?.scrollIntoView({ block: "start" }))
   }
 
+  const specialistActionRef = useRef<(action: SeoSpecialistAction) => void>(() => {})
+
   function goTo(id: SeoJourneyStageId): boolean {
     const access = seoStageAccess({ stages: journey.stages, active: current, completed, id })
     if (!access.selectable || id === current) return false
@@ -1320,6 +1323,17 @@ export function SeoConversionJourney({
     }
     window.addEventListener(SEO_JOURNEY_TARGET_EVENT, jump)
     return () => window.removeEventListener(SEO_JOURNEY_TARGET_EVENT, jump)
+  }, [])
+
+  // The SEO Specialist acts through the page it is docked on: it never holds a
+  // credential, it asks this component to move or to start a file.
+  useEffect(() => {
+    const run = (event: Event) => {
+      const action = (event as CustomEvent<SeoSpecialistAction>).detail
+      if (action) specialistActionRef.current(action)
+    }
+    window.addEventListener(SEO_SPECIALIST_ACTION_EVENT, run)
+    return () => window.removeEventListener(SEO_SPECIALIST_ACTION_EVENT, run)
   }, [])
 
   useEffect(() => {
@@ -1460,6 +1474,29 @@ export function SeoConversionJourney({
       toast.error("The suggestion request could not start.")
     } finally {
       setBusyRequest(null)
+    }
+  }
+
+  // Latest handlers for the panel's actions: the listener is registered once,
+  // so it reads these refs instead of closing over stale state.
+  specialistActionRef.current = (action: SeoSpecialistAction) => {
+    const reveal = () =>
+      requestAnimationFrame(() => {
+        document.getElementById("seo-journey")?.scrollIntoView({ behavior: "smooth", block: "start" })
+      })
+    if (action.type === "open_stage") {
+      if (goTo(action.stage)) reveal()
+      return
+    }
+    if (action.type === "create_suggestion") {
+      void requestSuggestion({
+        scope: action.scope,
+        ...(action.pagePath ? { pagePath: action.pagePath } : {}),
+        request: action.request,
+        key: `specialist-${Date.now()}`,
+      })
+      goTo("suggestions")
+      reveal()
     }
   }
 
