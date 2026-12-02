@@ -36,6 +36,8 @@ function renderPanel(overrides: Partial<Parameters<typeof AnalyticsTeamPanelView
       onSend={noop}
       onStop={noop}
       onNewChat={noop}
+      historyCount={0}
+      onOpenHistory={noop}
       onStarter={noop}
       onClose={noop}
       {...overrides}

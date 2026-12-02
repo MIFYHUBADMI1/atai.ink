@@ -19,6 +19,7 @@ import type { MirrorProject, BuildRun } from "@/lib/types/project"
 import type { BusinessDomainDoc } from "@/lib/types/business-intake"
 import type { SeoSuggestionDoc } from "@/lib/types/seo-suggestion"
 import type { CofounderConversationMongoDoc, PendingActionRecord } from "@/lib/cofounder/types"
+import type { AssistantConversationMongoDoc } from "@/lib/types/assistant-conversation"
 import type { CofounderModelTierDoc } from "@/lib/cofounder/models"
 import type { ProjectChatMongoDoc } from "@/lib/types/collab-chat"
 import type { CreditLedgerEntry, BuildAuthorization, PaymentRecord, SubscriptionRecord, EntitlementVersionRecord, PlanCatalogVersionRecord } from "@/lib/billing/billing-types"
@@ -388,6 +389,11 @@ export async function featureRequestInternalNotesCol() {
 
 export async function cofounderConversationsCol() {
   return (await getDbCached()).collection<CofounderConversationMongoDoc>("cofounder_conversations")
+}
+
+/** Saved transcripts for the in-page SEO Specialist and Analytics Team panels. */
+export async function assistantConversationsCol() {
+  return (await getDbCached()).collection<AssistantConversationMongoDoc>("assistant_conversations")
 }
 
 export async function cofounderPendingActionsCol() {
@@ -1084,11 +1090,17 @@ async function runEnsureIndexes(): Promise<void> {
   // efficient, ownership-scoped pending-action claims.
   const cofounderConversations = await cofounderConversationsCol()
   const cofounderPendingActions = await cofounderPendingActionsCol()
+  const assistantConversations = await assistantConversationsCol()
   const projectChats = await projectChatsCol()
   await batchedIndexCreation([
     cofounderConversations.createIndex({ id: 1 }, { unique: true, sparse: true, name: "cofounder_conversations_id_unique" }),
     cofounderConversations.createIndex({ userId: 1, updatedAt: -1 }),
     cofounderPendingActions.createIndex({ id: 1 }, { unique: true, name: "cofounder_pending_actions_id_unique" }),
+    assistantConversations.createIndex({ id: 1 }, { unique: true, name: "assistant_conversations_id_unique" }),
+    assistantConversations.createIndex(
+      { userId: 1, businessId: 1, kind: 1, updatedAt: -1 },
+      { name: "assistant_conversations_owner_business_kind" },
+    ),
     cofounderPendingActions.createIndex({ userId: 1, status: 1, createdAt: -1 }),
     cofounderPendingActions.createIndex({ conversationId: 1, status: 1 }),
     cofounderPendingActions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, sparse: true }),

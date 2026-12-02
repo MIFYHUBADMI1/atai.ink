@@ -14,6 +14,10 @@ const mocks = vi.hoisted(() => ({
   openRouterChatModel: vi.fn(),
   streamText: vi.fn(),
   getAvailableCredits: vi.fn(),
+  createConversation: vi.fn(),
+  getConversation: vi.fn(),
+  appendMessages: vi.fn(),
+  keepAlive: vi.fn(),
 }))
 
 vi.mock("@/lib/api/ai-protection", () => ({ withAiProtection: (_kind: string, fn: unknown) => fn }))
@@ -27,6 +31,12 @@ vi.mock("@/lib/connected-business/anchor", () => ({
 }))
 vi.mock("@/lib/analytics/product/service", () => ({ getProductAnalytics: mocks.analytics }))
 vi.mock("@/lib/billing/credit-service", () => ({ getAvailableCredits: mocks.getAvailableCredits }))
+vi.mock("@/lib/connected-business/assistant-conversations", () => ({
+  createAssistantConversation: mocks.createConversation,
+  getAssistantConversation: mocks.getConversation,
+  appendAssistantMessages: mocks.appendMessages,
+}))
+vi.mock("@/lib/server/keep-alive", () => ({ keepAlive: mocks.keepAlive }))
 vi.mock("@/lib/analysis/model", () => ({
   openRouterChatModel: mocks.openRouterChatModel,
   DEFAULT_FALLBACK_MODEL_ID: "fallback/free:free",
@@ -83,6 +93,9 @@ describe("POST /api/businesses/[businessId]/analytics/chat", () => {
     mocks.analytics.mockResolvedValue(summary)
     mocks.charge.mockResolvedValue({ ok: true, key: "analytics_chat_biz_1_msg_12345678", available: 500 })
     mocks.getAvailableCredits.mockResolvedValue(500)
+    mocks.createConversation.mockResolvedValue({ id: "ac_1" })
+    mocks.getConversation.mockResolvedValue({ id: "ac_1" })
+    mocks.appendMessages.mockResolvedValue(null)
     delete process.env.OPENROUTER_FREE_MODEL
     mocks.openRouterChatModel.mockImplementation((id: string) => ({ id }))
     mocks.streamText.mockReturnValue({
@@ -91,6 +104,37 @@ describe("POST /api/businesses/[businessId]/analytics/chat", () => {
         yield "on `Try again`."
       })(),
     })
+  })
+
+  it("hands the browser its conversation id and saves the prose that was read", async () => {
+    const response = await call({ messageId: "msg_saved_1", message: "Why the rage clicks?" })
+
+    expect(response.headers.get("x-assistant-conversation-id")).toBe("ac_1")
+    await response.text()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(mocks.appendMessages).toHaveBeenCalledTimes(1)
+    const saved = mocks.appendMessages.mock.calls[0][0]
+    expect(saved).toMatchObject({
+      id: "ac_1",
+      userId: "member_1",
+      businessId: "biz_1",
+      kind: "analytics_team",
+    })
+    expect(saved.messages[0]).toMatchObject({ role: "user", content: "Why the rage clicks?" })
+    expect(saved.messages[1]).toMatchObject({ role: "assistant", content: "Rage clicks on `Try again`." })
+  })
+
+  it("reuses the conversation the browser already has", async () => {
+    const response = await call({ conversationId: "ac_existing" })
+    expect(response.headers.get("x-assistant-conversation-id")).toBe("ac_1")
+    expect(mocks.getConversation).toHaveBeenCalledWith({
+      id: "ac_existing",
+      userId: "member_1",
+      businessId: "biz_1",
+      kind: "analytics_team",
+    })
+    expect(mocks.createConversation).not.toHaveBeenCalled()
   })
 
   it("refuses below 20 credits before reading events or calling the model", async () => {

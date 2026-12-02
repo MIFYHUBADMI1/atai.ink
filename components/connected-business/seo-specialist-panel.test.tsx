@@ -62,6 +62,8 @@ function render(overrides: Partial<React.ComponentProps<typeof SeoSpecialistPane
       onSend={() => {}}
       onStop={() => {}}
       onNewChat={() => {}}
+      historyCount={0}
+      onOpenHistory={() => {}}
       onStarter={() => {}}
       onCopyReply={() => {}}
       onApplyToSuggestions={() => {}}

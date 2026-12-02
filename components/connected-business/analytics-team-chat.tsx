@@ -1,9 +1,11 @@
 "use client"
 
-import { Bot, Copy, Plus, Sparkles, Square, X } from "lucide-react"
+import { Bot, Copy, History, Plus, Sparkles, Square, X } from "lucide-react"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
+import { AssistantHistoryDialog } from "@/components/connected-business/assistant-history-dialog"
+import { useAssistantConversations } from "@/components/connected-business/use-assistant-conversations"
 import { CofounderMarkdown } from "@/components/cofounder/markdown"
 import { CofounderWorklog } from "@/components/cofounder/cofounder-worklog"
 import { Button } from "@/components/ui/button"
@@ -45,6 +47,9 @@ export interface AnalyticsTeamPanelViewProps {
   onSend: () => void
   onStop: () => void
   onNewChat: () => void
+  /** Saved chats for this assistant — the count is shown on the History button. */
+  historyCount: number
+  onOpenHistory: () => void
   onStarter: (question: string) => void
   onClose: () => void
 }
@@ -161,6 +166,21 @@ export function AnalyticsTeamPanelView(props: AnalyticsTeamPanelViewProps) {
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={props.onOpenHistory}
+            className="h-7 px-2 text-xs"
+            aria-label="Open saved chats"
+          >
+            <History className="mr-1 size-3.5" aria-hidden />
+            <span className="hidden sm:inline">History</span>
+            {props.historyCount > 0 ? (
+              <span className="ml-1 rounded-full bg-muted px-1.5 text-[10px] font-semibold text-muted-foreground">
+                {props.historyCount}
+              </span>
+            ) : null}
+          </Button>
           <Button variant="ghost" size="sm" onClick={props.onNewChat} className="h-7 px-2 text-xs">
             <Plus className="mr-1 size-3.5" aria-hidden />
             New chat
@@ -295,6 +315,11 @@ export function AnalyticsTeamChat({
 }) {
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState<AnalyticsTeamMessage[]>([])
+  const [conversationId, setConversationId] = useState<string | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const savedChats = useAssistantConversations({ businessId, kind: "analytics_team" })
+  /** Restore the last transcript once per mount; reopening keeps the screen. */
+  const restored = useRef(false)
   const [draft, setDraft] = useState("")
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -317,6 +342,24 @@ export function AnalyticsTeamChat({
   )
 
   useEffect(() => () => controller.current?.abort(), [])
+
+  useEffect(() => {
+    if (!open || restored.current) return
+    restored.current = true
+    void (async () => {
+      const conversations = await savedChats.refresh()
+      const latest = conversations[0]
+      if (!latest) return
+      const conversation = await savedChats.load(latest.id)
+      if (!conversation?.messages.length) return
+      setMessages((current) =>
+        current.length > 0
+          ? current
+          : conversation.messages.map((message) => ({ id: message.id, role: message.role, content: message.content })),
+      )
+      setConversationId((current) => current ?? conversation.id)
+    })()
+  }, [open, savedChats])
 
   // The co-founder hands analysis questions over with ?askAnalytics=1, so the
   // drawer is already open when the founder lands on the page.
@@ -402,6 +445,7 @@ export function AnalyticsTeamChat({
                 messageId,
                 message,
                 windowDays: summary.windowDays,
+                ...(conversationId ? { conversationId } : {}),
                 history,
               }),
               signal: attemptController.signal,
@@ -430,6 +474,8 @@ export function AnalyticsTeamChat({
               )
             }
 
+            const returnedId = response.headers.get("x-assistant-conversation-id")
+            if (returnedId) setConversationId(returnedId)
             const reader = response.body?.getReader()
             const decoder = new TextDecoder()
             let reply = ""
@@ -470,6 +516,9 @@ export function AnalyticsTeamChat({
             const parsed = parseAnalyticsTeamActions(reply)
             setMessages((prev) => prev.map((item) => (item.id === assistantId ? { ...item, content: parsed.text } : item)))
             setError(null)
+            // The server saves the turn when the stream ends; a beat later the
+            // list has the new message count without a second read.
+            window.setTimeout(() => void savedChats.refresh(), 600)
             runActions(parsed.actions)
             return
           } catch (e) {
@@ -506,7 +555,7 @@ export function AnalyticsTeamChat({
         controller.current = null
       }
     },
-    [businessId, messages, sending, summary.windowDays, runActions],
+    [businessId, messages, sending, summary.windowDays, runActions, conversationId, savedChats],
   )
 
   return (
@@ -561,12 +610,60 @@ export function AnalyticsTeamChat({
               setMessages([])
               setDraft("")
               setError(null)
+              setConversationId(null)
+            }}
+            historyCount={savedChats.items.length}
+            onOpenHistory={() => {
+              setHistoryOpen(true)
+              void savedChats.refresh()
             }}
             onStarter={(question) => void send(question)}
             onClose={() => setOpen(false)}
           />
         </DialogContent>
       </Dialog>
+      <AssistantHistoryDialog
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        assistantName="Analytics Team"
+        items={savedChats.items}
+        loading={savedChats.loading}
+        error={savedChats.error}
+        activeId={conversationId}
+        onOpenChat={(id) => {
+          void (async () => {
+            const conversation = await savedChats.load(id)
+            if (!conversation) return
+            stopped.current = true
+            controller.current?.abort()
+            setConversationId(conversation.id)
+            setMessages(
+              conversation.messages.map((message) => ({ id: message.id, role: message.role, content: message.content })),
+            )
+            setDraft("")
+            setError(null)
+            setHistoryOpen(false)
+            setOpen(true)
+          })()
+        }}
+        onNewChat={() => {
+          setConversationId(null)
+          setMessages([])
+          setDraft("")
+          setError(null)
+        }}
+        onRename={(id, title) => savedChats.rename(id, title)}
+        onDelete={async (id) => {
+          const removed = await savedChats.remove(id)
+          if (removed && id === conversationId) {
+            setConversationId(null)
+            setMessages([])
+            setDraft("")
+            setError(null)
+          }
+          return removed
+        }}
+      />
     </>
   )
 }

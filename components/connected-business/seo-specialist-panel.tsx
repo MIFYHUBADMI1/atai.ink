@@ -1,6 +1,6 @@
 "use client"
 
-import { Bot, Copy, FileText, Plus, Sparkles, Square, X } from "lucide-react"
+import { Bot, Copy, FileText, History, Plus, Sparkles, Square, X } from "lucide-react"
 import {
   createContext,
   memo,
@@ -14,6 +14,8 @@ import {
 } from "react"
 import { toast } from "sonner"
 
+import { AssistantHistoryDialog } from "@/components/connected-business/assistant-history-dialog"
+import { useAssistantConversations } from "@/components/connected-business/use-assistant-conversations"
 import { CofounderMarkdown } from "@/components/cofounder/markdown"
 import { CofounderWorklog } from "@/components/cofounder/cofounder-worklog"
 import { SeoBriefDownloadButton } from "@/components/connected-business/seo-export-buttons"
@@ -66,6 +68,9 @@ export interface SeoSpecialistPanelViewProps {
   onSend: () => void
   onStop: () => void
   onNewChat: () => void
+  /** Saved chats for this assistant — the count is shown on the History button. */
+  historyCount: number
+  onOpenHistory: () => void
   onStarter: (question: string) => void
   onCopyReply: (id: string, content: string) => void
   onApplyToSuggestions: (id: string, content: string) => void
@@ -232,6 +237,21 @@ export function SeoSpecialistPanelView(props: SeoSpecialistPanelViewProps) {
           <span className="hidden rounded-full border border-border/80 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground sm:inline">
             {seoSpecialistSnapshotLabel(props.hostname, props.score)}
           </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={props.onOpenHistory}
+            className="h-7 px-2 text-xs"
+            aria-label="Open saved chats"
+          >
+            <History className="mr-1 size-3.5" aria-hidden />
+            <span className="hidden sm:inline">History</span>
+            {props.historyCount > 0 ? (
+              <span className="ml-1 rounded-full bg-muted px-1.5 text-[10px] font-semibold text-muted-foreground">
+                {props.historyCount}
+              </span>
+            ) : null}
+          </Button>
           <Button variant="ghost" size="sm" onClick={props.onNewChat} className="h-7 px-2 text-xs">
             <Plus className="mr-1 size-3.5" aria-hidden />
             New chat
@@ -440,6 +460,12 @@ export function SeoSpecialistProvider({
   const [open, setOpen] = useState(false)
   const [context, setContext] = useState<SeoSpecialistContext | null>(null)
   const [messages, setMessages] = useState<SeoSpecialistMessage[]>([])
+  const [conversationId, setConversationId] = useState<string | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const savedChats = useAssistantConversations({ businessId, kind: "seo_specialist" })
+  /** Restore the last transcript once per mount; a later open keeps what is
+   * on screen, because the founder may still be reading it. */
+  const restored = useRef(false)
   const [draft, setDraft] = useState("")
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -466,6 +492,25 @@ export function SeoSpecialistProvider({
   }, [])
 
   const api = useMemo<SeoSpecialistApi>(() => ({ open: openContext }), [openContext])
+
+  useEffect(() => {
+    if (!open || restored.current) return
+    restored.current = true
+    void (async () => {
+      const conversations = await savedChats.refresh()
+      const latest = conversations[0]
+      if (!latest) return
+      const conversation = await savedChats.load(latest.id)
+      if (!conversation?.messages.length) return
+      // A question typed while the restore was in flight wins.
+      setMessages((current) =>
+        current.length > 0
+          ? current
+          : conversation.messages.map((message) => ({ id: message.id, role: message.role, content: message.content })),
+      )
+      setConversationId((current) => current ?? conversation.id)
+    })()
+  }, [open, savedChats])
 
   /** A reply can command the page: switch stage, start a Stage 05 file, copy a
    * snippet. The page performs it under the founder's own session. */
@@ -570,6 +615,7 @@ export function SeoSpecialistProvider({
                 messageId,
                 message,
                 ...(activeContext ? { context: activeContext } : {}),
+                ...(conversationId ? { conversationId } : {}),
                 history,
               }),
               signal: attemptController.signal,
@@ -595,6 +641,9 @@ export function SeoSpecialistProvider({
               }
               throw new Error(body?.error?.message ?? `The SEO Specialist could not answer (${response.status}).`)
             }
+
+            const returnedId = response.headers.get("x-assistant-conversation-id")
+            if (returnedId) setConversationId(returnedId)
 
             const reader = response.body?.getReader()
             const decoder = new TextDecoder()
@@ -634,6 +683,9 @@ export function SeoSpecialistProvider({
             const parsed = parseSpecialistActions(reply)
             setMessages((prev) => prev.map((item) => (item.id === assistantId ? { ...item, content: parsed.text } : item)))
             setError(null)
+            // The server saves the turn when the stream ends; a beat later the
+            // list has the new message count without a second read.
+            window.setTimeout(() => void savedChats.refresh(), 600)
             runActions(parsed.actions)
             return
           } catch (e) {
@@ -668,7 +720,7 @@ export function SeoSpecialistProvider({
         controller.current = null
       }
     },
-    [businessId, context, messages, sending, runActions, pendingRerun, confirmRerun],
+    [businessId, context, messages, sending, runActions, pendingRerun, confirmRerun, conversationId, savedChats],
   )
 
   const copyReply = useCallback((_id: string, content: string) => {
@@ -747,6 +799,12 @@ export function SeoSpecialistProvider({
               setMessages([])
               setDraft("")
               setError(null)
+              setConversationId(null)
+            }}
+            historyCount={savedChats.items.length}
+            onOpenHistory={() => {
+              setHistoryOpen(true)
+              void savedChats.refresh()
             }}
             onStarter={(question) => void send(question)}
             onCopyReply={copyReply}
@@ -755,6 +813,48 @@ export function SeoSpecialistProvider({
           />
         </DialogContent>
       </Dialog>
+      <AssistantHistoryDialog
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        assistantName="SEO Specialist"
+        items={savedChats.items}
+        loading={savedChats.loading}
+        error={savedChats.error}
+        activeId={conversationId}
+        onOpenChat={(id) => {
+          void (async () => {
+            const conversation = await savedChats.load(id)
+            if (!conversation) return
+            stopped.current = true
+            controller.current?.abort()
+            setConversationId(conversation.id)
+            setMessages(
+              conversation.messages.map((message) => ({ id: message.id, role: message.role, content: message.content })),
+            )
+            setDraft("")
+            setError(null)
+            setHistoryOpen(false)
+            setOpen(true)
+          })()
+        }}
+        onNewChat={() => {
+          setConversationId(null)
+          setMessages([])
+          setDraft("")
+          setError(null)
+        }}
+        onRename={(id, title) => savedChats.rename(id, title)}
+        onDelete={async (id) => {
+          const removed = await savedChats.remove(id)
+          if (removed && id === conversationId) {
+            setConversationId(null)
+            setMessages([])
+            setDraft("")
+            setError(null)
+          }
+          return removed
+        }}
+      />
     </SeoSpecialistContextStore.Provider>
   )
 }

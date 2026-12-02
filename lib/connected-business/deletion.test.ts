@@ -25,6 +25,7 @@ vi.mock("@/lib/db/collections", async () => {
   const builderJobs = fakeCollection()
   const builderStates = fakeCollection()
   const seoSuggestions = fakeCollection()
+  const assistantConversations = fakeCollection()
   return {
     businessesCol: async () => businesses,
     connectedApplicationsCol: async () => applications,
@@ -38,6 +39,7 @@ vi.mock("@/lib/db/collections", async () => {
     builderDispatchJobsCol: async () => builderJobs,
     builderOAuthStatesCol: async () => builderStates,
     seoSuggestionsCol: async () => seoSuggestions,
+    assistantConversationsCol: async () => assistantConversations,
     __fakes: {
       businesses,
       applications,
@@ -51,6 +53,7 @@ vi.mock("@/lib/db/collections", async () => {
       builderJobs,
       builderStates,
       seoSuggestions,
+      assistantConversations,
     },
   }
 })
@@ -71,6 +74,7 @@ interface Fakes {
   builderJobs: { docs: Record<string, unknown>[] }
   builderStates: { docs: Record<string, unknown>[] }
   seoSuggestions: { docs: Record<string, unknown>[] }
+  assistantConversations: { docs: Record<string, unknown>[] }
 }
 
 const fakes = (db as unknown as { __fakes: Fakes }).__fakes
@@ -91,6 +95,7 @@ beforeEach(() => {
   fakes.builderJobs.docs.length = 0
   fakes.builderStates.docs.length = 0
   fakes.seoSuggestions.docs.length = 0
+  fakes.assistantConversations.docs.length = 0
   requireBusinessAccess.mockResolvedValue({ business: { id: "biz_1" }, role: "owner" })
   deleteBusiness.mockResolvedValue({ business: { id: "biz_1" }, releasedClaims: 1 })
   getProject.mockResolvedValue({ id: "proj_1", userId: "u1" })
@@ -131,6 +136,15 @@ describe("deleteConnectedBusiness", () => {
     await deleteConnectedBusiness({ businessId: "biz_1", actor: owner })
 
     expect(fakes.seoSuggestions.docs).toHaveLength(0)
+  })
+
+  it("removes saved assistant chats with the business", async () => {
+    fakes.businesses.docs.push({ id: "biz_1" })
+    fakes.assistantConversations.docs.push({ id: "ac_1", businessId: "biz_1" })
+
+    await deleteConnectedBusiness({ businessId: "biz_1", actor: owner })
+
+    expect(fakes.assistantConversations.docs).toHaveLength(0)
   })
 
   it("follows the legacy project and application pointers", async () => {

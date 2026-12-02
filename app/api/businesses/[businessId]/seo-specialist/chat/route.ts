@@ -13,6 +13,11 @@ import { getAvailableCredits } from "@/lib/billing/credit-service"
 import { actorOf, requireWorkspace } from "@/lib/business/http"
 import { getBusiness } from "@/lib/business/service"
 import { resolveBusinessAnchorProject, verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
+import {
+  appendAssistantMessages,
+  createAssistantConversation,
+  getAssistantConversation,
+} from "@/lib/connected-business/assistant-conversations"
 import { buildSeoJourney } from "@/lib/connected-business/seo-journey"
 import { buildSeoOptimizationReport } from "@/lib/connected-business/seo-optimization"
 import {
@@ -22,6 +27,7 @@ import {
   seoSpecialistChatFallbackModelId,
   seoSpecialistChatModelId,
 } from "@/lib/connected-business/seo-specialist"
+import { parseSpecialistActions } from "@/lib/connected-business/seo-specialist-chat"
 import { SEO_SPECIALIST_CHAT_CREDITS } from "@/lib/connected-business/seo-specialist-chat"
 import type { SeoBriefAudit } from "@/lib/connected-business/seo-fix-brief"
 import { buildIntakeView } from "@/lib/existing-business/view"
@@ -30,6 +36,7 @@ import { getLatestSeoAudit } from "@/lib/marketing/seo/service"
 import { emptyProductSummary } from "@/lib/analytics/product/summary"
 import { getProductAnalyticsReport } from "@/lib/analytics/product/service"
 import { listProjectDomains } from "@/lib/domain/service"
+import { keepAlive } from "@/lib/server/keep-alive"
 
 /**
  * POST /api/businesses/[businessId]/seo-specialist/chat — one SEO Specialist
@@ -65,6 +72,7 @@ const BodySchema = z
     message: z.string().min(1).max(4000),
     history: z.array(HistorySchema).max(20).optional(),
     context: ContextSchema.nullish(),
+    conversationId: z.string().min(4).max(80).optional(),
   })
   .strip()
 
@@ -82,8 +90,23 @@ interface ReplyStream {
   modelId: string
 }
 
-function streamFrom(iterator: AsyncIterator<string>, first: string, controller: AbortController): ReadableStream<Uint8Array> {
+function streamFrom(
+  iterator: AsyncIterator<string>,
+  first: string,
+  controller: AbortController,
+  onEnd: (text: string) => void,
+): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder()
+  // Every way the stream can end — done, provider error, founder pressing
+  // Stop — hands the text that actually reached the browser to `onEnd`, so the
+  // saved transcript matches what was read, not what was hoped for.
+  let text = first
+  let ended = false
+  const finish = () => {
+    if (ended) return
+    ended = true
+    onEnd(text)
+  }
   return new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(encoder.encode(first))
@@ -92,18 +115,24 @@ function streamFrom(iterator: AsyncIterator<string>, first: string, controller: 
       try {
         const next = await iterator.next()
         if (next.done) {
+          finish()
           controller.close()
           return
         }
-        if (next.value) controller.enqueue(encoder.encode(next.value))
+        if (next.value) {
+          text += next.value
+          controller.enqueue(encoder.encode(next.value))
+        }
       } catch (e) {
         logger.warn("seo.specialist", "stream ended early", {
           message: e instanceof Error ? e.message : String(e),
         })
+        finish()
         controller.close()
       }
     },
     cancel() {
+      finish()
       controller.abort()
       void iterator.return?.(undefined)
     },
@@ -114,6 +143,7 @@ async function openReply(input: {
   system: string
   messages: Array<{ role: "user" | "assistant"; content: string }>
   signal: AbortSignal
+  onEnd: (text: string) => void
 }): Promise<ReplyStream | null> {
   const primary = seoSpecialistChatModelId()
   const fallback = seoSpecialistChatFallbackModelId()
@@ -140,7 +170,7 @@ async function openReply(input: {
         logger.warn("seo.specialist", "empty first token", { model: modelId })
         continue
       }
-      return { modelId, body: streamFrom(iterator, first.value, controller) }
+      return { modelId, body: streamFrom(iterator, first.value, controller, input.onEnd) }
     } catch (e) {
       clearTimeout(firstTokenTimer)
       logger.warn("seo.specialist", "model attempt failed", {
@@ -297,7 +327,42 @@ async function post(req: NextRequest, context: { params: Promise<{ businessId: s
     const history = (parsed.data.history ?? []).map((item) => ({ role: item.role, content: item.content }))
     const messages = [...history, { role: "user" as const, content: parsed.data.message }]
 
-    const reply = await openReply({ system: grounding.system, messages, signal: req.signal })
+    // The conversation is created only once a model answered, so a failed
+    // attempt never leaves an empty chat in the founder's history.
+    const conversation = parsed.data.conversationId
+      ? (await getAssistantConversation({
+          id: parsed.data.conversationId,
+          userId: user.id,
+          businessId,
+          kind: "seo_specialist",
+        })) ??
+        (await createAssistantConversation({ userId: user.id, businessId, kind: "seo_specialist" }))
+      : await createAssistantConversation({ userId: user.id, businessId, kind: "seo_specialist" })
+
+    const askedAt = Date.now()
+    const reply = await openReply({
+      system: grounding.system,
+      messages,
+      signal: req.signal,
+      onEnd: (text) => {
+        // The transcript stores what the founder read: the action block is a
+        // command for the page, not something to replay in history.
+        const answer = parseSpecialistActions(text).text.trim()
+        if (!answer) return
+        keepAlive(
+          appendAssistantMessages({
+            id: conversation.id,
+            userId: user.id,
+            businessId,
+            kind: "seo_specialist",
+            messages: [
+              { id: parsed.data.messageId, role: "user", content: parsed.data.message, at: askedAt },
+              { id: `${parsed.data.messageId}_reply`, role: "assistant", content: answer, at: Date.now() },
+            ],
+          }),
+        )
+      },
+    })
     if (!reply) {
       await refundSeoSpecialistMessage({ userId: user.id, businessId, chargeKey })
       return fail(
@@ -313,6 +378,7 @@ async function post(req: NextRequest, context: { params: Promise<{ businessId: s
         "cache-control": "no-store, no-transform",
         "x-accel-buffering": "no",
         "x-seo-specialist-model": reply.modelId,
+        "x-assistant-conversation-id": conversation.id,
       },
     })
   } catch (e) {
