@@ -1289,7 +1289,16 @@ export function SeoConversionJourney({
     fetch(`/api/businesses/${businessId}/seo-suggestions/${selected}`, { headers: { accept: "application/json" } })
       .then(async (response) => {
         const body = (await response.json().catch(() => null)) as { data?: { suggestion?: SeoSuggestionDoc } } | null
-        if (!cancelled && response.ok && body?.data?.suggestion) setDetail(body.data.suggestion)
+        if (cancelled) return
+        if (response.ok && body?.data?.suggestion) {
+          setDetail(body.data.suggestion)
+          return
+        }
+        toast.error(
+          response.status === 404
+            ? "That suggestion file no longer exists. Reload the list and pick another."
+            : "The suggestion file could not be loaded.",
+        )
       })
       .catch(() => {
         if (!cancelled) toast.error("The suggestion file could not be loaded.")
@@ -1338,7 +1347,9 @@ export function SeoConversionJourney({
     } catch {
       toast.error("The suggestion request could not start.")
     } finally {
-      setBusyRequest(null)
+      // Only the request that set the spinner may clear it: a slower earlier
+      // request finishing must not make a newer one look idle.
+      setBusyRequest((current) => (current === input.key ? null : current))
     }
   }
 

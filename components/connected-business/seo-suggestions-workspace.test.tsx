@@ -101,6 +101,18 @@ describe("SeoSuggestionsWorkspace", () => {
     expect(html).toContain("max-h-[15rem]")
   })
 
+  it("shows an opening state instead of a false empty canvas while a file loads", () => {
+    const html = render({ detail: null })
+    expect(html).toContain("Opening the file…")
+    expect(html).not.toContain("No file open")
+  })
+
+  it("marks the clicked action busy so the button never looks dead", () => {
+    const html = render({ busyRequest: "homepage_seo" })
+    expect(html).toContain('aria-busy="true"')
+    expect(html).toContain("animate-spin")
+  })
+
   it("never names the model the specialist runs on", () => {
     const html = render()
     expect(html.toLowerCase()).not.toContain("ernie")

@@ -21,9 +21,10 @@ const STATUS_ICONS: Array<{ pattern: RegExp; tone: "success" | "danger" | "warni
 function withStatusBadge(children: ReactNode): ReactNode {
   const first = Array.isArray(children) ? children[0] : children
   if (typeof first !== "string") return children
-  const match = STATUS_ICONS.find((item) => item.pattern.test(first))
+  const trimmed = first.replace(/^\s+/, "")
+  const match = STATUS_ICONS.find((item) => item.pattern.test(trimmed))
   if (!match) return children
-  const rest = first.replace(match.pattern, "")
+  const rest = trimmed.replace(match.pattern, "")
   const tail = Array.isArray(children) ? children.slice(1) : []
   return (
     <>
@@ -45,7 +46,7 @@ function withStatusBadge(children: ReactNode): ReactNode {
 
 function isStatusCell(children: ReactNode): boolean {
   const first = Array.isArray(children) ? children[0] : children
-  if (typeof first === "string") return STATUS_ICONS.some((item) => item.pattern.test(first))
+  if (typeof first === "string") return STATUS_ICONS.some((item) => item.pattern.test(first.replace(/^\s+/, "")))
   if (isValidElement<{ children?: ReactNode }>(first)) return isStatusCell(first.props.children)
   return false
 }
@@ -152,11 +153,15 @@ export function MarkdownRenderer({
   // headings instead of leaking hash marks into the document.
   const markdown = useMemo(() => normalizeMarkdown(children), [children])
   const components = useMemo(() => componentsFor(variant), [variant])
-  return (
-    <div className={cn("min-w-0 break-words", className)}>
+  // A 6,000-token file is expensive to parse; a copy spinner or a scroll must
+  // not re-parse it. The element only changes when the text does.
+  const body = useMemo(
+    () => (
       <Markdown remarkPlugins={[remarkGfm]} components={components}>
         {markdown}
       </Markdown>
-    </div>
+    ),
+    [markdown, components],
   )
+  return <div className={cn("min-w-0 break-words", className)}>{body}</div>
 }

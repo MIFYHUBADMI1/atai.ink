@@ -62,7 +62,7 @@ async function post(req: Request, context: { params: Promise<{ businessId: strin
 
     // Every AI answer on the SEO surface is an SEO Specialist message: a flat
     // 20 credits, whatever the account's chat tier is.
-    const available = await getAvailableCredits(user.id).catch(() => 0)
+    const available = await getAvailableCredits(user.id)
     if (available < SEO_SPECIALIST_CHAT_CREDITS) {
       return failInsufficientCredits({
         required: SEO_SPECIALIST_CHAT_CREDITS,

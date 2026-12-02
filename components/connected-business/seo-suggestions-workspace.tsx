@@ -20,6 +20,7 @@ import { Chip } from "@/components/connected-business/page-ui"
 import { SeoSpecialistButton } from "@/components/connected-business/seo-specialist-panel"
 import { MarkdownRenderer } from "@/components/markdown-renderer"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { LoadingButton } from "@/components/ui/loading-button"
 import { formatTimestamp } from "@/lib/client/format"
 import { cn } from "@/lib/utils"
 import type { SeoSuggestionDoc, SeoSuggestionScope, SeoSuggestionSummary } from "@/lib/types/seo-suggestion"
@@ -172,6 +173,7 @@ export function SeoSuggestionsWorkspace({
           tab={tab}
           onTab={setTab}
           busy={busy}
+          busyKey={busyRequest}
           draft={draft}
           onClearDraft={onClearDraft}
           customRequest={customRequest}
@@ -190,10 +192,12 @@ export function SeoSuggestionsWorkspace({
             suggestions={suggestions}
             loading={suggestionsLoading}
             selected={selected}
+            detailLoading={Boolean(selected) && !detail && !busy}
             onSelect={onSelect}
           />
           <DocumentCanvas
             businessId={businessId}
+            selected={selected}
             detail={detail}
             busy={busy}
             kpis={kpis}
@@ -221,6 +225,7 @@ function ActionHub({
   tab,
   onTab,
   busy,
+  busyKey,
   draft,
   onClearDraft,
   customRequest,
@@ -231,6 +236,7 @@ function ActionHub({
   tab: "site" | "page"
   onTab: (tab: "site" | "page") => void
   busy: boolean
+  busyKey: string | null
   draft: { scope: SeoSuggestionScope; pagePath?: string; focus?: string; request: string } | null
   onClearDraft: () => void
   customRequest: string
@@ -291,6 +297,7 @@ function ActionHub({
                 title={action.label}
                 description={action.description}
                 disabled={busy}
+                pending={busyKey === action.id}
                 onClick={() =>
                   onRequest({
                     scope: index === 0 ? "site" : "focus",
@@ -311,6 +318,7 @@ function ActionHub({
                 title={page.path}
                 description="URL, title, content, crawl findings, search and analytics."
                 disabled={busy}
+                pending={busyKey === `page-${page.path}`}
                 onClick={() =>
                   onRequest({
                     scope: "page",
@@ -333,17 +341,17 @@ function ActionHub({
             <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-primary">Prepared request</p>
             <p className="mt-1 line-clamp-3 text-xs leading-5">{draft.request}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <Button
+              <LoadingButton
                 type="button"
                 size="sm"
+                loading={busy}
                 onClick={() =>
                   onRequest({ ...draft, key: `draft-${draft.scope}-${draft.pagePath ?? draft.focus ?? "site"}` })
                 }
-                disabled={busy}
               >
-                {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Wand2 className="size-3.5" aria-hidden />}
+                <Wand2 className="size-3.5" aria-hidden />
                 Generate
-              </Button>
+              </LoadingButton>
               <Button type="button" size="sm" variant="ghost" onClick={onClearDraft} disabled={busy}>
                 Cancel
               </Button>
@@ -368,20 +376,21 @@ function ActionHub({
             <span className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
               Cost: 20 credits
             </span>
-            <Button
+            <LoadingButton
               type="button"
               size="sm"
               className="h-7"
+              loading={busy}
               onClick={() => {
                 const request = customRequest.trim()
                 if (!request) return
                 onRequest({ scope: "custom", request, key: `custom-${request.slice(0, 40)}` })
               }}
-              disabled={busy || !customRequest.trim()}
+              disabled={!customRequest.trim()}
             >
-              {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Sparkles className="size-3.5" aria-hidden />}
+              <Sparkles className="size-3.5" aria-hidden />
               Generate
-            </Button>
+            </LoadingButton>
           </div>
         </div>
       </div>
@@ -395,6 +404,7 @@ function ActionCard({
   description,
   onClick,
   disabled,
+  pending,
   featured,
 }: {
   icon: ReactNode
@@ -402,13 +412,15 @@ function ActionCard({
   description: string
   onClick: () => void
   disabled?: boolean
+  pending?: boolean
   featured?: boolean
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      disabled={disabled}
+      disabled={disabled || pending}
+      aria-busy={pending || undefined}
       className={cn(
         "group flex min-w-0 items-start gap-2 rounded-lg border p-2.5 text-left transition-all",
         "border-border bg-background hover:border-foreground/20 hover:shadow-sm",
@@ -422,7 +434,7 @@ function ActionCard({
           featured && "border-violet-500/25 bg-violet-500/10 text-violet-600 dark:text-violet-300",
         )}
       >
-        {icon}
+        {pending ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : icon}
       </span>
       <span className="min-w-0">
         <span className="block truncate text-xs font-semibold tracking-tight">{title}</span>
@@ -436,11 +448,13 @@ function FileSwitcher({
   suggestions,
   loading,
   selected,
+  detailLoading,
   onSelect,
 }: {
   suggestions: SeoSuggestionSummary[]
   loading: boolean
   selected: string | null
+  detailLoading: boolean
   onSelect: (id: string) => void
 }) {
   return (
@@ -483,8 +497,14 @@ function FileSwitcher({
                   onClick={() => onSelect(suggestion.id)}
                   className="min-w-0 text-left"
                   aria-current={selected === suggestion.id ? "true" : undefined}
+                  aria-busy={detailLoading && selected === suggestion.id ? true : undefined}
                 >
-                  <span className="block truncate text-xs font-medium">{suggestion.title}</span>
+                  <span className="flex items-center gap-1.5 truncate text-xs font-medium">
+                    {detailLoading && selected === suggestion.id ? (
+                      <Loader2 className="size-3 shrink-0 animate-spin text-primary" aria-hidden />
+                    ) : null}
+                    <span className="truncate">{suggestion.title}</span>
+                  </span>
                   {scopeLabel(suggestion) === suggestion.title ? null : (
                     <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">
                       {scopeLabel(suggestion)}
@@ -567,18 +587,21 @@ function LoadingCanvas() {
 
 function DocumentCanvas({
   businessId,
+  selected,
   detail,
   busy,
   kpis,
   onRetry,
 }: {
   businessId: string
+  selected: string | null
   detail: SeoSuggestionDoc | null
   busy: boolean
   kpis: SuggestionKpis
   onRetry?: () => void
 }) {
   const [copied, setCopied] = useState(false)
+  const [copying, setCopying] = useState(false)
 
   if (busy) {
     return (
@@ -589,6 +612,21 @@ function DocumentCanvas({
   }
 
   if (!detail) {
+    if (selected) {
+      return (
+        <section
+          className="flex min-h-64 min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-6 py-10 text-center"
+          aria-busy="true"
+          aria-live="polite"
+        >
+          <Loader2 className="size-5 animate-spin text-primary" aria-hidden />
+          <p className="text-sm font-medium">Opening the file…</p>
+          <p className="max-w-sm text-xs leading-5 text-muted-foreground">
+            Loading the suggestion the specialist wrote for this business.
+          </p>
+        </section>
+      )
+    }
     return (
       <section className="flex min-h-64 min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border bg-card px-6 py-10 text-center">
         <FileText className="size-5 text-muted-foreground" aria-hidden />
@@ -603,7 +641,8 @@ function DocumentCanvas({
   const ready = detail.status === "completed" && Boolean(detail.content)
 
   async function copy() {
-    if (!detail?.content) return
+    if (!detail?.content || copying) return
+    setCopying(true)
     try {
       await navigator.clipboard.writeText(detail.content)
       setCopied(true)
@@ -611,6 +650,8 @@ function DocumentCanvas({
       window.setTimeout(() => setCopied(false), 1600)
     } catch {
       toast.error("The markdown could not be copied.")
+    } finally {
+      setCopying(false)
     }
   }
 
@@ -635,10 +676,18 @@ function DocumentCanvas({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => void copy()} disabled={!ready}>
+            <LoadingButton
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7"
+              loading={copying}
+              onClick={() => void copy()}
+              disabled={!ready}
+            >
               {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
               Copy markdown
-            </Button>
+            </LoadingButton>
             <Link
               href={`/api/businesses/${businessId}/seo-suggestions/${detail.id}?format=markdown`}
               className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-7")}
@@ -670,9 +719,9 @@ function DocumentCanvas({
               <span>{detail.error ?? "The suggestion file could not be generated."}</span>
             </p>
             {onRetry ? (
-              <Button type="button" size="sm" variant="outline" className="mt-2" onClick={onRetry}>
+              <LoadingButton type="button" size="sm" variant="outline" className="mt-2" loading={busy} onClick={onRetry}>
                 Try again
-              </Button>
+              </LoadingButton>
             ) : null}
           </div>
         ) : detail.status !== "completed" ? (
