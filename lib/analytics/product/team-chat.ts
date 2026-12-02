@@ -111,10 +111,13 @@ export function compactChatHistory(
 ): Array<{ role: "user" | "assistant"; content: string }> {
   const maxTurns = options.maxTurns ?? 8
   const assistantChars = options.assistantChars ?? 400
-  return messages
+  const trimmed = messages
     .filter((message) => message.content.trim().length > 0)
     .slice(-maxTurns)
-    .map((message) => {
+  // A window that starts on an assistant turn has lost its question; drop it
+  // so the provider never sees an answer with nothing to answer.
+  while (trimmed.length > 0 && trimmed[0].role === "assistant") trimmed.shift()
+  return trimmed.map((message) => {
       const text = message.content.trim()
       if (message.role === "user") return { role: message.role, content: text.slice(0, 1_000) }
       return {

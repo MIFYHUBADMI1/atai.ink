@@ -58,6 +58,19 @@ describe("compactChatHistory", () => {
     expect(history[2].content).toBe("And the exits?")
   })
 
+  it("never starts the window on an orphaned reply", () => {
+    const history = compactChatHistory(
+      [
+        { role: "user", content: "q1" },
+        { role: "assistant", content: "a1" },
+        { role: "user", content: "q2" },
+        { role: "assistant", content: "a2" },
+      ],
+      { maxTurns: 3 },
+    )
+    expect(history[0]).toEqual({ role: "user", content: "q2" })
+  })
+
   it("caps how many turns travel with the next question", () => {
     const many = Array.from({ length: 20 }, (_, index) => ({
       role: "user" as const,

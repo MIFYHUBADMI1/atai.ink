@@ -10,6 +10,7 @@ import { ANALYTICS_CHAT_CREDITS } from "@/lib/analytics/product/team-chat"
 import { getProductAnalytics } from "@/lib/analytics/product/service"
 import { requireUser } from "@/lib/auth/session"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
+import { getAvailableCredits } from "@/lib/billing/credit-service"
 import { actorOf, requireWorkspace } from "@/lib/business/http"
 import { getBusiness } from "@/lib/business/service"
 import { openRouterChatModel } from "@/lib/analysis/model"
@@ -35,6 +36,9 @@ import { logger } from "@/lib/logging/logger"
  * The system prompt carries only the PII-free brief and confidence read for
  * the requested window — no events and no identifiers reach the model.
  */
+
+/** How long the first token may take before the attempt is abandoned. */
+const FIRST_TOKEN_TIMEOUT_MS = 25_000
 
 export const runtime = "nodejs"
 export const maxDuration = 60
@@ -62,7 +66,11 @@ interface ReplyStream {
 
 /** Pump the provider iterator into the response, starting with the token that
  * already arrived (the caller awaited it so a failed call can be a real 502). */
-function streamFrom(iterator: AsyncIterator<string>, first: string): ReadableStream<Uint8Array> {
+function streamFrom(
+  iterator: AsyncIterator<string>,
+  first: string,
+  controller: AbortController,
+): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder()
   return new ReadableStream<Uint8Array>({
     start(controller) {
@@ -84,6 +92,7 @@ function streamFrom(iterator: AsyncIterator<string>, first: string): ReadableStr
       }
     },
     cancel() {
+      controller.abort()
       void iterator.return?.(undefined)
     },
   })
@@ -105,22 +114,32 @@ async function openReply(input: {
   const attempts = primary === fallback ? [primary] : [primary, fallback]
 
   for (const modelId of attempts) {
+    // The signal covers the whole generation so a founder who closes the
+    // drawer stops paying for tokens, but the timer guards only the wait for
+    // the first token — a slow reply is not a failed one.
+    const controller = new AbortController()
+    const onClientAbort = () => controller.abort()
+    input.signal.addEventListener("abort", onClientAbort, { once: true })
+    const firstTokenTimer = setTimeout(() => controller.abort(), FIRST_TOKEN_TIMEOUT_MS)
+
     try {
       const result = streamText({
         model: openRouterChatModel(modelId),
         system: input.system,
         messages: input.messages,
-        abortSignal: input.signal,
+        abortSignal: controller.signal,
         temperature: 0.3,
       })
       const iterator = result.textStream[Symbol.asyncIterator]()
       const first = await iterator.next()
+      clearTimeout(firstTokenTimer)
       if (first.done || !first.value) {
         logger.warn("analytics.team", "empty first token", { model: modelId })
         continue
       }
-      return { modelId, body: streamFrom(iterator, first.value) }
+      return { modelId, body: streamFrom(iterator, first.value, controller) }
     } catch (e) {
+      clearTimeout(firstTokenTimer)
       logger.warn("analytics.team", "model attempt failed", {
         model: modelId,
         message: e instanceof Error ? e.message : String(e),
@@ -153,13 +172,24 @@ async function post(req: NextRequest, context: { params: Promise<{ businessId: s
       getBusiness({ businessId, actor }),
     ])
 
+    // Refuse before the expensive read: a founder without 20 credits should
+    // not start a 20,000-event scan. The consume below re-checks atomically.
+    const available = await getAvailableCredits(user.id)
+    if (available < ANALYTICS_CHAT_CREDITS) {
+      return failInsufficientCredits({
+        required: ANALYTICS_CHAT_CREDITS,
+        available,
+        message: `The Analytics Team costs ${ANALYTICS_CHAT_CREDITS} credits per message. Top up to keep asking.`,
+        meta: { step: "analytics_team", perMessage: ANALYTICS_CHAT_CREDITS },
+      })
+    }
+
     const windowDays = parsed.data.windowDays ?? 30
-    const summary = await getProductAnalytics(project.id, windowDays, Date.now(), {})
-    const hostname =
-      (await verifiedHostnameForBusiness(businessId)) ||
-      project.intake?.website?.url ||
-      project.sourceUrl ||
-      null
+    const [summary, verifiedHost] = await Promise.all([
+      getProductAnalytics(project.id, windowDays, Date.now(), {}),
+      verifiedHostnameForBusiness(businessId),
+    ])
+    const hostname = verifiedHost || project.intake?.website?.url || project.sourceUrl || null
     const grounding = buildAnalyticsTeamGrounding({
       businessName: business.name,
       hostname,

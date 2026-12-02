@@ -1,7 +1,7 @@
 "use client"
 
 import { Bot, Copy, Plus, Sparkles, Square, X } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { CofounderMarkdown } from "@/components/cofounder/markdown"
@@ -43,17 +43,94 @@ export interface AnalyticsTeamPanelViewProps {
   onClose: () => void
 }
 
+const WORKLOG_LABELS = {
+  active: "The Analytics Team is reading the window",
+  slow: "Still reading — the window is large",
+  done: "Grounded in your telemetry",
+  idle: "Ask a follow-up any time",
+} as const
+
+/**
+ * Memoised so a streaming token re-renders only the reply being written —
+ * re-parsing the whole transcript's markdown on every token was the cost.
+ */
+const ChatMessageRow = memo(function ChatMessageRow({
+  message,
+  copied,
+  sending,
+  worklogSteps,
+  onCopy,
+}: {
+  message: AnalyticsTeamMessage
+  copied: boolean
+  sending: boolean
+  worklogSteps: AnalyticsWorklogStep[]
+  onCopy: (id: string, content: string) => void
+}) {
+  if (message.role === "user") {
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[88%] min-w-0 break-words rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-sm leading-6 text-primary-foreground">
+          {message.content}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="w-full min-w-0">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+          <Bot className="size-3 text-violet-500" aria-hidden />
+          Analytics Team
+        </p>
+        {message.content ? (
+          <button
+            type="button"
+            onClick={() => onCopy(message.id, message.content)}
+            className="inline-flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+            aria-label="Copy reply"
+          >
+            <Copy className="size-3" aria-hidden />
+            {copied ? "Copied" : "Copy"}
+          </button>
+        ) : null}
+      </div>
+      {message.content ? (
+        <CofounderMarkdown>{message.content}</CofounderMarkdown>
+      ) : (
+        <CofounderWorklog steps={worklogSteps} active={sending} labels={WORKLOG_LABELS} />
+      )}
+    </div>
+  )
+})
+
 /** The drawer body, kept presentational so its copy and chips are testable. */
 export function AnalyticsTeamPanelView(props: AnalyticsTeamPanelViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
 
   useEffect(() => {
     const node = scrollRef.current
-    if (node) node.scrollTo({ top: node.scrollHeight, behavior: "smooth" })
+    if (!node) return
+    // Follow the stream only while the founder is at the bottom — smooth
+    // scrolling on every token while they read history fights their scroll.
+    const distance = node.scrollHeight - node.scrollTop - node.clientHeight
+    if (distance > 160) return
+    node.scrollTo({ top: node.scrollHeight, behavior: "smooth" })
   }, [props.messages, props.sending])
 
-  async function copy(id: string, content: string) {
+  // Clearing the draft (send, or a restored message after a failure) must
+  // shrink the composer back to one line.
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = "auto"
+    el.style.height = `${Math.min(el.scrollHeight, 140)}px`
+  }, [props.draft])
+
+  const copy = useCallback(async (id: string, content: string) => {
     try {
       await navigator.clipboard.writeText(content)
       setCopiedId(id)
@@ -61,7 +138,7 @@ export function AnalyticsTeamPanelView(props: AnalyticsTeamPanelViewProps) {
     } catch {
       toast.error("The reply could not be copied.")
     }
-  }
+  }, [])
 
   return (
     <div className="flex h-full w-full min-w-0 flex-col">
@@ -113,49 +190,16 @@ export function AnalyticsTeamPanelView(props: AnalyticsTeamPanelViewProps) {
               </div>
             </div>
           ) : (
-            props.messages.map((message) =>
-              message.role === "user" ? (
-                <div key={message.id} className="flex justify-end">
-                  <div className="max-w-[88%] min-w-0 break-words rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-sm leading-6 text-primary-foreground">
-                    {message.content}
-                  </div>
-                </div>
-              ) : (
-                <div key={message.id} className="w-full min-w-0">
-                  <div className="mb-1 flex items-center justify-between gap-2">
-                    <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                      <Bot className="size-3 text-violet-500" aria-hidden />
-                      Analytics Team
-                    </p>
-                    {message.content ? (
-                      <button
-                        type="button"
-                        onClick={() => void copy(message.id, message.content)}
-                        className="inline-flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
-                        aria-label="Copy reply"
-                      >
-                        <Copy className="size-3" aria-hidden />
-                        {copiedId === message.id ? "Copied" : "Copy"}
-                      </button>
-                    ) : null}
-                  </div>
-                  {message.content ? (
-                    <CofounderMarkdown>{message.content}</CofounderMarkdown>
-                  ) : (
-                    <CofounderWorklog
-                      steps={props.worklogSteps}
-                      active={props.sending}
-                      labels={{
-                        active: "The Analytics Team is reading the window",
-                        slow: "Still reading — the window is large",
-                        done: "Grounded in your telemetry",
-                        idle: "Ask a follow-up any time",
-                      }}
-                    />
-                  )}
-                </div>
-              ),
-            )
+            props.messages.map((message) => (
+              <ChatMessageRow
+                key={message.id}
+                message={message}
+                copied={copiedId === message.id}
+                sending={props.sending}
+                worklogSteps={props.worklogSteps}
+                onCopy={copy}
+              />
+            ))
           )}
 
           {props.error ? (
@@ -172,6 +216,7 @@ export function AnalyticsTeamPanelView(props: AnalyticsTeamPanelViewProps) {
       <div className="border-t border-border px-3 py-3">
         <div className="flex items-end gap-2 rounded-2xl border border-border bg-background px-3 py-2 transition-[border-color,box-shadow] duration-200 focus-within:border-violet-500/50">
           <Textarea
+            ref={textareaRef}
             value={props.draft}
             onChange={(event) => props.onDraft(event.target.value)}
             onInput={(event) => {
@@ -240,6 +285,11 @@ export function AnalyticsTeamChat({
   const [error, setError] = useState<string | null>(null)
   const [worklogQuestion, setWorklogQuestion] = useState("")
   const controller = useRef<AbortController | null>(null)
+  /** Set when the founder presses Stop or closes the drawer, so an aborted
+   * request is not mistaken for a timeout worth retrying. */
+  const stopped = useRef(false)
+  /** Text received for the attempt in flight, so a Stop keeps what arrived. */
+  const streamed = useRef("")
   const starters = useMemo(() => analyticsStarterQuestions(summary), [summary])
   const worklogSteps = useMemo(
     () =>
@@ -270,6 +320,8 @@ export function AnalyticsTeamChat({
       // replies are trimmed, because the snapshot is re-read every turn.
       const history = compactChatHistory(messages.map((item) => ({ role: item.role, content: item.content })))
 
+      stopped.current = false
+      streamed.current = ""
       setMessages((prev) => [
         ...prev,
         { id: userId, role: "user", content: message },
@@ -280,15 +332,17 @@ export function AnalyticsTeamChat({
       setSending(true)
       setError(null)
 
-      const abort = new AbortController()
-      controller.current = abort
-
-      const dropAssistant = () =>
-        setMessages((prev) => prev.filter((item) => item.id !== assistantId))
+      const dropAssistant = () => setMessages((prev) => prev.filter((item) => item.id !== assistantId))
 
       try {
         for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-          if (abort.signal.aborted) return
+          if (stopped.current) return
+          // One controller per attempt: a watchdog abort must not poison the
+          // next attempt's signal.
+          const attemptController = new AbortController()
+          controller.current = attemptController
+          const watchdog = window.setTimeout(() => attemptController.abort(), 90_000)
+
           try {
             // A retry is a new attempt, so it carries its own message id: the
             // ledger keys on it, and reusing a refunded key would be deduped
@@ -303,7 +357,7 @@ export function AnalyticsTeamChat({
                 windowDays: summary.windowDays,
                 history,
               }),
-              signal: abort.signal,
+              signal: attemptController.signal,
             })
 
             if (!response.ok) {
@@ -332,14 +386,24 @@ export function AnalyticsTeamChat({
             const reader = response.body?.getReader()
             const decoder = new TextDecoder()
             let reply = ""
+            // Repaint at most ~16 times a second: every token re-parses the
+            // markdown of the growing reply, which is pure overhead.
+            let lastPaint = 0
+            const paint = () => {
+              const now = Date.now()
+              if (now - lastPaint < 60) return
+              lastPaint = now
+              setMessages((prev) =>
+                prev.map((item) => (item.id === assistantId ? { ...item, content: reply } : item)),
+              )
+            }
             if (reader) {
               for (;;) {
                 const { done, value } = await reader.read()
                 if (done) break
                 reply += decoder.decode(value, { stream: true })
-                setMessages((prev) =>
-                  prev.map((item) => (item.id === assistantId ? { ...item, content: reply } : item)),
-                )
+                streamed.current = reply
+                paint()
               }
             } else {
               reply = await response.text()
@@ -358,9 +422,19 @@ export function AnalyticsTeamChat({
             setError(null)
             return
           } catch (e) {
-            if (abort.signal.aborted) {
-              dropAssistant()
+            if (stopped.current) {
+              // Stopping after text arrived keeps the partial reply (it was
+              // paid for); stopping before any text leaves nothing behind.
+              if (!streamed.current.trim()) dropAssistant()
               return
+            }
+            if (attemptController.signal.aborted) {
+              if (attempt < MAX_ATTEMPTS) {
+                setError(`Timed out — retrying (${attempt + 1}/${MAX_ATTEMPTS})…`)
+                await wait(600 * attempt)
+                continue
+              }
+              throw new Error("The reply timed out. Try again — a failed attempt is refunded.")
             }
             if (attempt < MAX_ATTEMPTS) {
               setError(`Retrying (${attempt + 1}/${MAX_ATTEMPTS})…`)
@@ -368,6 +442,8 @@ export function AnalyticsTeamChat({
               continue
             }
             throw e
+          } finally {
+            window.clearTimeout(watchdog)
           }
         }
       } catch (e) {
@@ -393,7 +469,16 @@ export function AnalyticsTeamChat({
         Ask Analytics Team
       </button>
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) {
+            stopped.current = true
+            controller.current?.abort()
+          }
+          setOpen(next)
+        }}
+      >
         <DialogContent
           showCloseButton={false}
           className="flex h-[100dvh] max-h-[100dvh] w-full max-w-[calc(100%-0rem)] flex-col gap-0 overflow-x-hidden rounded-none p-0 sm:h-[80vh] sm:max-h-[80vh] sm:max-w-xl sm:rounded-2xl [&>*]:min-w-0"
@@ -414,8 +499,12 @@ export function AnalyticsTeamChat({
             worklogSteps={worklogSteps}
             onDraft={setDraft}
             onSend={() => void send(draft)}
-            onStop={() => controller.current?.abort()}
+            onStop={() => {
+              stopped.current = true
+              controller.current?.abort()
+            }}
             onNewChat={() => {
+              stopped.current = true
               controller.current?.abort()
               setMessages([])
               setDraft("")

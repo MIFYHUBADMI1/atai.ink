@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
   getAvailableCredits: vi.fn(),
@@ -67,6 +67,10 @@ describe("buildAnalyticsTeamGrounding", () => {
 })
 
 describe("analyticsChatModelId", () => {
+  afterEach(() => {
+    delete process.env.OPENROUTER_FREE_MODEL
+  })
+
   it("never sends the policy label to the provider", () => {
     delete process.env.OPENROUTER_FREE_MODEL
     expect(analyticsChatModelId()).not.toBe("openrouter/free")

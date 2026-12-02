@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   refund: vi.fn(),
   openRouterChatModel: vi.fn(),
   streamText: vi.fn(),
+  getAvailableCredits: vi.fn(),
 }))
 
 vi.mock("@/lib/api/ai-protection", () => ({ withAiProtection: (_kind: string, fn: unknown) => fn }))
@@ -25,6 +26,7 @@ vi.mock("@/lib/connected-business/anchor", () => ({
   verifiedHostnameForBusiness: mocks.hostname,
 }))
 vi.mock("@/lib/analytics/product/service", () => ({ getProductAnalytics: mocks.analytics }))
+vi.mock("@/lib/billing/credit-service", () => ({ getAvailableCredits: mocks.getAvailableCredits }))
 vi.mock("@/lib/analysis/model", () => ({
   openRouterChatModel: mocks.openRouterChatModel,
   DEFAULT_FALLBACK_MODEL_ID: "fallback/free:free",
@@ -65,6 +67,10 @@ const call = (body: Record<string, unknown> = {}) =>
   POST(request({ messageId: "msg_12345678", message: "Why the rage clicks?", windowDays: 30, ...body }) as never, context())
 
 describe("POST /api/businesses/[businessId]/analytics/chat", () => {
+  afterEach(() => {
+    delete process.env.OPENROUTER_FREE_MODEL
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.requireUser.mockResolvedValue({ id: "member_1", emailVerified: true })
@@ -76,6 +82,7 @@ describe("POST /api/businesses/[businessId]/analytics/chat", () => {
     mocks.getBusiness.mockResolvedValue({ id: "biz_1", name: "Study" })
     mocks.analytics.mockResolvedValue(summary)
     mocks.charge.mockResolvedValue({ ok: true, key: "analytics_chat_biz_1_msg_12345678", available: 500 })
+    mocks.getAvailableCredits.mockResolvedValue(500)
     delete process.env.OPENROUTER_FREE_MODEL
     mocks.openRouterChatModel.mockImplementation((id: string) => ({ id }))
     mocks.streamText.mockReturnValue({
@@ -86,7 +93,21 @@ describe("POST /api/businesses/[businessId]/analytics/chat", () => {
     })
   })
 
-  it("returns 402 below 20 credits and never calls the model", async () => {
+  it("refuses below 20 credits before reading events or calling the model", async () => {
+    mocks.getAvailableCredits.mockResolvedValue(12)
+
+    const response = await call()
+
+    expect(response.status).toBe(402)
+    const body = await response.json()
+    expect(body.error.code).toBe("INSUFFICIENT_CREDITS")
+    expect(body.error.meta).toMatchObject({ required: 20, available: 12 })
+    expect(mocks.analytics).not.toHaveBeenCalled()
+    expect(mocks.charge).not.toHaveBeenCalled()
+    expect(mocks.streamText).not.toHaveBeenCalled()
+  })
+
+  it("returns 402 when the ledger refuses the consume", async () => {
     mocks.charge.mockResolvedValue({ ok: false, key: null, available: 12 })
 
     const response = await call()
