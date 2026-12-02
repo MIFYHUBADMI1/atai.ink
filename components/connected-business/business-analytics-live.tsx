@@ -12,6 +12,7 @@ import type {
 import type { ProductSummary } from "@/lib/analytics/product/summary"
 
 import { sameValue } from "@/lib/store/reconcile"
+import { AnalyticsBriefButton, AnalyticsBriefPrompt, type AnalyticsBriefContext } from "./analytics-brief-prompt"
 import { BusinessAnalyticsView } from "./business-analytics"
 
 // The live bar re-renders every 15s for its clock; the report only re-renders
@@ -90,6 +91,8 @@ export function BusinessAnalyticsLive({
   exportHref,
   siteUrl,
   screenshotHref,
+  businessName,
+  hostname,
 }: {
   initial: BusinessAnalyticsLiveData
   endpoint: string
@@ -97,8 +100,17 @@ export function BusinessAnalyticsLive({
   exportHref: string
   siteUrl?: string | null
   screenshotHref?: string | null
+  businessName: string
+  hostname?: string | null
 }) {
   const [data, setData] = useState(initial)
+  const briefContext: AnalyticsBriefContext = {
+    scope: endpoint.split("?")[0],
+    businessName,
+    hostname: hostname ?? null,
+    summary: data.summary,
+    funnel: data.funnel,
+  }
   const [auto, setAuto] = useState(true)
   const [status, setStatus] = useState<"idle" | "checking" | "error">("idle")
   const [lastCheckedAt, setLastCheckedAt] = useState<number | null>(null)
@@ -212,11 +224,14 @@ export function BusinessAnalyticsLive({
         >
           {auto ? "Pause live" : "Resume live"}
         </button>
+        <AnalyticsBriefButton context={briefContext} />
         <span className="text-muted-foreground">
           Console: <code>[Atai analytics] data received</code>
         </span>
         {error ? <span className="text-destructive">{error}</span> : null}
       </div>
+
+      <AnalyticsBriefPrompt context={briefContext} />
 
       <AnalyticsReport
         summary={data.summary}

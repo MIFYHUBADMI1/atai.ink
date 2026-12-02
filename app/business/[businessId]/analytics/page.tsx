@@ -170,6 +170,8 @@ export default async function BusinessAnalyticsPage({
         exportHref={exportHref}
         siteUrl={previewSite}
         screenshotHref={previewSite ? screenshotHref : null}
+        businessName={business.name}
+        hostname={hostname}
       />
     </div>
   )
