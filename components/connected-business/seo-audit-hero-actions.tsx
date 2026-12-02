@@ -27,12 +27,12 @@ export function SeoAuditHeroActions({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+      {briefInput ? <SeoBriefDownloadButton input={briefInput} /> : null}
       <Button type="button" size="sm" onClick={focusAuditRunner}>
         <SearchCheck className="size-3.5" aria-hidden />
         {hasAudit ? "Re-run the audit" : "Run the audit"}
       </Button>
-      {briefInput ? <SeoBriefDownloadButton input={briefInput} /> : null}
     </div>
   )
 }

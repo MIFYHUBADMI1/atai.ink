@@ -120,6 +120,25 @@ describe("SEO & conversion audit page header", () => {
     expect(html).not.toContain("Download fix brief")
   })
 
+  it("reads as a workspace header, not a marketing hero", async () => {
+    const html = await render()
+
+    // The h1 is the site being audited, with one supporting line.
+    expect(html).toContain("<h1")
+    expect(html).toContain("study.atai.ink")
+    expect(html).toContain("Evidence-backed diagnosis, search opportunities, and execution plan.")
+    expect(html).not.toContain("Find what stops")
+    expect(html).not.toContain("from-primary/10")
+    // Metadata is quiet inline text, not bordered pills.
+    expect(html).toContain("1 page read")
+    expect(html).toContain("Analytics reporting")
+    expect(html).toContain("Full process · 1560 credits")
+    // The score is its own anchor and is named for assistive tech.
+    expect(html).toContain("SEO health")
+    expect(html).toContain("No score yet")
+    expect(html).toContain('aria-label="SEO score not measured yet"')
+  })
+
   it("re-labels the trigger and offers the brief once an analysis exists", async () => {
     mocks.getLatestSeoAudit.mockResolvedValue({
       id: "audit-1",
@@ -138,7 +157,11 @@ describe("SEO & conversion audit page header", () => {
 
     expect(html).toContain("Re-run the audit")
     expect(html).toContain("Download fix brief")
-    expect(html).toContain("SEO score 64/100")
+    expect(html).toContain('aria-label="SEO score 64/100"')
+    expect(html).toContain("64")
+    expect(html).toContain("/ 100")
+    // Secondary action first, primary action last, in one cluster.
+    expect(html.indexOf("Download fix brief")).toBeLessThan(html.indexOf("Re-run the audit"))
     expect(html).toContain("Full process · 1560 credits")
   })
 

@@ -1,11 +1,11 @@
-import { BarChart3, Globe, ScanText } from "lucide-react"
+import { BadgeCheck, Globe, ShieldAlert } from "lucide-react"
 
 import { NotConnected } from "@/components/connected-business/not-connected"
-import { Chip, PageHero } from "@/components/connected-business/page-ui"
 import { SeoAuditHeroActions } from "@/components/connected-business/seo-audit-hero-actions"
 import { SeoConversionJourney } from "@/components/connected-business/seo-journey"
 import type { SeoPanelState } from "@/components/marketing/seo-audit-panel"
 import { formatTimestamp } from "@/lib/client/format"
+import { cn } from "@/lib/utils"
 import type { SeoBriefInput } from "@/lib/connected-business/seo-fix-brief"
 import { verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
 import { businessPageContext } from "@/lib/connected-business/page-context"
@@ -135,6 +135,24 @@ export default async function BusinessSeoConversionAuditPage({
     auditReady: Boolean(site),
   })
 
+  const scoreValue =
+    seoLatest?.status === "completed" && seoLatest.auditScore?.value != null ? seoLatest.auditScore.value : null
+  const scoreDot =
+    scoreValue === null
+      ? "bg-muted-foreground/40"
+      : scoreValue >= 80
+        ? "bg-emerald-500"
+        : scoreValue >= 50
+          ? "bg-amber-500"
+          : "bg-red-500"
+  const scoreLabel = scoreValue === null ? "SEO score not measured yet" : `SEO score ${scoreValue}/100`
+  const metaItems = [
+    pagesRead > 0 ? `${pagesRead} page${pagesRead === 1 ? "" : "s"} read` : null,
+    assessment?.generatedAt ? `Assessed ${formatTimestamp(assessment.generatedAt)}` : null,
+    analytics.summary.sessions > 0 ? "Analytics reporting" : "Analytics not reporting yet",
+    seoEnabled && seoAffordability ? `Full process · ${seoAffordability.required} credits` : null,
+  ].filter((item): item is string => item !== null)
+
   const briefInput: SeoBriefInput | null =
     journey.analysis || journey.analysisRaw
       ? {
@@ -149,52 +167,73 @@ export default async function BusinessSeoConversionAuditPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHero
-        eyebrow="SEO & conversion audit"
-        title={`Find what stops ${hostname ?? "your site"} being found and chosen`}
-        description="A fresh examination, the business behind the website, the diagnosis, the opportunities and a co-founder plan in one connected journey. No ranking, traffic or conversion is invented."
-        meta={
-          <>
-            {hostname ? (
-              <Chip tone="primary">
-                <Globe className="size-3" aria-hidden />
-                <span className="break-all">{hostname}</span>
-              </Chip>
+      <header className="rounded-2xl border border-border/80 bg-card px-5 py-4 sm:px-6 sm:py-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-primary">
+                SEO &amp; conversion audit
+              </span>
+              <span className="size-1 rounded-full bg-border" aria-hidden />
+              {hostname ? (
+                <span className="inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                  <Globe className="size-3 shrink-0" aria-hidden />
+                  <span className="break-all font-mono">{hostname}</span>
+                </span>
+              ) : null}
+              {verified ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-emerald-700 dark:text-emerald-400">
+                  <BadgeCheck className="size-3" aria-hidden />
+                  Domain proved
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-amber-700 dark:text-amber-400">
+                  <ShieldAlert className="size-3" aria-hidden />
+                  Prove the domain to audit it
+                </span>
+              )}
+            </div>
+
+            <h1 className="mt-2 break-words text-2xl font-semibold tracking-tight">{hostname ?? "your site"}</h1>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">
+              Evidence-backed diagnosis, search opportunities, and execution plan.
+            </p>
+
+            {metaItems.length ? (
+              <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                {metaItems.map((item, index) => (
+                  <span key={item} className="inline-flex items-center gap-2">
+                    {index > 0 ? <span className="size-1 rounded-full bg-border" aria-hidden /> : null}
+                    {item}
+                  </span>
+                ))}
+              </div>
             ) : null}
-            {verified ? (
-              <Chip tone="success">Domain proved</Chip>
-            ) : (
-              <Chip tone="warning">Prove the domain to audit it</Chip>
-            )}
-            {pagesRead > 0 ? (
-              <Chip>
-                <ScanText className="size-3" aria-hidden />
-                {pagesRead} page{pagesRead === 1 ? "" : "s"} read
-              </Chip>
-            ) : null}
-            {assessment?.generatedAt ? <Chip>Assessment {formatTimestamp(assessment.generatedAt)}</Chip> : null}
-            {seoEnabled && seoAffordability ? <Chip>Full process · {seoAffordability.required} credits</Chip> : null}
-            {seoLatest?.status === "completed" && seoLatest.auditScore?.value != null ? (
-              <Chip
-                tone={
-                  seoLatest.auditScore.value >= 80
-                    ? "success"
-                    : seoLatest.auditScore.value >= 50
-                      ? "warning"
-                      : "danger"
-                }
-              >
-                SEO score {seoLatest.auditScore.value}/100
-              </Chip>
-            ) : null}
-            <Chip tone={analytics.summary.sessions > 0 ? "success" : "warning"}>
-              <BarChart3 className="size-3" aria-hidden />
-              {analytics.summary.sessions > 0 ? "Analytics reporting" : "Analytics not reporting yet"}
-            </Chip>
-          </>
-        }
-        actions={<SeoAuditHeroActions hasAudit={Boolean(seoLatest)} briefInput={briefInput} />}
-      />
+          </div>
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center lg:shrink-0 lg:flex-col lg:items-end">
+            <div
+              role="group"
+              aria-label={scoreLabel}
+              className="flex items-center gap-3 rounded-xl border border-border/80 bg-background/60 px-3 py-2"
+            >
+              <span className={cn("size-2.5 shrink-0 rounded-full", scoreDot)} aria-hidden />
+              <div className="min-w-0">
+                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">SEO health</p>
+                {scoreValue === null ? (
+                  <p className="text-sm leading-6 text-muted-foreground">No score yet</p>
+                ) : (
+                  <p className="text-xl font-semibold leading-none tabular-nums">
+                    {scoreValue}
+                    <span className="text-xs font-normal text-muted-foreground"> / 100</span>
+                  </p>
+                )}
+              </div>
+            </div>
+            <SeoAuditHeroActions hasAudit={Boolean(seoLatest)} briefInput={briefInput} />
+          </div>
+        </div>
+      </header>
 
       <SeoConversionJourney
         businessId={business.id}
