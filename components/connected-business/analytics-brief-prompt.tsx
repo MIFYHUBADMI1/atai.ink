@@ -1,6 +1,6 @@
 "use client"
 
-import { CalendarClock, Download, Sparkles } from "lucide-react"
+import { CalendarClock, Copy, Download, Sparkles } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -8,7 +8,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
@@ -20,6 +19,7 @@ import {
   analyticsIssues,
   buildAnalyticsFixBrief,
   type AnalyticsBriefInput,
+  type AnalyticsIssueKind,
 } from "@/lib/connected-business/analytics-fix-brief"
 import { recordBriefDismissed, recordBriefDownloaded } from "@/lib/connected-business/analytics-brief-prompt"
 
@@ -59,6 +59,33 @@ function briefInput(context: AnalyticsBriefContext, generatedAt: number): Analyt
   }
 }
 
+/** A pill colour per finding, so RAGE never looks like a scroll hint. */
+const ISSUE_BADGE_CLASS: Record<AnalyticsIssueKind, string> = {
+  rage_clicks: "bg-rose-500/12 text-rose-700 ring-rose-500/25 dark:text-rose-300",
+  dead_clicks: "bg-amber-500/12 text-amber-700 ring-amber-500/25 dark:text-amber-300",
+  high_exit: "bg-orange-500/12 text-orange-700 ring-orange-500/25 dark:text-orange-300",
+  funnel_dropoff: "bg-sky-500/12 text-sky-700 ring-sky-500/25 dark:text-sky-300",
+  form_dropoff: "bg-violet-500/12 text-violet-700 ring-violet-500/25 dark:text-violet-300",
+  shallow_scroll: "bg-slate-500/12 text-slate-600 ring-slate-500/25 dark:text-slate-300",
+  high_bounce: "bg-amber-500/12 text-amber-700 ring-amber-500/25 dark:text-amber-300",
+  low_conversion: "bg-emerald-500/12 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300",
+  weak_retention: "bg-sky-500/12 text-sky-700 ring-sky-500/25 dark:text-sky-300",
+}
+
+export function briefBadgeClass(kind: AnalyticsIssueKind): string {
+  return ISSUE_BADGE_CLASS[kind]
+}
+
+/** The one metadata line: site, window, sample and the confidence in it. */
+export function briefModalSubtitle(input: {
+  site: string
+  windowDays: number
+  sessions: number
+  confidenceLabel: string
+}): string {
+  return `${input.site} · ${input.windowDays}d window · ${input.sessions} ${input.sessions === 1 ? "visit" : "visits"} (${input.confidenceLabel})`
+}
+
 function saveBrief(context: AnalyticsBriefContext): void {
   const generatedAt = Date.now()
   const brief = buildAnalyticsFixBrief(briefInput(context, generatedAt))
@@ -86,17 +113,23 @@ export function AnalyticsBriefHeaderButton({
   issueCount: number
   onOpen: () => void
 }) {
+  const label = issueCount > 0 ? `${issueCount} issue${issueCount === 1 ? "" : "s"} found in this window` : "No issues found in this window"
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/60 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      title={issueCount > 0 ? `${issueCount} issue${issueCount === 1 ? "" : "s"} found in this window` : "No issues found in this window"}
+      title={label}
+      aria-label={`Download Fix Brief — ${label}`}
+      className="group relative inline-flex h-8 items-center gap-1.5 overflow-hidden rounded-full border border-primary/25 bg-gradient-to-r from-primary/10 via-background to-emerald-500/10 px-3 text-xs font-semibold text-foreground shadow-sm transition-all duration-300 hover:-translate-y-px hover:border-primary/45 hover:shadow-[0_10px_26px_-12px] hover:shadow-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <Download className="size-3" aria-hidden />
-      Download Fix Brief
-      <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-primary">
-        {issueCount} issue{issueCount === 1 ? "" : "s"}
+      <span
+        aria-hidden
+        className="brief-sheen pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-foreground/10 to-transparent"
+      />
+      <Sparkles className="brief-spark size-3.5 text-primary" aria-hidden />
+      <span className="relative">Download Fix Brief</span>
+      <span className="relative ml-0.5 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-primary-foreground">
+        {issueCount}
       </span>
     </button>
   )
@@ -134,62 +167,100 @@ export function AnalyticsBriefModal({
     }
   }
 
+  const subtitle = briefModalSubtitle({
+    site: siteLabel(context),
+    windowDays: context.summary.windowDays,
+    sessions: context.summary.sessions,
+    confidenceLabel: confidence.label,
+  })
+  const caveat = confidence.caveats.join(" ")
+  const remaining = Math.max(0, issues.length - top.length)
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(buildAnalyticsFixBrief(briefInput(context, Date.now())))
+      toast.success("Fix brief copied — paste it into your agent.")
+    } catch {
+      toast.error("The brief could not be copied.")
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="overflow-x-hidden duration-200 sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+          <DialogTitle className="flex items-center gap-2 text-base">
             <Sparkles className="size-4 text-primary" aria-hidden />
             {issueCount > 0
-              ? `${issueCount} friction point${issueCount === 1 ? "" : "s"} worth fixing`
+              ? `${issueCount} UX issue${issueCount === 1 ? "" : "s"} worth fixing`
               : "Your analytics fix brief"}
           </DialogTitle>
-          <DialogDescription>
-            {siteLabel(context)} · {confidence.headline} · {confidence.label.toLowerCase()}
-          </DialogDescription>
+          <DialogDescription className="tabular-nums">{subtitle}</DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-3">
-          <p className="text-sm leading-6 text-muted-foreground">
-            A brief written for your coding agent: the evidence, the page to open and the guardrails it must not
-            break. Built from this window, no credits.
-          </p>
-
-          {confidence.caveats.length > 0 ? (
-            <ul className="flex flex-col gap-1 rounded-lg border border-amber-500/25 bg-amber-500/5 p-3 text-xs leading-5 text-amber-700 dark:text-amber-300">
-              {confidence.caveats.map((caveat) => (
-                <li key={caveat}>{caveat}</li>
-              ))}
-            </ul>
+          {caveat ? (
+            <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs leading-5 text-muted-foreground">{caveat}</p>
           ) : null}
 
           {top.length > 0 ? (
-            <ul className="flex flex-col gap-1.5 text-sm text-foreground">
-              {top.map((issue) => (
-                <li key={`${issue.kind}-${issue.path}-${issue.title}`} className="flex min-w-0 items-start gap-2">
-                  <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary/70" aria-hidden />
-                  <span className="min-w-0 break-words">{issue.title}</span>
-                </li>
-              ))}
-              {issues.length > top.length ? (
-                <li className="pl-3.5 text-xs text-muted-foreground">and {issues.length - top.length} more in the file</li>
+            <div className="flex flex-col gap-2">
+              <ul className="flex flex-col gap-2">
+                {top.map((issue) => (
+                  <li
+                    key={`${issue.kind}-${issue.path}-${issue.title}`}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-background/40 px-3 py-2"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ${briefBadgeClass(issue.kind)}`}
+                      >
+                        {issue.badge}
+                      </span>
+                      <span className="min-w-0 truncate text-sm">
+                        <span className="font-medium">{issue.title}</span>
+                        <span className="ml-1.5 font-mono text-[11px] text-muted-foreground" title={issue.path}>
+                          {issue.path}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-xs font-semibold tabular-nums text-foreground">
+                      {issue.metric}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {remaining > 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  + {remaining} more issue{remaining === 1 ? "" : "s"} included in the brief
+                </p>
               ) : null}
-            </ul>
+            </div>
           ) : (
             <p className="text-sm text-muted-foreground">No actionable friction was found in this window.</p>
           )}
+
+          <p className="text-xs leading-5 text-muted-foreground">
+            A brief written for your coding agent: the evidence, the page to open and the guardrails it must not
+            break. Built from this window, no credits.
+          </p>
         </div>
 
-        <DialogFooter>
-          <Button variant="ghost" size="sm" onClick={close}>
+        <div className="flex flex-col-reverse gap-2 border-t border-border/70 pt-3 sm:flex-row sm:items-center sm:justify-between">
+          <Button variant="ghost" size="sm" onClick={close} className="justify-center">
             <CalendarClock className="mr-2 size-3.5" aria-hidden />
             Remind me next week
           </Button>
-          <Button size="sm" onClick={download}>
-            <Download className="mr-2 size-3.5" aria-hidden />
-            Download Fix Brief (.md)
-          </Button>
-        </DialogFooter>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => void copy()} aria-label="Copy fix brief" title="Copy fix brief">
+              <Copy className="size-3.5" aria-hidden />
+            </Button>
+            <Button size="sm" onClick={download} className="flex-1 sm:flex-none">
+              <Download className="mr-2 size-3.5" aria-hidden />
+              Download Fix Brief (.md)
+            </Button>
+          </div>
+        </div>
       </DialogContent>
     </Dialog>
   )

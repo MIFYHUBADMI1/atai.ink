@@ -1,4 +1,4 @@
-import { confidenceFor, confidenceView } from "@/lib/analytics/product/confidence"
+import { confidenceView } from "@/lib/analytics/product/confidence"
 import type { ProductFunnel, ProductRetention } from "@/lib/analytics/product/insights"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
 
@@ -29,6 +29,10 @@ export type AnalyticsIssueKind =
 
 export interface AnalyticsIssue {
   kind: AnalyticsIssueKind
+  /** Short pill label for the modal: RAGE, DEAD, EXIT, FUNNEL, FORM, SCROLL, BOUNCE, GOAL, RETURN. */
+  badge: string
+  /** The number the modal shows on the right, e.g. "7×" or "20%". */
+  metric: string
   /** The page the agent should open first. */
   path: string
   title: string
@@ -69,6 +73,47 @@ const RETENTION_MIN_USERS = 10
 const RETENTION_MAX_RATE = 0.2
 const MAX_ISSUES = 8
 
+/**
+ * The order a founder should read the list in: a button that ignores presses
+ * hurts every visitor who meets it, a page that ends visits hurts their walk
+ * through the product, and a short read on a marketing page is the softest
+ * signal of the four. Within a tier the busier finding wins.
+ */
+const ISSUE_TIERS: Record<AnalyticsIssueKind, number> = {
+  rage_clicks: 1,
+  dead_clicks: 2,
+  high_exit: 3,
+  funnel_dropoff: 3,
+  form_dropoff: 4,
+  high_bounce: 4,
+  low_conversion: 4,
+  weak_retention: 4,
+  shallow_scroll: 5,
+}
+
+/**
+ * Auth and utility routes fit a single screen, so "read 0% of the way down"
+ * is the page working, not a finding. Ranking those first buried the rage
+ * clicks that actually cost visits.
+ */
+const NON_SCROLL_PATHS: RegExp[] = [
+  /^\/login(\/|$)/,
+  /^\/register(\/|$)/,
+  /^\/signin(\/|$)/,
+  /^\/sign-in(\/|$)/,
+  /^\/signup(\/|$)/,
+  /^\/sign-up(\/|$)/,
+  /^\/auth(\/|$)/,
+  /^\/reset-password(\/|$)/,
+  /^\/forgot-password(\/|$)/,
+  /^\/verify-email(\/|$)/,
+]
+
+export function isUtilityPath(path: string): boolean {
+  const clean = path.split("?")[0].trim().toLowerCase()
+  return NON_SCROLL_PATHS.some((pattern) => pattern.test(clean))
+}
+
 function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`
 }
@@ -94,6 +139,8 @@ export function analyticsIssues({ summary, funnel, retention }: AnalyticsIssueIn
     if (target.count <= 0) continue
     issues.push({
       kind: "rage_clicks",
+      badge: "RAGE",
+      metric: `${target.count}×`,
       path: target.path,
       title: `Rage clicks on ${quote(target.label)}`,
       evidence: `${plural(target.count, "rage click")} on ${target.label} at ${target.path} in the last ${days} days.`,
@@ -108,6 +155,8 @@ export function analyticsIssues({ summary, funnel, retention }: AnalyticsIssueIn
     if (target.count <= 0) continue
     issues.push({
       kind: "dead_clicks",
+      badge: "DEAD",
+      metric: `${target.count}×`,
       path: target.path,
       title: `Dead clicks on ${quote(target.label)}`,
       evidence: `${plural(target.count, "dead click")} on ${target.label} at ${target.path} in the last ${days} days.`,
@@ -124,6 +173,8 @@ export function analyticsIssues({ summary, funnel, retention }: AnalyticsIssueIn
     if (rate < EXIT_MIN_RATE) continue
     issues.push({
       kind: "high_exit",
+      badge: "EXIT",
+      metric: percent(rate),
       path: page.path,
       title: `${quote(page.path)} ends too many visits`,
       evidence: `${plural(page.exits, "session")} ended here — ${percent(rate)} of its ${plural(page.views, "view")}.`,
@@ -141,6 +192,8 @@ export function analyticsIssues({ summary, funnel, retention }: AnalyticsIssueIn
     if (step.dropOffRate < FUNNEL_MIN_DROP) continue
     issues.push({
       kind: "funnel_dropoff",
+      badge: "FUNNEL",
+      metric: percent(step.dropOffRate),
       path: funnel.steps[0]?.label || "/",
       title: `Visitors drop between ${quote(previous.label)} and ${quote(step.label)}`,
       evidence: `${plural(step.dropped, "session")} of ${previous.reached} (${percent(step.dropOffRate)}) did not reach ${quote(step.label)}.`,
@@ -155,6 +208,8 @@ export function analyticsIssues({ summary, funnel, retention }: AnalyticsIssueIn
     if (form.completionRate > FORM_MAX_COMPLETION) continue
     issues.push({
       kind: "form_dropoff",
+      badge: "FORM",
+      metric: percent(1 - form.completionRate),
       path: "/",
       title: `Form ${quote(form.id)} loses most of the people who start it`,
       evidence: `${plural(form.started, "start")} → ${form.submitted} submitted (${percent(form.completionRate)}); ${plural(form.abandoned, "abandon")}${form.errors > 0 ? ` and ${plural(form.errors, "error")}` : ""}.`,
@@ -168,8 +223,11 @@ export function analyticsIssues({ summary, funnel, retention }: AnalyticsIssueIn
   for (const page of summary.scroll.byPage) {
     if (page.samples < SCROLL_MIN_SAMPLES) continue
     if (page.averageDepth > SCROLL_MAX_DEPTH) continue
+    if (isUtilityPath(page.path)) continue
     issues.push({
       kind: "shallow_scroll",
+      badge: "SCROLL",
+      metric: percent(page.averageDepth),
       path: page.path,
       title: `${quote(page.path)} is read only ${percent(page.averageDepth)} of the way down`,
       evidence: `${plural(page.samples, "scroll sample")} averaged ${percent(page.averageDepth)} depth on this page.`,
@@ -183,6 +241,8 @@ export function analyticsIssues({ summary, funnel, retention }: AnalyticsIssueIn
   if (summary.sessions >= BOUNCE_MIN_SESSIONS && summary.bounceRate >= BOUNCE_MIN_RATE) {
     issues.push({
       kind: "high_bounce",
+      badge: "BOUNCE",
+      metric: percent(summary.bounceRate),
       path: "/",
       title: "Most visits end on the first page",
       evidence: `${percent(summary.bounceRate)} of ${plural(summary.sessions, "session")} left after a single page view.`,
@@ -201,6 +261,8 @@ export function analyticsIssues({ summary, funnel, retention }: AnalyticsIssueIn
   ) {
     issues.push({
       kind: "low_conversion",
+      badge: "GOAL",
+      metric: percent(summary.conversionRate),
       path: "/",
       title: "Visitors rarely reach a conversion",
       evidence: `${summary.uniqueConverters} of ${plural(summary.visitors, "visitor")} converted (${percent(summary.conversionRate)}) across ${plural(summary.sessions, "session")}.`,
@@ -219,6 +281,8 @@ export function analyticsIssues({ summary, funnel, retention }: AnalyticsIssueIn
     if (rate < RETENTION_MAX_RATE) {
       issues.push({
         kind: "weak_retention",
+        badge: "RETURN",
+        metric: percent(rate),
         path: "/",
         title: "Few visitors come back",
         evidence: `${cohort.retained[1]} of ${cohort.users} visitors from the ${cohort.cohort} cohort returned in the next ${retention?.unit ?? "period"}.`,
@@ -230,18 +294,14 @@ export function analyticsIssues({ summary, funnel, retention }: AnalyticsIssueIn
     }
   }
 
-  // A reliable window is read for funnel and exit loss; an early one for the
-  // friction a single visitor can still produce. The boost is a nudge, not a
-  // different set of issues.
-  const level = confidenceFor(summary.sessions)
-  const priority = (issue: AnalyticsIssue): number => {
-    if (level === "reliable" && (issue.kind === "funnel_dropoff" || issue.kind === "high_exit")) return issue.weight * 1.5
-    if (level === "early" && (issue.kind === "rage_clicks" || issue.kind === "dead_clicks")) return issue.weight * 1.5
-    return issue.weight
-  }
-
   return issues
-    .sort((a, b) => priority(b) - priority(a) || b.weight - a.weight || a.path.localeCompare(b.path))
+    .sort(
+      (a, b) =>
+        ISSUE_TIERS[a.kind] - ISSUE_TIERS[b.kind] ||
+        b.weight - a.weight ||
+        a.path.localeCompare(b.path) ||
+        a.title.localeCompare(b.title),
+    )
     .slice(0, MAX_ISSUES)
 }
 

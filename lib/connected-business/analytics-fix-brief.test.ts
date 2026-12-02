@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest"
 import type { ProductFunnel, ProductRetention } from "@/lib/analytics/product/insights"
 import { emptyProductSummary, type ProductSummary } from "@/lib/analytics/product/summary"
 
-import { analyticsFixBriefFilename, analyticsIssues, buildAnalyticsFixBrief } from "./analytics-fix-brief"
+import {
+  analyticsFixBriefFilename,
+  analyticsIssues,
+  buildAnalyticsFixBrief,
+  isUtilityPath,
+} from "./analytics-fix-brief"
 
 function summaryWith(overrides: Partial<ProductSummary> = {}): ProductSummary {
   const base = emptyProductSummary(30)
@@ -97,7 +102,7 @@ describe("analyticsIssues", () => {
     expect(analyticsIssues({ summary: summaryWith(), funnel: thin })).toEqual([])
   })
 
-  it("orders by the traffic each issue touches", () => {
+  it("ranks a retry loop above a dead click with more presses", () => {
     const summary = summaryWith({
       engagement: {
         ...emptyProductSummary(30).engagement,
@@ -109,10 +114,14 @@ describe("analyticsIssues", () => {
       topPages: [{ path: "/pricing", views: 10, visitors: 8, exits: 5 }],
     })
 
-    const kinds = analyticsIssues({ summary, funnel: quietFunnel }).map((issue) => issue.kind)
-    expect(kinds[0]).toBe("dead_clicks")
-    expect(kinds).toContain("rage_clicks")
+    const issues = analyticsIssues({ summary, funnel: quietFunnel })
+    const kinds = issues.map((issue) => issue.kind)
+    // Rage clicks are the strongest pain signal even with fewer presses.
+    expect(kinds[0]).toBe("rage_clicks")
+    expect(kinds[1]).toBe("dead_clicks")
     expect(kinds).toContain("high_exit")
+    expect(issues[0].badge).toBe("RAGE")
+    expect(issues[0].metric).toBe("2×")
   })
 })
 
@@ -320,7 +329,7 @@ describe("sample confidence in the brief", () => {
     expect(confidence).toBeLessThan(brief.indexOf("## What the data says"))
   })
 
-  it("puts the funnel and exit issues first in a reliable window", () => {
+  it("keeps dead clicks above exit loss even in a reliable window", () => {
     const summary = summaryWith({
       sessions: 400,
       engagement: {
@@ -341,6 +350,65 @@ describe("sample confidence in the brief", () => {
     }
 
     const kinds = analyticsIssues({ summary, funnel }).map((issue) => issue.kind)
-    expect(kinds[0]).toBe("high_exit")
+    // The tiers are the policy now: dead clicks outrank an exit leak, and the
+    // exit leak still outranks nothing at all.
+    expect(kinds[0]).toBe("dead_clicks")
+    expect(kinds).toContain("high_exit")
+  })
+
+  it("never calls a 0% scroll on an auth page a finding", () => {
+    const summary = summaryWith({
+      scroll: {
+        samples: 12,
+        averageDepth: 0.5,
+        p50Depth: 0.5,
+        p90Depth: 0.9,
+        byPage: [
+          { path: "/login", samples: 5, averageDepth: 0 },
+          { path: "/register", samples: 4, averageDepth: 0.02 },
+          { path: "/auth/callback", samples: 3, averageDepth: 0 },
+          { path: "/reset-password", samples: 3, averageDepth: 0.1 },
+          { path: "/pricing", samples: 6, averageDepth: 0.2 },
+        ],
+      },
+    })
+
+    const issues = analyticsIssues({ summary, funnel: quietFunnel })
+    const scrollPaths = issues.filter((issue) => issue.kind === "shallow_scroll").map((issue) => issue.path)
+
+    expect(scrollPaths).toEqual(["/pricing"])
+    expect(isUtilityPath("/login")).toBe(true)
+    expect(isUtilityPath("/register?next=/pricing")).toBe(true)
+    expect(isUtilityPath("/auth/github")).toBe(true)
+    expect(isUtilityPath("/pricing")).toBe(false)
+  })
+
+  it("puts a shallow marketing-page read last, behind the real friction", () => {
+    const summary = summaryWith({
+      engagement: {
+        ...emptyProductSummary(30).engagement,
+        rageClicks: 7,
+        topRageTargets: [{ label: "Try again", path: "/troubleshooting/layout-breaks-on-mobile", count: 7 }],
+      },
+      scroll: {
+        samples: 10,
+        averageDepth: 0.3,
+        p50Depth: 0.3,
+        p90Depth: 0.6,
+        byPage: [{ path: "/", samples: 8, averageDepth: 0.05 }],
+      },
+      topPages: [{ path: "/courses/1", views: 10, visitors: 8, exits: 5 }],
+    })
+
+    const issues = analyticsIssues({ summary, funnel: quietFunnel })
+    const kinds = issues.map((issue) => issue.kind)
+
+    expect(kinds[0]).toBe("rage_clicks")
+    expect(kinds.indexOf("high_exit")).toBeLessThan(kinds.indexOf("shallow_scroll"))
+    expect(issues[0].path).toBe("/troubleshooting/layout-breaks-on-mobile")
+    expect(issues[0].metric).toBe("7×")
+    const scroll = issues.find((issue) => issue.kind === "shallow_scroll")
+    expect(scroll?.badge).toBe("SCROLL")
+    expect(scroll?.metric).toBe("5%")
   })
 })

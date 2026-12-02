@@ -2630,3 +2630,53 @@ html.heavy-mode-active>body>* {
     filter: none;
   }
 }
+
+/* The fix-brief button earns attention without shouting: a slow sheen sweeps
+   it every few seconds and the sparkle ticks once, then rests. */
+@keyframes brief-sheen {
+  0% {
+    transform: translateX(-140%) skewX(-14deg);
+    opacity: 0;
+  }
+
+  8% {
+    opacity: 1;
+  }
+
+  60%,
+  100% {
+    transform: translateX(420%) skewX(-14deg);
+    opacity: 0;
+  }
+}
+
+.brief-sheen {
+  animation: brief-sheen 4.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes brief-spark {
+  0%,
+  82%,
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+
+  88% {
+    transform: rotate(16deg) scale(1.18);
+  }
+
+  94% {
+    transform: rotate(-8deg) scale(1.06);
+  }
+}
+
+.brief-spark {
+  animation: brief-spark 4.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brief-sheen,
+  .brief-spark {
+    animation: none !important;
+  }
+}
