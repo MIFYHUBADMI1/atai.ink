@@ -8,6 +8,8 @@ vi.mock("@/lib/billing/credit-service", () => ({
 
 import { emptyProductSummary } from "@/lib/analytics/product/summary"
 import { buildSeoJourney } from "@/lib/connected-business/seo-journey"
+import { analyticsChatModelId } from "@/lib/connected-business/analytics-team"
+import { pinnedCofounderModel } from "@/lib/cofounder/model"
 import {
   buildSeoSpecialistGrounding,
   chargeSeoSpecialistMessage,
@@ -46,6 +48,15 @@ describe("seoSpecialistModelTier", () => {
     expect(tier.creditsPerMessage).toBe(20)
     expect(tier.id).toBe("seo_specialist")
     expect(tier.modelId).toMatch(/:free$/)
+  })
+
+  it("runs on the same OpenRouter free engine as the Analytics Team", () => {
+    const tier = seoSpecialistModelTier()
+    expect(tier.modelId).toBe(analyticsChatModelId())
+    // The agent pipeline resolves a pinned tier through the same resolver, so
+    // a Stage 05 file is generated on that engine, not the founder's chat tier.
+    expect(pinnedCofounderModel(tier).modelId).toBe(analyticsChatModelId())
+    expect(pinnedCofounderModel(tier).tier.creditsPerMessage).toBe(20)
   })
 })
 

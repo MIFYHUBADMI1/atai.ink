@@ -101,6 +101,14 @@ describe("SeoSuggestionsWorkspace", () => {
     expect(html).toContain("max-h-[15rem]")
   })
 
+  it("never names the model the specialist runs on", () => {
+    const html = render()
+    expect(html.toLowerCase()).not.toContain("ernie")
+    expect(html).not.toContain("baidu/")
+    expect(html.toLowerCase()).not.toContain("openrouter")
+    expect(html.toLowerCase()).not.toContain(":free")
+  })
+
   it("shows a progress stepper while a file is being written", () => {
     const html = render({ busyRequest: "suggestions" })
     expect(html).toContain("Writing the suggestion file…")
