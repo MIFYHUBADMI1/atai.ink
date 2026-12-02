@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import fs from "node:fs"
 import path from "node:path"
 import Link from "next/link"
-import { ArrowLeft, ArrowRight, BookOpen, LifeBuoy } from "lucide-react"
+import { ArrowLeft, ArrowRight, LifeBuoy } from "lucide-react"
 import { SiteHeader } from "@/components/site-header"
 import { SiteFooter } from "@/components/site-footer"
 import { MarkdownArticle } from "@/components/resources/markdown-article"
@@ -39,6 +39,7 @@ export const metadata: Metadata = {
     "Atai growth",
     "Atai marketing",
     "Atai SEO audit",
+    "Atai SEO suggestion files",
     "Atai ads",
     "Atai referrals",
     "Atai Studio",

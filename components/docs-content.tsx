@@ -940,7 +940,8 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
                   { title: "What to fix first", body: "Your assessment's priorities, ordered by what holds the business back most, with a link to work on each one where Atai can actually carry it out." },
                   { title: "Your site reading", body: "The pages Atai actually read, page by page, so every piece of advice can be traced back to real evidence." },
                   { title: "SEO audit", body: "Audits the address Atai may audit — your proved domain or your deployed app — and returns a prioritized list of fixes. The price is quoted before it runs and refunded if it fails." },
-                  { title: "Product analytics", body: "Only once your app reports events. Install the snippet, use a publishable key, or call atai.analytics in @atai-group/sdk 1.1.1; Atai then shows sessions, pages, journeys, time on page, referrers, conversions and where people stop. No numbers are invented." },
+                  { title: "Suggestion files", body: `Ask the SEO Specialist for a full fix file on one page, the whole site, or a focused question. Each file is one message at ${billing.aiMessageCosts.seoSpecialist} credits, quoted before it starts. A retry is a new message, and a run that produces nothing usable is refunded automatically — a failed attempt never costs you twice.` },
+                  { title: "Product analytics", body: "Only once your app reports events. Install the snippet, use a publishable key, or call atai.analytics in @atai-group/sdk 1.1.1; Atai then shows sessions, pages, journeys, time on page, entry and exit pages, referrer addresses, conversions and where people stop. Each list is a ranked bar with its share, and when no external referrers exist the card says so instead of showing an empty table. No numbers are invented." },
                   { title: "Studio, ads and campaigns", body: "Draft content, plan campaigns, and prepare ad work. Atai drafts; you approve, publish, and pay on the ad platform yourself." },
                   { title: "Competitor research", body: "Live web research on the names you give, saved as a report with its evidence." },
                 ].map(({ title, body }) => (
@@ -955,6 +956,13 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
                 <CheckCircle2 className="size-5 shrink-0 text-primary mt-0.5" />
                 <p className="text-sm leading-6">
                   <strong className="text-foreground">A site Atai does not host is measured honestly.</strong> If your app is not yet reporting events, the analytics panel shows an install step — not a grid of zeroes. A number appears only when a real visitor reported one.
+                </p>
+              </div>
+
+              <div className="flex items-start gap-3 rounded-xl border border-border bg-card px-5 py-4">
+                <FileText className="size-5 shrink-0 text-primary mt-0.5" />
+                <p className="text-sm leading-6">
+                  <strong className="text-foreground">A suggestion file is a document, not a chat reply.</strong> While it is being written the button shows progress and cannot be pressed twice, so a slow reply is never started again. The file opens in its own panel on a desktop and scrolls with the page on a phone, so a long plan is readable anywhere.
                 </p>
               </div>
 
@@ -995,12 +1003,19 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
                   { action: "Medium application build", cost: buildTierCosts.medium },
                   { action: "Complex application build", cost: buildTierCosts.complex },
                   { action: "Publish / deploy", cost: deploymentCosts.deployCost },
+                  { action: "SEO Specialist message or suggestion file", cost: billing.aiMessageCosts.seoSpecialist },
                 ].map(({ action, cost }) => (
                   <div key={action} className="flex items-center justify-between rounded-lg border border-border bg-card px-4 py-3">
                     <span className="text-sm font-medium text-foreground">{action}</span>
                     <span className="font-mono text-sm text-primary">{cost.toLocaleString()} credits</span>
                   </div>
                 ))}
+              </div>
+
+              <div className="rounded-xl border border-border bg-card px-5 py-4">
+                <p className="text-sm leading-6">
+                  <strong className="text-foreground">AI messages are charged per message.</strong> Co-founder and SEO Specialist replies are priced when you send them, and the price is shown first. A retry is a new message. A reply that fails before any text arrives, or a suggestion file that is replaced before it finishes, is refunded automatically — and a duplicated run of the same request is never billed twice.
+                </p>
               </div>
 
               <div className="flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 px-5 py-4">

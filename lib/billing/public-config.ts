@@ -9,6 +9,7 @@ import {
   getSeoAuditCosts,
   getVisualPricing,
 } from "./runtime-config"
+import { SEO_SPECIALIST_CHAT_CREDITS } from "@/lib/connected-business/seo-specialist-chat"
 import { publicPromotionalOffers } from "./offers"
 import type { PublicBillingConfig } from "./public-config-types"
 
@@ -33,6 +34,7 @@ export async function getPublicBillingConfig(): Promise<PublicBillingConfig> {
     mirrorPipelineCosts,
     deploymentCosts,
     seoAuditCosts,
+    aiMessageCosts: { seoSpecialist: SEO_SPECIALIST_CHAT_CREDITS },
     visualPricing,
     offers: publicPromotionalOffers(offers),
   }

@@ -49,7 +49,7 @@ export async function GET() {
     `- [New user onboarding guide (extended)](${SITE_URL}/docs/onboarding): a plain-language, end-to-end guide — what Atai is, how to start, connect a business you already run, plan, build, launch, run and grow a business, plus billing guidance and fixes for common problems.`,
     `- [Runtime API, SDK & API Keys](${SITE_URL}/docs/runtime-api): the unified capability API, @atai-group/sdk, keeping API keys safe, security, and usage.`,
     `- [Database Manager handbook](${SITE_URL}/docs/database-manager): modeling tables and records, field types, relations, and the REST API behind the Database Manager.`,
-    `- [Growth & marketing playbook](${SITE_URL}/docs/growth-marketing): growth overview, Studio, SEO audit, ads & campaigns, market research, referrals, learning, and feature gating.`,
+    `- [Growth & marketing playbook](${SITE_URL}/docs/growth-marketing): growth overview, Studio, SEO audit, SEO suggestion files, ads & campaigns, market research, referrals, learning, and feature gating.`,
     `- [Troubleshooting & error reference](${SITE_URL}/docs/troubleshooting): symptom → cause → fix for every common Atai problem, with clear steps to resolve it.`,
     `- [Resource library](${SITE_URL}/resources): guides, playbooks, tutorials, roadmaps, templates, documents, images, and videos for founders.`,
     "",

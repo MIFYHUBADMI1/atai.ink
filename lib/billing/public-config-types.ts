@@ -33,12 +33,18 @@ export interface PublicSeoAuditCosts {
   auditCost: number
 }
 
+export interface PublicAiMessageCosts {
+  /** Flat price of one SEO Specialist message (and one Stage 05 file). */
+  seoSpecialist: number
+}
+
 export interface PublicBillingConfig {
   rewards: PublicRewards
   buildTierCosts: PublicBuildTierCosts
   mirrorPipelineCosts: PublicMirrorPipelineCosts
   deploymentCosts: PublicDeploymentCosts
   seoAuditCosts: PublicSeoAuditCosts
+  aiMessageCosts: PublicAiMessageCosts
   visualPricing: VisualPricingConfig
   offers: PublicPromotionalOffer[]
 }

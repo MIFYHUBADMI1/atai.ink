@@ -249,6 +249,15 @@ The SEO audit checks your published site for search-engine readiness and gives y
 
 Run it after you publish, and again after big changes. Think of it as a health check, not a one-off task.
 
+### Suggestion files
+
+When the audit has run, you can ask the SEO Specialist to write a suggestion file for one page, for the whole site, or for a focused question. The file is a full Markdown plan — what is wrong, why it matters, the ordered fixes, and how to check the work — written to be handed to a coding agent.
+
+- **Price.** Each file is one SEO Specialist message. The price is shown before it starts, and it is the same price as asking a question in the panel.
+- **Retries cost again; failures do not.** A retry is a new message, so it is charged as one. If a run produces nothing usable, or is replaced by a newer run before it finishes, the charge is refunded automatically. You are never billed twice for the same attempt.
+- **Reading it.** The file opens as a document in its own panel on a desktop. On a phone the page scrolls normally, so a long plan is readable end to end.
+- **While it writes.** The button shows progress and cannot be pressed twice, so a slow reply is never started again by a second click.
+
 ### Reading the results without panic
 
 An audit will almost always show *something*. That's normal — even large, well-run sites have items on the list. Don't try to fix everything.

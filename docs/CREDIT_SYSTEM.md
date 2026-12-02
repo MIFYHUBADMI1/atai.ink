@@ -53,6 +53,20 @@ Atai bills users in **credits** — an internal currency. Users buy credits (or 
 - Plan: 5 credits
 - Total: **10 credits**
 
+### AI Messages (Co-founder and SEO Specialist)
+
+| Operation | Cost |
+|-----------|------|
+| SEO Specialist message (also one Stage 05 suggestion file) | **20 credits** (`SEO_SPECIALIST_CHAT_CREDITS`) |
+| Co-founder message | the resolved tier's `creditsPerMessage` (free tiers: 0) |
+
+A retry is a new message and is charged as one. A background AI job keys its charge to the attempt it owns (`seo_suggestion_<suggestionId>_<attemptId>`), so:
+
+- a duplicated run of the **same** attempt bills once (the ledger dedupes on the key);
+- a **new** attempt (after a failure or a stale reset) bills as a new message;
+- a run whose output is discarded — superseded by a newer attempt, or an unusable reply — is refunded;
+- a turn that throws is refunded once by `runAgentTurn`, and the job must not refund it again.
+
 ### Build Operations (Tier-Based)
 
 After analysis, building the actual code costs more and depends on complexity:
