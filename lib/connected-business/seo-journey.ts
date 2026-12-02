@@ -76,6 +76,28 @@ export const SEO_UNDERSTAND_VIEWS = [
 
 export type SeoUnderstandView = (typeof SEO_UNDERSTAND_VIEWS)[number]["id"]
 
+/**
+ * The five steps the workspace shows in one bar. The stage titles stay long for
+ * headings and footers; these are the labels a founder scans.
+ */
+export const SEO_STEP_META = [
+  { id: "discover", label: "Discover", hint: "Evidence & crawl" },
+  { id: "understand", label: "AI Report", hint: "Strict analysis" },
+  { id: "diagnose", label: "Diagnosis", hint: "Bottlenecks & pages" },
+  { id: "opportunities", label: "Opportunities", hint: "Supported by evidence" },
+  { id: "suggestions", label: "Suggestions", hint: "Co-founder files" },
+] as const
+
+export type SeoStepMeta = (typeof SEO_STEP_META)[number]
+
+export function seoStepMeta(id: SeoJourneyStageId): SeoStepMeta {
+  return SEO_STEP_META.find((step) => step.id === id) ?? SEO_STEP_META[0]
+}
+
+/** The page hero asks the journey to reveal the audit runner; both are client
+ * components under one page, so a window event is the only shared channel. */
+export const SEO_JOURNEY_TARGET_EVENT = "atai:seo-journey:target"
+
 export interface SeoJourneySessionSnapshot {
   active: "discover" | "understand"
   subview: SeoUnderstandView

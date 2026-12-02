@@ -1,12 +1,12 @@
-import Link from "next/link"
-import { BarChart3, Globe, ScanText, SearchCheck, Settings2, TrendingUp } from "lucide-react"
+import { BarChart3, Globe, ScanText } from "lucide-react"
 
 import { NotConnected } from "@/components/connected-business/not-connected"
 import { Chip, PageHero } from "@/components/connected-business/page-ui"
+import { SeoAuditHeroActions } from "@/components/connected-business/seo-audit-hero-actions"
 import { SeoConversionJourney } from "@/components/connected-business/seo-journey"
 import type { SeoPanelState } from "@/components/marketing/seo-audit-panel"
-import { buttonVariants } from "@/components/ui/button"
 import { formatTimestamp } from "@/lib/client/format"
+import type { SeoBriefInput } from "@/lib/connected-business/seo-fix-brief"
 import { verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
 import { businessPageContext } from "@/lib/connected-business/page-context"
 import { buildSeoOptimizationReport } from "@/lib/connected-business/seo-optimization"
@@ -49,27 +49,32 @@ export default async function BusinessSeoConversionAuditPage({
 
   if (!project) return <NotConnected businessId={business.id} what="the first read and SEO audit" />
 
-  const domains = await listProjectDomains(project.id)
+  const seoEnabled = isSeoAuditEnabledForUser(user.id, user.featurePreferences)
+
+  // Every read here is independent of the others; the intake view is derived
+  // from the domains afterwards. Values and fallbacks are unchanged.
+  const [domains, verifiedHost, site, seoAffordability, seoLatest, analytics] = await Promise.all([
+    listProjectDomains(project.id),
+    verifiedHostnameForBusiness(business.id),
+    auditableSiteUrl(project, business.id),
+    seoEnabled ? getSeoJourneyAffordability(user.id, project) : Promise.resolve(null),
+    seoEnabled ? getLatestSeoAudit(project.id) : Promise.resolve(null),
+    getProductAnalyticsReport(project.id, 30).catch(() => ({
+      summary: emptyProductSummary(30),
+      pages: [],
+      sampled: false,
+      since: Date.now() - 30 * 24 * 60 * 60 * 1000,
+      until: Date.now(),
+      windowDays: 30,
+    })),
+  ])
+
   const view = buildIntakeView(project, domains)
   const reading = project.intake?.website?.reading ?? null
   const assessment = view.assessment.result ?? null
   const pagesRead = reading?.pages.length ?? 0
-  const verifiedHost = await verifiedHostnameForBusiness(business.id)
   const hostname = verifiedHost ?? hostnameOf(project.intake?.website?.url ?? project.sourceUrl ?? null)
   const verified = Boolean(verifiedHost)
-  const site = await auditableSiteUrl(project, business.id)
-
-  const seoEnabled = isSeoAuditEnabledForUser(user.id, user.featurePreferences)
-  const seoAffordability = seoEnabled ? await getSeoJourneyAffordability(user.id, project) : null
-  const seoLatest = seoEnabled ? await getLatestSeoAudit(project.id) : null
-  const analytics = await getProductAnalyticsReport(project.id, 30).catch(() => ({
-    summary: emptyProductSummary(30),
-    pages: [],
-    sampled: false,
-    since: Date.now() - 30 * 24 * 60 * 60 * 1000,
-    until: Date.now(),
-    windowDays: 30,
-  }))
   const seoReport = buildSeoOptimizationReport({
     audit: seoLatest,
     summary: analytics.summary,
@@ -129,6 +134,19 @@ export default async function BusinessSeoConversionAuditPage({
     auditEnabled: seoEnabled,
     auditReady: Boolean(site),
   })
+
+  const briefInput: SeoBriefInput | null =
+    journey.analysis || journey.analysisRaw
+      ? {
+          businessName: business.name,
+          siteUrl: auditPanel.latest?.url ?? (hostname ? `https://${hostname}` : ""),
+          journey,
+          reading,
+          assessment,
+          audit: auditPanel.latest,
+        }
+      : null
+
   return (
     <div className="flex flex-col gap-6">
       <PageHero
@@ -175,35 +193,7 @@ export default async function BusinessSeoConversionAuditPage({
             </Chip>
           </>
         }
-        actions={
-          <>
-            <a href="#seo-audit" className={buttonVariants({ size: "sm" })}>
-              <SearchCheck className="size-3.5" aria-hidden />
-              Run the crawl
-            </a>
-            <Link
-              href={`/business/${business.id}/growth`}
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              <TrendingUp className="size-3.5" aria-hidden />
-              Growth
-            </Link>
-            <Link
-              href={`/business/${business.id}/analytics`}
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              <BarChart3 className="size-3.5" aria-hidden />
-              Full analytics
-            </Link>
-            <Link
-              href={`/business/${business.id}/settings`}
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              <Settings2 className="size-3.5" aria-hidden />
-              Browser key
-            </Link>
-          </>
-        }
+        actions={<SeoAuditHeroActions hasAudit={Boolean(seoLatest)} briefInput={briefInput} />}
       />
 
       <SeoConversionJourney

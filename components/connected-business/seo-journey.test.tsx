@@ -156,7 +156,6 @@ describe("SeoConversionJourney", () => {
     expect(html).toContain("Most critical finding")
     expect(html).toContain("Issues found")
     expect(html).toContain("What to do next")
-    expect(html).toContain("Understand sections")
     expect(html).toContain("Download fix brief")
     expect(html).toContain("Diagnosis")
     expect(html).toContain("Opportunities")
@@ -167,6 +166,52 @@ describe("SeoConversionJourney", () => {
     expect(html).not.toContain(assessment.understanding)
     expect(html).not.toContain("Reading results")
     expect(html).not.toContain("No audit yet")
+  })
+
+  it("renders one five-step bar with the active step, counts and a matching heading", () => {
+    const journey = buildSeoJourney({
+      businessId: "biz_1",
+      hostname: "example.com",
+      verified: true,
+      reading,
+      assessment,
+      auditStatus: "completed",
+      report: null,
+      analysis,
+      analytics: emptyProductSummary(30),
+      auditEnabled: true,
+      auditReady: true,
+    })
+    const html = renderToStaticMarkup(
+      <SeoConversionJourney
+        businessId="biz_1"
+        journey={journey}
+        reading={reading}
+        assessment={assessment}
+        auditPanel={{
+          enabled: true,
+          ready: true,
+          notReadyMessage: "",
+          cost: 10,
+          available: 100,
+          latest: null,
+        }}
+      />,
+    )
+
+    // One bar, five steps, in order.
+    expect(html).toContain("SEO and conversion journey")
+    const labels = ["Discover", "AI Report", "Diagnosis", "Opportunities", "Suggestions"]
+    for (const label of labels) expect(html).toContain(label)
+    expect(labels.map((label) => html.indexOf(label))).toEqual(
+      [...labels.map((label) => html.indexOf(label))].sort((a, b) => a - b),
+    )
+    // The active step is announced and the heading names the same step.
+    expect(html).toContain('aria-current="step"')
+    expect(html).toContain("Stage 02 · AI Report")
+    expect(html).not.toContain("Stage 02 · Understand the Business")
+    // The AI Report step carries the finding count from the analysis.
+    expect(html).toContain(">1</span>")
   })
 
   it("shows the raw AI reply when it could not be parsed into the strict report", () => {

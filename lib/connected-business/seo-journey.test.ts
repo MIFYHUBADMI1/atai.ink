@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest"
 import { emptyProductSummary } from "@/lib/analytics/product/summary"
 import { buildSeoOptimizationReport, type SeoReportAudit } from "./seo-optimization"
 import {
+  SEO_JOURNEY_TARGET_EVENT,
+  SEO_STEP_META,
   SEO_JOURNEY_STAGES,
   buildSeoJourney,
   parseSeoJourneySession,
@@ -353,5 +355,28 @@ describe("buildSeoJourney", () => {
     expect(journey.opportunities).toEqual([])
     expect(journey.diagnosis.available).toBe(false)
     expect(journey.stages.find((stage) => stage.id === "suggestions")?.blockedReason).toBeTruthy()
+  })
+})
+
+describe("SEO_STEP_META", () => {
+  it("names the five steps in journey order", () => {
+    expect(SEO_STEP_META.map((step) => step.label)).toEqual([
+      "Discover",
+      "AI Report",
+      "Diagnosis",
+      "Opportunities",
+      "Suggestions",
+    ])
+    expect(SEO_STEP_META.map((step) => step.id)).toEqual([
+      "discover",
+      "understand",
+      "diagnose",
+      "opportunities",
+      "suggestions",
+    ])
+  })
+
+  it("shares one trigger event with the page hero", () => {
+    expect(SEO_JOURNEY_TARGET_EVENT).toBe("atai:seo-journey:target")
   })
 })
