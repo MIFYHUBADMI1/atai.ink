@@ -8,11 +8,12 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() },
 }))
 
-import { SeoConversionJourney } from "./seo-journey"
+import { OpportunityCard, SeoConversionJourney } from "./seo-journey"
 import { buildSeoJourney } from "@/lib/connected-business/seo-journey"
 import { emptyProductSummary } from "@/lib/analytics/product/summary"
 import type { BusinessAssessment, IntakeWebsiteReading } from "@/lib/types/business-intake"
 import type { SeoAnalysisReport } from "@/lib/types/db"
+import type { SeoOpportunity } from "@/lib/connected-business/seo-journey"
 
 const reading: IntakeWebsiteReading = {
   capturedAt: 2_000_000,
@@ -353,5 +354,47 @@ describe("SeoConversionJourney", () => {
 
     expect(html).toContain("Retry AI report only")
     expect(html).toContain("Uses the saved crawl")
+  })
+})
+
+describe("OpportunityCard presentation", () => {
+  const opportunity: SeoOpportunity = {
+    id: "page:/pricing",
+    title: "The pricing page loses visitors before checkout",
+    category: "conversion",
+    priority: "high",
+    scope: "page",
+    pagePath: "/pricing",
+    pages: ["/pricing"],
+    discovered: "The crawl found a missing page title on this page.",
+    evidence: ["Crawl: Title tag — Home", "Analytics: 40 views, 30 visitors, 20 exits (50% exit rate), 5% conversion."],
+    whyItMatters: "Forty views and twenty exits make this a measurable page to improve.",
+    whatToImprove: "Write a title that names the plan and the outcome.",
+    executionNote: "Pricing copy needs your commercial judgement.",
+    requiredInput: "Confirm the plan names and prices.",
+  }
+
+  const html = renderToStaticMarkup(<OpportunityCard opportunity={opportunity} onRequest={() => {}} />)
+
+  it("keeps the disclosure working and shows every field", () => {
+    expect(html).toContain("<details")
+    expect(html).toContain("<summary")
+    expect(html).toContain("The pricing page loses visitors before checkout")
+    expect(html).toContain("High")
+    expect(html).toContain("Conversion")
+    expect(html).toContain("/pricing")
+    expect(html).toContain("What was discovered")
+    expect(html).toContain("Crawl: Title tag — Home")
+    expect(html).toContain("Why it matters")
+    expect(html).toContain("What should improve")
+    expect(html).toContain("Can Atai execute this?")
+    expect(html).toContain("Pricing copy needs your commercial judgement.")
+    expect(html).toContain("Confirm the plan names and prices.")
+    expect(html).toContain("Take this to Suggestions")
+  })
+
+  it("marks the priority on the card edge as well as the chip", () => {
+    expect(html).toContain("bg-red-500/70")
+    expect(html).toContain("border-red-500/25")
   })
 })

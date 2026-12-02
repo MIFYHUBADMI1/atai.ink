@@ -21,6 +21,8 @@ import {
   Sparkles,
   Target,
   TriangleAlert,
+  TrendingUp,
+  Wrench,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -133,6 +135,31 @@ const STATUS_TONE: Record<SeoEvidenceSource["status"], "muted" | "primary" | "su
 
 const PRIORITY_TONE = { high: "danger", medium: "warning", low: "muted" } as const
 const PRIORITY_LABEL = { high: "High", medium: "Medium", low: "Low" } as const
+const OPPORTUNITY_CATEGORY_ICON = {
+  homepage_seo: Globe,
+  page_seo: FileText,
+  website_content: ScanText,
+  search_visibility: SearchCheck,
+  conversion: Target,
+  visitor_experience: BarChart3,
+  technical_website: Wrench,
+  site_wide_growth: TrendingUp,
+} as const
+
+/** The left edge of an opportunity card carries its priority, so a scan down
+ * the list reads the order before the badges do. */
+const PRIORITY_ACCENT = {
+  high: "bg-red-500/70",
+  medium: "bg-amber-500/70",
+  low: "bg-border",
+} as const
+
+const PRIORITY_TILE = {
+  high: "border-red-500/25 bg-red-500/10 text-red-600 dark:text-red-400",
+  medium: "border-amber-500/25 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+  low: "border-border bg-muted/50 text-muted-foreground",
+} as const
+
 const OPPORTUNITY_CATEGORY_LABEL = {
   homepage_seo: "Homepage SEO",
   page_seo: "Page SEO",
@@ -643,71 +670,144 @@ export function SeoDiagnosisPanel({ diagnosis }: { diagnosis: SeoJourneyView["di
   )
 }
 
-function OpportunityCard({ opportunity, onRequest }: { opportunity: SeoOpportunity; onRequest: () => void }) {
+function OpportunityBlock({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <details className="group rounded-2xl border border-border/80 bg-background/40 p-3 transition-colors open:bg-background/70">
-      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2">
-        <Chip tone={PRIORITY_TONE[opportunity.priority]}>{PRIORITY_LABEL[opportunity.priority]}</Chip>
-        <Chip tone="muted">{OPPORTUNITY_CATEGORY_LABEL[opportunity.category]}</Chip>
-        <span className="text-sm font-medium">{opportunity.title}</span>
-        <span className="text-[10px] text-muted-foreground">{opportunity.pages.join(", ") || "site-wide"}</span>
-        <SeoSpecialistButton
-          context={{
-            id: `opportunity-${opportunity.id}`,
-            kind: "opportunity",
-            title: opportunity.title,
-            status: opportunity.priority,
-            path: opportunity.pagePath ?? opportunity.pages[0] ?? null,
-            evidence: opportunity.evidence.join(" · "),
-            action: opportunity.whatToImprove,
-            detail: opportunity.whyItMatters,
-          }}
-        />
-        <ChevronDown className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
-      </summary>
-      <div className="mt-3 flex flex-col gap-3">
-        <div>
-          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">What was discovered</p>
-          <p className="mt-1 text-sm leading-6">{opportunity.discovered}</p>
-        </div>
-        <div>
-          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Evidence</p>
-          <ul className="mt-1 flex list-disc flex-col gap-1 pl-4 text-xs leading-5 text-muted-foreground">
-            {opportunity.evidence.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Why it matters</p>
-            <p className="mt-1 text-xs leading-5">{opportunity.whyItMatters}</p>
-          </div>
-          <div>
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">What should improve</p>
-            <p className="mt-1 text-xs leading-5">{opportunity.whatToImprove}</p>
-          </div>
-        </div>
-        <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
-          <p className="text-xs leading-5">
-            <span className="font-medium">Can Atai execute this?</span> No. {opportunity.executionNote}
+    <div className="min-w-0">
+      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">{label}</p>
+      <div className="mt-1 text-xs leading-5">{children}</div>
+    </div>
+  )
+}
+
+function OpportunitySummary({ opportunities }: { opportunities: SeoOpportunity[] }) {
+  const counts = opportunities.reduce(
+    (acc, opportunity) => {
+      acc[opportunity.priority] += 1
+      return acc
+    },
+    { high: 0, medium: 0, low: 0 },
+  )
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-border bg-muted/20 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-violet-500/25 bg-violet-500/10 text-violet-600 dark:text-violet-300">
+          <Target className="size-3.5" aria-hidden />
+        </span>
+        <div className="min-w-0">
+          <p className="text-xs font-semibold tracking-tight">
+            {opportunities.length} opportunit{opportunities.length === 1 ? "y" : "ies"} supported by the current evidence
           </p>
-          {opportunity.requiredInput ? (
-            <p className="mt-1 text-xs leading-5 text-muted-foreground">
-              <span className="font-medium">Founder input:</span> {opportunity.requiredInput}
-            </p>
-          ) : null}
+          <p className="text-[11px] leading-4 text-muted-foreground">
+            Priority reflects impact, affected pages and available evidence — not a fabricated revenue estimate.
+          </p>
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={onRequest} className="w-full sm:w-auto">
-          <Sparkles className="size-3.5" />
-          Take this to Suggestions
-        </Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Chip tone="danger">{counts.high} high</Chip>
+        <Chip tone="warning">{counts.medium} medium</Chip>
+        <Chip tone="muted">{counts.low} low</Chip>
+      </div>
+    </div>
+  )
+}
+
+export function OpportunityCard({ opportunity, onRequest }: { opportunity: SeoOpportunity; onRequest: () => void }) {
+  const CategoryIcon = OPPORTUNITY_CATEGORY_ICON[opportunity.category]
+  return (
+    <details className="group relative min-w-0 overflow-hidden rounded-xl border border-border bg-card transition-all hover:border-foreground/20 open:border-foreground/20 open:shadow-sm">
+      <span aria-hidden className={cn("absolute inset-y-0 left-0 w-[3px]", PRIORITY_ACCENT[opportunity.priority])} />
+      <summary className="flex cursor-pointer list-none items-start gap-3 py-3.5 pl-5 pr-4 transition-colors hover:bg-muted/20">
+        <span
+          className={cn(
+            "mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg border",
+            PRIORITY_TILE[opportunity.priority],
+          )}
+        >
+          <CategoryIcon className="size-4" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Chip tone={PRIORITY_TONE[opportunity.priority]}>{PRIORITY_LABEL[opportunity.priority]}</Chip>
+            <Chip tone="muted">{OPPORTUNITY_CATEGORY_LABEL[opportunity.category]}</Chip>
+            <span className="inline-flex min-w-0 items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
+              <FileText className="size-2.5 shrink-0" aria-hidden />
+              <span className="truncate">{opportunity.pages.join(", ") || "site-wide"}</span>
+            </span>
+          </div>
+          <p className="mt-1.5 text-sm font-semibold leading-5 tracking-tight">{opportunity.title}</p>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center">
+          <SeoSpecialistButton
+            context={{
+              id: `opportunity-${opportunity.id}`,
+              kind: "opportunity",
+              title: opportunity.title,
+              status: opportunity.priority,
+              path: opportunity.pagePath ?? opportunity.pages[0] ?? null,
+              evidence: opportunity.evidence.join(" · "),
+              action: opportunity.whatToImprove,
+              detail: opportunity.whyItMatters,
+            }}
+          />
+          <span className="grid size-7 place-items-center rounded-full border border-border bg-background text-muted-foreground transition-transform duration-200 group-open:rotate-180">
+            <ChevronDown className="size-3.5" aria-hidden />
+          </span>
+        </div>
+      </summary>
+
+      <div className="border-t border-border/70 py-3.5 pl-5 pr-4">
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+          <div className="flex min-w-0 flex-col gap-3">
+            <OpportunityBlock label="What was discovered">
+              <p className="text-sm leading-6">{opportunity.discovered}</p>
+            </OpportunityBlock>
+            <div className="min-w-0 rounded-lg border border-border/70 bg-muted/20 p-3">
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Evidence</p>
+              <ul className="mt-1 flex list-disc flex-col gap-1 pl-4 text-xs leading-5 text-muted-foreground">
+                {opportunity.evidence.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+          <div className="flex min-w-0 flex-col gap-3">
+            <div className="min-w-0 rounded-lg border border-border/70 bg-background/60 p-3">
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Why it matters</p>
+              <p className="mt-1 text-xs leading-5">{opportunity.whyItMatters}</p>
+            </div>
+            <div className="min-w-0 rounded-lg border border-border/70 bg-background/60 p-3">
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">What should improve</p>
+              <p className="mt-1 text-xs leading-5">{opportunity.whatToImprove}</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-3 flex items-start gap-2 rounded-lg border border-border/70 bg-muted/20 p-3">
+          <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <div className="min-w-0 text-xs leading-5">
+            <p>
+              <span className="font-medium text-foreground">Can Atai execute this?</span>{" "}
+              <span className="text-muted-foreground">No. {opportunity.executionNote}</span>
+            </p>
+            {opportunity.requiredInput ? (
+              <p className="mt-1 text-muted-foreground">
+                <span className="font-medium text-foreground">Founder input:</span> {opportunity.requiredInput}
+              </p>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
+          <p className="text-[10px] text-muted-foreground">Creates one SEO Specialist suggestion file.</p>
+          <Button type="button" size="sm" onClick={onRequest} className="w-full sm:w-auto">
+            <Sparkles className="size-3.5" />
+            Take this to Suggestions
+          </Button>
+        </div>
       </div>
     </details>
   )
 }
-
-
 
 export function SeoConversionJourney({
   businessId,
@@ -1774,12 +1874,8 @@ export function SeoConversionJourney({
             />
           ) : (
             <div className="flex flex-col gap-4">
-              <p className="text-xs leading-5 text-muted-foreground">
-                {journey.opportunities.length} opportunit{journey.opportunities.length === 1 ? "y" : "ies"} supported by the
-                current evidence. Priority reflects impact, affected pages and available evidence — not a fabricated revenue
-                estimate.
-              </p>
-              <div>
+              <OpportunitySummary opportunities={journey.opportunities} />
+              <div className="flex flex-col gap-2.5">
                 {journey.opportunities.map((opportunity) => (
                   <OpportunityCard key={opportunity.id} opportunity={opportunity} onRequest={() => beginOpportunity(opportunity)} />
                 ))}
