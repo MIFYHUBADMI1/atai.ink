@@ -25,6 +25,31 @@ export interface SeoBriefAudit {
   createdAt: number
 }
 
+export interface SeoBriefRunMeta {
+  /** Domain proof state, when the page knows it. */
+  verified?: boolean
+  pagesRead?: number
+  assessmentAt?: number | null
+  /** What the full process costs in Atai credits. */
+  costCredits?: number | null
+  score?: number | null
+  analyticsSessions?: number
+  windowDays?: number
+}
+
+/** One co-founder file, exactly as the Suggestions step lists it. */
+export interface SeoBriefSuggestionFile {
+  id: string
+  title: string
+  scope: "page" | "site" | "focus" | "custom"
+  pagePath?: string | null
+  focus?: string | null
+  status: string
+  createdAt?: number | null
+  content?: string | null
+  error?: string | null
+}
+
 export interface SeoBriefInput {
   businessName: string
   siteUrl: string
@@ -33,6 +58,12 @@ export interface SeoBriefInput {
   assessment: BusinessAssessment | null
   audit: SeoBriefAudit | null
   generatedAt?: number
+  /** Run-level numbers the page shows in its header. Derived when absent. */
+  run?: SeoBriefRunMeta | null
+  /** Stage 05 files. Loaded on demand by the export buttons. */
+  suggestions?: SeoBriefSuggestionFile[] | null
+  /** Why the files could not be included, when the load failed. */
+  suggestionsNote?: string | null
 }
 
 const MAX_EXCERPT_CHARS = 1_400
@@ -333,6 +364,205 @@ function aiReportSection(analysis: SeoAnalysisReport | null, raw: string | null,
   ].join("\n\n")
 }
 
+function count(value: number | null | undefined): string {
+  return typeof value === "number" && !Number.isNaN(value) ? String(value) : "—"
+}
+
+interface ResolvedRun {
+  verified: boolean
+  pagesRead: number
+  score: number | null
+  assessmentAt: number | null
+  credits: number | null
+  sessions: number
+  windowDays: number
+  reporting: boolean
+}
+
+/** Header numbers come from the page when it has them, and from the journey
+ * otherwise, so the same brief is built from the hero and from the report card. */
+function resolvedRun(input: SeoBriefInput): ResolvedRun {
+  const summary = input.journey.evidence.summary
+  return {
+    verified: input.run?.verified ?? input.journey.verified,
+    pagesRead: input.run?.pagesRead ?? summary.pagesRead,
+    score: input.run?.score ?? input.journey.diagnosis.health?.score ?? summary.seoScore,
+    assessmentAt: input.run?.assessmentAt ?? input.assessment?.generatedAt ?? null,
+    credits: input.run?.costCredits ?? null,
+    sessions: input.run?.analyticsSessions ?? summary.analyticsSessions,
+    windowDays: input.run?.windowDays ?? summary.analyticsWindowDays,
+    reporting: summary.analyticsReporting,
+  }
+}
+
+function runHeaderRows(input: SeoBriefInput, run: ResolvedRun): Array<[string, string]> {
+  return [
+    ["Site", input.siteUrl],
+    ["Verified domain", input.journey.hostname ?? "—"],
+    ["Domain status", run.verified ? "proved" : "not proved"],
+    ["SEO score", run.score === null ? "not measured" : `${run.score}/100`],
+    ["Pages read", count(run.pagesRead)],
+    ["Pages crawled", count(input.journey.evidence.summary.pagesCrawled)],
+    ["Assessment", run.assessmentAt ? date(run.assessmentAt) : "not run"],
+    ["Analytics", run.reporting ? "reporting" : "not reporting yet"],
+    ["Analytics window", `${run.windowDays} days · ${count(run.sessions)} session(s)`],
+    ["Full-process cost", run.credits === null ? "—" : `${count(run.credits)} credits`],
+  ]
+}
+
+/** Stage 01 beyond the source table: what the crawl covered and what it read. */
+function stageOneExtras(input: SeoBriefInput): string[] {
+  const summary = input.journey.evidence.summary
+  const urls = (input.reading?.pages ?? []).map((page) => page.url)
+  const reportState = input.journey.analysis
+    ? "parsed into the strict report"
+    : input.journey.analysisRaw
+      ? "kept as a raw reply (not parsed)"
+      : "not produced"
+  return [
+    "### Crawl scope and limits",
+    "",
+    table(
+      ["Signal", "Value"],
+      [
+        ["Pages read", count(summary.pagesRead)],
+        ["Pages crawled", summary.pagesCrawled === null ? "not available" : count(summary.pagesCrawled)],
+        ["Characters read", count(input.reading?.charsRead)],
+        ["Sources with usable evidence", `${summary.completedSources} of ${summary.totalSources}`],
+        ["Coverage", summary.partial ? "partial" : "complete"],
+        ["Can continue to the diagnosis", summary.canContinue ? "yes" : "no"],
+        ["Search sample", summary.searchStatus],
+        ["Analytics window", `${summary.analyticsWindowDays} days`],
+      ],
+    ),
+    "",
+    summary.note ? `**Coverage note:** ${summary.note}` : "",
+    "",
+    "### Crawled and read URLs",
+    "",
+    urls.length ? bullets(urls) : "_No page URL was recorded for this run._",
+    "",
+    "### Deep run status",
+    "",
+    input.audit
+      ? bullets(
+          [
+            `Audit status: ${input.audit.status}`,
+            `Audit recorded: ${date(input.audit.createdAt)}`,
+            `Audit URL: ${input.audit.url}`,
+            `AI report: ${reportState}`,
+            input.journey.analysisParseIssue ? `Parse issue: ${input.journey.analysisParseIssue}` : "",
+          ].filter(Boolean),
+        )
+      : "_No deep run has been recorded for this business yet._",
+    "",
+  ]
+}
+
+/** Stage 03 beyond the page rows: the eleven numbers, grouped as the page shows
+ * them, the sampled-floor caveat and the site-wide findings. */
+function diagnosisExtras(input: SeoBriefInput): string[] {
+  const diagnosis = input.journey.diagnosis
+  const health = diagnosis.health
+  const rows: Array<[string, string, string]> = []
+  if (health) {
+    rows.push(["Checks", "SEO score", health.score === null ? "not measured" : `${health.score}/100`])
+    rows.push(["Checks", "Passed", count(health.pass)])
+    rows.push(["Checks", "To improve", count(health.fail)])
+    rows.push(["Checks", "Not observed", count(health.notObserved)])
+    rows.push(["Crawl & traffic", "Pages crawled", count(health.pagesCrawled)])
+    rows.push(["Crawl & traffic", "Sessions", count(health.sessions)])
+    rows.push(["Crawl & traffic", "Page views", count(health.pageViews)])
+    rows.push([
+      "Audience",
+      "Visitors",
+      health.sessions > 0 ? count(diagnosis.analytics?.visitors ?? 0) : "—",
+    ])
+    rows.push(["Audience", "Exits", health.sessions > 0 ? count(diagnosis.analytics?.exits ?? 0) : "—"])
+    rows.push([
+      "Audience",
+      "Exit rate",
+      health.sessions > 0 ? pct(diagnosis.analytics?.exitRate ?? 0) : "—",
+    ])
+    rows.push(["Conversion", "Conversion rate", pct(health.conversionRate)])
+    rows.push(["Conversion", "Window", `${health.windowDays} days`])
+  }
+  return [
+    "### Diagnosis metrics by group",
+    "",
+    health ? table(["Group", "Metric", "Value"], rows) : "_No health metric was recorded for this run._",
+    "",
+    health?.sampled
+      ? "**Sampled floor:** the analytics read hit its event cap. These numbers are a sampled floor, not an exact total."
+      : "",
+    "",
+    health && health.sessions === 0 ? "**Zero sessions:** no session was recorded in this window, so exits and exit rate cannot be measured." : "",
+    "",
+    "### Site-wide findings",
+    "",
+    diagnosis.siteWideFindings.length
+      ? table(
+          ["ID", "Check", "Status", "Observed"],
+          diagnosis.siteWideFindings.map((finding) => [
+            finding.id,
+            finding.label,
+            finding.status,
+            finding.observed ?? finding.note ?? "—",
+          ]),
+        )
+      : "_No site-wide finding was recorded._",
+    "",
+  ]
+}
+
+function suggestionTarget(file: SeoBriefSuggestionFile): string {
+  if (file.scope === "page") return `page ${file.pagePath ?? "—"}`
+  if (file.scope === "focus") return `focus: ${file.focus ?? "—"}`
+  return file.scope === "site" ? "the whole website" : "a custom request"
+}
+
+function suggestionFilename(file: SeoBriefSuggestionFile): string {
+  const slug =
+    file.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60) || file.id
+  return `${slug}.md`
+}
+
+/** Stage 05: every co-founder file, with its body or its failure. */
+function suggestionSection(
+  input: SeoBriefInput,
+  heading = "## 11. Co-founder suggestion files (Stage 05)",
+): string[] {
+  const files = input.suggestions ?? []
+  const lines: string[] = [heading, ""]
+  if (input.suggestionsNote) lines.push(`> ${input.suggestionsNote}`, "")
+  if (!files.length) {
+    lines.push("_No suggestion file has been generated for this business yet._", "")
+    return lines
+  }
+  for (const file of files) {
+    lines.push(
+      `### ${file.title}`,
+      "",
+      `- File: ${suggestionFilename(file)}`,
+      `- File id: ${file.id}`,
+      `- Scope: ${file.scope} · ${suggestionTarget(file)}`,
+      `- Status: ${file.status}`,
+      `- Created: ${date(file.createdAt)}`,
+      file.error ? `- Error: ${file.error}` : "",
+      "",
+      file.content
+        ? file.content.trim()
+        : `_The file body is not available (status: ${file.status})._`,
+      "",
+    )
+  }
+  return lines
+}
+
 export function buildSeoFixBrief(input: SeoBriefInput): string {
   const generatedAt = input.generatedAt ?? Date.now()
   const summary = input.journey.evidence.summary
@@ -344,6 +574,7 @@ export function buildSeoFixBrief(input: SeoBriefInput): string {
   const findings = audit?.findings ?? input.journey.diagnosis.siteWideFindings
   const failing = findings.filter((finding) => finding.status === "fail")
   const notObserved = findings.filter((finding) => finding.status === "not_observed")
+  const run = resolvedRun(input)
   const lines: string[] = []
 
   lines.push(
@@ -352,8 +583,12 @@ export function buildSeoFixBrief(input: SeoBriefInput): string {
     `**Site:** ${input.siteUrl}`,
     `**Generated:** ${date(generatedAt)}`,
     `**Audit:** ${audit ? `${audit.status} · ${date(audit.createdAt)}` : "no stored audit"}`,
-    `**SEO score:** ${summary.seoScore === null ? "not available" : `${summary.seoScore}/100`}`,
-    `**Pages crawled:** ${summary.pagesCrawled ?? "not available"}`,
+    `**Domain:** ${hostname} · ${run.verified ? "proved" : "not proved"}`,
+    `**Assessment:** ${run.assessmentAt ? date(run.assessmentAt) : "not run"}`,
+    `**SEO score:** ${run.score === null ? "not available" : `${run.score}/100`}`,
+    `**Pages read:** ${count(run.pagesRead)} · **Pages crawled:** ${summary.pagesCrawled ?? "not available"}`,
+    `**Analytics:** ${run.reporting ? "reporting" : "not reporting yet"} · ${run.windowDays} days · ${count(run.sessions)} session(s)`,
+    `**Full-process cost:** ${run.credits === null ? "—" : `${count(run.credits)} credits`}`,
     `**Failing checks:** ${summary.failedChecks ?? failing.length}`,
     `**Search sample:** ${search ? `${search.status} · ${search.query} · ${search.results.length} result(s)` : "not run"}`,
     `**Analytics window:** ${summary.analyticsWindowDays} days · ${summary.analyticsSessions} session(s) · ${summary.analyticsPageViews} page view(s)`,
@@ -395,10 +630,14 @@ export function buildSeoFixBrief(input: SeoBriefInput): string {
         ["Business", input.businessName],
         ["Site", input.siteUrl],
         ["Hostname", hostname],
-        ["Domain verified", input.journey.verified ? "yes" : "no"],
+        ["Domain verified", run.verified ? "yes" : "no"],
+        ["Assessment generated", run.assessmentAt ? date(run.assessmentAt) : "not run"],
+        ["Pages read", count(run.pagesRead)],
+        ["Analytics reporting", run.reporting ? "yes" : "no"],
+        ["Full-process cost", run.credits === null ? "—" : `${count(run.credits)} credits`],
         ["Audit status", audit?.status ?? "not available"],
         ["Audit URL", audit?.url ?? input.siteUrl],
-        ["Score", summary.seoScore === null ? "not available" : `${summary.seoScore}/100`],
+        ["Score", run.score === null ? "not available" : `${run.score}/100`],
         ["Passed checks", audit?.score.pass ?? "—"],
         ["Failing checks", audit?.score.fail ?? failing.length],
         ["Not observed", audit?.score.notObserved ?? notObserved.length],
@@ -421,6 +660,7 @@ export function buildSeoFixBrief(input: SeoBriefInput): string {
       input.journey.evidence.sources.map((source) => [source.title, source.status, source.summary, source.detail]),
     ),
     "",
+    ...stageOneExtras(input),
     "## 5. Full audit findings",
     "",
     `This audit stored ${findings.length} finding(s): ${audit?.score.pass ?? "—"} pass, ${audit?.score.fail ?? failing.length} fail and ${audit?.score.notObserved ?? notObserved.length} not observed.`,
@@ -574,6 +814,7 @@ export function buildSeoFixBrief(input: SeoBriefInput): string {
       ? `**Limitations:**\n\n${bullets(input.journey.diagnosis.limitations)}`
       : "_No diagnosis limitation was recorded._",
     "",
+    ...diagnosisExtras(input),
   )
 
   const diagnosisPages = input.journey.diagnosis.pages
@@ -659,12 +900,14 @@ export function buildSeoFixBrief(input: SeoBriefInput): string {
     lines.push("_No evidence-backed opportunity is available._", "")
   }
 
+  lines.push(...suggestionSection(input), "")
+
   lines.push(
-    "## 11. Fix playbook",
+    "## 12. Fix playbook",
     "",
-    "Use this playbook for the baseline work. The tasks in section 12 apply it to the evidence in this audit.",
+    "Use this playbook for the baseline work. The tasks in section 13 apply it to the evidence in this audit.",
     "",
-    "### 11.1 Rendering and JavaScript SEO",
+    "### 12.1 Rendering and JavaScript SEO",
     "",
     bullets([
       "Public pages must contain their main content in the initial HTML. Use server-side rendering (SSR), static site generation (SSG) or server components; do not rely on client-only fetching for the H1, body copy, prices, course content or product data.",
@@ -673,7 +916,7 @@ export function buildSeoFixBrief(input: SeoBriefInput): string {
       "Check what a crawler sees with `curl -sL -A 'Googlebot' <url>` and with JavaScript disabled. The title, H1 and main copy must be present.",
     ]),
     "",
-    "### 11.2 Titles, descriptions, headings and canonicals",
+    "### 12.2 Titles, descriptions, headings and canonicals",
     "",
     bullets([
       "Every public page: one unique `<title>` (roughly 50–60 characters), one unique meta description (roughly 140–160 characters), exactly one `<h1>`, and a logical `<h2>`/`<h3>` hierarchy.",
@@ -682,7 +925,7 @@ export function buildSeoFixBrief(input: SeoBriefInput): string {
       "In Next.js, use `export const metadata` or `generateMetadata` and set `alternates.canonical`. Do not set the same title and description in a root layout and then forget to override them per page.",
     ]),
     "",
-    "### 11.3 Sitemap, robots.txt and indexability",
+    "### 12.3 Sitemap, robots.txt and indexability",
     "",
     bullets([
       "Publish `/sitemap.xml` from the same route/data source as the site. Include only canonical, public, 200-status URLs. Exclude redirects, 404s, private pages and `noindex` pages.",
@@ -691,7 +934,7 @@ export function buildSeoFixBrief(input: SeoBriefInput): string {
       "Confirm public pages are not accidentally `noindex` and do not send a conflicting `X-Robots-Tag` header.",
     ]),
     "",
-    "### 11.4 AI search visibility (GEO / AEO)",
+    "### 12.4 AI search visibility (GEO / AEO)",
     "",
     bullets([
       "Write question-based H2/H3 headings that match how people ask search engines and AI tools. Put a direct, standalone 40–60 word answer immediately below the heading before expanding.",
@@ -703,7 +946,7 @@ export function buildSeoFixBrief(input: SeoBriefInput): string {
       "If the app already holds structured data (directories, templates, integrations or locations), generate dedicated indexable landing pages for high-intent combinations. Do not create thin duplicate pages just to add URLs.",
     ]),
     "",
-    "### 11.5 Structured data (JSON-LD)",
+    "### 12.5 Structured data (JSON-LD)",
     "",
     bullets([
       "Add JSON-LD for what the page actually shows: `Organization` and `WebSite` on the homepage, `BreadcrumbList` on inner pages, and the most specific type for the page (`Article`, `Product`/`Offer`, `FAQPage`, `HowTo`, `LocalBusiness`, `Course` or `Service`).",
@@ -711,7 +954,7 @@ export function buildSeoFixBrief(input: SeoBriefInput): string {
       "Validate with Google's Rich Results Test and the Schema Markup Validator. Fix errors before considering the task done.",
     ]),
     "",
-    "### 11.6 Architecture and internal linking",
+    "### 12.6 Architecture and internal linking",
     "",
     bullets([
       "Every important public page should be reachable within three clicks from the homepage. Add it to navigation, a hub page or a relevant in-body link.",
@@ -720,7 +963,7 @@ export function buildSeoFixBrief(input: SeoBriefInput): string {
       "Add breadcrumbs and related links. Remove orphan pages or link them from a hub. Keep the sitemap and the internal link graph consistent.",
     ]),
     "",
-    "### 11.7 Performance and Core Web Vitals",
+    "### 12.7 Performance and Core Web Vitals",
     "",
     bullets([
       "Targets: LCP under 2.5s, INP under 200ms and CLS under 0.1 on mobile.",
@@ -729,7 +972,7 @@ export function buildSeoFixBrief(input: SeoBriefInput): string {
       "Cache static assets at the CDN, compress responses, and measure with Lighthouse mobile and PageSpeed Insights before and after.",
     ]),
     "",
-    "### 11.8 Trust, E-E-A-T and security",
+    "### 12.8 Trust, E-E-A-T and security",
     "",
     bullets([
       "Make About, Contact, Privacy Policy, Terms of Service and refund/cancellation pages crawlable and linked from the footer or navigation.",
@@ -739,7 +982,7 @@ export function buildSeoFixBrief(input: SeoBriefInput): string {
       "Do not invent awards, reviews, customer counts or credentials. Trust signals must be verifiable.",
     ]),
     "",
-    "### 11.9 Measurement",
+    "### 12.9 Measurement",
     "",
     bullets([
       "Verify analytics events for the actions that matter: sign-up, purchase, lead, checkout start and contact. A test event must appear in Atai's product analytics.",
@@ -748,7 +991,7 @@ export function buildSeoFixBrief(input: SeoBriefInput): string {
       "Never infer rankings, organic traffic or conversion lift from the site-restricted search sample. It is a sample, not Search Console.",
     ]),
     "",
-    "## 12. Step-by-step execution plan",
+    "## 13. Step-by-step execution plan",
     "",
     "Work in this order. Commit after each task and keep the change set reviewable.",
     "",
@@ -771,7 +1014,7 @@ export function buildSeoFixBrief(input: SeoBriefInput): string {
   })
 
   lines.push(
-    "## 13. Acceptance checklist",
+    "## 14. Acceptance checklist",
     "",
     bullets([
       "[ ] Every public page returns HTTP 200 and is not `noindex`.",
@@ -789,7 +1032,7 @@ export function buildSeoFixBrief(input: SeoBriefInput): string {
       "[ ] No ranking, traffic or revenue claim was invented.",
     ]),
     "",
-    "## 14. What to report back",
+    "## 15. What to report back",
     "",
     "Return a short report with:",
     "",
@@ -808,4 +1051,154 @@ export function buildSeoFixBrief(input: SeoBriefInput): string {
   )
 
   return lines.join("\n")
+}
+
+/** The downloadable Markdown file: the fix brief, with every stage's data. */
+export function buildFullSeoFixBriefMarkdown(input: SeoBriefInput): string {
+  return buildSeoFixBrief(input)
+}
+
+/**
+ * A paste-ready report of the same five stages, sized for Notion, Linear, Slack
+ * or an LLM prompt. It carries the page's content, not the fix playbook: the
+ * playbook is instruction for a coding agent, not evidence the founder saw.
+ */
+export function buildFullSeoClipboardSummary(input: SeoBriefInput): string {
+  const generatedAt = input.generatedAt ?? Date.now()
+  const hostname =
+    input.journey.hostname ?? (input.siteUrl.replace(/^https?:\/\//, "").split("/")[0] || "the site")
+  const run = resolvedRun(input)
+  const summary = input.journey.evidence.summary
+  const diagnosis = input.journey.diagnosis
+  const search = input.audit?.searchVisibility ?? diagnosis.searchVisibility
+  const lines: string[] = []
+
+  lines.push(
+    `# SEO & conversion audit — ${hostname}`,
+    "",
+    `_Exported ${date(generatedAt)} · all five stages, every number the page shows._`,
+    "",
+    "## Header and run metadata",
+    "",
+    table(["Signal", "Value"], runHeaderRows(input, run)),
+    "",
+    "## Stage 01 — Discover: evidence and crawl",
+    "",
+    "### Evidence sources",
+    "",
+    table(
+      ["Source", "Status", "Summary", "Detail"],
+      input.journey.evidence.sources.map((source) => [source.title, source.status, source.summary, source.detail]),
+    ),
+    "",
+    ...stageOneExtras(input),
+    "## Stage 02 — AI Report: strict analysis",
+    "",
+    `**SEO score:** ${run.score === null ? "not measured" : `${run.score}/100`} · ` +
+      `${count(input.audit?.score.pass ?? summary.failedChecks ?? 0)} pass · ` +
+      `${count(input.audit?.score.fail ?? summary.failedChecks ?? 0)} to improve · ` +
+      `${count(input.audit?.score.notObserved ?? 0)} not observed`,
+    "",
+    aiReportSection(input.journey.analysis, input.journey.analysisRaw, input.journey.analysisParseIssue),
+    "",
+    "## Stage 03 — Diagnosis: bottleneck, metrics and pages",
+    "",
+    `**Biggest bottleneck:** ${diagnosis.biggestBottleneck}`,
+    "",
+    ...diagnosisExtras(input),
+  )
+
+  if (diagnosis.pages.length) {
+    lines.push(
+      "### Audited pages",
+      "",
+      table(
+        ["Path", "Priority", "Search", "Views", "Visitors", "Exits", "Exit rate", "Conversion"],
+        diagnosis.pages.map((page) => [
+          page.path,
+          page.priority,
+          page.search,
+          count(page.views),
+          count(page.visitors),
+          count(page.exits),
+          pct(page.exitRate),
+          pct(page.conversionRate),
+        ]),
+      ),
+      "",
+    )
+    for (const page of diagnosis.pages) {
+      lines.push(
+        `#### ${page.path}`,
+        "",
+        `- URL: ${page.url}`,
+        `- Title: ${page.title ?? "—"}`,
+        `- Priority: ${page.priority} · search sample: ${page.search}`,
+        `- Observed: ${page.observed.length ? page.observed.join(" · ") : "—"}`,
+        `- Possible explanation: ${page.possibleExplanation}`,
+        `- Needs investigation: ${page.needsInvestigation}`,
+        `- Suggested fix: ${page.fix}`,
+        `- Findings: ${page.findings.length ? page.findings.map(findingLine).join("; ") : "—"}`,
+        "",
+      )
+    }
+  } else {
+    lines.push("_No audited page is available for this run._", "")
+  }
+
+  if (search) {
+    lines.push(
+      "### Search sample",
+      "",
+      `Query: \`${search.query}\` · status: ${search.status} · checked: ${date(search.checkedAt)}`,
+      "",
+      search.note,
+      "",
+      search.results.length
+        ? table(
+            ["Title", "URL", "Description"],
+            search.results.map((result) => [result.title, result.url, result.description ?? "—"]),
+          )
+        : "_The sample returned no page. This is not proof that the site is absent from every search engine._",
+      "",
+    )
+  } else {
+    lines.push("### Search sample", "", "_No search sample was run for this audit._", "")
+  }
+
+  lines.push(
+    "### Diagnosis limitations",
+    "",
+    diagnosis.limitations.length ? bullets(diagnosis.limitations) : "_None recorded._",
+    "",
+    "## Stage 04 — Opportunities",
+    "",
+  )
+  if (input.journey.opportunities.length) {
+    for (const opportunity of input.journey.opportunities) {
+      lines.push(
+        `### ${opportunity.title}`,
+        "",
+        `- Category: ${opportunity.category} · priority: ${opportunity.priority} · scope: ${opportunity.scope}` +
+          (opportunity.pagePath ? ` (${opportunity.pagePath})` : ""),
+        `- Discovered: ${opportunity.discovered}`,
+        `- Why it matters: ${opportunity.whyItMatters}`,
+        `- What to improve: ${opportunity.whatToImprove}`,
+        `- Pages: ${opportunity.pages.length ? opportunity.pages.join(", ") : "site-wide"}`,
+        `- Evidence: ${opportunity.evidence.length ? opportunity.evidence.join(" · ") : "—"}`,
+        `- Can Atai execute it: ${opportunity.canAtaiExecute ? "yes" : "no"} — ${opportunity.executionNote}`,
+        opportunity.requiredInput ? `- Required input: ${opportunity.requiredInput}` : "",
+        "",
+      )
+    }
+  } else {
+    lines.push("_No evidence-backed opportunity is available yet._", "")
+  }
+
+  lines.push(...suggestionSection(input, "## Stage 05 — Suggestions: co-founder files"))
+
+  return lines
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
 }

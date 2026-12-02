@@ -2,7 +2,7 @@
 
 import { SearchCheck } from "lucide-react"
 
-import { SeoBriefDownloadButton } from "@/components/connected-business/seo-brief-download"
+import { SeoBriefDownloadButton, SeoCopyFindingsButton } from "@/components/connected-business/seo-export-buttons"
 import { Button } from "@/components/ui/button"
 import { SEO_JOURNEY_TARGET_EVENT, type SeoJourneyStageId } from "@/lib/connected-business/seo-journey"
 import type { SeoBriefInput } from "@/lib/connected-business/seo-fix-brief"
@@ -28,7 +28,8 @@ export function SeoAuditHeroActions({
 
   return (
     <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-      {briefInput ? <SeoBriefDownloadButton input={briefInput} /> : null}
+      {briefInput ? <SeoCopyFindingsButton input={briefInput} businessId={briefInput.journey.businessId} /> : null}
+      {briefInput ? <SeoBriefDownloadButton input={briefInput} businessId={briefInput.journey.businessId} /> : null}
       <Button type="button" size="sm" onClick={focusAuditRunner}>
         <SearchCheck className="size-3.5" aria-hidden />
         {hasAudit ? "Re-run the audit" : "Run the audit"}

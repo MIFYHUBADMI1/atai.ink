@@ -26,6 +26,25 @@ describe("SeoAuditHeroActions", () => {
     expect(html).toContain("Re-run the audit")
   })
 
+  it("offers copy, download and the audit trigger once an analysis exists", () => {
+    const input = {
+      businessName: "Atai Study",
+      siteUrl: "https://study.atai.ink/",
+      journey: { businessId: "biz_1", hostname: "study.atai.ink" },
+      reading: null,
+      assessment: null,
+      audit: null,
+    } as never
+    const html = renderToStaticMarkup(<SeoAuditHeroActions hasAudit briefInput={input} />)
+
+    expect(html).toContain("Copy SEO findings")
+    expect(html).toContain("Re-run the audit")
+    expect(html).toContain("Download fix brief")
+    // Secondary actions first, the primary audit trigger last.
+    expect(html.indexOf("Copy SEO findings")).toBeLessThan(html.indexOf("Download fix brief"))
+    expect(html.indexOf("Download fix brief")).toBeLessThan(html.indexOf("Re-run the audit"))
+  })
+
   it("shares one event name with the journey", () => {
     expect(SEO_JOURNEY_TARGET_EVENT).toBe("atai:seo-journey:target")
   })

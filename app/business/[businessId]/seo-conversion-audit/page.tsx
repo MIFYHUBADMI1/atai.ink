@@ -162,6 +162,15 @@ export default async function BusinessSeoConversionAuditPage({
           reading,
           assessment,
           audit: auditPanel.latest,
+          run: {
+            verified,
+            pagesRead,
+            assessmentAt: assessment?.generatedAt ?? null,
+            costCredits: seoAffordability?.required ?? null,
+            score: scoreValue,
+            analyticsSessions: analytics.summary.sessions,
+            windowDays: 30,
+          },
         }
       : null
 

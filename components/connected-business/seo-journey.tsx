@@ -1683,6 +1683,7 @@ export function SeoConversionJourney({
           description="The score, findings, risks and next actions produced from the fresh crawl, search sample, analytics and business context. No previous scan summary is shown here."
           actions={
             <SeoBriefDownloadButton
+              businessId={businessId}
               input={{
                 businessName: journey.hostname ?? "the site",
                 siteUrl: auditPanel.latest?.url ?? (journey.hostname ? `https://${journey.hostname}` : ""),
