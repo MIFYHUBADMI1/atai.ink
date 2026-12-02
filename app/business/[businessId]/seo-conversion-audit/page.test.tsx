@@ -158,6 +158,7 @@ describe("SEO & conversion audit page header", () => {
     expect(html).toContain("Re-run the audit")
     expect(html).toContain("Download fix brief")
     expect(html).toContain("Copy SEO findings")
+    expect(html).toContain("Ask SEO specialist")
     expect(html).toContain('aria-label="SEO score 64/100"')
     expect(html).toContain("64")
     expect(html).toContain("/ 100")

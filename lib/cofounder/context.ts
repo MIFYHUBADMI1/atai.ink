@@ -193,10 +193,39 @@ export async function buildActiveProjectBrief(
   analyticsConsentEnabled?: boolean
   /** Present only for businesses that joined with an existing business. */
   existingBusiness?: CofounderExistingBusinessBrief
+  /** Headline numbers from the latest SEO & conversion audit, so the co-founder
+   * has content to work with and can hand deep SEO work to the specialist. */
+  seo?: {
+    status: string
+    url: string
+    score: number | null
+    pagesCrawled: number
+    createdAt: number | null
+    headline: string | null
+    bottleneck: string | null
+    issues: string[]
+  }
 } | null> {
   const project = await store.getProject(projectId)
   if (!project || project.userId !== userId) return null
   const spec = project.specification
+  // One audit document per turn: the same read the SEO page makes. A failure
+  // must never take the conversation down, so it degrades to no SEO block.
+  const seoAudit = await import("@/lib/marketing/seo/service")
+    .then(({ getLatestSeoAudit }) => getLatestSeoAudit(project.id))
+    .catch(() => null)
+  const seo = seoAudit
+    ? {
+        status: seoAudit.status,
+        url: seoAudit.url,
+        score: seoAudit.auditScore?.value ?? null,
+        pagesCrawled: seoAudit.pagesCrawled,
+        createdAt: seoAudit.createdAt ?? null,
+        headline: seoAudit.analysis?.headline ?? null,
+        bottleneck: seoAudit.analysis?.mostCriticalFinding?.title ?? null,
+        issues: (seoAudit.analysis?.issues ?? []).slice(0, 3).map((issue) => `${issue.severity}: ${issue.title}`),
+      }
+    : undefined
   const existingBusiness =
     businessStartingPointOf(project) === "existing_business"
       ? await buildExistingBusinessBrief(project, {
@@ -212,6 +241,7 @@ export async function buildActiveProjectBrief(
       mode: project.mode,
       state: project.state,
       ...(existingBusiness ? { existingBusiness } : {}),
+      ...(seo ? { seo } : {}),
     }
   }
   return {
@@ -230,6 +260,7 @@ export async function buildActiveProjectBrief(
       ? {}
       : { analyticsConsentEnabled: project.analyticsConsent?.enabled === true }),
     ...(existingBusiness ? { existingBusiness } : {}),
+    ...(seo ? { seo } : {}),
   }
 }
 

@@ -20,6 +20,8 @@ import {
   fixPromptForPlanStep,
   seoPlanStorageKey,
 } from "@/lib/connected-business/seo-action-plan"
+import { SeoSpecialistButton } from "@/components/connected-business/seo-specialist-panel"
+import type { SeoSpecialistContext } from "@/lib/connected-business/seo-specialist-chat"
 import type { SeoAnalysisReport, SeoAnalysisSeverity } from "@/lib/types/db"
 
 const SEVERITY_TONE: Record<SeoAnalysisSeverity, "danger" | "warning" | "muted"> = {
@@ -99,17 +101,8 @@ function PromptButton({ text, label = "Fix prompt" }: { text: string; label?: st
   )
 }
 
-function AskCofounderButton({ businessId, prompt }: { businessId?: string; prompt: string }) {
-  if (!businessId) return null
-  const href = `/cofounder?scope=business&scopeId=${encodeURIComponent(businessId)}&prompt=${encodeURIComponent(prompt)}`
-  return (
-    <a
-      href={href}
-      className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/5 px-2.5 py-1 text-[10px] font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      Ask co-founder
-    </a>
-  )
+function AskSpecialistButton({ context }: { context: SeoSpecialistContext }) {
+  return <SeoSpecialistButton context={context} />
 }
 
 /**
@@ -221,9 +214,16 @@ export function SeoAnalysisPanel({
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <PromptButton text={fixPromptForIssue({ ...analysis.mostCriticalFinding, severity: "critical" }, analysis)} />
-            <AskCofounderButton
-              businessId={businessId}
-              prompt={fixPromptForIssue({ ...analysis.mostCriticalFinding, severity: "critical" }, analysis)}
+            <AskSpecialistButton
+              context={{
+                id: "critical-finding",
+                kind: "finding",
+                title: analysis.mostCriticalFinding.title,
+                severity: "critical",
+                evidence: analysis.mostCriticalFinding.evidence,
+                action: analysis.mostCriticalFinding.action,
+                detail: analysis.mostCriticalFinding.whyItMatters,
+              }}
             />
           </div>
         </div>
@@ -267,7 +267,17 @@ export function SeoAnalysisPanel({
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   <ToggleButton open={open} onClick={() => toggleIssue(index)} />
                   <PromptButton text={fixPromptForIssue(issue, analysis)} />
-                  <AskCofounderButton businessId={businessId} prompt={fixPromptForIssue(issue, analysis)} />
+                  <AskSpecialistButton
+                    context={{
+                      id: `issue-${index}`,
+                      kind: "issue",
+                      title: issue.title,
+                      severity: issue.severity,
+                      evidence: issue.evidence,
+                      action: issue.action,
+                      detail: issue.whyItMatters,
+                    }}
+                  />
                 </div>
                 {open ? (
                   <div className="mt-3 space-y-2 border-t border-border/60 pt-3">
@@ -404,7 +414,17 @@ export function SeoAnalysisPanel({
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         <ToggleButton open={open} onClick={() => setOpenStep(open ? null : step.id)} />
                         <PromptButton text={fixPromptForPlanStep(step, analysis)} />
-                        <AskCofounderButton businessId={businessId} prompt={fixPromptForPlanStep(step, analysis)} />
+                        <AskSpecialistButton
+                          context={{
+                            id: `step-${step.id}`,
+                            kind: "opportunity",
+                            title: step.title,
+                            status: step.source,
+                            evidence: step.evidence ?? fixPromptForPlanStep(step, analysis).slice(0, 400),
+                            action: step.action,
+                            detail: step.why,
+                          }}
+                        />
                         <button
                           type="button"
                           onClick={() => toggleDone(step.id)}

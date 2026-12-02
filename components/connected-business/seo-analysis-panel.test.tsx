@@ -3,8 +3,41 @@ import { describe, expect, it, vi } from "vitest"
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
+import { emptyProductSummary } from "@/lib/analytics/product/summary"
+import { buildSeoJourney } from "@/lib/connected-business/seo-journey"
+import type { SeoBriefInput } from "@/lib/connected-business/seo-fix-brief"
 import type { SeoAnalysisReport } from "@/lib/types/db"
 import { SeoAnalysisPanel } from "./seo-analysis-panel"
+import { SeoSpecialistProvider } from "./seo-specialist-panel"
+
+const brief: SeoBriefInput = {
+  businessName: "Atai Study",
+  siteUrl: "https://study.atai.ink/",
+  journey: buildSeoJourney({
+    businessId: "biz_1",
+    hostname: "study.atai.ink",
+    verified: true,
+    reading: null,
+    assessment: null,
+    auditStatus: null,
+    report: null,
+    analysis: null,
+    analytics: emptyProductSummary(30),
+    auditEnabled: true,
+    auditReady: true,
+  }),
+  reading: null,
+  assessment: null,
+  audit: null,
+}
+
+function renderPanel() {
+  return renderToStaticMarkup(
+    <SeoSpecialistProvider businessId="biz_1" hostname="study.atai.ink" score={30} briefInput={brief}>
+      <SeoAnalysisPanel analysis={analysis} score={30} pagesCrawled={1} failedChecks={5} businessId="biz_1" />
+    </SeoSpecialistProvider>,
+  )
+}
 
 const analysis: SeoAnalysisReport = {
   headline: "Atai Study is not SEO-ready",
@@ -42,9 +75,7 @@ const analysis: SeoAnalysisReport = {
 
 describe("SeoAnalysisPanel", () => {
   it("shows the score and a step-by-step plan instead of one text block", () => {
-    const html = renderToStaticMarkup(
-      <SeoAnalysisPanel analysis={analysis} score={30} pagesCrawled={1} failedChecks={5} businessId="biz_1" />,
-    )
+    const html = renderPanel()
 
     expect(html).toContain("SEO score")
     expect(html).toContain("30")
@@ -56,8 +87,9 @@ describe("SeoAnalysisPanel", () => {
     expect(html).toContain("Mark done")
     expect(html).toContain("Expand")
     expect(html).toContain("Public page reachability")
-    expect(html).toContain("Ask co-founder")
-    expect(html).toContain("/cofounder?scope=business")
+    expect(html).toContain("Ask SEO specialist")
+    expect(html).not.toContain("Ask co-founder")
+    expect(html).not.toContain("/cofounder?scope=business")
   })
 
   it("keeps issue details collapsed until the founder expands them", () => {

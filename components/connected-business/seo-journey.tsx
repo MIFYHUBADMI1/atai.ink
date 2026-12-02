@@ -29,6 +29,7 @@ import { toast } from "sonner"
 import { Chip, SectionCard } from "@/components/connected-business/page-ui"
 import { type SeoPanelState } from "@/components/marketing/seo-audit-panel"
 import { SeoAnalysisPanel } from "@/components/connected-business/seo-analysis-panel"
+import { SeoSpecialistButton } from "@/components/connected-business/seo-specialist-panel"
 import { SeoBriefDownloadButton } from "@/components/connected-business/seo-brief-download"
 import { SeoBudgetDialog, type SeoBudgetCost, type SeoBudgetMode } from "@/components/connected-business/seo-budget-dialog"
 import { EngineTroublePanel } from "@/components/existing-business/engine-trouble-panel"
@@ -409,6 +410,18 @@ function PageDiagnosisCard({ page }: { page: SeoJourneyView["diagnosis"]["pages"
         <Chip tone={page.search === "seen" ? "success" : page.search === "not_seen" ? "warning" : "muted"}>
           {page.search === "seen" ? "In sample" : page.search === "not_seen" ? "Not in sample" : "Search unknown"}
         </Chip>
+        <SeoSpecialistButton
+          context={{
+            id: `page-${page.path}`,
+            kind: "page",
+            title: page.title ?? page.path,
+            status: page.priority,
+            path: page.path,
+            evidence: page.observed.join(" · "),
+            action: page.fix,
+            detail: page.possibleExplanation,
+          }}
+        />
         <ChevronDown className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
       </summary>
       <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -682,6 +695,18 @@ function OpportunityCard({ opportunity, onRequest }: { opportunity: SeoOpportuni
         <Chip tone="muted">{OPPORTUNITY_CATEGORY_LABEL[opportunity.category]}</Chip>
         <span className="text-sm font-medium">{opportunity.title}</span>
         <span className="text-[10px] text-muted-foreground">{opportunity.pages.join(", ") || "site-wide"}</span>
+        <SeoSpecialistButton
+          context={{
+            id: `opportunity-${opportunity.id}`,
+            kind: "opportunity",
+            title: opportunity.title,
+            status: opportunity.priority,
+            path: opportunity.pagePath ?? opportunity.pages[0] ?? null,
+            evidence: opportunity.evidence.join(" · "),
+            action: opportunity.whatToImprove,
+            detail: opportunity.whyItMatters,
+          }}
+        />
         <ChevronDown className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
       </summary>
       <div className="mt-3 flex flex-col gap-3">
@@ -1841,7 +1866,7 @@ export function SeoConversionJourney({
         <div className="flex flex-col gap-5">
           <SectionCard
             icon={Sparkles}
-            title="Ask your co-founder for a suggestion file"
+            title="Ask the SEO Specialist for a suggestion file"
             description="The co-founder investigates the page or website and writes a persistent file with evidence, a plan, expected outcomes and a verification plan. Generating it does not change the website."
           >
             <div className="flex flex-col gap-5">
@@ -1993,12 +2018,12 @@ export function SeoConversionJourney({
               <div className="flex flex-col gap-4">
                 <ul className="flex flex-col gap-2">
                   {suggestions.map((suggestion) => (
-                    <li key={suggestion.id}>
+                    <li key={suggestion.id} className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => selectSuggestion(suggestion.id)}
                         className={cn(
-                          "flex w-full flex-wrap items-center gap-2 rounded-xl border p-3 text-left transition-colors",
+                          "flex min-w-0 flex-1 flex-wrap items-center gap-2 rounded-xl border p-3 text-left transition-colors",
                           selected === suggestion.id ? "border-primary/40 bg-primary/5" : "border-border/70 hover:bg-muted/40",
                         )}
                       >
@@ -2006,6 +2031,16 @@ export function SeoConversionJourney({
                         <span className="min-w-0 flex-1 break-words text-sm font-medium">{suggestion.title}</span>
                         <span className="text-[10px] text-muted-foreground">{formatTimestamp(suggestion.createdAt)}</span>
                       </button>
+                      <SeoSpecialistButton
+                        context={{
+                          id: `suggestion-${suggestion.id}`,
+                          kind: "suggestion",
+                          title: suggestion.title,
+                          status: suggestion.status,
+                          path: suggestion.pagePath ?? suggestion.focus ?? null,
+                          detail: `Scope: ${suggestion.scope}`,
+                        }}
+                      />
                     </li>
                   ))}
                 </ul>

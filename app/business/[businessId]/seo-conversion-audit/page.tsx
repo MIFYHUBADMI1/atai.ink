@@ -3,6 +3,7 @@ import { BadgeCheck, Globe, ShieldAlert } from "lucide-react"
 import { NotConnected } from "@/components/connected-business/not-connected"
 import { SeoAuditHeroActions } from "@/components/connected-business/seo-audit-hero-actions"
 import { SeoConversionJourney } from "@/components/connected-business/seo-journey"
+import { SeoSpecialistProvider } from "@/components/connected-business/seo-specialist-panel"
 import type { SeoPanelState } from "@/components/marketing/seo-audit-panel"
 import { formatTimestamp } from "@/lib/client/format"
 import { cn } from "@/lib/utils"
@@ -153,28 +154,32 @@ export default async function BusinessSeoConversionAuditPage({
     seoEnabled && seoAffordability ? `Full process · ${seoAffordability.required} credits` : null,
   ].filter((item): item is string => item !== null)
 
-  const briefInput: SeoBriefInput | null =
-    journey.analysis || journey.analysisRaw
-      ? {
-          businessName: business.name,
-          siteUrl: auditPanel.latest?.url ?? (hostname ? `https://${hostname}` : ""),
-          journey,
-          reading,
-          assessment,
-          audit: auditPanel.latest,
-          run: {
-            verified,
-            pagesRead,
-            assessmentAt: assessment?.generatedAt ?? null,
-            costCredits: seoAffordability?.required ?? null,
-            score: scoreValue,
-            analyticsSessions: analytics.summary.sessions,
-            windowDays: 30,
-          },
-        }
-      : null
+  const specialistBrief: SeoBriefInput = {
+    businessName: business.name,
+    siteUrl: auditPanel.latest?.url ?? (hostname ? `https://${hostname}` : ""),
+    journey,
+    reading,
+    assessment,
+    audit: auditPanel.latest,
+    run: {
+      verified,
+      pagesRead,
+      assessmentAt: assessment?.generatedAt ?? null,
+      costCredits: seoAffordability?.required ?? null,
+      score: scoreValue,
+      analyticsSessions: analytics.summary.sessions,
+      windowDays: 30,
+    },
+  }
+  const briefInput: SeoBriefInput | null = journey.analysis || journey.analysisRaw ? specialistBrief : null
 
   return (
+    <SeoSpecialistProvider
+      businessId={business.id}
+      hostname={hostname}
+      score={scoreValue}
+      briefInput={specialistBrief}
+    >
     <div className="flex flex-col gap-6">
       <header className="rounded-2xl border border-border/80 bg-card px-5 py-4 sm:px-6 sm:py-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
@@ -252,5 +257,6 @@ export default async function BusinessSeoConversionAuditPage({
         auditPanel={auditPanel}
       />
     </div>
+    </SeoSpecialistProvider>
   )
 }

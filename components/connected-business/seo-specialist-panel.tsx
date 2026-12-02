@@ -1,0 +1,658 @@
+"use client"
+
+import { Bot, Copy, FileText, Plus, Sparkles, Square, X } from "lucide-react"
+import {
+  createContext,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
+import { toast } from "sonner"
+
+import { CofounderMarkdown } from "@/components/cofounder/markdown"
+import { CofounderWorklog } from "@/components/cofounder/cofounder-worklog"
+import { SeoBriefDownloadButton } from "@/components/connected-business/seo-export-buttons"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { Textarea } from "@/components/ui/textarea"
+import { compactChatHistory } from "@/lib/analytics/product/team-chat"
+import type { SeoBriefInput } from "@/lib/connected-business/seo-fix-brief"
+import {
+  SEO_SPECIALIST_CHAT_CREDITS,
+  buildSeoSpecialistWorklogSteps,
+  seoSpecialistSnapshotLabel,
+  seoSpecialistStarterQuestions,
+  suggestionRequestFromReply,
+  type SeoSpecialistContext,
+  type SeoSpecialistStarter,
+  type SeoSpecialistWorklogStep,
+} from "@/lib/connected-business/seo-specialist-chat"
+import { cn } from "@/lib/utils"
+
+export interface SeoSpecialistMessage {
+  id: string
+  role: "user" | "assistant"
+  content: string
+}
+
+export interface SeoSpecialistPanelViewProps {
+  hostname?: string | null
+  score: number | null
+  briefInput: SeoBriefInput
+  context: SeoSpecialistContext | null
+  messages: SeoSpecialistMessage[]
+  draft: string
+  sending: boolean
+  error: string | null
+  starters: SeoSpecialistStarter[]
+  worklogSteps: SeoSpecialistWorklogStep[]
+  applyingId: string | null
+  onDraft: (value: string) => void
+  onSend: () => void
+  onStop: () => void
+  onNewChat: () => void
+  onStarter: (question: string) => void
+  onCopyReply: (id: string, content: string) => void
+  onApplyToSuggestions: (id: string, content: string) => void
+  onClose: () => void
+}
+
+const WORKLOG_LABELS = {
+  active: "The SEO Specialist is reading the audit",
+  slow: "Still reading — the crawler data is large",
+  done: "Grounded in this audit",
+  idle: "Ask a follow-up any time",
+} as const
+
+const SEVERITY_TONE: Record<string, string> = {
+  critical: "bg-destructive/10 text-destructive",
+  high: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  medium: "bg-sky-500/10 text-sky-700 dark:text-sky-400",
+  low: "bg-muted text-muted-foreground",
+  info: "bg-muted text-muted-foreground",
+}
+
+function ContextCard({ context }: { context: SeoSpecialistContext }) {
+  const badge = context.severity ?? context.status ?? null
+  return (
+    <div className="rounded-xl border border-violet-500/25 bg-violet-500/5 px-3 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
+          Looking at · {context.kind}
+          {context.path ? ` · ${context.path}` : ""}
+        </p>
+        {badge ? (
+          <span
+            className={cn(
+              "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em]",
+              SEVERITY_TONE[String(badge)] ?? "bg-muted text-muted-foreground",
+            )}
+          >
+            {badge}
+          </span>
+        ) : null}
+      </div>
+      <p className="mt-1 break-words text-sm font-medium leading-5">{context.title}</p>
+      {context.evidence ? (
+        <p className="mt-1 line-clamp-3 text-xs leading-5 text-muted-foreground">{context.evidence}</p>
+      ) : null}
+      {context.action ? (
+        <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-foreground/90">
+          <span className="font-medium">Recommended: </span>
+          {context.action}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+const ChatMessageRow = memo(function ChatMessageRow({
+  message,
+  copied,
+  applying,
+  sending,
+  worklogSteps,
+  onCopy,
+  onApply,
+}: {
+  message: SeoSpecialistMessage
+  copied: boolean
+  applying: boolean
+  sending: boolean
+  worklogSteps: SeoSpecialistWorklogStep[]
+  onCopy: (id: string, content: string) => void
+  onApply: (id: string, content: string) => void
+}) {
+  if (message.role === "user") {
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[88%] min-w-0 break-words rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-sm leading-6 text-primary-foreground">
+          {message.content}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="w-full min-w-0">
+      <p className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+        <Bot className="size-3 text-violet-500" aria-hidden />
+        SEO Specialist
+      </p>
+      {message.content ? (
+        <>
+          <CofounderMarkdown>{message.content}</CofounderMarkdown>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onCopy(message.id, message.content)}
+              className="inline-flex items-center gap-1 rounded-full border border-border/80 px-2.5 py-1 text-[10px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <Copy className="size-3" aria-hidden />
+              {copied ? "Copied" : "Copy fix"}
+            </button>
+            <button
+              type="button"
+              onClick={() => onApply(message.id, message.content)}
+              disabled={applying}
+              className="inline-flex items-center gap-1 rounded-full border border-violet-500/30 bg-violet-500/5 px-2.5 py-1 text-[10px] font-medium text-violet-700 transition-colors hover:bg-violet-500/10 disabled:opacity-60 dark:text-violet-300"
+            >
+              <FileText className="size-3" aria-hidden />
+              {applying ? "Applying…" : "Apply to Suggestions (Stage 05)"}
+            </button>
+          </div>
+        </>
+      ) : (
+        <CofounderWorklog steps={worklogSteps} active={sending} labels={WORKLOG_LABELS} />
+      )}
+    </div>
+  )
+})
+
+/** The drawer body, kept presentational so its context card and chips are testable. */
+export function SeoSpecialistPanelView(props: SeoSpecialistPanelViewProps) {
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+
+  useEffect(() => {
+    const node = scrollRef.current
+    if (!node) return
+    const distance = node.scrollHeight - node.scrollTop - node.clientHeight
+    if (distance > 160) return
+    node.scrollTo({ top: node.scrollHeight, behavior: "smooth" })
+  }, [props.messages, props.sending])
+
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = "auto"
+    el.style.height = `${Math.min(el.scrollHeight, 140)}px`
+  }, [props.draft])
+
+  const copy = useCallback(
+    (id: string, content: string) => {
+      props.onCopyReply(id, content)
+      setCopiedId(id)
+      window.setTimeout(() => setCopiedId(null), 1500)
+    },
+    [props],
+  )
+
+  return (
+    <div className="flex h-full w-full min-w-0 flex-col">
+      <div className="flex min-w-0 items-center justify-between gap-3 border-b border-border px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-violet-500/10 text-violet-600 ring-1 ring-violet-500/20 dark:text-violet-300">
+            <Sparkles className="size-4" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h2 className="truncate text-sm font-semibold">Ask SEO Specialist</h2>
+            <p className="truncate text-xs text-muted-foreground">
+              Technical SEO, crawlability, and conversion diagnostics for {props.hostname ?? "this site"}
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <span className="hidden rounded-full border border-border/80 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground sm:inline">
+            {seoSpecialistSnapshotLabel(props.hostname, props.score)}
+          </span>
+          <Button variant="ghost" size="sm" onClick={props.onNewChat} className="h-7 px-2 text-xs">
+            <Plus className="mr-1 size-3.5" aria-hidden />
+            New chat
+          </Button>
+          <Button variant="ghost" size="icon-sm" onClick={props.onClose} aria-label="Close SEO Specialist">
+            <X className="size-4" aria-hidden />
+          </Button>
+        </div>
+      </div>
+
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex flex-col gap-4 px-4 py-4">
+          {props.context ? <ContextCard context={props.context} /> : null}
+
+          {props.messages.length === 0 ? (
+            <div className="flex flex-col gap-3">
+              <div>
+                <p className="text-sm font-medium">{props.context ? "Ask about this item" : "Ask about this audit"}</p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  I read the same five-stage brief you can download: the crawl, the AI report, the diagnosis, the
+                  opportunities and the suggestion files. Every answer is grounded in that evidence.
+                </p>
+              </div>
+              <div className="flex flex-col gap-2">
+                {props.starters.map((starter) => (
+                  <button
+                    key={starter.id}
+                    type="button"
+                    onClick={() => props.onStarter(starter.question)}
+                    className="rounded-lg border border-border/80 bg-background/40 px-3 py-2 text-left text-xs leading-5 text-foreground/90 transition-colors hover:border-violet-500/40 hover:bg-violet-500/5"
+                  >
+                    {starter.question}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            props.messages.map((message) => (
+              <ChatMessageRow
+                key={message.id}
+                message={message}
+                copied={copiedId === message.id}
+                applying={props.applyingId === message.id}
+                sending={props.sending}
+                worklogSteps={props.worklogSteps}
+                onCopy={copy}
+                onApply={props.onApplyToSuggestions}
+              />
+            ))
+          )}
+
+          {props.error ? (
+            <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs leading-5 text-destructive">
+              {props.error}{" "}
+              <a href="/settings/billing" className="font-medium underline underline-offset-2">
+                Top up credits
+              </a>
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="border-t border-border px-3 py-3">
+        <div className="flex items-end gap-2 rounded-2xl border border-border bg-background px-3 py-2 transition-[border-color,box-shadow] duration-200 focus-within:border-violet-500/50">
+          <Textarea
+            ref={textareaRef}
+            value={props.draft}
+            onChange={(event) => props.onDraft(event.target.value)}
+            onInput={(event) => {
+              const el = event.currentTarget
+              el.style.height = "auto"
+              el.style.height = `${Math.min(el.scrollHeight, 140)}px`
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                props.onSend()
+              }
+            }}
+            placeholder="Ask the SEO Specialist…"
+            aria-label="Ask the SEO Specialist"
+            rows={1}
+            className="max-h-36 min-h-6 flex-1 resize-none border-0 p-0 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent"
+          />
+          {props.sending ? (
+            <Button type="button" size="icon-sm" variant="outline" onClick={props.onStop} aria-label="Stop reply">
+              <Square className="size-3.5" aria-hidden />
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="icon-sm"
+              onClick={props.onSend}
+              disabled={props.draft.trim().length === 0}
+              aria-label="Send message"
+            >
+              <Sparkles className="size-4" aria-hidden />
+            </Button>
+          )}
+        </div>
+        <div className="mt-1.5 flex items-center justify-between gap-3 px-1 text-[11px] text-muted-foreground">
+          <p>{SEO_SPECIALIST_CHAT_CREDITS} credits / message · Grounded in this audit</p>
+          <div className="shrink-0">
+            <SeoBriefDownloadButton input={props.briefInput} />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Everything a card needs to open the specialist on its own item. */
+interface SeoSpecialistApi {
+  open: (context: SeoSpecialistContext | null) => void
+}
+
+const SeoSpecialistContextStore = createContext<SeoSpecialistApi | null>(null)
+
+export function useSeoSpecialist(): SeoSpecialistApi | null {
+  return useContext(SeoSpecialistContextStore)
+}
+
+/** The pill used next to Fix prompt and Expand. Renders nothing outside a provider. */
+export function SeoSpecialistButton({
+  context,
+  className,
+  label = "Ask SEO specialist",
+}: {
+  context: SeoSpecialistContext
+  className?: string
+  label?: string
+}) {
+  const api = useSeoSpecialist()
+  if (!api) return null
+  return (
+    <button
+      type="button"
+      onClick={() => api.open(context)}
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full border border-violet-500/30 bg-violet-500/5 px-2.5 py-1 text-[10px] font-medium text-violet-700 transition-colors hover:bg-violet-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-violet-300",
+        className,
+      )}
+    >
+      <Sparkles className="size-3" aria-hidden />
+      {label}
+    </button>
+  )
+}
+
+const MAX_ATTEMPTS = 3
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms))
+}
+
+export function SeoSpecialistProvider({
+  businessId,
+  hostname,
+  score,
+  briefInput,
+  children,
+}: {
+  businessId: string
+  hostname?: string | null
+  score: number | null
+  briefInput: SeoBriefInput
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  const [context, setContext] = useState<SeoSpecialistContext | null>(null)
+  const [messages, setMessages] = useState<SeoSpecialistMessage[]>([])
+  const [draft, setDraft] = useState("")
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [applyingId, setApplyingId] = useState<string | null>(null)
+  const [worklogQuestion, setWorklogQuestion] = useState("")
+  const controller = useRef<AbortController | null>(null)
+  const stopped = useRef(false)
+  const streamed = useRef("")
+
+  const starters = useMemo(() => seoSpecialistStarterQuestions(context), [context])
+  const worklogSteps = useMemo(
+    () => buildSeoSpecialistWorklogSteps({ message: worklogQuestion, hostname, context }),
+    [worklogQuestion, hostname, context],
+  )
+
+  useEffect(() => () => controller.current?.abort(), [])
+
+  /** Opening while open only switches the item: the transcript is kept, because
+   * the founder is still asking about the same audit. */
+  const openContext = useCallback((next: SeoSpecialistContext | null) => {
+    setContext(next)
+    setOpen(true)
+  }, [])
+
+  const api = useMemo<SeoSpecialistApi>(() => ({ open: openContext }), [openContext])
+
+  const send = useCallback(
+    async (text: string) => {
+      const message = text.trim()
+      if (!message || sending) return
+      const userId = `u_${Date.now()}`
+      const assistantId = `a_${Date.now()}`
+      const history = compactChatHistory(messages.map((item) => ({ role: item.role, content: item.content })))
+      const activeContext = context
+
+      stopped.current = false
+      streamed.current = ""
+      setMessages((prev) => [
+        ...prev,
+        { id: userId, role: "user", content: message },
+        { id: assistantId, role: "assistant", content: "" },
+      ])
+      setWorklogQuestion(message)
+      setDraft("")
+      setSending(true)
+      setError(null)
+
+      const dropAssistant = () => setMessages((prev) => prev.filter((item) => item.id !== assistantId))
+
+      try {
+        for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+          if (stopped.current) return
+          const attemptController = new AbortController()
+          controller.current = attemptController
+          const watchdog = window.setTimeout(() => attemptController.abort(), 90_000)
+
+          try {
+            const messageId = `m_${Date.now()}_${attempt}_${Math.random().toString(36).slice(2, 10)}`
+            const response = await fetch(`/api/businesses/${businessId}/seo-specialist/chat`, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                messageId,
+                message,
+                ...(activeContext ? { context: activeContext } : {}),
+                history,
+              }),
+              signal: attemptController.signal,
+            })
+
+            if (!response.ok) {
+              const body = (await response.json().catch(() => null)) as
+                | { error?: { message?: string; meta?: { available?: number } } }
+                | null
+              if (response.status === 402) {
+                setMessages((prev) => prev.filter((item) => item.id !== assistantId && item.id !== userId))
+                setError(
+                  `This needs ${SEO_SPECIALIST_CHAT_CREDITS} credits and you have ${body?.error?.meta?.available ?? 0}. ${body?.error?.message ?? ""}`.trim(),
+                )
+                setDraft(message)
+                return
+              }
+              const retryable = response.status >= 500 || response.status === 429
+              if (retryable && attempt < MAX_ATTEMPTS) {
+                setError(`Connection hiccup — retrying (${attempt + 1}/${MAX_ATTEMPTS})…`)
+                await wait(600 * attempt)
+                continue
+              }
+              throw new Error(body?.error?.message ?? `The SEO Specialist could not answer (${response.status}).`)
+            }
+
+            const reader = response.body?.getReader()
+            const decoder = new TextDecoder()
+            let reply = ""
+            let lastPaint = 0
+            const paint = () => {
+              const now = Date.now()
+              if (now - lastPaint < 60) return
+              lastPaint = now
+              setMessages((prev) => prev.map((item) => (item.id === assistantId ? { ...item, content: reply } : item)))
+            }
+            if (reader) {
+              for (;;) {
+                const { done, value } = await reader.read()
+                if (done) break
+                reply += decoder.decode(value, { stream: true })
+                streamed.current = reply
+                paint()
+              }
+            } else {
+              reply = await response.text()
+            }
+
+            if (!reply.trim()) {
+              if (attempt < MAX_ATTEMPTS) {
+                setError(`Empty reply — retrying (${attempt + 1}/${MAX_ATTEMPTS})…`)
+                await wait(600 * attempt)
+                continue
+              }
+              throw new Error("The SEO Specialist returned an empty reply. You were not charged.")
+            }
+
+            setMessages((prev) => prev.map((item) => (item.id === assistantId ? { ...item, content: reply } : item)))
+            setError(null)
+            return
+          } catch (e) {
+            if (stopped.current) {
+              if (!streamed.current.trim()) dropAssistant()
+              return
+            }
+            if (attemptController.signal.aborted) {
+              if (attempt < MAX_ATTEMPTS) {
+                setError(`Timed out — retrying (${attempt + 1}/${MAX_ATTEMPTS})…`)
+                await wait(600 * attempt)
+                continue
+              }
+              throw new Error("The reply timed out. Try again — a failed attempt is refunded.")
+            }
+            if (attempt < MAX_ATTEMPTS) {
+              setError(`Retrying (${attempt + 1}/${MAX_ATTEMPTS})…`)
+              await wait(600 * attempt)
+              continue
+            }
+            throw e
+          } finally {
+            window.clearTimeout(watchdog)
+          }
+        }
+      } catch (e) {
+        dropAssistant()
+        setDraft(message)
+        setError(e instanceof Error ? e.message : "The SEO Specialist could not answer. Try again.")
+      } finally {
+        setSending(false)
+        controller.current = null
+      }
+    },
+    [businessId, context, messages, sending],
+  )
+
+  const copyReply = useCallback((_id: string, content: string) => {
+    void navigator.clipboard?.writeText(content).catch(() => toast.error("The reply could not be copied."))
+  }, [])
+
+  const applyToSuggestions = useCallback(
+    async (id: string, content: string) => {
+      if (applyingId) return
+      setApplyingId(id)
+      try {
+        const request = suggestionRequestFromReply({ reply: content, context })
+        const response = await fetch(`/api/businesses/${businessId}/seo-suggestions`, {
+          method: "POST",
+          headers: { "content-type": "application/json", accept: "application/json" },
+          body: JSON.stringify(request),
+        })
+        const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null
+        if (!response.ok) throw new Error(body?.error?.message ?? "The suggestion file could not be queued.")
+        toast.success("Suggestion file queued — open Stage 05 to read it.")
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "The suggestion file could not be queued.")
+      } finally {
+        setApplyingId(null)
+      }
+    },
+    [applyingId, businessId, context],
+  )
+
+  return (
+    <SeoSpecialistContextStore.Provider value={api}>
+      {children}
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) {
+            stopped.current = true
+            controller.current?.abort()
+          }
+          setOpen(next)
+        }}
+      >
+        <DialogContent
+          showCloseButton={false}
+          className="flex h-[100dvh] max-h-[100dvh] w-full max-w-[calc(100%-0rem)] flex-col gap-0 overflow-x-hidden rounded-none p-0 sm:h-[80vh] sm:max-h-[80vh] sm:max-w-xl sm:rounded-2xl [&>*]:min-w-0"
+          overlayClassName="bg-black/40 supports-backdrop-filter:backdrop-blur-sm"
+        >
+          <DialogTitle className="sr-only">Ask SEO Specialist</DialogTitle>
+          <DialogDescription className="sr-only">
+            Answers grounded in this business&apos;s five-stage SEO audit.
+          </DialogDescription>
+          <SeoSpecialistPanelView
+            hostname={hostname}
+            score={score}
+            briefInput={briefInput}
+            context={context}
+            messages={messages}
+            draft={draft}
+            sending={sending}
+            error={error}
+            starters={starters}
+            worklogSteps={worklogSteps}
+            applyingId={applyingId}
+            onDraft={setDraft}
+            onSend={() => void send(draft)}
+            onStop={() => {
+              stopped.current = true
+              controller.current?.abort()
+            }}
+            onNewChat={() => {
+              stopped.current = true
+              controller.current?.abort()
+              setMessages([])
+              setDraft("")
+              setError(null)
+            }}
+            onStarter={(question) => void send(question)}
+            onCopyReply={copyReply}
+            onApplyToSuggestions={(id, content) => void applyToSuggestions(id, content)}
+            onClose={() => setOpen(false)}
+          />
+        </DialogContent>
+      </Dialog>
+    </SeoSpecialistContextStore.Provider>
+  )
+}
+
+/** The header/toolbar trigger: opens the panel on the whole audit. */
+export function SeoSpecialistTrigger({ className }: { className?: string }) {
+  const api = useSeoSpecialist()
+  if (!api) return null
+  return (
+    <button
+      type="button"
+      onClick={() => api.open(null)}
+      className={cn(
+        "group relative inline-flex h-8 items-center gap-1.5 overflow-hidden rounded-full border border-violet-500/25 bg-gradient-to-r from-violet-500/10 via-background to-sky-500/10 px-3 text-xs font-semibold text-foreground shadow-sm transition-all duration-300 hover:-translate-y-px hover:border-violet-500/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        className,
+      )}
+    >
+      <Sparkles className="size-3.5 text-violet-600 dark:text-violet-300" aria-hidden />
+      Ask SEO specialist
+    </button>
+  )
+}

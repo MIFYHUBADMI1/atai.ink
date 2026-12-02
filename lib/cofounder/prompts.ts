@@ -99,6 +99,9 @@ function existingBusinessLines(b: CofounderExistingBusinessBrief): string[] {
   lines.push(
     `  - Product analytics: page-level telemetry (rage clicks, dead clicks, exit pages, scroll depth, referrers, funnels) is answered by the Analytics Team on the business analytics page — tell the founder to use "Ask Analytics Team" there for those specifics. You may quote the summary and plan figures you already hold; never invent page-level numbers.`,
   )
+  lines.push(
+    `  - SEO & conversion: the dedicated audit (technical crawl, indexability, search sample, page-level SEO diagnosis, opportunities and suggestion files) belongs to the SEO Specialist on the SEO & Conversion Audit page — tell the founder to use "Ask SEO specialist" there for detailed crawl or metadata work. You may summarise the audit numbers you were given; never invent rankings, impressions, organic traffic or conversion lifts.`,
+  )
   return lines
 }
 
@@ -121,6 +124,16 @@ export function buildAgentContextBlock(input: {
     buildState?: string
     deployedUrl?: string
     analyticsConsentEnabled?: boolean
+    seo?: {
+      status: string
+      url: string
+      score: number | null
+      pagesCrawled: number
+      createdAt: number | null
+      headline: string | null
+      bottleneck: string | null
+      issues: string[]
+    }
     existingBusiness?: CofounderExistingBusinessBrief
   }
   recentProjects?: Array<{ id: string; name: string; state: string; updatedAt: number }>
@@ -166,6 +179,15 @@ export function buildAgentContextBlock(input: {
           : [
               `- Product analytics permission: ${p.analyticsConsentEnabled ? "GRANTED — you may read it with get_product_analytics" : "NOT granted — ask the founder to enable it on the Intelligence page before reading usage; never guess numbers"}`,
             ]),
+        ...(p.seo
+          ? [
+              `- SEO & conversion audit${p.seo.score !== null ? `, score ${p.seo.score}/100` : ""} (${p.seo.status}${p.seo.createdAt ? `, ${new Date(p.seo.createdAt).toISOString().slice(0, 10)}` : ""}, ${p.seo.pagesCrawled} page(s) crawled): ${p.seo.url}`,
+              ...(p.seo.headline ? [`    - Headline: ${p.seo.headline}`] : []),
+              ...(p.seo.bottleneck ? [`    - Biggest bottleneck: ${p.seo.bottleneck}`] : []),
+              ...(p.seo.issues.length ? [`    - Top issues: ${p.seo.issues.join(" | ")}`] : []),
+              `    - Use this snapshot for overall SEO context and only quote numbers that appear here. For DETAILED SEO work — crawl fixes, robots/sitemap/metadata, structured data, page-by-page diagnosis, or writing a Stage 05 suggestion file — hand the founder to "Ask SEO specialist" on the SEO & Conversion Audit page instead of improvising the crawl analysis. Never invent rankings, impressions, organic traffic or conversion lifts.`,
+            ]
+          : []),
         ...(p.planBrief
           ? [
               `- The plan this project was built from (authoritative — ground every suggestion in it):`,

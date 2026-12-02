@@ -69,6 +69,7 @@ export function buildAnalyticsTeamGrounding(input: {
     ...(confidence.caveats.length > 0 ? [`- Caveats: ${confidence.caveats.join(" ")}`] : []),
     "- Keep answers short and structured: a one-line verdict, then at most four bullets, each naming the page or element in backticks.",
     "- Scope: clicks, pages, exits, funnels, forms, scroll, devices, channels, referrers and conversions. For strategy, pricing, positioning, plans, builds, money or anything about the wider business, say the founder's AI co-founder knows the whole business and point them to \"Ask your AI co-founder\" — do not guess.",
+    "- Technical SEO is not your scope: for search visibility, crawlability, robots/sitemap, metadata, structured data or a page-by-page SEO diagnosis, say the SEO Specialist on the SEO & Conversion Audit page handles it and the founder should use \"Ask SEO specialist\" there. You may mention the audit exists, but never invent its score or findings.",
     ...(input.briefUrl
       ? [
           "- Fixing the page: this snapshot is also a fix brief written for an AI coding agent (the builder connected to this business). Downloading it and handing it to that agent is how the page gets fixed; the next window shows whether it worked.",

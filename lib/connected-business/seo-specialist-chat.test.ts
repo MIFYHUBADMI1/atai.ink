@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest"
+
+import {
+  SEO_SPECIALIST_CHAT_CREDITS,
+  buildSeoSpecialistWorklogSteps,
+  seoSpecialistSnapshotLabel,
+  seoSpecialistStarterQuestions,
+  suggestionRequestFromReply,
+} from "./seo-specialist-chat"
+
+describe("seo specialist chat helpers", () => {
+  it("prices a message like the Analytics Team", () => {
+    expect(SEO_SPECIALIST_CHAT_CREDITS).toBe(20)
+  })
+
+  it("tailors the chips to the clicked item", () => {
+    const issue = seoSpecialistStarterQuestions({
+      id: "issue-0",
+      kind: "issue",
+      title: "No title tag",
+    })
+    expect(issue.map((starter) => starter.question)).toContain("How do I fix this in Next.js? Show me the exact change.")
+    expect(issue).toHaveLength(3)
+
+    const page = seoSpecialistStarterQuestions({ id: "page---pricing", kind: "page", title: "Pricing", path: "/pricing" })
+    expect(page[0].question).toContain("`/pricing`")
+
+    const general = seoSpecialistStarterQuestions(null)
+    expect(general[0].question).toBe("Where should I start with this audit?")
+  })
+
+  it("labels the drawer subtitle with the site and score", () => {
+    expect(seoSpecialistSnapshotLabel("study.atai.ink", 42)).toBe("study.atai.ink · 42/100")
+    expect(seoSpecialistSnapshotLabel(null, null)).toBe("this site · no score yet")
+  })
+
+  it("names the clicked item in the worklog", () => {
+    const steps = buildSeoSpecialistWorklogSteps({
+      message: "How do I fix this?",
+      hostname: "study.atai.ink",
+      context: { id: "issue-0", kind: "issue", title: "No title tag" },
+    })
+    expect(steps.some((step) => step.label.includes("No title tag"))).toBe(true)
+    expect(steps[0].label).toBe("Opening the audit")
+  })
+
+  it("turns a reply into a Stage 05 request scoped to the item", () => {
+    const page = suggestionRequestFromReply({
+      reply: "Add a unique title and a canonical.",
+      context: { id: "page---pricing", kind: "page", title: "Pricing", path: "/pricing" },
+    })
+    expect(page.scope).toBe("page")
+    expect(page.pagePath).toBe("/pricing")
+    expect(page.request).toContain("Write the Stage 05 file for “Pricing” (/pricing).")
+    expect(page.request).toContain("Add a unique title and a canonical.")
+
+    const site = suggestionRequestFromReply({ reply: "Fix robots.", context: null })
+    expect(site.scope).toBe("site")
+    expect(site.request).toContain("Write the Stage 05 file for the next fix in this audit.")
+  })
+})
