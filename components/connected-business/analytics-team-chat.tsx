@@ -1,0 +1,356 @@
+"use client"
+
+import { Bot, Copy, Loader2, Plus, Sparkles, Square, X } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { toast } from "sonner"
+
+import { CofounderMarkdown } from "@/components/cofounder/markdown"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { Textarea } from "@/components/ui/textarea"
+import type { ProductSummary } from "@/lib/analytics/product/summary"
+import {
+  ANALYTICS_CHAT_CREDITS,
+  analyticsStarterQuestions,
+  analyticsTeamSnapshotLabel,
+  type AnalyticsStarterQuestion,
+} from "@/lib/analytics/product/team-chat"
+
+export interface AnalyticsTeamMessage {
+  id: string
+  role: "user" | "assistant"
+  content: string
+}
+
+export interface AnalyticsTeamPanelViewProps {
+  hostname?: string | null
+  windowDays: number
+  messages: AnalyticsTeamMessage[]
+  draft: string
+  sending: boolean
+  error: string | null
+  starters: AnalyticsStarterQuestion[]
+  onDraft: (value: string) => void
+  onSend: () => void
+  onStop: () => void
+  onNewChat: () => void
+  onStarter: (question: string) => void
+  onClose: () => void
+}
+
+/** The drawer body, kept presentational so its copy and chips are testable. */
+export function AnalyticsTeamPanelView(props: AnalyticsTeamPanelViewProps) {
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+
+  useEffect(() => {
+    const node = scrollRef.current
+    if (node) node.scrollTo({ top: node.scrollHeight, behavior: "smooth" })
+  }, [props.messages, props.sending])
+
+  async function copy(id: string, content: string) {
+    try {
+      await navigator.clipboard.writeText(content)
+      setCopiedId(id)
+      window.setTimeout(() => setCopiedId(null), 1500)
+    } catch {
+      toast.error("The reply could not be copied.")
+    }
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-violet-500/10 text-violet-600 ring-1 ring-violet-500/20 dark:text-violet-300">
+            <Bot className="size-4" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h2 className="truncate text-sm font-semibold">Analytics Team</h2>
+            <p className="truncate text-xs text-muted-foreground">
+              {analyticsTeamSnapshotLabel(props.hostname, props.windowDays)}
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <Button variant="ghost" size="sm" onClick={props.onNewChat} className="h-7 px-2 text-xs">
+            <Plus className="mr-1 size-3.5" aria-hidden />
+            New chat
+          </Button>
+          <Button variant="ghost" size="icon-sm" onClick={props.onClose} aria-label="Close Analytics Team">
+            <X className="size-4" aria-hidden />
+          </Button>
+        </div>
+      </div>
+
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex flex-col gap-4 px-4 py-4">
+          {props.messages.length === 0 ? (
+            <div className="flex flex-col gap-3">
+              <div>
+                <p className="text-sm font-medium">Ask about this window</p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  I read the same snapshot as the fix brief: pages, clicks, exits and sources. Every answer is grounded
+                  in live telemetry and never includes visitor identifiers.
+                </p>
+              </div>
+              <div className="flex flex-col gap-2">
+                {props.starters.map((starter) => (
+                  <button
+                    key={starter.id}
+                    type="button"
+                    onClick={() => props.onStarter(starter.question)}
+                    className="rounded-lg border border-border/80 bg-background/40 px-3 py-2 text-left text-xs leading-5 text-foreground/90 transition-colors hover:border-violet-500/40 hover:bg-violet-500/5"
+                  >
+                    {starter.question}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            props.messages.map((message) =>
+              message.role === "user" ? (
+                <div key={message.id} className="flex justify-end">
+                  <div className="max-w-[88%] rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-sm leading-6 text-primary-foreground">
+                    {message.content}
+                  </div>
+                </div>
+              ) : (
+                <div key={message.id} className="w-full">
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                      <Bot className="size-3 text-violet-500" aria-hidden />
+                      Analytics Team
+                    </p>
+                    {message.content ? (
+                      <button
+                        type="button"
+                        onClick={() => void copy(message.id, message.content)}
+                        className="inline-flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                        aria-label="Copy reply"
+                      >
+                        <Copy className="size-3" aria-hidden />
+                        {copiedId === message.id ? "Copied" : "Copy"}
+                      </button>
+                    ) : null}
+                  </div>
+                  {message.content ? (
+                    <CofounderMarkdown>{message.content}</CofounderMarkdown>
+                  ) : (
+                    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                      Reading the window…
+                    </p>
+                  )}
+                </div>
+              ),
+            )
+          )}
+
+          {props.error ? (
+            <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs leading-5 text-destructive">
+              {props.error}{" "}
+              <a href="/settings/billing" className="font-medium underline underline-offset-2">
+                Top up credits
+              </a>
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="border-t border-border px-3 py-3">
+        <div className="flex items-end gap-2 rounded-2xl border border-border bg-background px-3 py-2 transition-[border-color,box-shadow] duration-200 focus-within:border-violet-500/50">
+          <Textarea
+            value={props.draft}
+            onChange={(event) => props.onDraft(event.target.value)}
+            onInput={(event) => {
+              const el = event.currentTarget
+              el.style.height = "auto"
+              el.style.height = `${Math.min(el.scrollHeight, 140)}px`
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                props.onSend()
+              }
+            }}
+            placeholder="Ask the Analytics Team…"
+            aria-label="Ask the Analytics Team"
+            rows={1}
+            className="max-h-36 min-h-6 flex-1 resize-none border-0 p-0 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent"
+          />
+          {props.sending ? (
+            <Button type="button" size="icon-sm" variant="outline" onClick={props.onStop} aria-label="Stop reply">
+              <Square className="size-3.5" aria-hidden />
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="icon-sm"
+              onClick={props.onSend}
+              disabled={props.draft.trim().length === 0}
+              aria-label="Send message"
+            >
+              <Sparkles className="size-4" aria-hidden />
+            </Button>
+          )}
+        </div>
+        <p className="mt-1.5 px-1 text-[11px] text-muted-foreground">
+          {ANALYTICS_CHAT_CREDITS} credits / message · Grounded in live data
+        </p>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The trigger and its drawer. The panel talks to the business-addressed chat
+ * route, so the anchor project id never reaches the browser.
+ */
+export function AnalyticsTeamChat({
+  businessId,
+  hostname,
+  summary,
+}: {
+  businessId: string
+  hostname?: string | null
+  summary: ProductSummary
+}) {
+  const [open, setOpen] = useState(false)
+  const [messages, setMessages] = useState<AnalyticsTeamMessage[]>([])
+  const [draft, setDraft] = useState("")
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const controller = useRef<AbortController | null>(null)
+  const starters = useMemo(() => analyticsStarterQuestions(summary), [summary])
+
+  useEffect(() => () => controller.current?.abort(), [])
+
+  // The co-founder hands analysis questions over with ?askAnalytics=1, so the
+  // drawer is already open when the founder lands on the page.
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    if (new URLSearchParams(window.location.search).get("askAnalytics") === "1") setOpen(true)
+  }, [])
+
+  const send = useCallback(
+    async (text: string) => {
+      const message = text.trim()
+      if (!message || sending) return
+      const userId = `u_${Date.now()}`
+      const assistantId = `a_${Date.now()}`
+      const history = messages.slice(-10).map((item) => ({ role: item.role, content: item.content }))
+      setMessages((prev) => [
+        ...prev,
+        { id: userId, role: "user", content: message },
+        { id: assistantId, role: "assistant", content: "" },
+      ])
+      setDraft("")
+      setSending(true)
+      setError(null)
+
+      const abort = new AbortController()
+      controller.current = abort
+      try {
+        const response = await fetch(`/api/businesses/${businessId}/analytics/chat`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            messageId: `m_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+            message,
+            windowDays: summary.windowDays,
+            history,
+          }),
+          signal: abort.signal,
+        })
+
+        if (!response.ok) {
+          const body = (await response.json().catch(() => null)) as
+            | { error?: { message?: string; meta?: { available?: number } } }
+            | null
+          const meta = body?.error?.meta
+          setMessages((prev) => prev.filter((item) => item.id !== assistantId && item.id !== userId))
+          setError(
+            response.status === 402
+              ? `This needs ${ANALYTICS_CHAT_CREDITS} credits and you have ${meta?.available ?? 0}. ${body?.error?.message ?? ""}`.trim()
+              : body?.error?.message ?? "The Analytics Team could not answer. Try again.",
+          )
+          setDraft(message)
+          return
+        }
+
+        const reader = response.body?.getReader()
+        const decoder = new TextDecoder()
+        let text = response.body ? "" : await response.text()
+        if (reader) {
+          for (;;) {
+            const { done, value } = await reader.read()
+            if (done) break
+            text += decoder.decode(value, { stream: true })
+            setMessages((prev) => prev.map((item) => (item.id === assistantId ? { ...item, content: text } : item)))
+          }
+        }
+        setMessages((prev) => prev.map((item) => (item.id === assistantId ? { ...item, content: text } : item)))
+        if (!text.trim()) {
+          setError("The Analytics Team returned an empty reply, so this message was not charged.")
+        }
+      } catch (e) {
+        if (e instanceof DOMException && e.name === "AbortError") {
+          setMessages((prev) => prev.filter((item) => !(item.id === assistantId && item.content.length === 0)))
+          return
+        }
+        setError(e instanceof Error ? e.message : "The Analytics Team could not answer. Try again.")
+      } finally {
+        setSending(false)
+        controller.current = null
+      }
+    },
+    [businessId, messages, sending, summary.windowDays],
+  )
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="group relative inline-flex h-8 items-center gap-1.5 overflow-hidden rounded-full border border-violet-500/25 bg-gradient-to-r from-violet-500/10 via-background to-sky-500/10 px-3 text-xs font-semibold text-foreground shadow-sm transition-all duration-300 hover:-translate-y-px hover:border-violet-500/45 hover:shadow-[0_10px_26px_-12px] hover:shadow-violet-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Bot className="size-3.5 text-violet-600 dark:text-violet-300" aria-hidden />
+        Ask Analytics Team
+      </button>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent
+          showCloseButton={false}
+          className="flex h-[100dvh] max-h-[100dvh] w-full max-w-[calc(100%-0rem)] flex-col gap-0 rounded-none p-0 sm:h-[80vh] sm:max-h-[80vh] sm:max-w-xl sm:rounded-2xl"
+          overlayClassName="bg-black/40 supports-backdrop-filter:backdrop-blur-sm"
+        >
+          <DialogTitle className="sr-only">Analytics Team</DialogTitle>
+          <DialogDescription className="sr-only">
+            Answers grounded in this business&apos;s live analytics snapshot.
+          </DialogDescription>
+          <AnalyticsTeamPanelView
+            hostname={hostname}
+            windowDays={summary.windowDays}
+            messages={messages}
+            draft={draft}
+            sending={sending}
+            error={error}
+            starters={starters}
+            onDraft={setDraft}
+            onSend={() => void send(draft)}
+            onStop={() => controller.current?.abort()}
+            onNewChat={() => {
+              controller.current?.abort()
+              setMessages([])
+              setDraft("")
+              setError(null)
+            }}
+            onStarter={(question) => void send(question)}
+            onClose={() => setOpen(false)}
+          />
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}

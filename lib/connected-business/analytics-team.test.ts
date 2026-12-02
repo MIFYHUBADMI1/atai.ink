@@ -1,0 +1,109 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+const mocks = vi.hoisted(() => ({
+  getAvailableCredits: vi.fn(),
+  consumeCredits: vi.fn(),
+  grantCredits: vi.fn(),
+}))
+
+vi.mock("@/lib/billing/credit-service", () => ({
+  getAvailableCredits: mocks.getAvailableCredits,
+  consumeCredits: mocks.consumeCredits,
+  grantCredits: mocks.grantCredits,
+}))
+
+import { emptyProductSummary } from "@/lib/analytics/product/summary"
+import {
+  buildAnalyticsTeamGrounding,
+  chargeAnalyticsTeamMessage,
+  refundAnalyticsTeamMessage,
+} from "./analytics-team"
+
+const summary = {
+  ...emptyProductSummary(30),
+  sessions: 6,
+  visitors: 5,
+  pageViews: 24,
+  pagesPerSession: 4,
+  bounceRate: 0.5,
+  engagement: {
+    ...emptyProductSummary(30).engagement,
+    rageClicks: 7,
+    topRageTargets: [{ label: "Try again", path: "/troubleshooting/layout-breaks-on-mobile", count: 7 }],
+  },
+}
+
+describe("buildAnalyticsTeamGrounding", () => {
+  it("carries the brief and the confidence, and no identifiers", () => {
+    const grounding = buildAnalyticsTeamGrounding({
+      businessName: "Study",
+      hostname: "study.atai.ink",
+      windowDays: 30,
+      summary,
+    })
+
+    expect(grounding.system).toContain("Analytics Team")
+    expect(grounding.system).toContain("study.atai.ink")
+    expect(grounding.system).toContain("Confidence for this window: Early signal")
+    expect(grounding.system).toContain("Snapshot (aggregate, PII-free)")
+    expect(grounding.brief).toContain("Sessions: 6")
+    expect(grounding.system).toContain("Try again")
+
+    expect(grounding.system).not.toMatch(/visitorId|userId|sessionId/)
+    expect(grounding.system).not.toContain("@")
+  })
+
+  it("points wider business questions at the co-founder", () => {
+    const grounding = buildAnalyticsTeamGrounding({
+      businessName: "Study",
+      hostname: null,
+      windowDays: 7,
+      summary,
+    })
+
+    expect(grounding.system).toContain("Ask your AI co-founder")
+  })
+})
+
+describe("chargeAnalyticsTeamMessage", () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it("refuses below 20 credits without touching the ledger", async () => {
+    mocks.getAvailableCredits.mockResolvedValue(19)
+
+    const result = await chargeAnalyticsTeamMessage({ userId: "user_1", businessId: "biz_1", messageId: "msg_1" })
+
+    expect(result.ok).toBe(false)
+    expect(result.available).toBe(19)
+    expect(mocks.consumeCredits).not.toHaveBeenCalled()
+  })
+
+  it("deducts exactly 20 once per message id", async () => {
+    mocks.getAvailableCredits.mockResolvedValue(100)
+    mocks.consumeCredits.mockResolvedValue({ success: true })
+
+    const result = await chargeAnalyticsTeamMessage({ userId: "user_1", businessId: "biz_1", messageId: "msg_1" })
+
+    expect(result.ok).toBe(true)
+    expect(result.key).toBe("analytics_chat_biz_1_msg_1")
+    expect(mocks.consumeCredits).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "user_1",
+        amount: 20,
+        idempotencyKey: "analytics_chat_biz_1_msg_1",
+        referenceType: "business_analytics_chat",
+        referenceId: "biz_1",
+      }),
+    )
+  })
+
+  it("refunds with a derived key", async () => {
+    mocks.grantCredits.mockResolvedValue({ success: true })
+
+    await refundAnalyticsTeamMessage({ userId: "user_1", businessId: "biz_1", chargeKey: "analytics_chat_biz_1_msg_1" })
+
+    expect(mocks.grantCredits).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 20, idempotencyKey: "analytics_chat_biz_1_msg_1_refund" }),
+    )
+  })
+})

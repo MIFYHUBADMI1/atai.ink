@@ -19,6 +19,7 @@ import { readAnalyticsBriefPrompt, shouldPromptAnalyticsBrief } from "@/lib/conn
 import { analyticsIssues } from "@/lib/connected-business/analytics-fix-brief"
 import { sameValue } from "@/lib/store/reconcile"
 import { AnalyticsBriefHeaderButton, AnalyticsBriefModal, type AnalyticsBriefContext } from "./analytics-brief-prompt"
+import { AnalyticsTeamChat } from "./analytics-team-chat"
 import { BusinessAnalyticsView } from "./business-analytics"
 
 // The live bar re-renders every 15s for its clock; the report only re-renders
@@ -129,8 +130,13 @@ export function BusinessAnalyticsLive({
   )
   // The report is memoised; a fresh element every render would defeat it.
   const briefAction = useMemo(
-    () => <AnalyticsBriefHeaderButton issueCount={issues.length} onOpen={() => setBriefOpen(true)} />,
-    [issues.length],
+    () => (
+      <div className="flex flex-wrap items-center gap-2">
+        <AnalyticsBriefHeaderButton issueCount={issues.length} onOpen={() => setBriefOpen(true)} />
+        <AnalyticsTeamChat businessId={businessId} hostname={hostname ?? null} summary={data.summary} />
+      </div>
+    ),
+    [issues.length, businessId, hostname, data.summary],
   )
   const briefContext: AnalyticsBriefContext = {
     businessId,

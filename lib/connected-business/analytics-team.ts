@@ -1,0 +1,124 @@
+import "server-only"
+
+import { confidenceView } from "@/lib/analytics/product/confidence"
+import { ANALYTICS_CHAT_CREDITS } from "@/lib/analytics/product/team-chat"
+import type { ProductSummary } from "@/lib/analytics/product/summary"
+import { consumeCredits, getAvailableCredits, grantCredits } from "@/lib/billing/credit-service"
+import { buildAnalyticsFixBrief } from "@/lib/connected-business/analytics-fix-brief"
+import { logger } from "@/lib/logging/logger"
+
+/**
+ * The Analytics Team answers from one snapshot: the PII-free brief that the
+ * founder can download, plus the confidence read of the same window. Nothing
+ * else reaches the model — no events, no identifiers, no visitor rows.
+ */
+export interface AnalyticsTeamGrounding {
+  system: string
+  brief: string
+  confidenceLabel: string
+  confidenceDetail: string
+}
+
+export function buildAnalyticsTeamGrounding(input: {
+  businessName: string
+  hostname: string | null
+  windowDays: number
+  summary: ProductSummary
+}): AnalyticsTeamGrounding {
+  const confidence = confidenceView(input.summary)
+  const brief = buildAnalyticsFixBrief({
+    businessName: input.businessName,
+    hostname: input.hostname,
+    windowDays: input.windowDays,
+    summary: input.summary,
+    funnel: { steps: [], overallConversionRate: 0, scope: "session", sampled: input.summary.sampled },
+    retention: null,
+    generatedAt: Date.now(),
+  })
+
+  const system = [
+    `You are the Analytics Team for ${input.businessName}${input.hostname ? ` (${input.hostname})` : ""}.`,
+    `You answer only from the telemetry snapshot below, covering the last ${input.windowDays} days.`,
+    "",
+    "Rules:",
+    "- Ground every claim in the snapshot. If a number is not there, say it was not recorded in this window instead of estimating.",
+    "- Never mention, invent or ask for visitor-level or account-level identifiers (visitor, session or account ids), IP addresses, emails or any other personal detail. The snapshot is aggregate and PII-free; say so if asked.",
+    "- Respect the sample: when the confidence is early or directional, say how few visits back a claim before advising a large change.",
+    `- Confidence for this window: ${confidence.label}. ${confidence.detail}`,
+    ...(confidence.caveats.length > 0 ? [`- Caveats: ${confidence.caveats.join(" ")}`] : []),
+    "- Keep answers short and structured: a one-line verdict, then at most four bullets, each naming the page or element in backticks.",
+    "- Scope: clicks, pages, exits, funnels, forms, scroll, devices, channels, referrers and conversions. For strategy, pricing, positioning, plans, builds, money or anything about the wider business, say the founder's AI co-founder knows the whole business and point them to \"Ask your AI co-founder\" — do not guess.",
+    "",
+    "Snapshot (aggregate, PII-free):",
+    brief,
+  ].join("\n")
+
+  return {
+    system,
+    brief,
+    confidenceLabel: confidence.label,
+    confidenceDetail: confidence.detail,
+  }
+}
+
+export interface AnalyticsChargeOutcome {
+  ok: boolean
+  key: string | null
+  available: number
+}
+
+/** Charge one message at the flat price, idempotent per message id. */
+export async function chargeAnalyticsTeamMessage(input: {
+  userId: string
+  businessId: string
+  messageId: string
+  amount?: number
+}): Promise<AnalyticsChargeOutcome> {
+  const amount = input.amount ?? ANALYTICS_CHAT_CREDITS
+  const available = await getAvailableCredits(input.userId)
+  if (available < amount) return { ok: false, key: null, available }
+
+  const idempotencyKey = `analytics_chat_${input.businessId}_${input.messageId}`
+  const result = await consumeCredits({
+    userId: input.userId,
+    amount,
+    transactionType: "ai_collaboration",
+    idempotencyKey,
+    referenceType: "business_analytics_chat",
+    referenceId: input.businessId,
+    metadata: {
+      reason: "Analytics Team message",
+      feature: "analytics_team",
+      model: "openrouter/free",
+    },
+  })
+  if (!result.success) return { ok: false, key: null, available }
+  return { ok: true, key: idempotencyKey, available }
+}
+
+/** Best-effort refund when no text arrived. Never throws. */
+export async function refundAnalyticsTeamMessage(input: {
+  userId: string
+  businessId: string
+  chargeKey: string
+  amount?: number
+}): Promise<void> {
+  const amount = input.amount ?? ANALYTICS_CHAT_CREDITS
+  try {
+    await grantCredits({
+      userId: input.userId,
+      creditType: "permanent",
+      amount,
+      transactionType: "other_reversal",
+      idempotencyKey: `${input.chargeKey}_refund`,
+      referenceType: "business_analytics_chat",
+      referenceId: input.businessId,
+      metadata: { reason: "Analytics Team reply failed — automatic refund", feature: "analytics_team" },
+    })
+  } catch (e) {
+    logger.warn("analytics.team", "refund failed", {
+      userId: input.userId,
+      message: e instanceof Error ? e.message : String(e),
+    })
+  }
+}
