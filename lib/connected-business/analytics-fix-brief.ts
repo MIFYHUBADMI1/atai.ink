@@ -1,3 +1,4 @@
+import { confidenceFor, confidenceView } from "@/lib/analytics/product/confidence"
 import type { ProductFunnel, ProductRetention } from "@/lib/analytics/product/insights"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
 
@@ -47,10 +48,10 @@ export interface AnalyticsIssueInput {
 
 /** A page needs both volume and a majority leaving to count as a leak. */
 const EXIT_MIN_SESSIONS = 3
-const EXIT_MIN_RATE = 0.5
+const EXIT_MIN_RATE = 0.4
 /** A funnel step needs a real sample and a real loss to be actionable. */
 const FUNNEL_MIN_REACHED = 5
-const FUNNEL_MIN_DROP = 0.4
+const FUNNEL_MIN_DROP = 0.3
 /** A form needs a few starts before an abandonment rate means anything. */
 const FORM_MIN_STARTS = 3
 const FORM_MAX_COMPLETION = 0.5
@@ -229,7 +230,19 @@ export function analyticsIssues({ summary, funnel, retention }: AnalyticsIssueIn
     }
   }
 
-  return issues.sort((a, b) => b.weight - a.weight || a.path.localeCompare(b.path)).slice(0, MAX_ISSUES)
+  // A reliable window is read for funnel and exit loss; an early one for the
+  // friction a single visitor can still produce. The boost is a nudge, not a
+  // different set of issues.
+  const level = confidenceFor(summary.sessions)
+  const priority = (issue: AnalyticsIssue): number => {
+    if (level === "reliable" && (issue.kind === "funnel_dropoff" || issue.kind === "high_exit")) return issue.weight * 1.5
+    if (level === "early" && (issue.kind === "rage_clicks" || issue.kind === "dead_clicks")) return issue.weight * 1.5
+    return issue.weight
+  }
+
+  return issues
+    .sort((a, b) => priority(b) - priority(a) || b.weight - a.weight || a.path.localeCompare(b.path))
+    .slice(0, MAX_ISSUES)
 }
 
 export interface AnalyticsBriefInput extends AnalyticsIssueInput {
@@ -423,6 +436,15 @@ export function buildAnalyticsFixBrief(input: AnalyticsBriefInput): string {
     )
   }
 
+  const confidence = confidenceView(summary)
+  const confidenceBlock = [
+    `## Sample confidence — ${confidence.label} (${confidence.headline})`,
+    "",
+    confidence.detail,
+    ...(confidence.caveats.length > 0 ? ["", ...confidence.caveats.map((caveat) => `- ${caveat}`)] : []),
+    "",
+  ]
+
   const lines = [
     `# Analytics fix brief — ${site}`,
     "",
@@ -430,6 +452,7 @@ export function buildAnalyticsFixBrief(input: AnalyticsBriefInput): string {
     "",
     GUARDRAILS,
     "",
+    ...confidenceBlock,
     "## What the data says",
     "",
     ...numbers,

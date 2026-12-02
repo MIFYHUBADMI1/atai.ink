@@ -66,13 +66,13 @@ describe("analyticsIssues", () => {
     expect(dead?.evidence).toContain("2 dead clicks")
   })
 
-  it("counts a page as a leak only with volume and a majority leaving", () => {
+  it("counts a page as a leak at 40% of its views, with volume behind it", () => {
     const leaky = summaryWith({
-      topPages: [{ path: "/pricing", views: 10, visitors: 8, exits: 6 }],
+      topPages: [{ path: "/pricing", views: 10, visitors: 8, exits: 4 }],
     })
     const quiet = summaryWith({
       topPages: [
-        { path: "/pricing", views: 10, visitors: 8, exits: 4 },
+        { path: "/pricing", views: 10, visitors: 8, exits: 3 },
         { path: "/blog", views: 40, visitors: 30, exits: 2 },
       ],
     })
@@ -275,5 +275,72 @@ describe("the brief uses the whole window", () => {
 
   it("says when the read was capped", () => {
     expect(buildAnalyticsFixBrief(rich)).toContain("these numbers are a floor, not a total")
+  })
+})
+
+describe("sample confidence in the brief", () => {
+  it("labels an early window and explains a high pages-per-visit", () => {
+    const brief = buildAnalyticsFixBrief({
+      businessName: "Acme",
+      hostname: "shop.example.com",
+      windowDays: 30,
+      summary: summaryWith({ sessions: 6, pagesPerSession: 9.3, visitors: 2 }),
+      funnel: quietFunnel,
+      generatedAt: 1_700_000_000_000,
+    })
+
+    expect(brief).toContain("## Sample confidence — Early signal (Early sample (6 visits))")
+    expect(brief).toContain("High pages/visit (9.3) is likely driven by repeated retries")
+    expect(brief).toContain("One visitor can move most of these numbers")
+  })
+
+  it("labels a reliable window and points at the funnel", () => {
+    const brief = buildAnalyticsFixBrief({
+      businessName: "Acme",
+      hostname: "shop.example.com",
+      windowDays: 30,
+      summary: summaryWith({ sessions: 312 }),
+      funnel: quietFunnel,
+    })
+
+    expect(brief).toContain("## Sample confidence — Statistically reliable (Reliable sample (312 visits))")
+    expect(brief).toContain("Prioritise conversion funnel drop-offs and exit rates")
+  })
+
+  it("keeps the confidence block above the data and the issues", () => {
+    const brief = buildAnalyticsFixBrief({
+      businessName: "Acme",
+      hostname: "shop.example.com",
+      windowDays: 30,
+      summary: summaryWith({ sessions: 48 }),
+      funnel: quietFunnel,
+    })
+    const confidence = brief.indexOf("## Sample confidence")
+    expect(confidence).toBeGreaterThan(brief.indexOf("## Coding Agent Guardrails"))
+    expect(confidence).toBeLessThan(brief.indexOf("## What the data says"))
+  })
+
+  it("puts the funnel and exit issues first in a reliable window", () => {
+    const summary = summaryWith({
+      sessions: 400,
+      engagement: {
+        ...emptyProductSummary(30).engagement,
+        deadClicks: 12,
+        topDeadTargets: [{ label: "img", path: "/", count: 12 }],
+      },
+      // Ten exits on twenty views is a 50% leak; the boost puts it above the
+      // twelve dead clicks, which it would lose on raw weight alone.
+      topPages: [{ path: "/pricing", views: 20, visitors: 18, exits: 10 }],
+    })
+    const funnel: ProductFunnel = {
+      ...quietFunnel,
+      steps: [
+        { index: 0, label: "page:/", reached: 60, conversionRate: 1, dropped: 0, dropOffRate: 0 },
+        { index: 1, label: "page:/checkout", reached: 45, conversionRate: 0.75, dropped: 15, dropOffRate: 0.25 },
+      ],
+    }
+
+    const kinds = analyticsIssues({ summary, funnel }).map((issue) => issue.kind)
+    expect(kinds[0]).toBe("high_exit")
   })
 })

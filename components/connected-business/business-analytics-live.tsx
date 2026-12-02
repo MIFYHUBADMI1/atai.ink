@@ -1,6 +1,6 @@
 "use client"
 
-import { memo, useCallback, useEffect, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { missingCollectorSignals } from "@/lib/analytics/product/diagnostics"
 import type {
@@ -11,8 +11,10 @@ import type {
 } from "@/lib/analytics/product/insights"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
 
+import { readAnalyticsBriefPrompt, shouldPromptAnalyticsBrief } from "@/lib/connected-business/analytics-brief-prompt"
+import { analyticsIssues } from "@/lib/connected-business/analytics-fix-brief"
 import { sameValue } from "@/lib/store/reconcile"
-import { AnalyticsBriefButton, AnalyticsBriefPrompt, type AnalyticsBriefContext } from "./analytics-brief-prompt"
+import { AnalyticsBriefHeaderButton, AnalyticsBriefModal, type AnalyticsBriefContext } from "./analytics-brief-prompt"
 import { BusinessAnalyticsView } from "./business-analytics"
 
 // The live bar re-renders every 15s for its clock; the report only re-renders
@@ -93,6 +95,7 @@ export function BusinessAnalyticsLive({
   screenshotHref,
   businessName,
   hostname,
+  businessId,
 }: {
   initial: BusinessAnalyticsLiveData
   endpoint: string
@@ -102,10 +105,22 @@ export function BusinessAnalyticsLive({
   screenshotHref?: string | null
   businessName: string
   hostname?: string | null
+  businessId: string
 }) {
   const [data, setData] = useState(initial)
+  const [briefOpen, setBriefOpen] = useState(false)
+  const briefDismissed = useRef(false)
+  const issues = useMemo(
+    () => analyticsIssues({ summary: data.summary, funnel: data.funnel, retention: data.retention }),
+    [data.summary, data.funnel, data.retention],
+  )
+  // The report is memoised; a fresh element every render would defeat it.
+  const briefAction = useMemo(
+    () => <AnalyticsBriefHeaderButton issueCount={issues.length} onOpen={() => setBriefOpen(true)} />,
+    [issues.length],
+  )
   const briefContext: AnalyticsBriefContext = {
-    scope: endpoint.split("?")[0],
+    businessId,
     businessName,
     hostname: hostname ?? null,
     summary: data.summary,
@@ -196,6 +211,22 @@ export function BusinessAnalyticsLive({
     }
   }, [data, endpoint, refresh])
 
+  // The weekly nudge opens once per visit. A dismissal or download answers for
+  // a week, and the ref stops a poll from reopening what the founder closed.
+  useEffect(() => {
+    if (briefOpen || briefDismissed.current) return
+    if (
+      shouldPromptAnalyticsBrief({
+        summary: data.summary,
+        funnel: data.funnel,
+        retention: data.retention,
+        lastPromptedAt: readAnalyticsBriefPrompt(businessId),
+      })
+    ) {
+      setBriefOpen(true)
+    }
+  }, [briefOpen, businessId, data.summary, data.funnel, data.retention])
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-card px-3 py-2 text-xs">
@@ -225,14 +256,21 @@ export function BusinessAnalyticsLive({
         >
           {auto ? "Pause live" : "Resume live"}
         </button>
-        <AnalyticsBriefButton context={briefContext} />
         <span className="text-muted-foreground">
           Console: <code>[Atai analytics] data received</code>
         </span>
         {error ? <span className="text-destructive">{error}</span> : null}
       </div>
 
-      <AnalyticsBriefPrompt context={briefContext} />
+      <AnalyticsBriefModal
+        context={briefContext}
+        issueCount={issues.length}
+        open={briefOpen}
+        onOpenChange={(open) => {
+          if (!open) briefDismissed.current = true
+          setBriefOpen(open)
+        }}
+      />
 
       <AnalyticsReport
         summary={data.summary}
@@ -244,6 +282,7 @@ export function BusinessAnalyticsLive({
         screenshotHref={screenshotHref}
         keysHref={keysHref}
         exportHref={exportHref}
+        briefAction={briefAction}
       />
     </div>
   )

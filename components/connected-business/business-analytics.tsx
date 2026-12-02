@@ -39,6 +39,7 @@ import { EngagementBento } from "@/components/connected-business/engagement-bent
 import { Chip, SectionCard, StatTile } from "@/components/connected-business/page-ui"
 import { RetentionMatrix } from "@/components/connected-business/retention-matrix"
 import { SessionExplorer } from "@/components/connected-business/session-explorer"
+import { confidenceView } from "@/lib/analytics/product/confidence"
 import { collectorChecks, missingCollectorSignals, type CollectorCheck } from "@/lib/analytics/product/diagnostics"
 import type {
   ProductComparison,
@@ -48,6 +49,7 @@ import type {
   ProductTimelineSession,
 } from "@/lib/analytics/product/insights"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
+import { cn } from "@/lib/utils"
 
 /**
  * The business analytics workspace.
@@ -167,14 +169,49 @@ function KpiCard({
   )
 }
 
+function ConfidenceStrip({ summary }: { summary: ProductSummary }) {
+  const confidence = confidenceView(summary)
+  const tone =
+    confidence.level === "early"
+      ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+      : confidence.level === "reliable"
+        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+        : "border-border/70 bg-muted/60 text-muted-foreground"
+
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl border border-border/70 bg-card/60 p-4 sm:flex-row sm:items-start sm:gap-3">
+      <span
+        className={cn(
+          "inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em]",
+          tone,
+        )}
+      >
+        {confidence.label}
+      </span>
+      <div className="min-w-0 text-xs leading-5 text-muted-foreground">
+        <p>
+          <span className="font-medium text-foreground">{confidence.headline}.</span> {confidence.detail}
+        </p>
+        {confidence.caveats.map((caveat) => (
+          <p key={caveat} className="mt-1 text-amber-700 dark:text-amber-300">
+            {caveat}
+          </p>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function AtAGlance({
   comparison,
   summary,
   exportHref,
+  briefAction,
 }: {
   comparison: ProductComparison | null
   summary: ProductSummary
   exportHref: string
+  briefAction?: ReactNode
 }) {
   const dailySessions = summary.daily.map((day) => day.sessions)
   const dailyVisitors = summary.daily.map((day) => day.visitors)
@@ -195,6 +232,7 @@ function AtAGlance({
       }
       actions={
         <>
+          {briefAction}
           <Chip tone={summary.sampled ? "warning" : "muted"}>{summary.sampled ? "sampled" : `last ${summary.windowDays} days`}</Chip>
           <Link href={exportHref} className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline">
             <Download className="size-3.5" aria-hidden />
@@ -881,6 +919,7 @@ export function BusinessAnalyticsView({
   exportHref,
   siteUrl,
   screenshotHref,
+  briefAction,
 }: {
   summary: ProductSummary
   comparison: ProductComparison | null
@@ -893,6 +932,8 @@ export function BusinessAnalyticsView({
   siteUrl?: string | null
   /** The capture endpoint used when a page refuses to be framed. */
   screenshotHref?: string | null
+  /** The always-available fix brief download, with its issue count. */
+  briefAction?: ReactNode
 }) {
   if (summary.sessions === 0) {
     return (
@@ -918,7 +959,9 @@ export function BusinessAnalyticsView({
 
   return (
     <div className="flex flex-col gap-6">
-      <AtAGlance comparison={comparison} summary={summary} exportHref={exportHref} />
+      <AtAGlance comparison={comparison} summary={summary} exportHref={exportHref} briefAction={briefAction} />
+
+      <ConfidenceStrip summary={summary} />
 
       <CollectorHealthCard summary={summary} keysHref={keysHref} />
 
