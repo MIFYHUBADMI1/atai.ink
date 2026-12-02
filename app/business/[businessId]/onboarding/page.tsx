@@ -8,6 +8,9 @@ import { buttonVariants } from "@/components/ui/button"
 import { businessPageContext } from "@/lib/connected-business/page-context"
 import { buildOnboardingRoadmap } from "@/lib/connected-business/onboarding-roadmap"
 import { onboardingCompletedStepIds } from "@/lib/connected-business/onboarding"
+import { campaignsForProject } from "@/lib/connected-business/campaigns"
+import { campaignCountsAsLaunched } from "@/lib/connected-business/campaign-view"
+import { auditableSiteUrl } from "@/lib/connected-business/site-url"
 import { hasAnalyticsEvents } from "@/lib/analytics/product/service"
 import { listProjectDomains } from "@/lib/domain/service"
 import { businessSteps } from "@/lib/existing-business/steps"
@@ -60,10 +63,17 @@ export default async function BusinessOnboardingPage({
   const analyticsReady = await hasAnalyticsEvents(project.id).catch(() => false)
   const seoLatest = await getLatestSeoAudit(project.id).catch(() => null)
   const seoReady = seoLatest?.status === "completed"
+  // A draft is a plan, not a launch: step 4 completes only once a campaign has
+  // actually gone live (or the founder says they launched it elsewhere). The
+  // same read seeds the launch panel, so it opens on content.
+  const campaigns = await campaignsForProject(project.id).catch(() => [])
+  const launchReady = campaigns.some((campaign) => campaignCountsAsLaunched(campaign.status))
+  const site = await auditableSiteUrl(project, business.id).catch(() => null)
   const markedStepIds = onboardingCompletedStepIds(business)
   const roadmap = buildOnboardingRoadmap({
     analyticsReady,
     seoReady,
+    launchReady,
     completedStepIds: markedStepIds,
   })
   // Undo only applies to a hand-marked step. Once events exist, the evidence
@@ -75,7 +85,7 @@ export default async function BusinessOnboardingPage({
       <PageHero
         eyebrow="Getting started"
         title="Onboard your application or business"
-        description="Ten guided steps that take Atai from connected to genuinely useful. Your progress is saved as you go — finish a step and the next one opens."
+        description="A guided path that takes Atai from connected to genuinely useful — install analytics, audit the site, then launch a campaign Atai can measure. Your progress is saved as you go."
         meta={
           <Chip tone={roadmap.completed === roadmap.total ? "success" : "primary"}>
             <Rocket className="size-3" aria-hidden />
@@ -88,6 +98,8 @@ export default async function BusinessOnboardingPage({
         roadmap={roadmap}
         apiBaseUrl={getAppUrl()}
         canUnmarkAnalytics={canUnmarkAnalytics}
+        siteUrl={site?.url ?? null}
+        campaigns={campaigns}
       />
     </div>
   )

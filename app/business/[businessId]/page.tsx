@@ -83,7 +83,7 @@ export default async function BusinessOverviewPage({
         <SectionCard
           icon={Rocket}
           title="Onboard your application or business"
-          description="Ten guided steps that take Atai from connected to genuinely useful — analytics, goals, campaigns and more. Your progress is saved as you go."
+          description="A guided path that takes Atai from connected to genuinely useful — analytics, a site audit, your first campaign and more. Your progress is saved as you go."
           actions={
             <Link href={`/business/${business.id}/onboarding`} className={buttonVariants()}>
               Start onboarding

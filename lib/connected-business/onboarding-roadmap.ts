@@ -10,15 +10,17 @@
  * moment the roadmap is reachable (the connection handshake is what unlocks
  * it). Step 2 is finished when Atai has recorded an analytics event, or when
  * the founder marks it complete by hand. Step 3 is finished when a completed
- * SEO audit exists, or when the founder marks it complete by hand. The
- * remaining steps are placeholders until each one is specified; they never
- * mark themselves done.
+ * SEO audit exists, or when the founder marks it complete by hand. Step 4 is
+ * finished when a campaign has actually left draft — a plan nobody launched is
+ * not a launch — or when the founder marks it complete by hand. The remaining
+ * steps are placeholders until each one is specified; they never mark
+ * themselves done.
  */
 
 export type RoadmapStepState = "completed" | "current" | "upcoming"
 
 /** The interactive panel a step opens, when it has one. */
-export type RoadmapStepAction = "analytics" | "seo"
+export type RoadmapStepAction = "analytics" | "seo" | "launch"
 
 export interface RoadmapStep {
   id: string
@@ -40,11 +42,10 @@ export interface OnboardingRoadmap {
   currentId: string | null
 }
 
-// Placeholder titles for steps 4–10. Replaced as each step is specified.
+// Placeholder titles for the steps after the launch. Replaced as each one is
+// specified.
 const PLACEHOLDER_STEPS: Array<{ id: string; title: string }> = [
-  { id: "goals", title: "Set your growth goals" },
   { id: "plan", title: "Review your co-founder's plan" },
-  { id: "campaigns", title: "Launch your first campaign" },
   { id: "money", title: "Connect your money view" },
   { id: "team", title: "Invite your team" },
   { id: "automations", title: "Automate a workflow" },
@@ -53,7 +54,13 @@ const PLACEHOLDER_STEPS: Array<{ id: string; title: string }> = [
 
 /** Every step id the roadmap knows. Writes validate against this so a request
  *  can never invent a step key on the business document. */
-export const ROADMAP_STEP_IDS = ["agent", "analytics", "seo", ...PLACEHOLDER_STEPS.map((step) => step.id)] as const
+export const ROADMAP_STEP_IDS = [
+  "agent",
+  "analytics",
+  "seo",
+  "launch",
+  ...PLACEHOLDER_STEPS.map((step) => step.id),
+] as const
 
 export function isRoadmapStepId(id: string): id is (typeof ROADMAP_STEP_IDS)[number] {
   return (ROADMAP_STEP_IDS as readonly string[]).includes(id)
@@ -65,12 +72,15 @@ export function buildOnboardingRoadmap(input: {
   analyticsReady: boolean
   /** True when a completed SEO audit exists for the business. */
   seoReady?: boolean
+  /** True when a campaign has left draft — the founder actually launched one. */
+  launchReady?: boolean
   /** Steps a founder marked complete by hand, stored on the business. */
   completedStepIds?: readonly string[]
 }): OnboardingRoadmap {
   const marked = new Set(input.completedStepIds ?? [])
   const analyticsDone = input.analyticsReady || marked.has("analytics")
   const seoDone = input.seoReady === true || marked.has("seo")
+  const launchDone = input.launchReady === true || marked.has("launch")
   const steps: RoadmapStep[] = [
     {
       id: "agent",
@@ -97,9 +107,18 @@ export function buildOnboardingRoadmap(input: {
       state: seoDone ? "completed" : analyticsDone ? "current" : "upcoming",
       action: "seo",
     },
+    {
+      id: "launch",
+      number: 4,
+      title: "Launch your first campaign",
+      description:
+        "Turn what the audit found into one campaign: pick the channel, get a link Atai can measure, and launch it. Atai plans and tracks the campaign — you decide when it goes live.",
+      state: launchDone ? "completed" : seoDone ? "current" : "upcoming",
+      action: "launch",
+    },
     ...PLACEHOLDER_STEPS.map((step, index) => ({
       id: step.id,
-      number: index + 4,
+      number: index + 5,
       title: step.title,
       description: PLACEHOLDER_DESCRIPTION,
       state: (marked.has(step.id) ? "completed" : "upcoming") as RoadmapStepState,
