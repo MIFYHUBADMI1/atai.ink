@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 
 import type { ProductDayStat } from "@/lib/analytics/product/summary"
 
-import { TrafficTrendChart, dayOverDayChange } from "./analytics-charts"
+import { KpiBarSparkline, TrafficTrendChart, dayOverDayChange } from "./analytics-charts"
 
 function day(date: string, pageViews: number, sessions: number, visitors: number): ProductDayStat {
   return { date, pageViews, sessions, visitors, events: pageViews + sessions }
@@ -60,5 +60,22 @@ describe("TrafficTrendChart", () => {
       <TrafficTrendChart daily={[day("2026-11-29", 0, 0, 0), day("2026-11-30", 30, 9, 8)]} />,
     )
     expect(fromZero).not.toContain("%")
+  })
+})
+
+describe("KpiBarSparkline", () => {
+  it("draws one bar per day", () => {
+    const html = renderToStaticMarkup(<KpiBarSparkline values={[0, 2, 4]} color="var(--primary)" />)
+    expect(html.match(/rounded-\[2px\]/g)?.length).toBe(3)
+  })
+
+  it("keeps a quiet day as a muted tick", () => {
+    const html = renderToStaticMarkup(<KpiBarSparkline values={[0, 3]} />)
+    expect(html).toContain("var(--muted-foreground)")
+  })
+
+  it("renders nothing when there is no series to draw", () => {
+    expect(renderToStaticMarkup(<KpiBarSparkline values={[4]} />)).toBe("")
+    expect(renderToStaticMarkup(<KpiBarSparkline values={[]} />)).toBe("")
   })
 })

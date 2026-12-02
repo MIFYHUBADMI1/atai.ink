@@ -13,6 +13,7 @@ import {
   Filter,
   Globe2,
   KeyRound,
+  Layers,
   Link2,
   LogIn,
   LogOut,
@@ -29,7 +30,7 @@ import {
 import {
   DistributionDonut,
   HorizontalBarChart,
-  KpiSparkline,
+  KpiBarSparkline,
   TrafficTrendChart,
   type BarDatum,
   type DonutSlice,
@@ -48,7 +49,7 @@ import type {
   ProductRetention,
   ProductTimelineSession,
 } from "@/lib/analytics/product/insights"
-import type { ProductSummary } from "@/lib/analytics/product/summary"
+import type { ProductDayStat, ProductSummary } from "@/lib/analytics/product/summary"
 import { cn } from "@/lib/utils"
 
 /**
@@ -120,6 +121,7 @@ function KpiCard({
   trend,
   hint,
   spark,
+  ratio,
   accent = "primary",
 }: {
   label: string
@@ -127,7 +129,10 @@ function KpiCard({
   icon: React.ComponentType<{ className?: string }>
   trend?: ProductComparisonMetric
   hint?: React.ReactNode
+  /** Daily buckets for the bar sparkline; omit when the metric has no series. */
   spark?: number[]
+  /** New vs returning split, drawn as a slim two-segment bar. */
+  ratio?: { part: number; whole: number }
   accent?: "primary" | "emerald" | "amber" | "violet"
 }) {
   const accentClass = {
@@ -142,31 +147,59 @@ function KpiCard({
     amber: "var(--color-amber-500)",
     violet: "var(--color-violet-500)",
   }[accent]
+  const ratioPct =
+    ratio && ratio.whole > 0 ? Math.round((Math.max(0, Math.min(ratio.part, ratio.whole)) / ratio.whole) * 100) : 0
 
   return (
-    <div className="group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border/80 bg-card p-4 transition-shadow hover:shadow-sm">
+    <div className="group relative flex min-w-0 flex-col rounded-2xl border border-border/80 bg-card p-4 transition-shadow hover:shadow-sm">
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{label}</p>
-          <p className="mt-2 break-words text-3xl font-semibold tabular-nums tracking-tight">{value}</p>
-        </div>
-        <span className={`grid size-9 shrink-0 place-items-center rounded-xl ring-1 ${accentClass}`}>
+        <p className="min-w-0 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{label}</p>
+        <span className={`grid size-8 shrink-0 place-items-center rounded-lg ring-1 ${accentClass}`}>
           <Icon className="size-4" />
         </span>
       </div>
-      {trend ? (
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <TrendBadge metric={trend} />
+
+      <p className="mt-2 break-words text-3xl font-semibold tabular-nums tracking-tight">{value}</p>
+
+      <div className="mt-1.5 flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        {trend ? <TrendBadge metric={trend} /> : null}
+        {hint ? <span className="leading-5">{hint}</span> : null}
+      </div>
+
+      {ratio ? (
+        <div className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
+          <span className="h-full bg-emerald-500/70" style={{ width: `${ratioPct}%` }} />
+          <span className="h-full flex-1 bg-emerald-500/20" />
         </div>
       ) : null}
-      {hint ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{hint}</p> : null}
+
       {spark && spark.length > 1 ? (
-        <div className="mt-3 -mb-1">
-          <KpiSparkline values={spark} color={sparkColor} />
+        <div className="mt-3">
+          <KpiBarSparkline values={spark} color={sparkColor} />
         </div>
       ) : null}
     </div>
   )
+}
+
+/**
+ * A zero-filled daily series for a card sparkline: the real buckets from the
+ * summary, with a quiet day kept as a zero so a gap reads as a gap. Bounded to
+ * 30 columns so the bars stay legible in a quarter-width card.
+ */
+function dailySpark(summary: ProductSummary, pick: (day: ProductDayStat) => number, maxPoints = 30): number[] {
+  if (summary.daily.length === 0) return []
+  const byDate = new Map(summary.daily.map((day) => [day.date, day]))
+  const end = new Date(`${summary.daily[summary.daily.length - 1].date}T00:00:00.000Z`).getTime()
+  if (!Number.isFinite(end)) return summary.daily.map(pick)
+  const count = Math.max(2, Math.min(summary.windowDays, maxPoints))
+  const values: number[] = []
+  for (let offset = count - 1; offset >= 0; offset -= 1) {
+    const key = new Date(end - offset * 86_400_000).toISOString().slice(0, 10)
+    const day = byDate.get(key)
+    values.push(day ? pick(day) : 0)
+  }
+  return values
 }
 
 function ConfidenceStrip({ summary }: { summary: ProductSummary }) {
@@ -213,9 +246,9 @@ function AtAGlance({
   exportHref: string
   briefAction?: ReactNode
 }) {
-  const dailySessions = summary.daily.map((day) => day.sessions)
-  const dailyVisitors = summary.daily.map((day) => day.visitors)
-  const dailyViews = summary.daily.map((day) => day.pageViews)
+  const dailySessions = dailySpark(summary, (day) => day.sessions)
+  const dailyVisitors = dailySpark(summary, (day) => day.visitors)
+  const dailyViews = dailySpark(summary, (day) => day.pageViews)
   const revenueValue =
     summary.revenue.totalMinor !== undefined && summary.revenue.currency
       ? money(summary.revenue.totalMinor, summary.revenue.currency)
@@ -257,6 +290,7 @@ function AtAGlance({
           icon={Users}
           trend={comparison?.visitors}
           hint={`${summary.newVisitors} new · ${summary.returningVisitors} returning`}
+          ratio={{ part: summary.newVisitors, whole: summary.visitors }}
           spark={dailyVisitors}
           accent="emerald"
         />
@@ -265,7 +299,7 @@ function AtAGlance({
           value={summary.pageViews}
           icon={BarChart3}
           trend={comparison?.pageViews}
-          hint={`${summary.pagesPerSession} pages per visit`}
+          hint={`${summary.daily.length} active day${summary.daily.length === 1 ? "" : "s"}`}
           spark={dailyViews}
           accent="violet"
         />
@@ -280,14 +314,33 @@ function AtAGlance({
       </div>
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile label="Median visit" value={duration(summary.medianSessionMs)} hint="time on the site" icon={Clock} tone="primary" />
-        <StatTile label="Leave after one page" value={percent(summary.bounceRate)} hint={`${summary.newVisitors} new visitors`} />
-        <StatTile label="Pages per visit" value={summary.pagesPerSession} hint={`${summary.returningVisitors} returning`} />
-        <StatTile
+        <KpiCard
+          label="Median visit"
+          value={duration(summary.medianSessionMs)}
+          icon={Clock}
+          hint="time on the site"
+          accent="primary"
+        />
+        <KpiCard
+          label="Leave after one page"
+          value={percent(summary.bounceRate)}
+          icon={LogOut}
+          hint={`${Math.round(summary.bounceRate * summary.sessions)} of ${summary.sessions} visits`}
+          accent="amber"
+        />
+        <KpiCard
+          label="Median pages / visit"
+          value={summary.medianPagesPerSession}
+          icon={Layers}
+          hint={`avg ${summary.pagesPerSession}`}
+          accent="violet"
+        />
+        <KpiCard
           label="Revenue"
           value={revenueValue}
           icon={TrendingUp}
-          tone="success"
+          accent="emerald"
+          trend={comparison?.revenueComparable ? comparison.revenueMinor : undefined}
           hint={
             comparison?.revenueComparable && comparison.revenueCurrency
               ? `${money(comparison.revenueMinor.current, comparison.revenueCurrency)} this window`

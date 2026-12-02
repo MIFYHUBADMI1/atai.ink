@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react"
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react"
 import {
   Area,
-  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -96,37 +95,29 @@ function AnalyticsTooltip({
   )
 }
 
-/** Compact sparkline for a KPI card. Renders a placeholder when < 2 points. */
-export function KpiSparkline({ values, color = "var(--primary)" }: { values: number[]; color?: string }) {
-  const mounted = useMounted()
-  const data = useMemo(() => {
-    const series = values.length === 1 ? [values[0], values[0]] : values
-    return series.map((value, index) => ({ index, value }))
-  }, [values])
-
-  if (!mounted || data.length < 2) return <div className="h-10 w-full" aria-hidden />
+/**
+ * Compact daily bars for a KPI card. Bars are drawn from the real daily
+ * buckets; a day with no activity keeps a short muted tick so a quiet stretch
+ * reads as quiet instead of disappearing. Two points are the minimum — a
+ * single day has no shape to show, so nothing is rendered.
+ */
+export function KpiBarSparkline({ values, color = "var(--primary)" }: { values: number[]; color?: string }) {
+  if (values.length < 2) return null
+  const peak = Math.max(...values, 1)
 
   return (
-    <div className="h-10 w-full" dir="ltr" aria-hidden>
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
-          <defs>
-            <linearGradient id={`spark-${color.replace(/[^a-z0-9]/gi, "")}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={color} stopOpacity={0.28} />
-              <stop offset="100%" stopColor={color} stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <Area
-            type="monotone"
-            dataKey="value"
-            stroke={color}
-            strokeWidth={2}
-            fill={`url(#spark-${color.replace(/[^a-z0-9]/gi, "")})`}
-            dot={false}
-            isAnimationActive={false}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
+    <div className="flex h-9 w-full items-end gap-[2px]" dir="ltr" aria-hidden>
+      {values.map((value, index) => (
+        <span
+          key={index}
+          className="min-w-0 flex-1 rounded-[2px]"
+          style={{
+            height: `${value > 0 ? Math.max(12, (value / peak) * 100) : 8}%`,
+            backgroundColor: value > 0 ? color : "var(--muted-foreground)",
+            opacity: value > 0 ? 0.7 : 0.25,
+          }}
+        />
+      ))}
     </div>
   )
 }

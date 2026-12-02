@@ -187,7 +187,10 @@ export interface ProductSummary {
   /** Visitors seen in more than one session inside the window. */
   returningVisitors: number
   newVisitors: number
+  /** Mean pages per session. */
   pagesPerSession: number
+  /** Median pages per session — the typical visit, not the average. */
+  medianPagesPerSession: number
   /** Share of sessions that ended after a single page view (0–1). */
   bounceRate: number
   medianSessionMs?: number
@@ -555,6 +558,7 @@ export function summariseProduct(
   const exitPages = new Map<string, number>()
   const journeys = new Map<string, { steps: string[]; sessions: number }>()
   const sessionDurations: number[] = []
+  const sessionPageCounts: number[] = []
   let bounced = 0
 
   for (const [, sessionEvents] of sessions) {
@@ -568,6 +572,7 @@ export function summariseProduct(
     const exitStat = pageViewsByPath.get(exit)
     if (exitStat) exitStat.exits++
     if (views.length === 1) bounced++
+    sessionPageCounts.push(views.length)
 
     const spent = sessionEvents.reduce(
       (total, event) => total + (kindOf(event) === "page_leave" && typeof event.durationMs === "number" ? event.durationMs : 0),
@@ -642,6 +647,7 @@ export function summariseProduct(
     returningVisitors: returning,
     newVisitors: Math.max(0, visitors.size - returning),
     pagesPerSession: sessionCount > 0 ? Math.round((pageViews / sessionCount) * 10) / 10 : 0,
+    medianPagesPerSession: median(sessionPageCounts) ?? 0,
     bounceRate: sessionCount > 0 ? Math.round((bounced / sessionCount) * 100) / 100 : 0,
     ...(median(sessionDurations) !== undefined ? { medianSessionMs: median(sessionDurations) } : {}),
     topPages,

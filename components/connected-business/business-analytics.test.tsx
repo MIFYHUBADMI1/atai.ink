@@ -14,6 +14,7 @@ const summary = {
   totalEvents: 30,
   bounceRate: 0.25,
   pagesPerSession: 2.5,
+  medianPagesPerSession: 3,
   medianSessionMs: 62_000,
   newVisitors: 2,
   returningVisitors: 1,
@@ -274,5 +275,36 @@ describe("BusinessAnalyticsView", () => {
     expect(html).toContain('title="https://news.ycombinator.com/item?id=1"')
     expect(html).toContain("75%")
     expect(html).toContain("bg-sky-500/15")
+  })
+})
+
+describe("At a glance cards", () => {
+  it("gives the eight cards one anatomy and reads the median, not a duplicate average", () => {
+    const html = render()
+
+    expect(html).toContain("Median visit")
+    expect(html).toContain("Leave after one page")
+    expect(html).toContain("Median pages / visit")
+    expect(html).toContain("avg 2.5")
+    expect(html).toContain(">3<")
+    expect(html).toContain("of 4 visits")
+    expect(html).toContain("Revenue")
+  })
+
+  it("draws daily bars for the three series and leaves no empty chart space behind", () => {
+    const html = render({
+      summary: {
+        ...summary,
+        daily: [
+          { date: "2026-11-28", pageViews: 4, events: 8, sessions: 2, visitors: 2 },
+          { date: "2026-11-30", pageViews: 6, events: 10, sessions: 2, visitors: 1 },
+        ],
+      },
+    })
+
+    // Three cards (visits, visitors, page views) draw a 30-column series each.
+    expect(html.match(/rounded-\[2px\]/g)?.length).toBe(90)
+    // The two quiet days between the recorded ones stay visible as muted ticks.
+    expect(html).toContain("var(--muted-foreground)")
   })
 })

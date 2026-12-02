@@ -47,10 +47,32 @@ describe("summariseProduct", () => {
     expect(summary.sessions).toBe(1)
     expect(summary.pageViews).toBe(2)
     expect(summary.pagesPerSession).toBe(2)
+    expect(summary.medianPagesPerSession).toBe(2)
     expect(summary.entryPages).toEqual([{ path: "/", sessions: 1 }])
     expect(summary.exitPages).toEqual([{ path: "/pricing", sessions: 1 }])
     expect(summary.topPages.find((page) => page.path === "/pricing")?.exits).toBe(1)
     expect(summary.medianSessionMs).toBe(90_000)
+  })
+
+  it("reports the median pages per session, not only the mean", () => {
+    const events = [
+      view("s1", "/", NOW - 2 * DAY),
+      view("s2", "/", NOW - 2 * DAY + 1_000),
+      view("s2", "/pricing", NOW - 2 * DAY + 2_000),
+      view("s3", "/", NOW - 2 * DAY + 3_000),
+      view("s3", "/pricing", NOW - 2 * DAY + 4_000),
+      view("s3", "/checkout", NOW - 2 * DAY + 5_000),
+      view("s3", "/done", NOW - 2 * DAY + 6_000),
+      view("s3", "/thanks", NOW - 2 * DAY + 7_000),
+    ]
+
+    const summary = summariseProduct(events, { windowDays: 7, since: SINCE })
+
+    // One page, two pages and five pages: the mean is pulled up by the long
+    // visit, the median shows what a typical visit looks like.
+    expect(summary.sessions).toBe(3)
+    expect(summary.pagesPerSession).toBe(2.7)
+    expect(summary.medianPagesPerSession).toBe(2)
   })
 
   it("counts a single-page visit as a bounce and says so once there is a sample", () => {
