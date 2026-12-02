@@ -1,7 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { AnalyticsBriefHeaderButton, briefBadgeClass, briefModalSubtitle } from "./analytics-brief-prompt"
+import {
+  AnalyticsBriefHeaderButton,
+  AnalyticsIssueList,
+  briefBadgeClass,
+  briefModalSubtitle,
+} from "./analytics-brief-prompt"
 
 describe("fix-brief modal copy", () => {
   it("renders one metadata line and never repeats 'early'", () => {
@@ -34,5 +39,32 @@ describe("AnalyticsBriefHeaderButton", () => {
     expect(html).toContain("brief-spark")
     expect(html).toContain(">8<")
     expect(html).toContain("8 issues found in this window")
+  })
+})
+
+describe("AnalyticsIssueList", () => {
+  const issues = [
+    {
+      kind: "rage_clicks" as const,
+      badge: "RAGE",
+      metric: "7×",
+      path: "/troubleshooting/layout-breaks-on-mobile-with-a-very-long-slug-that-cannot-fit",
+      title: 'Rage clicks on "Try again"',
+      evidence: "7 presses.",
+      meaning: "It looks broken.",
+      fix: "Fix it.",
+      weight: 7,
+    },
+  ]
+
+  it("keeps the count visible and truncates the path instead of widening the dialog", () => {
+    const html = renderToStaticMarkup(<AnalyticsIssueList issues={issues} />)
+
+    expect(html).toContain("7×")
+    expect(html).toContain("RAGE")
+    expect(html).toContain("truncate")
+    expect(html).toContain('title="/troubleshooting/layout-breaks-on-mobile-with-a-very-long-slug-that-cannot-fit"')
+    expect(html).toContain('title="Rage clicks on &quot;Try again&quot;"')
+    expect(html).not.toMatch(/w-\[\d+px\]/)
   })
 })

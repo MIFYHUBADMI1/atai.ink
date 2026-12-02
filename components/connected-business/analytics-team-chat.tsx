@@ -59,8 +59,8 @@ export function AnalyticsTeamPanelView(props: AnalyticsTeamPanelViewProps) {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+    <div className="flex h-full w-full min-w-0 flex-col">
+      <div className="flex min-w-0 items-center justify-between gap-3 border-b border-border px-4 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="grid size-8 shrink-0 place-items-center rounded-full bg-violet-500/10 text-violet-600 ring-1 ring-violet-500/20 dark:text-violet-300">
             <Bot className="size-4" aria-hidden />
@@ -111,12 +111,12 @@ export function AnalyticsTeamPanelView(props: AnalyticsTeamPanelViewProps) {
             props.messages.map((message) =>
               message.role === "user" ? (
                 <div key={message.id} className="flex justify-end">
-                  <div className="max-w-[88%] rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-sm leading-6 text-primary-foreground">
+                  <div className="max-w-[88%] min-w-0 break-words rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-sm leading-6 text-primary-foreground">
                     {message.content}
                   </div>
                 </div>
               ) : (
-                <div key={message.id} className="w-full">
+                <div key={message.id} className="w-full min-w-0">
                   <div className="mb-1 flex items-center justify-between gap-2">
                     <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                       <Bot className="size-3 text-violet-500" aria-hidden />
@@ -322,7 +322,7 @@ export function AnalyticsTeamChat({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
           showCloseButton={false}
-          className="flex h-[100dvh] max-h-[100dvh] w-full max-w-[calc(100%-0rem)] flex-col gap-0 rounded-none p-0 sm:h-[80vh] sm:max-h-[80vh] sm:max-w-xl sm:rounded-2xl"
+          className="flex h-[100dvh] max-h-[100dvh] w-full max-w-[calc(100%-0rem)] flex-col gap-0 overflow-x-hidden rounded-none p-0 sm:h-[80vh] sm:max-h-[80vh] sm:max-w-xl sm:rounded-2xl [&>*]:min-w-0"
           overlayClassName="bg-black/40 supports-backdrop-filter:backdrop-blur-sm"
         >
           <DialogTitle className="sr-only">Analytics Team</DialogTitle>

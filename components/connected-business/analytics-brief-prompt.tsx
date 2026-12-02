@@ -19,6 +19,7 @@ import {
   analyticsIssues,
   buildAnalyticsFixBrief,
   type AnalyticsBriefInput,
+  type AnalyticsIssue,
   type AnalyticsIssueKind,
 } from "@/lib/connected-business/analytics-fix-brief"
 import { recordBriefDismissed, recordBriefDownloaded } from "@/lib/connected-business/analytics-brief-prompt"
@@ -57,6 +58,42 @@ function briefInput(context: AnalyticsBriefContext, generatedAt: number): Analyt
     retention: context.retention,
     generatedAt,
   }
+}
+
+/**
+ * One row per finding: badge, title on its own line, path under it, count on
+ * the right. Every level carries `min-w-0` so a long path truncates instead of
+ * forcing the dialog wider than the screen — a grid child that cannot shrink
+ * is what pushed the counts and the footer button out of view.
+ */
+export function AnalyticsIssueList({ issues }: { issues: AnalyticsIssue[] }) {
+  return (
+    <>
+      {issues.map((issue) => (
+        <li
+          key={`${issue.kind}-${issue.path}-${issue.title}`}
+          className="flex min-w-0 items-start gap-2.5 rounded-lg border border-border/80 bg-background/40 px-3 py-2"
+        >
+          <span
+            className={`mt-0.5 shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ${briefBadgeClass(issue.kind)}`}
+          >
+            {issue.badge}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium" title={issue.title}>
+              {issue.title}
+            </p>
+            <p className="truncate font-mono text-[11px] text-muted-foreground" title={issue.path}>
+              {issue.path}
+            </p>
+          </div>
+          <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-xs font-semibold tabular-nums text-foreground">
+            {issue.metric}
+          </span>
+        </li>
+      ))}
+    </>
+  )
 }
 
 /** A pill colour per finding, so RAGE never looks like a scroll hint. */
@@ -187,48 +224,30 @@ export function AnalyticsBriefModal({
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
-      <DialogContent className="overflow-x-hidden duration-200 sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base">
-            <Sparkles className="size-4 text-primary" aria-hidden />
-            {issueCount > 0
-              ? `${issueCount} UX issue${issueCount === 1 ? "" : "s"} worth fixing`
-              : "Your analytics fix brief"}
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-x-hidden overflow-y-auto duration-200 sm:max-w-xl [&>*]:min-w-0">
+        <DialogHeader className="min-w-0">
+          <DialogTitle className="flex min-w-0 items-center gap-2 text-base">
+            <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
+            <span className="min-w-0 truncate">
+              {issueCount > 0
+                ? `${issueCount} UX issue${issueCount === 1 ? "" : "s"} worth fixing`
+                : "Your analytics fix brief"}
+            </span>
           </DialogTitle>
-          <DialogDescription className="tabular-nums">{subtitle}</DialogDescription>
+          <DialogDescription className="min-w-0 truncate tabular-nums">{subtitle}</DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-3">
           {caveat ? (
-            <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs leading-5 text-muted-foreground">{caveat}</p>
+            <p className="min-w-0 break-words rounded-lg bg-muted/50 px-3 py-2 text-xs leading-5 text-muted-foreground">
+              {caveat}
+            </p>
           ) : null}
 
           {top.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              <ul className="flex flex-col gap-2">
-                {top.map((issue) => (
-                  <li
-                    key={`${issue.kind}-${issue.path}-${issue.title}`}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-background/40 px-3 py-2"
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span
-                        className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ${briefBadgeClass(issue.kind)}`}
-                      >
-                        {issue.badge}
-                      </span>
-                      <span className="min-w-0 truncate text-sm">
-                        <span className="font-medium">{issue.title}</span>
-                        <span className="ml-1.5 font-mono text-[11px] text-muted-foreground" title={issue.path}>
-                          {issue.path}
-                        </span>
-                      </span>
-                    </span>
-                    <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-xs font-semibold tabular-nums text-foreground">
-                      {issue.metric}
-                    </span>
-                  </li>
-                ))}
+            <div className="flex min-w-0 flex-col gap-2">
+              <ul className="flex min-w-0 flex-col gap-2">
+                <AnalyticsIssueList issues={top} />
               </ul>
               {remaining > 0 ? (
                 <p className="text-xs text-muted-foreground">
@@ -240,22 +259,22 @@ export function AnalyticsBriefModal({
             <p className="text-sm text-muted-foreground">No actionable friction was found in this window.</p>
           )}
 
-          <p className="text-xs leading-5 text-muted-foreground">
+          <p className="min-w-0 break-words text-xs leading-5 text-muted-foreground">
             A brief written for your coding agent: the evidence, the page to open and the guardrails it must not
             break. Built from this window, no credits.
           </p>
         </div>
 
-        <div className="flex flex-col-reverse gap-2 border-t border-border/70 pt-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-col-reverse gap-2 border-t border-border/70 pt-3 sm:flex-row sm:items-center sm:justify-between">
           <Button variant="ghost" size="sm" onClick={close} className="justify-center">
             <CalendarClock className="mr-2 size-3.5" aria-hidden />
             Remind me next week
           </Button>
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
             <Button variant="outline" size="sm" onClick={() => void copy()} aria-label="Copy fix brief" title="Copy fix brief">
               <Copy className="size-3.5" aria-hidden />
             </Button>
-            <Button size="sm" onClick={download} className="flex-1 sm:flex-none">
+            <Button size="sm" onClick={download} className="min-w-0 flex-1 sm:flex-none">
               <Download className="mr-2 size-3.5" aria-hidden />
               Download Fix Brief (.md)
             </Button>
