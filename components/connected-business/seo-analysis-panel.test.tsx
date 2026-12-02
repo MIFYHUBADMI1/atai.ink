@@ -33,7 +33,13 @@ const brief: SeoBriefInput = {
 
 function renderPanel() {
   return renderToStaticMarkup(
-    <SeoSpecialistProvider businessId="biz_1" hostname="study.atai.ink" score={30} briefInput={brief}>
+    <SeoSpecialistProvider
+      businessId="biz_1"
+      hostname="study.atai.ink"
+      score={30}
+      briefInput={brief}
+      audit={{ cost: 0, available: 0, ready: true }}
+    >
       <SeoAnalysisPanel analysis={analysis} score={30} pagesCrawled={1} failedChecks={5} businessId="biz_1" />
     </SeoSpecialistProvider>,
   )

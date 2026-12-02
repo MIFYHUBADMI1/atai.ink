@@ -25,6 +25,8 @@ import type { SeoBriefInput } from "@/lib/connected-business/seo-fix-brief"
 import {
   SEO_SPECIALIST_ACTION_EVENT,
   SEO_SPECIALIST_CHAT_CREDITS,
+  isAuditConfirmation,
+  isAuditDecline,
   buildSeoSpecialistWorklogSteps,
   parseSpecialistActions,
   seoSpecialistSnapshotLabel,
@@ -55,6 +57,11 @@ export interface SeoSpecialistPanelViewProps {
   starters: SeoSpecialistStarter[]
   worklogSteps: SeoSpecialistWorklogStep[]
   applyingId: string | null
+  /** A paid action waiting for the founder's confirmation, with the page's
+   * real price — never a number the model invented. */
+  pendingRerun: { cost: number; available: number; ready: boolean } | null
+  onConfirmRerun: () => void
+  onCancelRerun: () => void
   onDraft: (value: string) => void
   onSend: () => void
   onStop: () => void
@@ -288,6 +295,39 @@ export function SeoSpecialistPanelView(props: SeoSpecialistPanelViewProps) {
         </div>
       </div>
 
+      {props.pendingRerun ? (
+        <div className="border-t border-amber-500/30 bg-amber-500/5 px-3 py-2.5">
+          <p className="text-xs font-semibold">Re-run the SEO audit?</p>
+          <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
+            A fresh crawl and AI report costs{" "}
+            <span className="font-medium text-foreground">{props.pendingRerun.cost} credits</span>. Balance:{" "}
+            {props.pendingRerun.available}. Nothing runs and nothing is charged until you confirm — or reply
+            &ldquo;confirm&rdquo;.
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={props.onConfirmRerun}
+              disabled={!props.pendingRerun.ready || props.pendingRerun.available < props.pendingRerun.cost}
+            >
+              Confirm &amp; run ({props.pendingRerun.cost} credits)
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={props.onCancelRerun}>
+              Not now
+            </Button>
+            {props.pendingRerun.available < props.pendingRerun.cost ? (
+              <span className="text-[11px] text-destructive">
+                Top up {props.pendingRerun.cost - props.pendingRerun.available} credits first ·{" "}
+                <a href="/settings/billing" className="underline underline-offset-2">
+                  billing
+                </a>
+              </span>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
       <div className="border-t border-border px-3 py-3">
         <div className="flex items-end gap-2 rounded-2xl border border-border bg-background px-3 py-2 transition-[border-color,box-shadow] duration-200 focus-within:border-violet-500/50">
           <Textarea
@@ -386,12 +426,15 @@ export function SeoSpecialistProvider({
   hostname,
   score,
   briefInput,
+  audit,
   children,
 }: {
   businessId: string
   hostname?: string | null
   score: number | null
   briefInput: SeoBriefInput
+  /** The page's own price and balance for a fresh audit. */
+  audit: { cost: number; available: number; ready: boolean }
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
@@ -401,6 +444,7 @@ export function SeoSpecialistProvider({
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [applyingId, setApplyingId] = useState<string | null>(null)
+  const [pendingRerun, setPendingRerun] = useState<{ cost: number; available: number; ready: boolean } | null>(null)
   const [worklogQuestion, setWorklogQuestion] = useState("")
   const controller = useRef<AbortController | null>(null)
   const stopped = useRef(false)
@@ -429,6 +473,11 @@ export function SeoSpecialistProvider({
     if (!actions.length) return
     let leavesPanel = false
     for (const action of actions) {
+      if (action.type === "propose_audit_rerun") {
+        setPendingRerun({ ...audit })
+        toast.message("Confirm the audit price below — nothing runs until you do.")
+        continue
+      }
       if (action.type === "copy_fix") {
         void navigator.clipboard
           ?.writeText(action.text)
@@ -445,12 +494,47 @@ export function SeoSpecialistProvider({
       )
     }
     if (leavesPanel) setOpen(false)
+  }, [audit])
+
+  const confirmRerun = useCallback(() => {
+    setPendingRerun(null)
+    window.dispatchEvent(new CustomEvent(SEO_SPECIALIST_ACTION_EVENT, { detail: { type: "run_audit" } }))
+    toast.success("Running the audit — charged when the crawl starts.")
+    setOpen(false)
+  }, [])
+
+  const cancelRerun = useCallback(() => {
+    setPendingRerun(null)
+    toast.message("Nothing was run and nothing was charged.")
   }, [])
 
   const send = useCallback(
     async (text: string) => {
       const message = text.trim()
       if (!message || sending) return
+      // A typed confirmation of a pending paid action is decided here, not by
+      // the model: the founder agreed to a price that is already on screen.
+      if (pendingRerun) {
+        const note = (reply: string) => {
+          setMessages((prev) => [
+            ...prev,
+            { id: `u_${Date.now()}`, role: "user", content: message },
+            { id: `a_${Date.now()}_note`, role: "assistant", content: reply },
+          ])
+        }
+        if (isAuditConfirmation(message)) {
+          note(`Confirmed — running the audit now (${pendingRerun.cost} credits).`)
+          setDraft("")
+          confirmRerun()
+          return
+        }
+        if (isAuditDecline(message)) {
+          note("Okay — nothing was run and nothing was charged.")
+          setDraft("")
+          setPendingRerun(null)
+          return
+        }
+      }
       const userId = `u_${Date.now()}`
       const assistantId = `a_${Date.now()}`
       const history = compactChatHistory(messages.map((item) => ({ role: item.role, content: item.content })))
@@ -584,7 +668,7 @@ export function SeoSpecialistProvider({
         controller.current = null
       }
     },
-    [businessId, context, messages, sending, runActions],
+    [businessId, context, messages, sending, runActions, pendingRerun, confirmRerun],
   )
 
   const copyReply = useCallback((_id: string, content: string) => {
@@ -648,6 +732,9 @@ export function SeoSpecialistProvider({
             starters={starters}
             worklogSteps={worklogSteps}
             applyingId={applyingId}
+            pendingRerun={pendingRerun}
+            onConfirmRerun={confirmRerun}
+            onCancelRerun={cancelRerun}
             onDraft={setDraft}
             onSend={() => void send(draft)}
             onStop={() => {

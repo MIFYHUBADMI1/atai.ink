@@ -55,6 +55,9 @@ function render(overrides: Partial<React.ComponentProps<typeof SeoSpecialistPane
       starters={seoSpecialistStarterQuestions(context)}
       worklogSteps={buildSeoSpecialistWorklogSteps({ message: "How do I fix this?", context })}
       applyingId={null}
+      pendingRerun={null}
+      onConfirmRerun={() => {}}
+      onCancelRerun={() => {}}
       onDraft={() => {}}
       onSend={() => {}}
       onStop={() => {}}
@@ -113,6 +116,22 @@ describe("SeoSpecialistPanelView", () => {
     expect(html).toContain("Copy fix")
     expect(html).toContain("Apply to Suggestions (Stage 05)")
     expect(html).toContain("SEO Specialist")
+  })
+
+  it("asks for a price confirmation before a paid audit runs", () => {
+    const html = render({ pendingRerun: { cost: 1500, available: 1400, ready: true } })
+    expect(html).toContain("Re-run the SEO audit?")
+    expect(html).toContain("1500 credits")
+    expect(html).toContain("Balance: 1400")
+    expect(html).toContain("Confirm")
+    expect(html).toContain("disabled")
+    expect(html).toContain("Top up 100 credits first")
+  })
+
+  it("enables the confirm button when the balance covers the audit", () => {
+    const html = render({ pendingRerun: { cost: 1500, available: 2000, ready: true } })
+    expect(html).toContain("Confirm")
+    expect(html).not.toContain("Top up")
   })
 
   it("shows the credits error with a top-up link", () => {

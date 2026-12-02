@@ -139,6 +139,7 @@ export const SEO_SPECIALIST_ACTION_EVENT = "atai:seo-specialist:action"
 export type SeoSpecialistAction =
   | { type: "open_stage"; stage: "discover" | "understand" | "diagnose" | "opportunities" | "suggestions" }
   | { type: "create_suggestion"; scope: "page" | "site"; pagePath?: string; request: string }
+  | { type: "propose_audit_rerun" }
   | { type: "copy_fix"; text: string }
 
 const STAGES = new Set(["discover", "understand", "diagnose", "opportunities", "suggestions"])
@@ -162,6 +163,11 @@ function toAction(value: unknown): SeoSpecialistAction | null {
       request,
     }
   }
+  if (value.type === "propose_audit_rerun") {
+    // The model may only ASK. Running is a separate, founder-confirmed event
+    // the page dispatches itself, so a reply can never spend credits alone.
+    return { type: "propose_audit_rerun" }
+  }
   if (value.type === "copy_fix") {
     const text = boundedString(value.text, 20_000)
     return text ? { type: "copy_fix", text } : null
@@ -172,4 +178,22 @@ function toAction(value: unknown): SeoSpecialistAction | null {
 /** Split the reply into what the founder reads and what the page executes. */
 export function parseSpecialistActions(reply: string): { text: string; actions: SeoSpecialistAction[] } {
   return parseActionBlocks(reply, toAction)
+}
+
+/** The page-only events, never accepted from a model reply. */
+export type SeoSpecialistPageEvent = { type: "run_audit" }
+
+const CONFIRM = /^(yes|yep|yeah|yup|ok|okay|sure|confirm(ed)?|go ahead|do it|run it|proceed|please do)\b/i
+const DECLINE = /^(no|nope|nah|cancel|stop|not now|never mind|don't|do not)\b/i
+
+/** A typed confirmation of a pending paid action. Short and explicit only — a
+ * long question that happens to start with "yes" is a question. */
+export function isAuditConfirmation(text: string): boolean {
+  const value = text.replace(/[.!]+$/, "").trim()
+  return value.length > 0 && value.length <= 40 && CONFIRM.test(value)
+}
+
+export function isAuditDecline(text: string): boolean {
+  const value = text.replace(/[.!]+$/, "").trim()
+  return value.length > 0 && value.length <= 40 && DECLINE.test(value)
 }

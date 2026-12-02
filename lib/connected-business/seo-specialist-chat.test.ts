@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 
 import {
   SEO_SPECIALIST_CHAT_CREDITS,
+  isAuditConfirmation,
+  isAuditDecline,
   parseSpecialistActions,
   buildSeoSpecialistWorklogSteps,
   seoSpecialistSnapshotLabel,
@@ -104,5 +106,29 @@ describe("parseSpecialistActions", () => {
   it("rejects an unknown stage and leaves plain replies untouched", () => {
     expect(parseSpecialistActions('Open it.\n```atai-action\n{"type":"open_stage","stage":"billing"}\n```').actions).toEqual([])
     expect(parseSpecialistActions("Just an answer.").text).toBe("Just an answer.")
+  })
+})
+
+describe("paid audit confirmation", () => {
+  it("lets the model propose a re-run but never run it", () => {
+    const proposed = parseSpecialistActions(
+      'A fresh crawl will cost credits — confirm below.\n```atai-action\n{"type":"propose_audit_rerun"}\n```',
+    )
+    expect(proposed.actions).toEqual([{ type: "propose_audit_rerun" }])
+
+    const forced = parseSpecialistActions('```atai-action\n{"type":"run_audit"}\n```')
+    expect(forced.actions).toEqual([])
+  })
+
+  it("recognises a short, explicit confirmation and a decline", () => {
+    for (const yes of ["yes", "Yes!", "confirm", "confirmed", "go ahead", "run it", "ok"]) {
+      expect(isAuditConfirmation(yes)).toBe(true)
+    }
+    for (const no of ["no", "cancel", "not now", "stop"]) {
+      expect(isAuditDecline(no)).toBe(true)
+    }
+    // A question that starts with "yes" is still a question.
+    expect(isAuditConfirmation("yes but what does the audit cost in total and why")).toBe(false)
+    expect(isAuditConfirmation("confirmed?")).toBe(true)
   })
 })

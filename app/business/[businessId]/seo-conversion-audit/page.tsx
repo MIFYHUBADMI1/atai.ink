@@ -179,6 +179,7 @@ export default async function BusinessSeoConversionAuditPage({
       hostname={hostname}
       score={scoreValue}
       briefInput={specialistBrief}
+      audit={{ cost: auditPanel.cost, available: auditPanel.available, ready: auditPanel.ready }}
     >
     <div className="flex flex-col gap-6">
       <header className="rounded-2xl border border-border/80 bg-card px-5 py-4 sm:px-6 sm:py-5">

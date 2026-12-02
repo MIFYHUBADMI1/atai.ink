@@ -30,7 +30,11 @@ import { Chip, SectionCard } from "@/components/connected-business/page-ui"
 import { type SeoPanelState } from "@/components/marketing/seo-audit-panel"
 import { SeoAnalysisPanel } from "@/components/connected-business/seo-analysis-panel"
 import { SeoSpecialistButton } from "@/components/connected-business/seo-specialist-panel"
-import { SEO_SPECIALIST_ACTION_EVENT, type SeoSpecialistAction } from "@/lib/connected-business/seo-specialist-chat"
+import {
+  SEO_SPECIALIST_ACTION_EVENT,
+  type SeoSpecialistAction,
+  type SeoSpecialistPageEvent,
+} from "@/lib/connected-business/seo-specialist-chat"
 import { SeoBriefDownloadButton } from "@/components/connected-business/seo-brief-download"
 import { SeoBudgetDialog, type SeoBudgetCost, type SeoBudgetMode } from "@/components/connected-business/seo-budget-dialog"
 import { EngineTroublePanel } from "@/components/existing-business/engine-trouble-panel"
@@ -1241,7 +1245,7 @@ export function SeoConversionJourney({
     requestAnimationFrame(() => document.getElementById("seo-journey")?.scrollIntoView({ block: "start" }))
   }
 
-  const specialistActionRef = useRef<(action: SeoSpecialistAction) => void>(() => {})
+  const specialistActionRef = useRef<(action: SeoSpecialistAction | SeoSpecialistPageEvent) => void>(() => {})
 
   function goTo(id: SeoJourneyStageId): boolean {
     const access = seoStageAccess({ stages: journey.stages, active: current, completed, id })
@@ -1329,7 +1333,7 @@ export function SeoConversionJourney({
   // credential, it asks this component to move or to start a file.
   useEffect(() => {
     const run = (event: Event) => {
-      const action = (event as CustomEvent<SeoSpecialistAction>).detail
+      const action = (event as CustomEvent<SeoSpecialistAction | SeoSpecialistPageEvent>).detail
       if (action) specialistActionRef.current(action)
     }
     window.addEventListener(SEO_SPECIALIST_ACTION_EVENT, run)
@@ -1479,13 +1483,36 @@ export function SeoConversionJourney({
 
   // Latest handlers for the panel's actions: the listener is registered once,
   // so it reads these refs instead of closing over stale state.
-  specialistActionRef.current = (action: SeoSpecialistAction) => {
+  specialistActionRef.current = (action: SeoSpecialistAction | SeoSpecialistPageEvent) => {
     const reveal = () =>
       requestAnimationFrame(() => {
         document.getElementById("seo-journey")?.scrollIntoView({ behavior: "smooth", block: "start" })
       })
     if (action.type === "open_stage") {
       if (goTo(action.stage)) reveal()
+      return
+    }
+    if (action.type === "run_audit") {
+      // Only the founder's own confirmation dispatches this; the cost guard is
+      // the same one the button uses.
+      if (!auditPanel.enabled) {
+        toast.error("SEO audits are switched off for this account.")
+        return
+      }
+      if (!auditPanel.ready) {
+        toast.error(auditPanel.notReadyMessage)
+        return
+      }
+      if (deepShortfall > 0) {
+        toast.error(`You need ${deepShortfall} more credits for this audit.`)
+        return
+      }
+      if (deepBusy) {
+        toast.message("An audit is already running — it will finish on its own.")
+        return
+      }
+      void runDeepAudit()
+      reveal()
       return
     }
     if (action.type === "create_suggestion") {

@@ -91,6 +91,7 @@ export function buildSeoSpecialistGrounding(input: {
     "- open_stage — stage is one of discover (run/read the audit), understand (the AI report and issues), diagnose (page-level diagnosis), opportunities (Stage 04), suggestions (Stage 05 files). Use it when the founder asks to see something in the audit.",
     "- create_suggestion — {\"type\":\"create_suggestion\",\"scope\":\"page\"|\"site\",\"pagePath\":\"/pricing\",\"request\":\"what the file must cover\"}. This starts a real, charged Stage 05 file — only when the founder explicitly asks for a file, and say in the same reply that it is being created and what it covers.",
     "- copy_fix — {\"type\":\"copy_fix\",\"text\":\"<the exact snippet>\"} when the founder asks to copy something.",
+    "- propose_audit_rerun — {\"type\":\"propose_audit_rerun\"}. A fresh crawl and AI report costs real credits. This does NOT run or charge anything: the page shows the exact price and balance and waits for the founder to confirm, either by pressing the button or replying \"confirm\". Propose it when the founder asks for a re-run or a fresh audit, and say the price will be shown for confirmation — never claim an audit is already running.",
     "The page executes the action under the founder's own session, so use it instead of asking them to click when they already asked you to do it. Never emit an action the founder did not ask for, never emit more than one, and never put anything after the block that repeats it.",
     "",
     ...contextBlock(input.activeContext),
