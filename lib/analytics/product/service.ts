@@ -2,7 +2,7 @@ import "server-only"
 
 import { analyticsEventsCol } from "@/lib/db/collections"
 import type { AnalyticsEventDoc } from "@/lib/types/db"
-import { promotionComparisonRange } from "@/lib/types/promotions"
+import { promotionBaselineRange } from "@/lib/types/promotions"
 import { summariseProduct, type ProductSummary } from "./summary"
 import { buildPageDiagnostics, type ProductPageDiagnostic } from "./page-diagnostics"
 import {
@@ -201,23 +201,28 @@ export async function getProductAnalyticsRange(
 }
 
 /**
- * The promotion impact: the period since the first package was bought compared
- * with the same length of time immediately before it. Equal-length periods are
- * the whole point — a shorter "before" window would make every campaign look
- * like growth.
+ * The promotion impact: the page's current window compared with the same-length
+ * window ending on the day the first package was bought. The baseline is fixed,
+ * so the comparison keeps working after the package ends and after a later
+ * package is bought. The current summary can be passed in when the caller has
+ * already read it, which keeps the page and the API to one extra read.
  */
-export async function getPromotionComparison(
+export async function getPromotionBaselineComparison(
   projectId: string,
   baselineAt: number,
+  windowDays: number = DEFAULT_WINDOW_DAYS,
   now: number = Date.now(),
   filter: ProductQueryFilter = {},
+  current?: ProductSummary,
 ): Promise<{ days: number; comparison: ProductComparison }> {
-  const range = promotionComparisonRange(baselineAt, now)
-  const [current, previous] = await Promise.all([
-    getProductAnalyticsRange(projectId, range.current.since, range.current.until, filter),
+  const range = promotionBaselineRange(baselineAt, windowDays, now)
+  const [currentSummary, baseline] = await Promise.all([
+    current
+      ? Promise.resolve(current)
+      : getProductAnalyticsRange(projectId, range.current.since, range.current.until, filter),
     getProductAnalyticsRange(projectId, range.previous.since, range.previous.until, filter),
   ])
-  return { days: range.days, comparison: compareSummaries(current, previous) }
+  return { days: range.days, comparison: compareSummaries(currentSummary, baseline) }
 }
 
 export async function getProductFunnel(

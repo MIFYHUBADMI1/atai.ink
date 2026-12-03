@@ -9,9 +9,10 @@ import type { ProductComparison } from "@/lib/analytics/product/insights"
  * snapshotted on the purchase so a later admin edit cannot shorten or extend
  * what the founder bought.
  *
- * The same window is the baseline for the analytics "promotion impact" view:
- * the period since the first promotion is compared with the same length of time
- * immediately before it.
+ * The same first purchase is the analytics baseline: the page's current window
+ * is compared with the same-length window ending on the day the first package
+ * was bought. The baseline is fixed, so the impact keeps being measured after
+ * the package's own window has ended and after a later package is bought.
  */
 
 export const PROMOTION_DAY_MS = 24 * 60 * 60 * 1000
@@ -40,7 +41,7 @@ export interface PromotionOverviewView {
   active: PromotionView[]
   /** Every paid promotion, newest first. */
   all: PromotionView[]
-  /** The earliest paid promotion — the baseline for "since your promotion". */
+  /** The earliest paid promotion — the fixed baseline for promotion impact. */
   first: PromotionView | null
 }
 
@@ -51,7 +52,10 @@ export interface PromotionImpactView {
   purchasedAt: number
   endsAt: number
   active: boolean
-  /** Length of the comparison period, in whole days (at least 1). */
+  /**
+   * Length of the baseline and current windows, in whole days (at least 1).
+   * The baseline window ends on `purchasedAt`.
+   */
   days: number
   comparison: ProductComparison
 }
@@ -111,18 +115,26 @@ export interface PromotionComparisonRange {
 export const MAX_PROMOTION_COMPARISON_DAYS = 90
 
 /**
- * The two equal-length periods the promotion impact compares: since the
- * purchase, and the same span immediately before it. The window is clamped to
- * the page's 90-day maximum, and a purchase from a minute ago still yields a
- * full day of "before" data rather than a divide by zero.
+ * The two equal-length periods the promotion impact compares: the page's
+ * current window, and the same-length window ending on the first purchase.
+ * Both sides use the same number of days, so a 7-day view is compared with the
+ * 7 days before the first purchase and a 90-day view with the 90 days before
+ * it. The baseline never moves when the package ends or another is bought.
  */
-export function promotionComparisonRange(baselineAt: number, now: number = Date.now()): PromotionComparisonRange {
-  const until = now
-  const since = Math.max(Math.min(baselineAt, now), until - MAX_PROMOTION_COMPARISON_DAYS * PROMOTION_DAY_MS)
-  const span = Math.max(PROMOTION_DAY_MS, until - since)
+export function promotionBaselineRange(
+  baselineAt: number,
+  windowDays: number = 30,
+  now: number = Date.now(),
+): PromotionComparisonRange {
+  const requested = Number.isFinite(windowDays) ? Math.floor(windowDays) : 30
+  const days = Math.max(1, Math.min(MAX_PROMOTION_COMPARISON_DAYS, requested))
+  const currentUntil = now
+  const currentSince = Math.max(0, currentUntil - days * PROMOTION_DAY_MS)
+  const baselineUntil = Math.max(0, Math.min(baselineAt, now))
+  const baselineSince = Math.max(0, baselineUntil - days * PROMOTION_DAY_MS)
   return {
-    current: { since, until },
-    previous: { since: since - span, until: since },
-    days: Math.max(1, Math.ceil((until - since) / PROMOTION_DAY_MS)),
+    current: { since: currentSince, until: currentUntil },
+    previous: { since: baselineSince, until: baselineUntil },
+    days,
   }
 }

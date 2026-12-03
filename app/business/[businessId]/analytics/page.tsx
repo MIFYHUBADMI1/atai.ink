@@ -16,7 +16,7 @@ import {
   getProductFunnel,
   getProductRetention,
   getProductTimeline,
-  getPromotionComparison,
+  getPromotionBaselineComparison,
 } from "@/lib/analytics/product/service"
 import { parseFunnelSteps } from "@/lib/analytics/product/http"
 import { emptyProductSummary, type ProductSummary } from "@/lib/analytics/product/summary"
@@ -95,16 +95,17 @@ export default async function BusinessAnalyticsPage({
     timeline = timelineResult
   }
 
-  // The promotion baseline is the first paid package. The comparison is the
-  // period since then against the same length of time before it, so a founder
-  // can see what the package changed rather than a generic window trend. The
-  // comparison costs two extra event reads, so it only runs when the toggle
-  // asked for it; the overview that says a promotion exists is cheap.
+  // The promotion baseline is the first paid package, whatever kind it was.
+  // The current window is compared with the same-length window ending on that
+  // purchase date, so a founder sees the change from the numbers they had when
+  // they bought it. The baseline never moves: it keeps being measured after the
+  // package ends and after a later package is bought. The comparison costs one
+  // extra event read, so it only runs when the filter asked for it.
   const promotion = await promotionOverviewForBusiness(business.id).catch(() => null)
   const firstPromotion = promotion?.first ?? null
   const promotionImpact =
     query.promotion === "1" && firstPromotion
-      ? await getPromotionComparison(project.id, firstPromotion.purchasedAt)
+      ? await getPromotionBaselineComparison(project.id, firstPromotion.purchasedAt, windowDays, Date.now(), {}, summary)
           .then((impact) => toPromotionImpactView(firstPromotion, impact.comparison, impact.days))
           .catch(() => null)
       : null
@@ -178,7 +179,7 @@ export default async function BusinessAnalyticsPage({
         key={windowDays}
         initial={{ summary, comparison: comparison?.comparison ?? null, funnel, retention, timeline, promotion: promotionImpact }}
         endpoint={liveEndpoint}
-        initialPromotion={query.promotion === "1"}
+        initialPromotion={query.promotion === "1" && Boolean(firstPromotion)}
         promotionAvailable={Boolean(firstPromotion)}
         keysHref={keysHref}
         exportHref={exportHref}

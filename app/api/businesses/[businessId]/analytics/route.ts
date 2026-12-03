@@ -6,8 +6,15 @@ import { actorOf, requireWorkspace } from "@/lib/business/http"
 import { resolveBusinessAnchorProject } from "@/lib/connected-business/anchor"
 import { toPromotionImpactView } from "@/lib/connected-business/promotion-view"
 import { promotionOverviewForBusiness } from "@/lib/connected-business/promotions"
-import { getPromotionComparison } from "@/lib/analytics/product/service"
-import { analyticsCsvResponse, buildAnalyticsCsv, buildAnalyticsPayload } from "@/lib/analytics/product/http"
+import { getPromotionBaselineComparison } from "@/lib/analytics/product/service"
+import {
+  analyticsCsvResponse,
+  buildAnalyticsCsv,
+  buildAnalyticsPayload,
+  parseAnalyticsFilter,
+  parseAnalyticsWindow,
+} from "@/lib/analytics/product/http"
+import type { ProductSummary } from "@/lib/analytics/product/summary"
 
 /**
  * Product analytics for a connected business.
@@ -17,9 +24,10 @@ import { analyticsCsvResponse, buildAnalyticsCsv, buildAnalyticsPayload } from "
  * owning account, which is why the anchor returns both.
  *
  * `promotion=1` adds the impact of the business's first paid package: the
- * period since it was bought compared with the same length of time before it.
- * It is opt-in because it costs two extra reads, and the toggle that asks for
- * it is the founder's choice.
+ * current window compared with the same-length window ending on that purchase
+ * date. The baseline is fixed, so it keeps being measured after the package
+ * ends. It is opt-in because it costs one extra read, and the filter that asks
+ * for it is the founder's choice.
  */
 export async function GET(request: Request, { params }: { params: Promise<{ businessId: string }> }) {
   try {
@@ -42,7 +50,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ busi
       const overview = await promotionOverviewForBusiness(businessId)
       const first = overview.first
       if (first) {
-        const impact = await getPromotionComparison(project.id, first.purchasedAt)
+        const impact = await getPromotionBaselineComparison(
+          project.id,
+          first.purchasedAt,
+          parseAnalyticsWindow(url),
+          Date.now(),
+          parseAnalyticsFilter(url),
+          payload.summary as ProductSummary,
+        )
         payload.promotion = toPromotionImpactView(first, impact.comparison, impact.days)
       } else {
         payload.promotion = null

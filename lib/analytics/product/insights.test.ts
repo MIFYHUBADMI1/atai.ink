@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest"
 
 import type { ProductEvent } from "./summary"
-import { buildFunnel, buildRetention, buildTimeline, compareSummaries, filterProductEvents } from "./insights"
+import {
+  buildFunnel,
+  buildRetention,
+  buildTimeline,
+  compareSummaries,
+  filterProductEvents,
+  reconcileComparisonWithBaseline,
+} from "./insights"
 import { summariseProduct } from "./summary"
 
 const NOW = Date.UTC(2026, 10, 20, 12, 0, 0)
@@ -121,5 +128,52 @@ describe("filters and comparison", () => {
     expect(comparison.revenueComparable).toBe(true)
     expect(comparison.revenueCurrency).toBe("USD")
     expect(comparison.revenueMinor.current).toBe(2500)
+  })
+
+  it("rebuilds the current side of a promotion baseline from the latest summary", () => {
+    const baselineSummary = summariseProduct([], { windowDays: 30, since: SINCE })
+    const baseline = {
+      ...baselineSummary,
+      sessions: 8,
+      visitors: 6,
+      pageViews: 20,
+      uniqueConverters: 1,
+      conversionRate: 0.1,
+      medianSessionMs: 60_000,
+      bounceRate: 0.5,
+      medianPagesPerSession: 2,
+      revenue: {
+        totalMinor: 1_000,
+        currency: "USD",
+        byCurrency: [{ currency: "USD", totalMinor: 1_000, conversions: 1 }],
+        averageOrderValueMinor: 1_000,
+      },
+    }
+    const live = {
+      ...baseline,
+      sessions: 100,
+      visitors: 80,
+      pageViews: 300,
+      uniqueConverters: 10,
+      conversionRate: 0.2,
+      medianSessionMs: 90_000,
+      bounceRate: 0.3,
+      medianPagesPerSession: 3,
+      revenue: {
+        totalMinor: 10_000,
+        currency: "USD",
+        byCurrency: [{ currency: "USD", totalMinor: 10_000, conversions: 10 }],
+        averageOrderValueMinor: 1_000,
+      },
+    }
+
+    const reconciled = reconcileComparisonWithBaseline(live, compareSummaries(baseline, baseline))
+
+    expect(reconciled.sessions).toEqual({ current: 100, previous: 8, changePct: 1150 })
+    expect(reconciled.bounceRate).toEqual({ current: 0.3, previous: 0.5, changePct: -40 })
+    expect(reconciled.medianPagesPerSession).toEqual({ current: 3, previous: 2, changePct: 50 })
+    expect(reconciled.medianSessionMs).toEqual({ current: 90_000, previous: 60_000, changePct: 50 })
+    expect(reconciled.revenueComparable).toBe(true)
+    expect(reconciled.revenueMinor).toEqual({ current: 10_000, previous: 1_000, changePct: 900 })
   })
 })

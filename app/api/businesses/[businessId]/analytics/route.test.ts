@@ -11,11 +11,16 @@ const mocks = vi.hoisted(() => ({
   getProductRetention: vi.fn(),
   getProductTimeline: vi.fn(),
   getProductEventRows: vi.fn(),
+  getPromotionBaselineComparison: vi.fn(),
+  promotionOverviewForBusiness: vi.fn(),
 }))
 
 vi.mock("@/lib/auth/session", () => ({ requireUser: mocks.requireUser }))
 vi.mock("@/lib/business/http", () => ({ requireWorkspace: mocks.requireWorkspace, actorOf: mocks.actorOf }))
 vi.mock("@/lib/connected-business/anchor", () => ({ resolveBusinessAnchorProject: mocks.resolveAnchor }))
+vi.mock("@/lib/connected-business/promotions", () => ({
+  promotionOverviewForBusiness: mocks.promotionOverviewForBusiness,
+}))
 vi.mock("@/lib/analytics/product/service", () => ({
   getProductAnalytics: mocks.getProductAnalytics,
   getProductComparison: mocks.getProductComparison,
@@ -23,6 +28,7 @@ vi.mock("@/lib/analytics/product/service", () => ({
   getProductRetention: mocks.getProductRetention,
   getProductTimeline: mocks.getProductTimeline,
   getProductEventRows: mocks.getProductEventRows,
+  getPromotionBaselineComparison: mocks.getPromotionBaselineComparison,
 }))
 
 import { GET } from "./route"
@@ -36,6 +42,7 @@ describe("GET /api/businesses/[businessId]/analytics", () => {
     mocks.resolveAnchor.mockResolvedValue({ project: { id: "anchor_1" }, ownerId: "owner_1" })
     mocks.getProductAnalytics.mockResolvedValue({ windowDays: 30, sessions: 1, visitors: 1 })
     mocks.getProductEventRows.mockResolvedValue({ sampled: false, since: 0, until: 1, windowDays: 30, events: [] })
+    mocks.promotionOverviewForBusiness.mockResolvedValue({ active: [], all: [], first: null })
   })
 
   it("authorises the member and reads through the anchor project", async () => {
@@ -93,6 +100,72 @@ describe("GET /api/businesses/[businessId]/analytics", () => {
       filter: {},
       limit: 12,
     })
+  })
+
+  it("adds the first-purchase baseline when the founder asks for promotion impact", async () => {
+    mocks.promotionOverviewForBusiness.mockResolvedValue({
+      active: [],
+      all: [],
+      first: {
+        id: "gp_1",
+        source: "growth_package",
+        packageId: "pkg_seo",
+        packageName: "SEO & Visibility",
+        purchasedAt: 1_700_000_000_000,
+        durationDays: 30,
+        endsAt: 1_702_592_000_000,
+        active: false,
+        daysLeft: 0,
+      },
+    })
+    mocks.getPromotionBaselineComparison.mockResolvedValue({
+      days: 30,
+      comparison: {
+        currentWindowDays: 30,
+        previousWindowDays: 30,
+        sessions: { current: 100, previous: 8, changePct: 1150 },
+        visitors: { current: 80, previous: 6, changePct: 1233.3 },
+        pageViews: { current: 300, previous: 20, changePct: 1400 },
+        conversions: { current: 10, previous: 1, changePct: 900 },
+        conversionRate: { current: 0.125, previous: 0.125, changePct: 0 },
+        revenueMinor: { current: 0, previous: 0, changePct: null },
+        revenueComparable: false,
+      },
+    })
+
+    const response = await GET(
+      new Request("https://atai.ink/api/businesses/biz_1/analytics?windowDays=30&promotion=1"),
+      { params: Promise.resolve({ businessId: "biz_1" }) },
+    )
+    const body = (await response.json()) as { data: Record<string, unknown> }
+
+    expect(response.status).toBe(200)
+    expect(mocks.promotionOverviewForBusiness).toHaveBeenCalledWith("biz_1")
+    expect(mocks.getPromotionBaselineComparison).toHaveBeenCalledWith(
+      "anchor_1",
+      1_700_000_000_000,
+      30,
+      expect.any(Number),
+      {},
+      expect.objectContaining({ sessions: 1 }),
+    )
+    expect(body.data.promotion).toMatchObject({
+      packageName: "SEO & Visibility",
+      days: 30,
+      comparison: { sessions: { current: 100, previous: 8, changePct: 1150 } },
+    })
+  })
+
+  it("answers no promotion with a null impact instead of a fabricated baseline", async () => {
+    const response = await GET(
+      new Request("https://atai.ink/api/businesses/biz_1/analytics?promotion=1"),
+      { params: Promise.resolve({ businessId: "biz_1" }) },
+    )
+    const body = (await response.json()) as { data: Record<string, unknown> }
+
+    expect(response.status).toBe(200)
+    expect(body.data.promotion).toBeNull()
+    expect(mocks.getPromotionBaselineComparison).not.toHaveBeenCalled()
   })
 
   it("answers a missing business as 404, not as an empty chart", async () => {

@@ -107,6 +107,10 @@ export interface ProductComparison {
   conversions: ProductComparisonMetric
   conversionRate: ProductComparisonMetric
   revenueMinor: ProductComparisonMetric
+  /** Added with the promotion baseline; optional so older payloads still read. */
+  medianSessionMs?: ProductComparisonMetric
+  bounceRate?: ProductComparisonMetric
+  medianPagesPerSession?: ProductComparisonMetric
   /** False when the two windows do not share exactly one currency. */
   revenueComparable: boolean
   /** Present only when `revenueComparable` is true. */
@@ -318,11 +322,62 @@ export function compareSummaries(current: ProductSummary, previous: ProductSumma
     pageViews: metric(current.pageViews, previous.pageViews),
     conversions: metric(current.uniqueConverters, previous.uniqueConverters),
     conversionRate: metric(current.conversionRate, previous.conversionRate),
+    medianSessionMs: metric(current.medianSessionMs ?? 0, previous.medianSessionMs ?? 0),
+    bounceRate: metric(current.bounceRate, previous.bounceRate),
+    medianPagesPerSession: metric(current.medianPagesPerSession, previous.medianPagesPerSession),
     revenueMinor: metric(
       revenueComparable ? currentRevenue!.totalMinor : 0,
       revenueComparable ? previousRevenue!.totalMinor : 0,
     ),
     revenueComparable,
     ...(revenueComparable ? { revenueCurrency: currentRevenue!.currency } : {}),
+  }
+}
+
+/**
+ * Rebuild the current side of a promotion baseline from the latest summary.
+ *
+ * The baseline is fixed, but the 15s live poll refreshes the current summary
+ * without asking for the comparison again. Rebuilding keeps the number on the
+ * card and the delta beside it describing the same read, instead of showing a
+ * live value with a delta from the previous poll.
+ */
+export function reconcileComparisonWithBaseline(
+  summary: ProductSummary,
+  baseline: ProductComparison,
+): ProductComparison {
+  const currentRevenue = summary.revenue.byCurrency.length === 1 ? summary.revenue.byCurrency[0] : undefined
+  const revenueComparable = Boolean(
+    baseline.revenueComparable &&
+      baseline.revenueCurrency &&
+      currentRevenue &&
+      currentRevenue.currency === baseline.revenueCurrency,
+  )
+  return {
+    currentWindowDays: summary.windowDays,
+    previousWindowDays: baseline.previousWindowDays,
+    sessions: metric(summary.sessions, baseline.sessions.previous),
+    visitors: metric(summary.visitors, baseline.visitors.previous),
+    pageViews: metric(summary.pageViews, baseline.pageViews.previous),
+    conversions: metric(summary.uniqueConverters, baseline.conversions.previous),
+    conversionRate: metric(summary.conversionRate, baseline.conversionRate.previous),
+    ...(baseline.medianSessionMs
+      ? { medianSessionMs: metric(summary.medianSessionMs ?? 0, baseline.medianSessionMs.previous) }
+      : {}),
+    ...(baseline.bounceRate ? { bounceRate: metric(summary.bounceRate, baseline.bounceRate.previous) } : {}),
+    ...(baseline.medianPagesPerSession
+      ? {
+          medianPagesPerSession: metric(
+            summary.medianPagesPerSession,
+            baseline.medianPagesPerSession.previous,
+          ),
+        }
+      : {}),
+    revenueMinor: metric(
+      revenueComparable ? currentRevenue!.totalMinor : 0,
+      revenueComparable ? baseline.revenueMinor.previous : 0,
+    ),
+    revenueComparable,
+    ...(revenueComparable ? { revenueCurrency: baseline.revenueCurrency! } : {}),
   }
 }

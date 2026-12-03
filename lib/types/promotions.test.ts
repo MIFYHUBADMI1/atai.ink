@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   formatPromotionDate,
-  promotionComparisonRange,
+  promotionBaselineRange,
   promotionDaysLeft,
   promotionDurationDays,
   promotionEndsAt,
@@ -38,26 +38,34 @@ describe("promotionDaysLeft", () => {
   })
 })
 
-describe("promotionComparisonRange", () => {
-  it("compares the same number of days before and after the baseline", () => {
-    const now = start + 10 * DAY
-    const range = promotionComparisonRange(start, now)
+describe("promotionBaselineRange", () => {
+  it("compares the current window with the same window ending on the first purchase", () => {
+    const now = start + 40 * DAY
+    const range = promotionBaselineRange(start, 30, now)
 
-    expect(range.days).toBe(10)
-    expect(range.previous).toEqual({ since: start - 10 * DAY, until: start })
-    expect(range.current).toEqual({ since: start, until: now })
+    expect(range.days).toBe(30)
+    expect(range.current).toEqual({ since: now - 30 * DAY, until: now })
+    expect(range.previous).toEqual({ since: start - 30 * DAY, until: start })
   })
 
-  it("never produces a zero-day window at the moment of purchase", () => {
-    const range = promotionComparisonRange(start, start)
-    expect(range.days).toBe(1)
-    expect(range.previous.since).toBe(start - DAY)
+  it("keeps both sides the same length when the view changes", () => {
+    const range = promotionBaselineRange(start, 7, start + 90 * DAY)
+    expect(range.days).toBe(7)
+    expect(range.current.until - range.current.since).toBe(7 * DAY)
+    expect(range.previous.until - range.previous.since).toBe(7 * DAY)
   })
 
   it("clamps an implausibly long window to the page's maximum", () => {
-    const range = promotionComparisonRange(start, start + 500 * DAY)
+    const range = promotionBaselineRange(start, 500, start + 500 * DAY)
     expect(range.days).toBe(90)
     expect(range.current.since).toBe(start + 410 * DAY)
+    expect(range.previous.since).toBe(start - 90 * DAY)
+  })
+
+  it("never produces a negative window near the epoch", () => {
+    const range = promotionBaselineRange(DAY / 2, 30, DAY)
+    expect(range.previous.since).toBe(0)
+    expect(range.current.since).toBe(0)
   })
 })
 

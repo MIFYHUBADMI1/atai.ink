@@ -7,11 +7,12 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { cn } from "@/lib/utils"
 
 import { missingCollectorSignals } from "@/lib/analytics/product/diagnostics"
-import type {
-  ProductComparison,
-  ProductFunnel,
-  ProductRetention,
-  ProductTimelineSession,
+import {
+  reconcileComparisonWithBaseline,
+  type ProductComparison,
+  type ProductFunnel,
+  type ProductRetention,
+  type ProductTimelineSession,
 } from "@/lib/analytics/product/insights"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
 import type { PromotionImpactView } from "@/lib/types/promotions"
@@ -58,6 +59,12 @@ const REFRESH_MS = 15_000
 
 function clock(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+}
+
+/** Keep the promotion filter on when the founder changes the window. */
+function withPromotionParam(href: string, on: boolean): string {
+  if (!on) return href
+  return `${href}${href.includes("?") ? "&" : "?"}promotion=1`
 }
 
 /**
@@ -138,6 +145,21 @@ export function BusinessAnalyticsLive({
   const [data, setData] = useState(initial)
   const [promotionOn, setPromotionOn] = useState(initialPromotion)
   const promotionOnRef = useRef(promotionOn)
+  const promotionComparison =
+    promotionOn && data.promotion
+      ? reconcileComparisonWithBaseline(data.summary, data.promotion.comparison)
+      : null
+  const activePromotionImpact: PromotionImpactView | null =
+    promotionOn && data.promotion && promotionComparison
+      ? { ...data.promotion, comparison: promotionComparison }
+      : null
+  function writePromotionParam(next: boolean) {
+    if (typeof window === "undefined") return
+    const url = new URL(window.location.href)
+    if (next) url.searchParams.set("promotion", "1")
+    else url.searchParams.delete("promotion")
+    window.history.replaceState(null, "", url.toString())
+  }
   const [briefOpen, setBriefOpen] = useState(false)
   const briefDismissed = useRef(false)
   const issues = useMemo(
@@ -236,20 +258,29 @@ export function BusinessAnalyticsLive({
     if (initialPromotion && !initial.promotion) void refresh("manual", { promotion: true })
   }, [initialPromotion, initial.promotion, refresh])
 
-  // The promotion view is opt-in: turning it on asks for the comparison once,
-  // and the 15s poll keeps using the ordinary window read.
+  // The promotion view is opt-in: turning it on asks for the comparison once.
+  // The 15s poll keeps using the ordinary window read, and the comparison is
+  // rebuilt from the live summary so the number and its delta never disagree.
   function togglePromotion() {
     const next = !promotionOn
     setPromotionOn(next)
     promotionOnRef.current = next
-    if (typeof window !== "undefined") {
-      const url = new URL(window.location.href)
-      if (next) url.searchParams.set("promotion", "1")
-      else url.searchParams.delete("promotion")
-      window.history.replaceState(null, "", url.toString())
-    }
+    writePromotionParam(next)
     if (next && !data.promotion) void refresh("manual", { promotion: true })
   }
+
+  // A business with no paid package has nothing to measure. Close the filter
+  // and remove a stale `?promotion=1` rather than leaving a switch with no data.
+  useEffect(() => {
+    if (promotionAvailable || !promotionOn) return
+    setPromotionOn(false)
+    promotionOnRef.current = false
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href)
+      url.searchParams.delete("promotion")
+      window.history.replaceState(null, "", url.toString())
+    }
+  }, [promotionAvailable, promotionOn])
 
   // The Analytics Team commands the same controls the founder sees: window,
   // refresh, pause, the brief and the CSV export — never a hidden path.
@@ -277,7 +308,7 @@ export function BusinessAnalyticsLive({
           windows.map((item) => item.days),
         )
         const target = windows.find((item) => item.days === days)
-        if (target) window.location.assign(target.href)
+        if (target) window.location.assign(withPromotionParam(target.href, promotionOnRef.current))
         return
       }
     }
@@ -362,7 +393,7 @@ export function BusinessAnalyticsLive({
               return (
                 <Link
                   key={item.days}
-                  href={item.href}
+                  href={withPromotionParam(item.href, promotionOn)}
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
@@ -393,16 +424,21 @@ export function BusinessAnalyticsLive({
               type="button"
               role="switch"
               aria-checked={promotionOn}
+              aria-label="Promotion impact"
+              title="Compare this window with the day you bought your first package"
               onClick={togglePromotion}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                "group relative inline-flex items-center gap-1.5 overflow-hidden rounded-full border px-3 py-1 text-xs font-medium transition-all",
                 promotionOn
-                  ? "border-primary/40 bg-primary/10 text-primary"
-                  : "border-border text-foreground hover:bg-muted",
+                  ? "border-primary/50 bg-gradient-to-r from-primary/20 via-emerald-500/15 to-primary/20 text-primary shadow-sm ring-1 ring-primary/15"
+                  : "border-border text-foreground hover:border-primary/30 hover:bg-muted",
               )}
             >
-              <TrendingUp className="size-3.5" aria-hidden />
-              Promotion impact
+              <TrendingUp className={cn("size-3.5", promotionOn && "text-primary")} aria-hidden />
+              {promotionOn ? "Promotion impact active" : "View promotion impact"}
+              {promotionOn ? (
+                <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" aria-hidden />
+              ) : null}
             </button>
           ) : null}
           <button
@@ -436,14 +472,39 @@ export function BusinessAnalyticsLive({
         }}
       />
 
+      {promotionOn && !data.promotion ? (
+        <div
+          className={cn(
+            "flex items-start gap-3 rounded-2xl border p-4 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1 motion-safe:duration-300 motion-reduce:animate-none",
+            status === "error"
+              ? "border-destructive/30 bg-destructive/5"
+              : "border-primary/25 bg-gradient-to-r from-primary/[0.07] via-card to-emerald-500/[0.06]",
+          )}
+        >
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15">
+            <TrendingUp className={cn("size-4", status === "checking" && "animate-pulse")} aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-medium">
+              {status === "error" ? "Promotion impact could not be loaded" : "Measuring your promotion impact…"}
+            </p>
+            <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+              {status === "error"
+                ? "The ordinary window is still shown below. Use Refresh now to ask again."
+                : "Reading the baseline from the day you bought your first package. The headline numbers below will update when it is ready."}
+            </p>
+          </div>
+        </div>
+      ) : null}
+
       {/* Keyed by the window: switching 30 → 7 → 90 remounts the report, so the
           entrance animation replays exactly once per window change and never
           on a poll. */}
       <div key={data.summary.windowDays} className="animate-analytics-window">
         <AnalyticsReport
           summary={data.summary}
-          comparison={promotionOn && data.promotion ? data.promotion.comparison : data.comparison}
-          promotionImpact={promotionOn ? data.promotion : null}
+          comparison={promotionComparison ?? data.comparison}
+          promotionImpact={activePromotionImpact}
           funnel={data.funnel}
           retention={data.retention}
           timeline={data.timeline}

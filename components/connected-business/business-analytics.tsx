@@ -50,6 +50,7 @@ import type {
   ProductTimelineSession,
 } from "@/lib/analytics/product/insights"
 import type { ProductDayStat, ProductSummary } from "@/lib/analytics/product/summary"
+import { formatNumber } from "@/lib/client/format"
 import { formatPromotionDate, type PromotionImpactView } from "@/lib/types/promotions"
 import { cn } from "@/lib/utils"
 
@@ -81,42 +82,61 @@ function duration(ms?: number): string {
   return rest === 0 ? `${minutes}m` : `${minutes}m ${rest}s`
 }
 
-function trendLabel(metric: ProductComparisonMetric, previousLabel = "previous"): string {
-  if (metric.changePct === null) return "no previous data"
-  if (metric.changePct === 0) return `same as ${previousLabel}`
-  return `${Math.abs(metric.changePct)}% ${metric.changePct > 0 ? "more" : "less"} than ${previousLabel}`
-}
-
 function TrendBadge({
   metric,
   previousLabel = "previous",
+  from,
+  invert = false,
 }: {
   metric: ProductComparisonMetric
   previousLabel?: string
+  /** The baseline value, shown as "from 8" instead of "more than previous". */
+  from?: string
+  /** Lower is better, as with bounce rate. */
+  invert?: boolean
 }) {
-  if (metric.changePct === null || metric.changePct === 0) {
+  if (metric.changePct === null) {
+    if (metric.current > 0 && metric.previous === 0) {
+      return (
+        <span className="inline-flex w-fit items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+          <Minus className="size-3" aria-hidden />
+          First data
+        </span>
+      )
+    }
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+      <span className="inline-flex w-fit items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
         <Minus className="size-3" aria-hidden />
-        {trendLabel(metric, previousLabel)}
+        {metric.current === 0 && metric.previous === 0 ? "No data yet" : "No baseline data"}
+      </span>
+    )
+  }
+  if (metric.changePct === 0) {
+    return (
+      <span className="inline-flex w-fit items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+        <Minus className="size-3" aria-hidden />
+        {from ? `No change from ${from}` : `Same as ${previousLabel}`}
       </span>
     )
   }
   const positive = metric.changePct > 0
+  const good = invert ? !positive : positive
   return (
     <span
       className={
-        positive
-          ? "inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"
-          : "inline-flex items-center gap-1 rounded-full bg-red-500/10 px-2 py-0.5 text-[11px] font-medium text-red-700 dark:text-red-400"
+        good
+          ? "inline-flex w-fit items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"
+          : "inline-flex w-fit items-center gap-1 rounded-full bg-red-500/10 px-2 py-0.5 text-[11px] font-medium text-red-700 dark:text-red-400"
       }
     >
       {positive ? <ArrowUpRight className="size-3" aria-hidden /> : <ArrowDownRight className="size-3" aria-hidden />}
       <span className="font-semibold tabular-nums">
         {positive ? "+" : "−"}
-        {Math.abs(metric.changePct)}%
+        {formatNumber(Math.abs(metric.changePct))}%
       </span>{" "}
-      <span className="font-normal opacity-80">{positive ? "more" : "less"} than {previousLabel}</span>
+      <span className="font-normal opacity-80">
+        {from ? `from ${from}` : `${positive ? "more" : "less"} than ${previousLabel}`}
+      </span>
     </span>
   )
 }
@@ -126,6 +146,8 @@ function KpiCard({
   value,
   icon: Icon,
   trend,
+  trendFrom,
+  trendInvert = false,
   hint,
   spark,
   ratio,
@@ -136,6 +158,10 @@ function KpiCard({
   value: React.ReactNode
   icon: React.ComponentType<{ className?: string }>
   trend?: ProductComparisonMetric
+  /** Baseline value shown in the trend badge, e.g. "from 8". */
+  trendFrom?: string
+  /** Lower is better, as with bounce rate. */
+  trendInvert?: boolean
   hint?: React.ReactNode
   /** Daily buckets for the bar sparkline; omit when the metric has no series. */
   spark?: number[]
@@ -172,7 +198,9 @@ function KpiCard({
       <p className="mt-2 break-words text-3xl font-semibold tabular-nums tracking-tight">{value}</p>
 
       <div className="mt-1.5 flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-        {trend ? <TrendBadge metric={trend} previousLabel={previousLabel} /> : null}
+        {trend ? (
+          <TrendBadge metric={trend} previousLabel={previousLabel} from={trendFrom} invert={trendInvert} />
+        ) : null}
         {hint ? <span className="leading-5">{hint}</span> : null}
       </div>
 
@@ -249,16 +277,23 @@ function ImpactMetric({
   label,
   metric,
   format,
+  from,
+  hideTrend = false,
+  invert = false,
 }: {
   label: string
   metric: ProductComparisonMetric
   format: (value: number) => string
+  /** The baseline value, shown as "from 8". */
+  from?: string
+  hideTrend?: boolean
+  invert?: boolean
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-border/70 bg-background p-3">
+    <div className="flex min-w-0 flex-col items-start gap-1 rounded-xl border border-border/70 bg-background/80 p-3">
       <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{label}</p>
       <p className="text-xl font-semibold tabular-nums">{format(metric.current)}</p>
-      <TrendBadge metric={metric} previousLabel="before" />
+      {hideTrend ? null : <TrendBadge metric={metric} from={from} invert={invert} />}
     </div>
   )
 }
@@ -266,10 +301,11 @@ function ImpactMetric({
 /**
  * The impact of the first paid package, on top of the ordinary report.
  *
- * Every number is the period since the package was bought against the same
- * length of time before it, so a campaign that started mid-week is not
- * compared with a full calendar month. Revenue is only compared when both
- * periods use one currency.
+ * The baseline is the same-length window ending on the day the first package
+ * was bought; the current side is the page's window. That is what makes "8
+ * visits then, 100 now" readable as +1,150%, even when the site had no earlier
+ * comparison. The baseline never moves, so the measurement continues after the
+ * package ends and after a later package is bought.
  */
 function PromotionImpactCard({ impact }: { impact: PromotionImpactView }) {
   const comparison = impact.comparison
@@ -277,31 +313,90 @@ function PromotionImpactCard({ impact }: { impact: PromotionImpactView }) {
     comparison.revenueComparable && comparison.revenueCurrency
       ? money(minor, comparison.revenueCurrency)
       : "—"
+  const statusClass = impact.active
+    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+    : "border-border bg-muted/60 text-muted-foreground"
 
   return (
     <SectionCard
       icon={TrendingUp}
       title="Promotion impact"
-      description={`Since you bought ${impact.packageName} on ${formatPromotionDate(impact.purchasedAt)} — each number is compared with the same length of time before it.`}
+      description={`Baseline: ${formatPromotionDate(impact.purchasedAt)} — the day you bought ${impact.packageName}. Each number is the current ${impact.days}-day window compared with the ${impact.days} days before that date.`}
+      className="border-primary/30 bg-gradient-to-br from-primary/[0.10] via-card to-emerald-500/[0.09] shadow-sm motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1 motion-safe:duration-300 motion-reduce:animate-none"
+      bodyClassName="relative"
       actions={
-        <Chip tone={impact.active ? "success" : "muted"}>
-          {impact.active
-            ? `Running · ends ${formatPromotionDate(impact.endsAt)}`
-            : `Ended ${formatPromotionDate(impact.endsAt)}`}
-        </Chip>
+        <>
+          <Chip tone="primary">Baseline fixed</Chip>
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em]",
+              statusClass,
+            )}
+          >
+            {impact.active ? (
+              <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" aria-hidden />
+            ) : null}
+            {impact.active
+              ? `First package running · ends ${formatPromotionDate(impact.endsAt)}`
+              : `First package ended ${formatPromotionDate(impact.endsAt)} · still measuring`}
+          </span>
+        </>
       }
     >
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <ImpactMetric label="Visits" metric={comparison.sessions} format={(value) => String(value)} />
-        <ImpactMetric label="Visitors" metric={comparison.visitors} format={(value) => String(value)} />
-        <ImpactMetric label="Page views" metric={comparison.pageViews} format={(value) => String(value)} />
-        <ImpactMetric label="Conversions" metric={comparison.conversions} format={(value) => String(value)} />
-        <ImpactMetric label="Conversion rate" metric={comparison.conversionRate} format={percent} />
-        <ImpactMetric label="Revenue" metric={comparison.revenueMinor} format={revenue} />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -top-24 -right-12 size-56 rounded-full bg-primary/10 blur-3xl"
+      />
+      <div className="relative grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <ImpactMetric
+          label="Visits"
+          metric={comparison.sessions}
+          format={formatNumber}
+          from={formatNumber(comparison.sessions.previous)}
+        />
+        <ImpactMetric
+          label="Visitors"
+          metric={comparison.visitors}
+          format={formatNumber}
+          from={formatNumber(comparison.visitors.previous)}
+        />
+        <ImpactMetric
+          label="Page views"
+          metric={comparison.pageViews}
+          format={formatNumber}
+          from={formatNumber(comparison.pageViews.previous)}
+        />
+        <ImpactMetric
+          label="Conversions"
+          metric={comparison.conversions}
+          format={formatNumber}
+          from={formatNumber(comparison.conversions.previous)}
+        />
+        <ImpactMetric
+          label="Conversion rate"
+          metric={comparison.conversionRate}
+          format={percent}
+          from={percent(comparison.conversionRate.previous)}
+        />
+        <ImpactMetric
+          label="Revenue"
+          metric={comparison.revenueMinor}
+          format={revenue}
+          from={
+            comparison.revenueComparable && comparison.revenueCurrency
+              ? money(comparison.revenueMinor.previous, comparison.revenueCurrency)
+              : undefined
+          }
+          hideTrend={!comparison.revenueComparable}
+        />
       </div>
+      <p className="relative mt-3 text-xs leading-5 text-muted-foreground">
+        The baseline never moves: buying another package later does not restart it, and the comparison keeps running
+        after this package ends.
+      </p>
       {!comparison.revenueComparable ? (
-        <p className="mt-3 text-xs leading-5 text-muted-foreground">
-          Revenue is not compared because the two periods do not share one currency.
+        <p className="relative mt-1 text-xs leading-5 text-muted-foreground">
+          Revenue is not compared because the two windows do not share one currency.
         </p>
       ) : null}
     </SectionCard>
@@ -319,7 +414,7 @@ function AtAGlance({
   summary: ProductSummary
   exportHref: string
   briefAction?: ReactNode
-  /** Set when the page is showing the since-promotion comparison. */
+  /** Set when the page is showing the promotion baseline comparison. */
   promotion?: PromotionImpactView | null
 }) {
   const dailySessions = dailySpark(summary, (day) => day.sessions)
@@ -337,7 +432,7 @@ function AtAGlance({
       title="At a glance"
       description={
         promotion
-          ? `Since your promotion began on ${formatPromotionDate(promotion.purchasedAt)} — compared with the same length of time before it.`
+          ? `Compared with ${formatPromotionDate(promotion.purchasedAt)}, the day you bought your first package. The baseline stays fixed after the package ends.`
           : comparison
             ? `This window compared with the ${comparison.previousWindowDays} days before it.`
             : `The last ${summary.windowDays} days, measured from the snippet or the SDK.`
@@ -345,8 +440,12 @@ function AtAGlance({
       actions={
         <>
           {briefAction}
-          <Chip tone={summary.sampled ? "warning" : "muted"}>
-            {summary.sampled ? "sampled" : promotion ? "since promotion" : `last ${summary.windowDays} days`}
+          <Chip tone={summary.sampled ? "warning" : promotion ? "primary" : "muted"}>
+            {summary.sampled
+              ? "sampled"
+              : promotion
+                ? `baseline ${formatPromotionDate(promotion.purchasedAt)}`
+                : `last ${summary.windowDays} days`}
           </Chip>
           <Link href={exportHref} className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline">
             <Download className="size-3.5" aria-hidden />
@@ -362,6 +461,7 @@ function AtAGlance({
           value={summary.sessions}
           icon={Activity}
           trend={comparison?.sessions}
+          trendFrom={promotion && comparison ? formatNumber(comparison.sessions.previous) : undefined}
           hint={`${summary.totalEvents} events recorded`}
           spark={dailySessions}
           accent="primary"
@@ -372,6 +472,7 @@ function AtAGlance({
           value={summary.visitors}
           icon={Users}
           trend={comparison?.visitors}
+          trendFrom={promotion && comparison ? formatNumber(comparison.visitors.previous) : undefined}
           hint={`${summary.newVisitors} new · ${summary.returningVisitors} returning`}
           ratio={{ part: summary.newVisitors, whole: summary.visitors }}
           spark={dailyVisitors}
@@ -383,6 +484,7 @@ function AtAGlance({
           value={summary.pageViews}
           icon={BarChart3}
           trend={comparison?.pageViews}
+          trendFrom={promotion && comparison ? formatNumber(comparison.pageViews.previous) : undefined}
           hint={`${summary.daily.length} active day${summary.daily.length === 1 ? "" : "s"}`}
           spark={dailyViews}
           accent="violet"
@@ -393,6 +495,7 @@ function AtAGlance({
           value={percent(summary.conversionRate)}
           icon={TrendingUp}
           trend={comparison?.conversionRate}
+          trendFrom={promotion && comparison ? percent(comparison.conversionRate.previous) : undefined}
           hint={`${summary.uniqueConverters} of ${summary.visitors} visitors`}
           accent="amber"
         />
@@ -404,6 +507,12 @@ function AtAGlance({
           label="Median visit"
           value={duration(summary.medianSessionMs)}
           icon={Clock}
+          trend={comparison?.medianSessionMs}
+          trendFrom={
+            promotion && comparison?.medianSessionMs
+              ? duration(comparison.medianSessionMs.previous)
+              : undefined
+          }
           hint="time on the site"
           accent="primary"
         />
@@ -412,6 +521,11 @@ function AtAGlance({
           label="Leave after one page"
           value={percent(summary.bounceRate)}
           icon={LogOut}
+          trend={comparison?.bounceRate}
+          trendInvert
+          trendFrom={
+            promotion && comparison?.bounceRate ? percent(comparison.bounceRate.previous) : undefined
+          }
           hint={`${Math.round(summary.bounceRate * summary.sessions)} of ${summary.sessions} visits`}
           accent="amber"
         />
@@ -420,6 +534,12 @@ function AtAGlance({
           label="Median pages / visit"
           value={summary.medianPagesPerSession}
           icon={Layers}
+          trend={comparison?.medianPagesPerSession}
+          trendFrom={
+            promotion && comparison?.medianPagesPerSession
+              ? formatNumber(comparison.medianPagesPerSession.previous)
+              : undefined
+          }
           hint={`avg ${summary.pagesPerSession}`}
           accent="violet"
         />
@@ -430,6 +550,11 @@ function AtAGlance({
           icon={TrendingUp}
           accent="emerald"
           trend={comparison?.revenueComparable ? comparison.revenueMinor : undefined}
+          trendFrom={
+            promotion && comparison?.revenueComparable && comparison.revenueCurrency
+              ? money(comparison.revenueMinor.previous, comparison.revenueCurrency)
+              : undefined
+          }
           hint={
             comparison?.revenueComparable && comparison.revenueCurrency
               ? `${money(comparison.revenueMinor.current, comparison.revenueCurrency)} this window`
@@ -1158,7 +1283,7 @@ export function BusinessAnalyticsView({
 }: {
   summary: ProductSummary
   comparison: ProductComparison | null
-  /** Set when the founder toggled the since-promotion comparison. */
+  /** Set when the founder turned on the promotion baseline comparison. */
   promotionImpact?: PromotionImpactView | null
   funnel: ProductFunnel
   retention: ProductRetention
@@ -1172,7 +1297,7 @@ export function BusinessAnalyticsView({
   /** The always-available fix brief download, with its issue count. */
   briefAction?: ReactNode
 }) {
-  if (summary.sessions === 0) {
+  if (summary.sessions === 0 && !promotionImpact) {
     return (
       <div className="flex flex-col gap-6">
         <EmptyAnalytics keysHref={keysHref} />

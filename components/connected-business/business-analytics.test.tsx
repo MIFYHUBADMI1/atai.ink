@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 
 import { emptyProductSummary } from "@/lib/analytics/product/summary"
 import type { ProductComparison, ProductFunnel, ProductRetention, ProductTimelineSession } from "@/lib/analytics/product/insights"
+import type { PromotionImpactView } from "@/lib/types/promotions"
 
 import { BusinessAnalyticsView, TrafficDetailCard, referrerLabel } from "./business-analytics"
 
@@ -62,6 +63,31 @@ const comparison: ProductComparison = {
   revenueMinor: { current: 1999, previous: 0, changePct: null },
   revenueComparable: true,
   revenueCurrency: "USD",
+}
+
+const promotionImpact: PromotionImpactView = {
+  source: "growth_package",
+  packageId: "pkg_seo",
+  packageName: "SEO & Visibility",
+  purchasedAt: Date.UTC(2026, 10, 4, 12, 0, 0),
+  endsAt: Date.UTC(2026, 11, 4, 12, 0, 0),
+  active: false,
+  days: 30,
+  comparison: {
+    currentWindowDays: 30,
+    previousWindowDays: 30,
+    sessions: { current: 100, previous: 8, changePct: 1150 },
+    visitors: { current: 80, previous: 6, changePct: 1233.3 },
+    pageViews: { current: 300, previous: 20, changePct: 1400 },
+    conversions: { current: 10, previous: 1, changePct: 900 },
+    conversionRate: { current: 0.125, previous: 0.125, changePct: 0 },
+    revenueMinor: { current: 10_000, previous: 1_000, changePct: 900 },
+    medianSessionMs: { current: 90_000, previous: 60_000, changePct: 50 },
+    bounceRate: { current: 0.3, previous: 0.5, changePct: -40 },
+    medianPagesPerSession: { current: 3, previous: 2, changePct: 50 },
+    revenueComparable: true,
+    revenueCurrency: "USD",
+  },
 }
 
 const funnel: ProductFunnel = {
@@ -158,7 +184,7 @@ describe("BusinessAnalyticsView", () => {
     expect(html).toContain("Audience and paths")
     expect(html).toContain("What this means")
     expect(html).toContain("+100%")
-    expect(html).toContain("no previous data")
+    expect(html).toContain("First data")
   })
 
   it("shows visitor countries on the map and in the ranked list", () => {
@@ -355,6 +381,78 @@ describe("At a glance cards", () => {
     expect(html.match(/rounded-\[2px\]/g)?.length).toBe(90)
     // The two quiet days between the recorded ones stay visible as muted ticks.
     expect(html).toContain("var(--muted-foreground)")
+  })
+})
+
+describe("promotion impact", () => {
+  it("shows the increase and the baseline value on the headline and the card", () => {
+    const html = render({
+      summary: { ...summary, sessions: 100, visitors: 80, pageViews: 300 },
+      comparison: promotionImpact.comparison,
+      promotionImpact,
+    })
+
+    expect(html).toContain("Promotion impact")
+    expect(html).toContain("+1,150%")
+    expect(html).toContain("from 8")
+    expect(html).toContain("Baseline fixed")
+    expect(html).toContain("4 Nov 2026")
+    expect(html).toContain("still measuring")
+  })
+
+  it("shows a decrease as a negative delta against the same baseline", () => {
+    const declined = {
+      ...promotionImpact,
+      comparison: {
+        ...promotionImpact.comparison,
+        sessions: { current: 3, previous: 8, changePct: -62.5 },
+      },
+    }
+    const html = render({
+      summary: { ...summary, sessions: 3 },
+      comparison: declined.comparison,
+      promotionImpact: declined,
+    })
+
+    expect(html).toContain("−62.5%")
+    expect(html).toContain("from 8")
+  })
+
+  it("says there is no baseline instead of inventing a percentage from zero", () => {
+    const noBaseline = {
+      ...promotionImpact,
+      comparison: {
+        ...promotionImpact.comparison,
+        sessions: { current: 8, previous: 0, changePct: null },
+      },
+    }
+    const html = render({
+      summary: { ...summary, sessions: 8 },
+      comparison: noBaseline.comparison,
+      promotionImpact: noBaseline,
+    })
+
+    expect(html).toContain("First data")
+    expect(html).not.toContain("from 0")
+  })
+
+  it("keeps the impact visible when the current window has no visits", () => {
+    const stopped = {
+      ...promotionImpact,
+      comparison: {
+        ...promotionImpact.comparison,
+        sessions: { current: 0, previous: 8, changePct: -100 },
+      },
+    }
+    const html = render({
+      summary: { ...summary, sessions: 0 },
+      comparison: stopped.comparison,
+      promotionImpact: stopped,
+    })
+
+    expect(html).toContain("Promotion impact")
+    expect(html).toContain("−100%")
+    expect(html).not.toContain("No analytics yet")
   })
 })
 

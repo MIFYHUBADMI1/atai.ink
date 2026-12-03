@@ -81,12 +81,14 @@ describe("adPromotionView", () => {
 })
 
 describe("toPromotionImpactView", () => {
-  it("carries the promotion facts and a whole-day comparison length", () => {
+  it("carries the promotion facts and the baseline window length", () => {
     const promotion = growthPromotionView(growthPurchase(), now)
     const comparison = {} as ProductComparison
-    const impact = toPromotionImpactView(promotion, comparison, 5.9)
+    const impact = toPromotionImpactView(promotion, comparison, 30)
     expect(impact.packageName).toBe("SEO & Visibility")
-    expect(impact.days).toBe(5)
+    expect(impact.purchasedAt).toBe(promotion.purchasedAt)
+    expect(impact.active).toBe(true)
+    expect(impact.days).toBe(30)
     expect(impact.comparison).toBe(comparison)
   })
 })
