@@ -79,33 +79,10 @@ export function OnboardingRoadmapView({
 }) {
   const router = useRouter()
   const [analyticsOpen, setAnalyticsOpen] = useState(false)
-  const percent = roadmap.total > 0 ? Math.round((roadmap.completed / roadmap.total) * 100) : 0
   const analyticsCompleted = roadmap.steps.find((step) => step.id === "analytics")?.state === "completed"
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Your progress</p>
-            <p className="mt-1 text-sm font-medium">
-              {roadmap.completed} of {roadmap.total} steps complete
-            </p>
-          </div>
-          <Chip tone={roadmap.completed === roadmap.total ? "success" : "primary"}>{percent}%</Chip>
-        </div>
-        <div
-          className="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted"
-          role="progressbar"
-          aria-valuenow={percent}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label="Onboarding progress"
-        >
-          <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${percent}%` }} />
-        </div>
-      </section>
-
       <ol className="flex flex-col gap-3">
         {roadmap.steps.map((step) => (
           <StepRow
@@ -130,7 +107,6 @@ export function OnboardingRoadmapView({
         canUnmark={canUnmarkAnalytics}
         onCompleted={() => router.refresh()}
       />
-
     </div>
   )
 }

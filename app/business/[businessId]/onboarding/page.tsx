@@ -1,9 +1,10 @@
 import { redirect } from "next/navigation"
 import Link from "next/link"
-import { Rocket, ShieldQuestion } from "lucide-react"
+import { ShieldQuestion } from "lucide-react"
 
+import { OnboardingHero } from "@/components/connected-business/onboarding-hero"
 import { OnboardingRoadmapView } from "@/components/connected-business/onboarding-roadmap"
-import { Chip, EmptyPanel, PageHero } from "@/components/connected-business/page-ui"
+import { EmptyPanel } from "@/components/connected-business/page-ui"
 import { buttonVariants } from "@/components/ui/button"
 import { businessPageContext } from "@/lib/connected-business/page-context"
 import { auditableSiteUrl } from "@/lib/connected-business/site-url"
@@ -87,17 +88,7 @@ export default async function BusinessOnboardingPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHero
-        eyebrow="Getting started"
-        title="Onboard your application or business"
-        description="A guided path that takes Atai from connected to genuinely useful — install analytics, audit the site, then choose how to grow. Your progress is saved as you go."
-        meta={
-          <Chip tone={roadmap.completed === roadmap.total ? "success" : "primary"}>
-            <Rocket className="size-3" aria-hidden />
-            {roadmap.completed} of {roadmap.total} complete
-          </Chip>
-        }
-      />
+      <OnboardingHero completed={roadmap.completed} total={roadmap.total} />
       <OnboardingRoadmapView
         businessId={business.id}
         roadmap={roadmap}
