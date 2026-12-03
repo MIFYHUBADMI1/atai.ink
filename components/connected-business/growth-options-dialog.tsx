@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, type ComponentProps } from "react"
+import { useRouter } from "next/navigation"
 import useSWR from "swr"
 import { ArrowLeft, ChevronRight, Megaphone, SearchCheck } from "lucide-react"
 
@@ -18,6 +19,7 @@ import {
 } from "@/components/ui/dialog"
 import { jsonFetcher } from "@/lib/client/api"
 import type { AdPackageOfferView } from "@/lib/connected-business/ads-packages"
+import type { PromotionView } from "@/lib/types/promotions"
 import type { GrowthPackageOverviewView } from "@/lib/types/growth-packages"
 
 type TriggerVariant = ComponentProps<typeof Button>["variant"]
@@ -28,6 +30,7 @@ export type GrowthOption = "seo" | "audience"
 
 interface AdPackagesPayload {
   packages: AdPackageOfferView[]
+  promotions?: PromotionView[]
   businessName?: string
   siteUrl?: string | null
   canBuy?: boolean
@@ -69,20 +72,23 @@ export function GrowthOptionsDialog({
 }) {
   const [open, setOpen] = useState(false)
   const [option, setOption] = useState<GrowthOption | null>(initialOption)
+  const router = useRouter()
 
   const { data: growthData, error: growthError } = useSWR<GrowthPackageOverviewView>(
     open ? `/api/businesses/${businessId}/growth-packages` : null,
     jsonFetcher,
     { fallbackData: growth ?? undefined },
   )
-  const { data: adData, error: adError } = useSWR<AdPackagesPayload>(
+  const { data: adData, error: adError, mutate: mutateAds } = useSWR<AdPackagesPayload>(
     open && option === "audience" ? `/api/businesses/${businessId}/ad-packages` : null,
     jsonFetcher,
   )
 
   function changeOpen(next: boolean) {
     setOpen(next)
-    if (!next) setOption(initialOption)
+    // Opening lands on the option this page asked for (the running promotion
+    // when there is one); closing clears the choice for the next visit.
+    setOption(next ? initialOption : null)
   }
 
   const title =
@@ -156,8 +162,13 @@ export function GrowthOptionsDialog({
                         businessId={businessId}
                         businessName={adData.businessName || businessName}
                         packages={adData.packages}
+                        promotions={adData.promotions ?? []}
                         siteUrl={adData.siteUrl ?? siteUrl}
                         canBuy={adData.canBuy ?? canBuy}
+                        onPurchased={() => {
+                          void mutateAds()
+                          router.refresh()
+                        }}
                       />
                     ) : (
                       <p className="rounded-xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">

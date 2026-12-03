@@ -29,6 +29,7 @@ const SEED: SeedRow[] = [
     blogPostCredits: 5,
     seoOptimisations: 2,
     visibilityLiftPercent: 40,
+    durationDays: 30,
     expertPostIncluded: true,
     expertPostSlaDays: 2,
     active: true,
@@ -42,6 +43,7 @@ export const GROWTH_PACKAGE_BOUNDS = {
   blogPostCredits: [0, 50] as const,
   seoOptimisations: [0, 20] as const,
   visibilityLiftPercent: [0, 100] as const,
+  durationDays: [1, 365] as const,
   expertPostSlaDays: [0, 30] as const,
 }
 
@@ -96,6 +98,7 @@ export interface GrowthPackageInput {
   blogPostCredits: number
   seoOptimisations?: number
   visibilityLiftPercent?: number
+  durationDays?: number
   expertPostIncluded?: boolean
   expertPostSlaDays?: number
   active?: boolean
@@ -109,6 +112,7 @@ export interface NormalizedPackageInput {
   blogPostCredits: number
   seoOptimisations: number
   visibilityLiftPercent: number
+  durationDays: number
   expertPostIncluded: boolean
   expertPostSlaDays: number
   active: boolean
@@ -141,6 +145,9 @@ export function normalizePackageInput(input: GrowthPackageInput):
     B.visibilityLiftPercent[0],
     B.visibilityLiftPercent[1],
   )
+  // A package saved before the promotion window existed keeps a sensible
+  // default rather than failing to save because the admin left the field alone.
+  const durationDays = intInRange(input.durationDays ?? 30, B.durationDays[0], B.durationDays[1])
   const expertPostIncluded = input.expertPostIncluded !== false
   const expertPostSlaDays = intInRange(
     input.expertPostSlaDays ?? 2,
@@ -153,6 +160,7 @@ export function normalizePackageInput(input: GrowthPackageInput):
     blogPostCredits == null ||
     seoOptimisations == null ||
     visibilityLiftPercent == null ||
+    durationDays == null ||
     expertPostSlaDays == null
   ) {
     return { ok: false, message: "Check the package fields." }
@@ -174,6 +182,7 @@ export function normalizePackageInput(input: GrowthPackageInput):
       blogPostCredits,
       seoOptimisations,
       visibilityLiftPercent,
+      durationDays,
       expertPostIncluded,
       expertPostSlaDays,
       active: input.active !== false,
@@ -192,6 +201,7 @@ export async function upsertGrowthPackage(input: GrowthPackageInput): Promise<Gr
     blogPostCredits,
     seoOptimisations,
     visibilityLiftPercent,
+    durationDays,
     expertPostIncluded,
     expertPostSlaDays,
     active,
@@ -212,6 +222,7 @@ export async function upsertGrowthPackage(input: GrowthPackageInput): Promise<Gr
           blogPostCredits,
           seoOptimisations,
           visibilityLiftPercent,
+          durationDays,
           expertPostIncluded,
           expertPostSlaDays,
           active,
@@ -234,6 +245,7 @@ export async function upsertGrowthPackage(input: GrowthPackageInput): Promise<Gr
     blogPostCredits,
     seoOptimisations,
     visibilityLiftPercent,
+    durationDays,
     expertPostIncluded,
     expertPostSlaDays,
     active,

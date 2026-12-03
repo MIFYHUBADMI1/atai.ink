@@ -51,4 +51,32 @@ describe("AdPackages", () => {
     const html = renderToStaticMarkup(<AdPackages {...base} packages={[pkg]} canBuy={false} />)
     expect(html).toContain("Only the business owner can buy")
   })
+
+  it("shows a running promotion with its end date and a disabled buy button", () => {
+    const now = Date.now()
+    const html = renderToStaticMarkup(
+      <AdPackages
+        {...base}
+        packages={[pkg]}
+        promotions={[
+          {
+            id: "adr_1",
+            source: "ad_package",
+            packageId: "pkg_reach",
+            packageName: pkg.name,
+            purchasedAt: now - 2 * 24 * 60 * 60 * 1000,
+            durationDays: 14,
+            endsAt: now + 12 * 24 * 60 * 60 * 1000,
+            active: true,
+            daysLeft: 12,
+          },
+        ]}
+      />,
+    )
+
+    expect(html).toContain("Running")
+    expect(html).toContain("Already running until")
+    expect(html).toContain("buy it again once it ends.")
+    expect(html).toContain("disabled")
+  })
 })

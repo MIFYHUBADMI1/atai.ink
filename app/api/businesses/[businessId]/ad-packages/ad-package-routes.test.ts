@@ -13,6 +13,7 @@ const {
   requireUser,
   requireWorkspace,
   listAdPackageOffers,
+  listAdPackagePromotions,
   purchaseAdPackage,
   getAvailableCredits,
   getPricingPackage,
@@ -20,6 +21,7 @@ const {
   requireUser: vi.fn(),
   requireWorkspace: vi.fn(),
   listAdPackageOffers: vi.fn(),
+  listAdPackagePromotions: vi.fn(),
   purchaseAdPackage: vi.fn(),
   getAvailableCredits: vi.fn(),
   getPricingPackage: vi.fn(),
@@ -32,6 +34,7 @@ vi.mock("@/lib/business/http", () => ({
 }))
 vi.mock("@/lib/connected-business/ads-packages", () => ({
   listAdPackageOffers,
+  listAdPackagePromotions,
   purchaseAdPackage,
   adPackageRequestView: (request: { id: string; status: string }) => ({
     id: request.id,
@@ -70,6 +73,7 @@ beforeEach(() => {
   requireUser.mockResolvedValue({ id: "owner", email: "owner@acme.com" })
   requireWorkspace.mockResolvedValue({ enabled: true })
   listAdPackageOffers.mockResolvedValue([offer])
+  listAdPackagePromotions.mockResolvedValue([])
   purchaseAdPackage.mockResolvedValue({ request: { id: "adr_1", status: "paid" }, package: offer })
   getAvailableCredits.mockResolvedValue(1000)
   getPricingPackage.mockResolvedValue({ id: "pkg_reach", active: true, creditsPrice: 9000 })
@@ -82,6 +86,7 @@ describe("GET /api/businesses/[businessId]/ad-packages", () => {
     expect(response.status).toBe(200)
     expect(requireWorkspace).toHaveBeenCalledWith("owner", "read")
     expect(listAdPackageOffers).toHaveBeenCalledWith({ businessId: "biz_1", actor: { kind: "user", id: "owner" } })
+    expect(listAdPackagePromotions).toHaveBeenCalledWith({ businessId: "biz_1", actor: { kind: "user", id: "owner" } })
   })
 })
 

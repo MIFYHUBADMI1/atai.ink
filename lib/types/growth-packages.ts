@@ -1,6 +1,7 @@
 import type { ObjectId } from "mongodb"
 
 import type { CampaignKind } from "./db"
+import type { PromotionView } from "./promotions"
 
 /**
  * Growth packages — the admin-priced bundles a business buys with Atai Credits.
@@ -41,6 +42,8 @@ export interface GrowthPackageDoc {
   seoOptimisations: number
   /** The visibility lift the package is sold for, as a percentage. */
   visibilityLiftPercent: number
+  /** How long the promotion runs from the moment it is paid for. */
+  durationDays: number
   /** Whether one expert-written post is part of the package. */
   expertPostIncluded: boolean
   /** Business days after purchase the expert post is due. Operational SLA. */
@@ -61,6 +64,7 @@ export interface GrowthPackageOfferView {
   blogPostCredits: number
   seoOptimisations: number
   visibilityLiftPercent: number
+  durationDays: number
   expertPostIncluded: boolean
   expertPostSlaDays: number
   active: boolean
@@ -75,6 +79,9 @@ export interface GrowthPackagePurchaseView {
   blogPostCredits: number
   seoOptimisations: number
   visibilityLiftPercent: number
+  /** The promotion window the purchase bought, snapshot at charge. */
+  durationDays: number
+  promotionEndsAt: number | null
   blogPostCreditsUsed: number
   blogPostCreditsRemaining: number
   expertPostIncluded: boolean
@@ -89,6 +96,8 @@ export interface GrowthPackagePurchaseView {
 export interface GrowthPackageOverviewView {
   packages: GrowthPackageOfferView[]
   purchases: GrowthPackagePurchaseView[]
+  /** The paid promotion windows, so the store can count down and lock a rerun. */
+  promotions: PromotionView[]
   postCreditsTotal: number
   postCreditsUsed: number
   postCreditsRemaining: number
@@ -121,6 +130,10 @@ export interface GrowthPackagePurchaseDoc {
   /** Snapshots of what the package promised, so a later edit cannot rewrite it. */
   seoOptimisations: number
   visibilityLiftPercent: number
+  /** How long the promotion runs. Optional on rows written before it existed. */
+  durationDays?: number
+  /** Epoch ms the promotion ends. Optional on rows written before it existed. */
+  promotionEndsAt?: number | null
   blogPostCreditsUsed: number
   /** Kept in lockstep with `used` so a spend is one guarded, atomic update. */
   blogPostCreditsRemaining: number

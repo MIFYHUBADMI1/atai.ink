@@ -11,8 +11,13 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { CreditsShortfallDialog, type JourneyCost } from "@/components/existing-business/credits-shortfall-dialog"
 import { Chip } from "@/components/connected-business/page-ui"
+import {
+  PromotionStatusChip,
+  usePromotionClock,
+} from "@/components/connected-business/promotion-banner"
 import { formatNumber } from "@/lib/client/format"
 import { postJson, type ApiError } from "@/lib/client/api"
+import { formatPromotionDate, promotionDaysLeft, type PromotionView } from "@/lib/types/promotions"
 import type { AdPackageOfferView, AdPackagePurchaseView } from "@/lib/connected-business/ads-packages"
 
 /**
@@ -27,14 +32,20 @@ export function AdPackages({
   businessId,
   businessName,
   packages,
+  promotions = [],
   siteUrl,
   canBuy,
+  onPurchased,
 }: {
   businessId: string
   businessName: string
   packages: AdPackageOfferView[]
+  /** Paid campaigns whose promotion window is still running (or just ended). */
+  promotions?: PromotionView[]
   siteUrl: string | null
   canBuy: boolean
+  /** Re-read the promotion list so a bought package locks without a reload. */
+  onPurchased?: () => void | Promise<unknown>
 }) {
   const [selected, setSelected] = useState<AdPackageOfferView | null>(null)
   const [pitch, setPitch] = useState("")
@@ -43,6 +54,9 @@ export function AdPackages({
   const [error, setError] = useState<string | null>(null)
   const [shortfall, setShortfall] = useState<JourneyCost | null>(null)
   const [bought, setBought] = useState<AdPackagePurchaseView | null>(null)
+  const [boughtFor, setBoughtFor] = useState<string | null>(null)
+  const [purchaseKey, setPurchaseKey] = useState<string | null>(null)
+  const now = usePromotionClock()
 
   if (packages.length === 0) return null
 
@@ -52,22 +66,28 @@ export function AdPackages({
     setConfirmed(false)
     setError(null)
     setBought(null)
+    setPurchaseKey(crypto.randomUUID())
   }
 
   async function buy() {
     if (!selected) return
+    const key = purchaseKey ?? crypto.randomUUID()
+    setPurchaseKey(key)
     setBusy(true)
     setError(null)
     try {
       const result = await postJson<{ request: AdPackagePurchaseView }>(
         `/api/businesses/${businessId}/ad-packages/${selected.id}/purchase`,
-        { pitch, idempotencyKey: `adpkg_${businessId}_${selected.id}_${Date.now()}` },
+        { pitch, idempotencyKey: key },
       )
       setBought(result.request)
+      setBoughtFor(selected.id)
       setSelected(null)
+      setPurchaseKey(null)
       toast.success("Package bought. Atai's team has the campaign.", {
         description: "You will see it in the Ads workspace, and Atai will confirm the schedule.",
       })
+      void onPurchased?.()
     } catch (e) {
       const apiError = e as ApiError
       if (apiError.code === "INSUFFICIENT_CREDITS") {
@@ -84,6 +104,10 @@ export function AdPackages({
         setSelected(null)
       } else {
         setError(e instanceof Error ? e.message : "The package could not be bought.")
+        if (apiError.code === "PROMOTION_ACTIVE") {
+          // A stale card offered a package that is already running; re-read it.
+          void onPurchased?.()
+        }
       }
     } finally {
       setBusy(false)
@@ -124,37 +148,71 @@ export function AdPackages({
             {formatNumber(bought.creditsPrice)} credits charged. Atai&apos;s team will confirm the schedule before
             anything goes live.
           </p>
+          {bought.promotionEndsAt ? (
+            <p className="mt-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              {bought.promotionEndsAt > now
+                ? `Your promotion runs until ${formatPromotionDate(bought.promotionEndsAt)}.`
+                : `Your promotion ended ${formatPromotionDate(bought.promotionEndsAt)}.`}
+            </p>
+          ) : null}
         </div>
       ) : null}
 
       <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {packages.map((pkg) => (
-          <li key={pkg.id} className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-background p-3">
-            <div className="flex min-w-0 items-start justify-between gap-2">
-              <p className="min-w-0 break-words text-sm font-semibold">{pkg.name}</p>
-              <span className="shrink-0 text-xs font-medium text-primary">
-                {formatNumber(pkg.creditsPrice)} cr
-              </span>
-            </div>
-            <p className="text-xs leading-5 text-muted-foreground">{pkg.description}</p>
-            <p className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
-              {pkg.durationDays} days · {formatNumber(pkg.estimatedImpressionsMin)}–
-              {formatNumber(pkg.estimatedImpressionsMax)} est. impressions
-            </p>
-            <div className="mt-auto flex items-center justify-between gap-2 pt-1">
-              <span className="truncate text-[11px] text-muted-foreground">{pkg.channels.join(" · ")}</span>
-              <Button
-                type="button"
-                size="sm"
-                disabled={!siteUrl || !canBuy}
-                onClick={() => open(pkg)}
-              >
-                Buy
-                <ArrowRight className="ml-1 size-3.5" aria-hidden />
-              </Button>
-            </div>
-          </li>
-        ))}
+        {packages.map((pkg) => {
+          const justBought: PromotionView | null =
+            bought && boughtFor === pkg.id && bought.promotionEndsAt && bought.promotionEndsAt > now
+              ? {
+                  id: bought.id,
+                  source: "ad_package",
+                  packageId: pkg.id,
+                  packageName: bought.title,
+                  purchasedAt: bought.createdAt,
+                  durationDays: pkg.durationDays,
+                  endsAt: bought.promotionEndsAt,
+                  active: true,
+                  daysLeft: promotionDaysLeft(bought.promotionEndsAt, now),
+                }
+              : null
+          const activePromotion = promotions.find((row) => row.packageId === pkg.id && row.endsAt > now) ?? justBought
+          return (
+            <li key={pkg.id} className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-background p-3">
+              <div className="flex min-w-0 items-start justify-between gap-2">
+                <p className="min-w-0 break-words text-sm font-semibold">{pkg.name}</p>
+                {activePromotion ? (
+                  <PromotionStatusChip promotion={activePromotion} now={now} />
+                ) : (
+                  <span className="shrink-0 text-xs font-medium text-primary">
+                    {formatNumber(pkg.creditsPrice)} cr
+                  </span>
+                )}
+              </div>
+              <p className="text-xs leading-5 text-muted-foreground">{pkg.description}</p>
+              <p className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                {pkg.durationDays} days · {formatNumber(pkg.estimatedImpressionsMin)}–
+                {formatNumber(pkg.estimatedImpressionsMax)} est. impressions
+              </p>
+              {activePromotion ? (
+                <p className="text-[11px] leading-5 text-emerald-700 dark:text-emerald-400">
+                  Already running until {formatPromotionDate(activePromotion.endsAt)}. You can buy it again once it
+                  ends.
+                </p>
+              ) : null}
+              <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+                <span className="truncate text-[11px] text-muted-foreground">{pkg.channels.join(" · ")}</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!siteUrl || !canBuy || Boolean(activePromotion)}
+                  onClick={() => open(pkg)}
+                >
+                  {activePromotion ? "Running" : "Buy"}
+                  <ArrowRight className="ml-1 size-3.5" aria-hidden />
+                </Button>
+              </div>
+            </li>
+          )
+        })}
       </ul>
 
       <p className="mt-3 text-[11px] text-muted-foreground">

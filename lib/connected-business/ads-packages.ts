@@ -4,14 +4,22 @@ import { requireBusinessAccess } from "@/lib/business/access"
 import { userActor, type Actor } from "@/lib/business/permissions"
 import { resolveBusinessAnchorProject } from "@/lib/connected-business/anchor"
 import { auditableSiteUrl } from "@/lib/connected-business/site-url"
+import { adCampaignRequestsCol } from "@/lib/db/ads-collections"
 import { AppError } from "@/lib/errors"
 import { acceptProposal, issueProposal, transitionAdRequest } from "@/lib/marketing/ads/lifecycle"
 import { chargeAdRequest } from "@/lib/marketing/ads/billing"
-import { createAdRequest } from "@/lib/marketing/ads/requests"
+import {
+  createAdRequest,
+  getAdRequestByIdempotencyKey,
+  listPaidAdPackageRequestsForBusiness,
+} from "@/lib/marketing/ads/requests"
 import { getPricingPackage, listPricingPackages } from "@/lib/marketing/ads/pricing"
+import { formatPromotionDate, promotionEndsAt, type PromotionView } from "@/lib/types/promotions"
 import type { AdCampaignRequestDoc, AdPricingPackageDoc, AdRequestSubmission } from "@/lib/types/ads"
 import type { ProposalDraftInput } from "@/lib/marketing/ads/lifecycle-rules"
 import type { MirrorProject } from "@/lib/types/project"
+import { adPromotionView } from "./promotion-view"
+import { runningPromotionForPackage } from "./promotions"
 
 /**
  * Advertising packages, sold from inside a connected business.
@@ -83,6 +91,20 @@ export async function listAdPackageOffers(input: {
   await requireBusinessAccess({ businessId: input.businessId, actor: input.actor, permission: "growth.read" })
   const packages = await listPricingPackages()
   return packages.map(offerView)
+}
+
+/** The advertising promotions this business has paid for, newest first. */
+export async function listAdPackagePromotions(input: {
+  businessId: string
+  actor: Actor
+  now?: number
+}): Promise<PromotionView[]> {
+  await requireBusinessAccess({ businessId: input.businessId, actor: input.actor, permission: "growth.read" })
+  const requests = await listPaidAdPackageRequestsForBusiness(input.businessId)
+  const now = input.now ?? Date.now()
+  return requests
+    .map((request) => adPromotionView(request, now))
+    .filter((promotion): promotion is PromotionView => promotion !== null)
 }
 
 function assessmentLine(project: MirrorProject): string {
@@ -220,6 +242,36 @@ export async function purchaseAdPackage(input: {
   const pkg = await getPricingPackage(input.packageId)
   if (!pkg || !pkg.active) throw new AppError("NOT_FOUND", "That package is not available.", 404)
 
+  // A retry of the same request must be allowed through to the existing
+  // request, even while the promotion it bought is running. A new purchase of
+  // a package that has not finished is refused instead of charged twice.
+  const key = input.idempotencyKey.trim().slice(0, 120)
+  const existing = key.length >= 8 ? await getAdRequestByIdempotencyKey(key) : null
+  // A key names one purchase. A key from another account, business or package
+  // must be refused, not allowed to replay that request through this purchase.
+  if (existing) {
+    const samePurchase =
+      existing.userId === input.userId &&
+      existing.businessId === input.businessId &&
+      // A request that has not been quoted yet is still this key's own retry;
+      // once quoted, the package it names must be the one being bought.
+      (!existing.proposal || existing.proposal.packageId === pkg.id)
+    if (!samePurchase) {
+      throw new AppError("VALIDATION", "That request key belongs to another purchase.", 409)
+    }
+  }
+  const isRetry = Boolean(existing)
+  if (!isRetry) {
+    const running = await runningPromotionForPackage(input.businessId, pkg.id)
+    if (running) {
+      throw new AppError(
+        "PROMOTION_ACTIVE",
+        `This campaign is still running until ${formatPromotionDate(running.endsAt)}. You can buy it again once it ends.`,
+        409,
+      )
+    }
+  }
+
   const site = await auditableSiteUrl(project, input.businessId)
   if (!site) {
     throw new AppError("VALIDATION", "Prove your domain first — a paid campaign must point at a site you own.", 422)
@@ -276,6 +328,20 @@ export async function purchaseAdPackage(input: {
     idempotencyKey: `${input.idempotencyKey}-pay`,
   })
 
+  // Snapshot the promotion window at charge time. A later admin edit to the
+  // package's duration must not rewrite what this founder already bought.
+  const endsAt = paid.payment?.chargedAt
+    ? promotionEndsAt(paid.payment.chargedAt, pkg.durationDays)
+    : null
+  if (endsAt !== null) {
+    await (await adCampaignRequestsCol()).updateOne(
+      { id: paid.id },
+      { $set: { promotionDays: pkg.durationDays, promotionEndsAt: endsAt, updatedAt: Date.now() } },
+    )
+    paid.promotionDays = pkg.durationDays
+    paid.promotionEndsAt = endsAt
+  }
+
   return { request: paid, package: offerView(pkg) }
 }
 
@@ -289,6 +355,7 @@ export function adPackageRequestView(request: AdCampaignRequestDoc) {
     duration: request.proposal?.duration ?? "",
     estimatedImpressionsMin: request.proposal?.estimatedImpressionsMin ?? null,
     estimatedImpressionsMax: request.proposal?.estimatedImpressionsMax ?? null,
+    promotionEndsAt: request.promotionEndsAt ?? null,
     paid: request.payment?.status === "paid",
     createdAt: request.createdAt,
   }

@@ -20,6 +20,11 @@ import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logging/logger"
 import { cryptoId } from "@/lib/store/store"
 import { GROWTH_PACKAGE_KIND_LABELS } from "@/lib/types/growth-packages"
+import {
+  formatPromotionDate,
+  promotionDurationDays,
+  promotionEndsAt,
+} from "@/lib/types/promotions"
 import type {
   ExpertPostState,
   GrowthPackageDoc,
@@ -52,6 +57,36 @@ export function businessDaysFrom(startMs: number, days: number): number {
   return cursor
 }
 
+/**
+ * A package that is still running is not sold twice. The UI hides the button,
+ * but the rule belongs here too: a second tab or a retried request must not
+ * charge for a promotion that has not finished. The idempotency lookup runs
+ * first, so an honest retry still returns its original purchase.
+ */
+async function assertPackageNotRunning(
+  col: Awaited<ReturnType<typeof growthPackagePurchasesCol>>,
+  businessId: string,
+  packageId: string,
+  now: number,
+): Promise<void> {
+  const rows = (await col
+    .find({ businessId, packageId, status: "paid" })
+    .sort({ chargedAt: -1 })
+    .limit(20)
+    .toArray()) as unknown as GrowthPackagePurchaseDoc[]
+  const running = rows.find((row) => {
+    const endsAt = row.promotionEndsAt ?? promotionEndsAt(row.chargedAt, row.durationDays)
+    return endsAt > now
+  })
+  if (!running) return
+  const endsAt = running.promotionEndsAt ?? promotionEndsAt(running.chargedAt, running.durationDays)
+  throw new AppError(
+    "PROMOTION_ACTIVE",
+    `This package is still running until ${formatPromotionDate(endsAt)}. You can buy it again once it ends.`,
+    409,
+  )
+}
+
 export async function purchaseGrowthPackage(input: {
   businessId: string
   projectId: string
@@ -70,6 +105,11 @@ export async function purchaseGrowthPackage(input: {
     if (existing.businessId !== input.businessId) {
       throw new AppError("VALIDATION", "That purchase key belongs to another business.", 409)
     }
+    // A key names one purchase. Reusing it for a different package must not
+    // hand back the first package's entitlement as if it were the second.
+    if (existing.packageId !== input.packageId) {
+      throw new AppError("VALIDATION", "That purchase key belongs to another package.", 409)
+    }
     return existing
   }
 
@@ -77,6 +117,9 @@ export async function purchaseGrowthPackage(input: {
   if (!pkg || !pkg.active) throw new AppError("NOT_FOUND", "That package is not available.", 404)
 
   const now = Date.now()
+  await assertPackageNotRunning(col, input.businessId, pkg.id, now)
+
+  const durationDays = promotionDurationDays(pkg.durationDays)
   const purchaseId = `gpp_${cryptoId()}`
   const doc: GrowthPackagePurchaseDoc = {
     _id: new ObjectId(),
@@ -91,6 +134,8 @@ export async function purchaseGrowthPackage(input: {
     blogPostCredits: pkg.blogPostCredits,
     seoOptimisations: pkg.seoOptimisations ?? 0,
     visibilityLiftPercent: pkg.visibilityLiftPercent ?? 0,
+    durationDays,
+    promotionEndsAt: promotionEndsAt(now, durationDays),
     blogPostCreditsUsed: 0,
     blogPostCreditsRemaining: pkg.blogPostCredits,
     expertPostIncluded: pkg.expertPostIncluded,
@@ -301,6 +346,7 @@ export function packageView(pkg: GrowthPackageDoc): GrowthPackageOfferView {
     blogPostCredits: pkg.blogPostCredits,
     seoOptimisations: pkg.seoOptimisations ?? 0,
     visibilityLiftPercent: pkg.visibilityLiftPercent ?? 0,
+    durationDays: promotionDurationDays(pkg.durationDays),
     expertPostIncluded: pkg.expertPostIncluded,
     expertPostSlaDays: pkg.expertPostSlaDays,
     active: pkg.active,
@@ -317,6 +363,9 @@ export function purchaseView(purchase: GrowthPackagePurchaseDoc): GrowthPackageP
     blogPostCredits: purchase.blogPostCredits,
     seoOptimisations: purchase.seoOptimisations ?? 0,
     visibilityLiftPercent: purchase.visibilityLiftPercent ?? 0,
+    durationDays: promotionDurationDays(purchase.durationDays),
+    promotionEndsAt:
+      purchase.promotionEndsAt ?? promotionEndsAt(purchase.chargedAt, purchase.durationDays),
     blogPostCreditsUsed: purchase.blogPostCreditsUsed,
     // Legacy rows predate the stored counter; the arithmetic is the same.
     blogPostCreditsRemaining:

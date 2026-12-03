@@ -17,6 +17,10 @@ import {
 } from "lucide-react"
 
 import { GrowthOptionsDialog } from "@/components/connected-business/growth-options-dialog"
+import {
+  PromotionStatusChip,
+  usePromotionClock,
+} from "@/components/connected-business/promotion-banner"
 import { SdkSetupCard } from "@/components/connected-business/sdk-setup-card"
 import { SetupKeysCard, type ServerCredential } from "@/components/connected-business/setup-keys-card"
 import { Chip } from "@/components/connected-business/page-ui"
@@ -78,6 +82,7 @@ export function OnboardingRoadmapView({
   canBuy?: boolean
 }) {
   const router = useRouter()
+  const now = usePromotionClock()
   const [analyticsOpen, setAnalyticsOpen] = useState(false)
   const analyticsCompleted = roadmap.steps.find((step) => step.id === "analytics")?.state === "completed"
 
@@ -93,6 +98,7 @@ export function OnboardingRoadmapView({
             businessName={businessName}
             siteUrl={siteUrl}
             canBuy={canBuy}
+            now={now}
             onOpenAnalytics={() => setAnalyticsOpen(true)}
           />
         ))}
@@ -118,6 +124,7 @@ function StepRow({
   businessName,
   siteUrl,
   canBuy,
+  now,
   onOpenAnalytics,
 }: {
   step: RoadmapStep
@@ -126,10 +133,16 @@ function StepRow({
   businessName?: string
   siteUrl?: string | null
   canBuy?: boolean
+  /** One clock for the whole roadmap; the chip is the only consumer. */
+  now: number
   onOpenAnalytics: () => void
 }) {
   const isCompleted = step.state === "completed"
   const isCurrent = step.state === "current"
+  const activeGrowthPromotion =
+    step.action === "growth"
+      ? (growth?.promotions.find((promotion) => promotion.active && promotion.endsAt > now) ?? null)
+      : null
 
   return (
     <li
@@ -160,6 +173,15 @@ function StepRow({
           </div>
           <p className="mt-1 text-sm leading-6 text-muted-foreground">{step.description}</p>
 
+          {activeGrowthPromotion ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <PromotionStatusChip promotion={activeGrowthPromotion} now={now} />
+              <span className="text-xs text-muted-foreground">
+                Your {activeGrowthPromotion.packageName} promotion is live. You can buy it again when it ends.
+              </span>
+            </div>
+          ) : null}
+
           {step.action === "analytics" ? (
             <Button
               type="button"
@@ -181,7 +203,20 @@ function StepRow({
               businessName={businessName}
               siteUrl={siteUrl}
               canBuy={canBuy}
-              triggerLabel={isCompleted ? "See growth options" : "Choose how to grow"}
+              initialOption={
+                activeGrowthPromotion
+                  ? activeGrowthPromotion.source === "ad_package"
+                    ? "audience"
+                    : "seo"
+                  : null
+              }
+              triggerLabel={
+                activeGrowthPromotion
+                  ? "View your promotion"
+                  : isCompleted
+                    ? "See growth options"
+                    : "Choose how to grow"
+              }
               triggerVariant={isCompleted ? "outline" : "default"}
               triggerClassName="mt-3 w-full sm:w-auto"
             />

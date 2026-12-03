@@ -251,6 +251,9 @@ export interface AdCampaignRequestDoc {
   purchaseSurface?: "project" | "business"
   /** Set only for a business-workspace purchase. */
   businessId?: string
+  /** The promotion window a package purchase bought, snapshot at charge. */
+  promotionDays?: number
+  promotionEndsAt?: number
   proposal?: AdCampaignProposal
   payment?: AdCampaignPayment
   createdAt: number

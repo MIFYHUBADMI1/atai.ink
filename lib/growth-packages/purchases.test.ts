@@ -49,6 +49,7 @@ import type { GrowthPackageDoc, GrowthPackagePurchaseDoc } from "@/lib/types/gro
 const WED = Date.UTC(2026, 0, 7, 12, 0, 0) // Wednesday 7 Jan 2026
 const FRI = Date.UTC(2026, 0, 9, 12, 0, 0)
 const SAT = Date.UTC(2026, 0, 10, 12, 0, 0)
+const DAY_MS = 24 * 60 * 60 * 1000
 
 function iso(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10)
@@ -106,6 +107,17 @@ describe("purchaseView", () => {
     const view = purchaseView(purchase({ blogPostCreditsUsed: 9 }))
     expect(view.blogPostCreditsRemaining).toBe(0)
   })
+
+  it("reports the promotion window the purchase was sold with", () => {
+    const view = purchaseView(purchase({ durationDays: 30, promotionEndsAt: WED + 30 * 24 * 60 * 60 * 1000 }))
+    expect(view.durationDays).toBe(30)
+    expect(view.promotionEndsAt).toBe(WED + 30 * 24 * 60 * 60 * 1000)
+  })
+
+  it("derives the window for a row written before promotionEndsAt existed", () => {
+    const view = purchaseView(purchase({ chargedAt: WED, durationDays: 30, promotionEndsAt: undefined }))
+    expect(view.promotionEndsAt).toBe(WED + 30 * 24 * 60 * 60 * 1000)
+  })
 })
 
 const pkg = {
@@ -115,6 +127,7 @@ const pkg = {
   description: "A read, a plan and two posts.",
   creditsPrice: 2500,
   blogPostCredits: 2,
+  durationDays: 30,
   expertPostIncluded: true,
   expertPostSlaDays: 2,
   active: true,
@@ -208,6 +221,15 @@ describe("purchaseGrowthPackage", () => {
     expect(consumeCredits).toHaveBeenCalledTimes(1)
   })
 
+  it("refuses a key that already bought a different package", async () => {
+    await purchaseGrowthPackage(request)
+
+    await expect(
+      purchaseGrowthPackage({ ...request, packageId: "pkg_other" }),
+    ).rejects.toMatchObject({ status: 409 })
+    expect(consumeCredits).toHaveBeenCalledTimes(1)
+  })
+
   it("refuses a package that is not on sale before charging anything", async () => {
     getGrowthPackage.mockResolvedValue({ ...pkg, active: false })
 
@@ -221,5 +243,63 @@ describe("purchaseGrowthPackage", () => {
       status: 422,
     })
     expect(consumeCredits).not.toHaveBeenCalled()
+  })
+
+  it("writes the promotion window at charge time", async () => {
+    const purchase = await purchaseGrowthPackage(request)
+
+    expect(purchase.durationDays).toBe(30)
+    expect(purchase.promotionEndsAt).toBe(purchase.chargedAt + 30 * DAY_MS)
+  })
+
+  it("refuses a second purchase while the first promotion is still running", async () => {
+    await purchaseGrowthPackage(request)
+
+    await expect(
+      purchaseGrowthPackage({ ...request, idempotencyKey: "idem_second_1234" }),
+    ).rejects.toMatchObject({ status: 409, code: "PROMOTION_ACTIVE" })
+    expect(consumeCredits).toHaveBeenCalledTimes(1)
+    expect(await purchases().countDocuments()).toBe(1)
+  })
+
+  it("allows a new purchase once the stored window has ended", async () => {
+    const old = Date.now() - 40 * DAY_MS
+    await purchases().insertOne(
+      purchase({
+        id: "gpp_old",
+        packageId: "pkg_seo",
+        idempotencyKey: "old_key_1234",
+        chargedAt: old,
+        createdAt: old,
+        updatedAt: old,
+        durationDays: 30,
+        promotionEndsAt: old + 30 * DAY_MS,
+      }) as never,
+    )
+
+    const next = await purchaseGrowthPackage({ ...request, idempotencyKey: "idem_after_1234" })
+
+    expect(next.id).not.toBe("gpp_old")
+    expect(consumeCredits).toHaveBeenCalledTimes(1)
+  })
+
+  it("judges a legacy row with no stored window by its chargedAt and duration", async () => {
+    const recent = Date.now() - 5 * DAY_MS
+    await purchases().insertOne(
+      purchase({
+        id: "gpp_legacy",
+        packageId: "pkg_seo",
+        idempotencyKey: "legacy_key_1234",
+        chargedAt: recent,
+        createdAt: recent,
+        updatedAt: recent,
+        durationDays: 30,
+        promotionEndsAt: undefined,
+      }) as never,
+    )
+
+    await expect(
+      purchaseGrowthPackage({ ...request, idempotencyKey: "idem_legacy_1234" }),
+    ).rejects.toMatchObject({ status: 409, code: "PROMOTION_ACTIVE" })
   })
 })

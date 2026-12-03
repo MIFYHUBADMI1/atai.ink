@@ -50,6 +50,7 @@ import type {
   ProductTimelineSession,
 } from "@/lib/analytics/product/insights"
 import type { ProductDayStat, ProductSummary } from "@/lib/analytics/product/summary"
+import { formatPromotionDate, type PromotionImpactView } from "@/lib/types/promotions"
 import { cn } from "@/lib/utils"
 
 /**
@@ -80,18 +81,24 @@ function duration(ms?: number): string {
   return rest === 0 ? `${minutes}m` : `${minutes}m ${rest}s`
 }
 
-function trendLabel(metric: ProductComparisonMetric): string {
+function trendLabel(metric: ProductComparisonMetric, previousLabel = "previous"): string {
   if (metric.changePct === null) return "no previous data"
-  if (metric.changePct === 0) return "same as previous"
-  return `${Math.abs(metric.changePct)}% ${metric.changePct > 0 ? "more" : "less"} than previous`
+  if (metric.changePct === 0) return `same as ${previousLabel}`
+  return `${Math.abs(metric.changePct)}% ${metric.changePct > 0 ? "more" : "less"} than ${previousLabel}`
 }
 
-function TrendBadge({ metric }: { metric: ProductComparisonMetric }) {
+function TrendBadge({
+  metric,
+  previousLabel = "previous",
+}: {
+  metric: ProductComparisonMetric
+  previousLabel?: string
+}) {
   if (metric.changePct === null || metric.changePct === 0) {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
         <Minus className="size-3" aria-hidden />
-        {trendLabel(metric)}
+        {trendLabel(metric, previousLabel)}
       </span>
     )
   }
@@ -109,7 +116,7 @@ function TrendBadge({ metric }: { metric: ProductComparisonMetric }) {
         {positive ? "+" : "−"}
         {Math.abs(metric.changePct)}%
       </span>{" "}
-      <span className="font-normal opacity-80">{positive ? "more" : "less"} than previous</span>
+      <span className="font-normal opacity-80">{positive ? "more" : "less"} than {previousLabel}</span>
     </span>
   )
 }
@@ -123,6 +130,7 @@ function KpiCard({
   spark,
   ratio,
   accent = "primary",
+  previousLabel = "previous",
 }: {
   label: string
   value: React.ReactNode
@@ -134,6 +142,8 @@ function KpiCard({
   /** New vs returning split, drawn as a slim two-segment bar. */
   ratio?: { part: number; whole: number }
   accent?: "primary" | "emerald" | "amber" | "violet"
+  /** What the trend compares against: "previous" or "before" (a promotion). */
+  previousLabel?: string
 }) {
   const accentClass = {
     primary: "bg-primary/10 text-primary ring-primary/15",
@@ -162,7 +172,7 @@ function KpiCard({
       <p className="mt-2 break-words text-3xl font-semibold tabular-nums tracking-tight">{value}</p>
 
       <div className="mt-1.5 flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-        {trend ? <TrendBadge metric={trend} /> : null}
+        {trend ? <TrendBadge metric={trend} previousLabel={previousLabel} /> : null}
         {hint ? <span className="leading-5">{hint}</span> : null}
       </div>
 
@@ -235,20 +245,87 @@ function ConfidenceStrip({ summary }: { summary: ProductSummary }) {
   )
 }
 
+function ImpactMetric({
+  label,
+  metric,
+  format,
+}: {
+  label: string
+  metric: ProductComparisonMetric
+  format: (value: number) => string
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-border/70 bg-background p-3">
+      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{label}</p>
+      <p className="text-xl font-semibold tabular-nums">{format(metric.current)}</p>
+      <TrendBadge metric={metric} previousLabel="before" />
+    </div>
+  )
+}
+
+/**
+ * The impact of the first paid package, on top of the ordinary report.
+ *
+ * Every number is the period since the package was bought against the same
+ * length of time before it, so a campaign that started mid-week is not
+ * compared with a full calendar month. Revenue is only compared when both
+ * periods use one currency.
+ */
+function PromotionImpactCard({ impact }: { impact: PromotionImpactView }) {
+  const comparison = impact.comparison
+  const revenue = (minor: number) =>
+    comparison.revenueComparable && comparison.revenueCurrency
+      ? money(minor, comparison.revenueCurrency)
+      : "—"
+
+  return (
+    <SectionCard
+      icon={TrendingUp}
+      title="Promotion impact"
+      description={`Since you bought ${impact.packageName} on ${formatPromotionDate(impact.purchasedAt)} — each number is compared with the same length of time before it.`}
+      actions={
+        <Chip tone={impact.active ? "success" : "muted"}>
+          {impact.active
+            ? `Running · ends ${formatPromotionDate(impact.endsAt)}`
+            : `Ended ${formatPromotionDate(impact.endsAt)}`}
+        </Chip>
+      }
+    >
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <ImpactMetric label="Visits" metric={comparison.sessions} format={(value) => String(value)} />
+        <ImpactMetric label="Visitors" metric={comparison.visitors} format={(value) => String(value)} />
+        <ImpactMetric label="Page views" metric={comparison.pageViews} format={(value) => String(value)} />
+        <ImpactMetric label="Conversions" metric={comparison.conversions} format={(value) => String(value)} />
+        <ImpactMetric label="Conversion rate" metric={comparison.conversionRate} format={percent} />
+        <ImpactMetric label="Revenue" metric={comparison.revenueMinor} format={revenue} />
+      </div>
+      {!comparison.revenueComparable ? (
+        <p className="mt-3 text-xs leading-5 text-muted-foreground">
+          Revenue is not compared because the two periods do not share one currency.
+        </p>
+      ) : null}
+    </SectionCard>
+  )
+}
+
 function AtAGlance({
   comparison,
   summary,
   exportHref,
   briefAction,
+  promotion = null,
 }: {
   comparison: ProductComparison | null
   summary: ProductSummary
   exportHref: string
   briefAction?: ReactNode
+  /** Set when the page is showing the since-promotion comparison. */
+  promotion?: PromotionImpactView | null
 }) {
   const dailySessions = dailySpark(summary, (day) => day.sessions)
   const dailyVisitors = dailySpark(summary, (day) => day.visitors)
   const dailyViews = dailySpark(summary, (day) => day.pageViews)
+  const previousLabel = promotion ? "before" : "previous"
   const revenueValue =
     summary.revenue.totalMinor !== undefined && summary.revenue.currency
       ? money(summary.revenue.totalMinor, summary.revenue.currency)
@@ -259,14 +336,18 @@ function AtAGlance({
       icon={TrendingUp}
       title="At a glance"
       description={
-        comparison
-          ? `This window compared with the ${comparison.previousWindowDays} days before it.`
-          : `The last ${summary.windowDays} days, measured from the snippet or the SDK.`
+        promotion
+          ? `Since your promotion began on ${formatPromotionDate(promotion.purchasedAt)} — compared with the same length of time before it.`
+          : comparison
+            ? `This window compared with the ${comparison.previousWindowDays} days before it.`
+            : `The last ${summary.windowDays} days, measured from the snippet or the SDK.`
       }
       actions={
         <>
           {briefAction}
-          <Chip tone={summary.sampled ? "warning" : "muted"}>{summary.sampled ? "sampled" : `last ${summary.windowDays} days`}</Chip>
+          <Chip tone={summary.sampled ? "warning" : "muted"}>
+            {summary.sampled ? "sampled" : promotion ? "since promotion" : `last ${summary.windowDays} days`}
+          </Chip>
           <Link href={exportHref} className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline">
             <Download className="size-3.5" aria-hidden />
             Export CSV
@@ -276,6 +357,7 @@ function AtAGlance({
     >
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
+          previousLabel={previousLabel}
           label="Visits"
           value={summary.sessions}
           icon={Activity}
@@ -285,6 +367,7 @@ function AtAGlance({
           accent="primary"
         />
         <KpiCard
+          previousLabel={previousLabel}
           label="Visitors"
           value={summary.visitors}
           icon={Users}
@@ -295,6 +378,7 @@ function AtAGlance({
           accent="emerald"
         />
         <KpiCard
+          previousLabel={previousLabel}
           label="Page views"
           value={summary.pageViews}
           icon={BarChart3}
@@ -304,6 +388,7 @@ function AtAGlance({
           accent="violet"
         />
         <KpiCard
+          previousLabel={previousLabel}
           label="Converted"
           value={percent(summary.conversionRate)}
           icon={TrendingUp}
@@ -315,6 +400,7 @@ function AtAGlance({
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
+          previousLabel={previousLabel}
           label="Median visit"
           value={duration(summary.medianSessionMs)}
           icon={Clock}
@@ -322,6 +408,7 @@ function AtAGlance({
           accent="primary"
         />
         <KpiCard
+          previousLabel={previousLabel}
           label="Leave after one page"
           value={percent(summary.bounceRate)}
           icon={LogOut}
@@ -329,6 +416,7 @@ function AtAGlance({
           accent="amber"
         />
         <KpiCard
+          previousLabel={previousLabel}
           label="Median pages / visit"
           value={summary.medianPagesPerSession}
           icon={Layers}
@@ -336,6 +424,7 @@ function AtAGlance({
           accent="violet"
         />
         <KpiCard
+          previousLabel={previousLabel}
           label="Revenue"
           value={revenueValue}
           icon={TrendingUp}
@@ -1057,6 +1146,7 @@ function EmptyAnalytics({ keysHref }: { keysHref: string }) {
 export function BusinessAnalyticsView({
   summary,
   comparison,
+  promotionImpact = null,
   funnel,
   retention,
   timeline,
@@ -1068,6 +1158,8 @@ export function BusinessAnalyticsView({
 }: {
   summary: ProductSummary
   comparison: ProductComparison | null
+  /** Set when the founder toggled the since-promotion comparison. */
+  promotionImpact?: PromotionImpactView | null
   funnel: ProductFunnel
   retention: ProductRetention
   timeline: ProductTimelineSession[]
@@ -1104,7 +1196,15 @@ export function BusinessAnalyticsView({
 
   return (
     <div className="flex flex-col gap-6">
-      <AtAGlance comparison={comparison} summary={summary} exportHref={exportHref} briefAction={briefAction} />
+      {promotionImpact ? <PromotionImpactCard impact={promotionImpact} /> : null}
+
+      <AtAGlance
+        comparison={comparison}
+        summary={summary}
+        exportHref={exportHref}
+        briefAction={briefAction}
+        promotion={promotionImpact}
+      />
 
       <ConfidenceStrip summary={summary} />
 

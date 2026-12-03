@@ -2,6 +2,7 @@ import "server-only"
 
 import { analyticsEventsCol } from "@/lib/db/collections"
 import type { AnalyticsEventDoc } from "@/lib/types/db"
+import { promotionComparisonRange } from "@/lib/types/promotions"
 import { summariseProduct, type ProductSummary } from "./summary"
 import { buildPageDiagnostics, type ProductPageDiagnostic } from "./page-diagnostics"
 import {
@@ -64,6 +65,13 @@ export interface ProductReadOptions {
   filter?: ProductQueryFilter
   /** Cap for query/export reads; summary reads always use the summary cap. */
   limit?: number
+  /**
+   * An explicit range, used by the promotion comparison. It overrides
+   * `windowDays` so a promotion older than the 90-day page window can still be
+   * compared with the same length of time before it. The event cap still
+   * applies.
+   */
+  range?: { since: number; until: number }
 }
 
 export interface ProductReadResult {
@@ -96,10 +104,12 @@ function mongoFilter(projectId: string, since: number, until: number, filter: Pr
 }
 
 export async function readProductEvents(projectId: string, options: ProductReadOptions = {}): Promise<ProductReadResult> {
-  const days = clampWindow(options.windowDays ?? DEFAULT_WINDOW_DAYS)
-  const now = options.now ?? Date.now()
-  const since = now - days * DAY_MS
-  const until = now
+  const now = options.range?.until ?? options.now ?? Date.now()
+  const days = options.range
+    ? Math.max(1, Math.ceil((options.range.until - options.range.since) / DAY_MS))
+    : clampWindow(options.windowDays ?? DEFAULT_WINDOW_DAYS)
+  const since = options.range?.since ?? now - days * DAY_MS
+  const until = options.range?.until ?? now
   const limit = Math.max(1, Math.min(MAX_EVENTS, Math.floor(options.limit ?? MAX_EVENTS)))
 
   const col = await analyticsEventsCol()
@@ -173,6 +183,41 @@ export async function getProductComparison(
   const previousUntil = now - days * DAY_MS
   const previous = await getProductAnalytics(projectId, days, previousUntil, filter)
   return { current, previous, comparison: compareSummaries(current, previous) }
+}
+
+/** One summary for an explicit range; used by the promotion comparison. */
+export async function getProductAnalyticsRange(
+  projectId: string,
+  since: number,
+  until: number,
+  filter: ProductQueryFilter = {},
+): Promise<ProductSummary> {
+  const read = await readProductEvents(projectId, { range: { since, until }, filter })
+  return summariseProduct(read.events, {
+    windowDays: read.windowDays,
+    since: read.since,
+    sampled: read.sampled,
+  })
+}
+
+/**
+ * The promotion impact: the period since the first package was bought compared
+ * with the same length of time immediately before it. Equal-length periods are
+ * the whole point — a shorter "before" window would make every campaign look
+ * like growth.
+ */
+export async function getPromotionComparison(
+  projectId: string,
+  baselineAt: number,
+  now: number = Date.now(),
+  filter: ProductQueryFilter = {},
+): Promise<{ days: number; comparison: ProductComparison }> {
+  const range = promotionComparisonRange(baselineAt, now)
+  const [current, previous] = await Promise.all([
+    getProductAnalyticsRange(projectId, range.current.since, range.current.until, filter),
+    getProductAnalyticsRange(projectId, range.previous.since, range.previous.until, filter),
+  ])
+  return { days: range.days, comparison: compareSummaries(current, previous) }
 }
 
 export async function getProductFunnel(
