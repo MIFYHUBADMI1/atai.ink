@@ -74,8 +74,8 @@ export async function buildCampaignDossier(request: AdCampaignRequestDoc) {
       : {
           surface: "project" as const,
           businessId: null,
-          label: request.business.name,
-          url: request.business.liveUrl,
+          label: request.business?.name ?? "",
+          url: request.business?.liveUrl ?? "",
         },
     businessContext: context,
     redaction: context?.redaction ?? { exclusions: [], note: "" },
@@ -145,6 +145,56 @@ export async function buildCampaignDossier(request: AdCampaignRequestDoc) {
       note: row.note,
       reportedAt: row.reportedAt,
     })),
+  }
+}
+
+/**
+ * A dossier that never throws. The admin page must still open when one
+ * enrichment read fails; the missing context is visible rather than a 500.
+ */
+export function buildFallbackDossier(request: AdCampaignRequestDoc): Awaited<ReturnType<typeof buildCampaignDossier>> {
+  return {
+    generatedAt: Date.now(),
+    disclaimer: AD_ESTIMATE_DISCLAIMER,
+    request: {
+      id: request.id,
+      status: request.status,
+      priority: request.priority ?? "normal",
+      submittedAt: request.submittedAt,
+      updatedAt: request.updatedAt,
+      executionMode: request.executionMode ?? "manual",
+      business: request.business,
+      promote: request.promote,
+      audience: request.audience,
+      preferences: request.preferences,
+      assets: request.assets ?? [],
+      creation: request.creation,
+      proposal: request.proposal ?? null,
+      payment: request.payment
+        ? {
+            status: request.payment.status,
+            creditsCharged: request.payment.creditsCharged,
+            chargedAt: request.payment.chargedAt,
+            refundedAt: request.payment.refundedAt,
+          }
+        : null,
+    },
+    founder: { id: request.userId, name: "", email: "" },
+    subject: {
+      surface: request.purchaseSurface === "business" ? "business" : "project",
+      businessId: request.businessId ?? null,
+      label: request.business?.name ?? "",
+      url: request.business?.liveUrl ?? "",
+    },
+    businessContext: null,
+    redaction: { exclusions: [], note: "" },
+    project: { source: "missing" as const, id: request.projectId },
+    application: { source: "project_saved_data" as const, valueProposition: "", marketingPlan: "", targetUsers: "" },
+    founderStrategy: null,
+    generatedAds: [],
+    timeline: [],
+    activities: [],
+    performance: [],
   }
 }
 

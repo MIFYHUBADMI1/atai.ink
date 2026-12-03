@@ -36,7 +36,7 @@ vi.mock("./requests", () => ({ listAdRequestEventsById }))
 vi.mock("./request-shared", () => ({ AD_ESTIMATE_DISCLAIMER: "Estimates are not guarantees." }))
 vi.mock("./business-context", () => ({ loadCampaignSubjectContext }))
 
-import { buildCampaignDossier, dossierToHtml } from "@/lib/marketing/ads/dossier"
+import { buildCampaignDossier, buildFallbackDossier, dossierToHtml } from "@/lib/marketing/ads/dossier"
 import type { CampaignSubjectContext } from "@/lib/marketing/ads/business-context"
 import type { AdCampaignRequestDoc } from "@/lib/types/ads"
 
@@ -140,6 +140,34 @@ describe("buildCampaignDossier", () => {
 
     expect(dossier.subject).toMatchObject({ surface: "project", label: "Northwind Coffee" })
     expect(dossier.businessContext).toBeNull()
+    expect(dossier.redaction.exclusions).toEqual([])
+  })
+
+  it("does not throw when the stored request has no business block", async () => {
+    loadCampaignSubjectContext.mockRejectedValue(new Error("context down"))
+    const legacy = { ...request, business: undefined } as unknown as AdCampaignRequestDoc
+
+    const dossier = await buildCampaignDossier(legacy)
+
+    expect(dossier.subject).toEqual({ surface: "project", businessId: null, label: "", url: "" })
+    expect(dossier.businessContext).toBeNull()
+  })
+})
+
+describe("buildFallbackDossier", () => {
+  it("returns a loadable dossier without enrichment", () => {
+    const dossier = buildFallbackDossier(request)
+
+    expect(dossier.subject).toEqual({
+      surface: "project",
+      businessId: null,
+      label: "Northwind Coffee",
+      url: "https://northwind.coffee",
+    })
+    expect(dossier.businessContext).toBeNull()
+    expect(dossier.timeline).toEqual([])
+    expect(dossier.activities).toEqual([])
+    expect(dossier.performance).toEqual([])
     expect(dossier.redaction.exclusions).toEqual([])
   })
 })

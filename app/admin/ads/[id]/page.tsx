@@ -40,6 +40,7 @@ type AdminPayload = {
     founderStrategy: Record<string, unknown> | null
     generatedAds: { id: string; title: string }[]
   }
+  dossierError?: string | null
   events: { id: string; actor: string; action: string; detail?: string; visibility?: string; createdAt: number }[]
   activities: { id: string; title: string; status: string; channel: string; publicationUrl: string }[]
   performance: { id: string; metric: string; value: number; source: string; reportedAt: number }[]
@@ -83,7 +84,15 @@ export default function AdminAdsDetailPage() {
   }
 
   if (isLoading) return <p className="p-6 text-sm text-muted-foreground">Loading request…</p>
-  if (error || !data) return <p className="p-6 text-sm text-destructive">Could not load this campaign.</p>
+  if (error || !data) {
+    const detail = (error as { meta?: { detail?: string } } | null)?.meta?.detail
+    return (
+      <div className="p-6 text-sm text-destructive">
+        <p>Could not load this campaign.</p>
+        {detail ? <p className="mt-2 break-all text-xs text-muted-foreground">Technical detail: {detail}</p> : null}
+      </div>
+    )
+  }
 
   const { request, dossier, events, activities, performance, packages } = data
 
@@ -128,6 +137,18 @@ export default function AdminAdsDetailPage() {
           </a>
         ) : null}
       </header>
+
+      {dossier.businessContext === null && dossier.subject.surface === "business" ? (
+        <p className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
+          Business context could not be loaded for this request. The submission and request history below are still
+          available.
+          {data.dossierError ? (
+            <span className="mt-1 block break-all font-mono text-[11px] text-amber-700/80 dark:text-amber-300/80">
+              {data.dossierError}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
 
       {err ? <p className="mb-4 text-sm text-destructive">{err}</p> : null}
 
@@ -418,11 +439,12 @@ function GroupTitle({ children }: { children: ReactNode }) {
 }
 
 function SubmissionSection({ request }: { request: AdminPayload["request"] }) {
-  const b = request.business as SubmissionBusiness
-  const p = request.promote as SubmissionPromote
-  const a = request.audience as SubmissionAudience
-  const prefs = request.preferences as SubmissionPreferences
-  const c = request.creation as SubmissionCreation
+  const b = (request.business ?? {}) as SubmissionBusiness
+  const p = (request.promote ?? {}) as SubmissionPromote
+  const a = (request.audience ?? {}) as SubmissionAudience
+  const prefs = (request.preferences ?? {}) as SubmissionPreferences
+  const c = (request.creation ?? {}) as SubmissionCreation
+  const assets = request.assets ?? []
   const conf = (request.confirmations ?? {}) as SubmissionConfirmations
   const confirmations: Array<[string, boolean | undefined]> = [
     ["Live URL is correct", conf.urlCorrect],
@@ -496,11 +518,11 @@ function SubmissionSection({ request }: { request: AdminPayload["request"] }) {
 
       <div>
         <GroupTitle>Assets</GroupTitle>
-        {request.assets.length === 0 ? (
+        {assets.length === 0 ? (
           <Empty>No assets attached.</Empty>
         ) : (
           <ul className="mt-2 space-y-1">
-            {request.assets.map((asset) => (
+            {assets.map((asset) => (
               <li key={`${asset.kind}:${asset.url}`} className="min-w-0">
                 <span className="font-medium">{asset.label || asset.kind}</span>{" "}
                 <a

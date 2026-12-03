@@ -18,9 +18,10 @@ import {
 } from "@/lib/marketing/ads/lifecycle"
 import { refundAdRequest } from "@/lib/marketing/ads/billing"
 import { addActivity, addPerformance, listActivities, listPerformance, updateActivity } from "@/lib/marketing/ads/operations"
-import { buildCampaignDossier } from "@/lib/marketing/ads/dossier"
+import { buildCampaignDossier, buildFallbackDossier } from "@/lib/marketing/ads/dossier"
 import { publicPackageView } from "@/lib/marketing/ads/views"
 import { listPricingPackages } from "@/lib/marketing/ads/pricing"
+import { logger } from "@/lib/logging/logger"
 
 const PatchSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("status"), status: z.string(), detail: z.string().max(2000).optional() }).strict(),
@@ -66,16 +67,30 @@ const PatchSchema = z.discriminatedUnion("action", [
 async function payload(requestId: string) {
   const request = await getAdRequestById(requestId)
   if (!request) return null
+  let dossierError: string | null = null
+  const fallback = <T>(label: string, promise: Promise<T>, value: T): Promise<T> =>
+    promise.catch((error) => {
+      logger.error("api.admin.ads.get", `${label} failed`, {
+        requestId,
+        message: error instanceof Error ? error.message : String(error),
+      })
+      return value
+    })
   const [dossier, events, activities, performance, packages] = await Promise.all([
-    buildCampaignDossier(request),
-    listAdRequestEventsById(requestId, { includeInternal: true }),
-    listActivities(requestId),
-    listPerformance(requestId),
-    listPricingPackages({ includeInactive: true }),
+    buildCampaignDossier(request).catch((error) => {
+      dossierError = errorDetail(error)
+      logger.error("api.admin.ads.get", "dossier failed", { requestId, message: dossierError })
+      return buildFallbackDossier(request)
+    }),
+    fallback("events", listAdRequestEventsById(requestId, { includeInternal: true }), []),
+    fallback("activities", listActivities(requestId), []),
+    fallback("performance", listPerformance(requestId), []),
+    fallback("packages", listPricingPackages({ includeInactive: true }), []),
   ])
   return {
     request,
     dossier,
+    dossierError,
     events,
     activities,
     performance,
@@ -83,17 +98,27 @@ async function payload(requestId: string) {
   }
 }
 
+function errorDetail(error: unknown): string {
+  const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+  return message
+    .replace(/(mongodb(?:\+srv)?:\/\/\S+|atai_(?:development|production)_\S+|Bearer\s+\S+)/gi, "[redacted]")
+    .slice(0, 300)
+}
+
 export const maxDuration = 60
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  let id = ""
   try {
     await requireAdmin()
-    const { id } = await params
+    id = (await params).id
     const data = await payload(id)
     if (!data) return fail("VALIDATION", "We couldn't find that campaign request.", 404)
     return ok(data)
   } catch (e) {
-    return handleRouteError("api.admin.ads.get", e)
+    const message = e instanceof Error ? e.message : String(e)
+    logger.error("api.admin.ads.get", "campaign detail failed", { requestId: id, message })
+    return fail("UNKNOWN", "Could not load this campaign.", 500, undefined, { detail: message })
   }
 }
 
