@@ -184,7 +184,7 @@ describe("POST /api/businesses/[businessId]/analytics/chat", () => {
     const args = mocks.streamText.mock.calls[0][0] as { system: string; messages: Array<{ content: string }> }
     expect(args.system).toContain("Snapshot (aggregate, PII-free)")
     expect(args.system).toContain("Try again")
-    expect(args.system).toContain("Early signal")
+    expect(args.system).toContain("Early data preview")
     expect(args.system).not.toMatch(/visitorId|userId|sessionId/)
     expect(args.messages.at(-1)?.content).toBe("Why the rage clicks?")
   })

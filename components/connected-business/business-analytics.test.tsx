@@ -353,6 +353,36 @@ describe("BusinessAnalyticsView", () => {
   })
 })
 
+describe("sample confidence note", () => {
+  it("frames a tiny window as a calm early data preview in a soft info box", () => {
+    const html = render({ summary: { ...summary, sessions: 8, pagesPerSession: 8.6 } })
+
+    expect(html).toContain("Early data preview")
+    expect(html).toContain("8 visits")
+    expect(html).toContain("Traffic volume is still low")
+    expect(html).toContain("Check back after more visits")
+    expect(html).not.toContain("High pages/visit (8.6)")
+    expect(html).not.toContain("one visitor can move")
+    expect(html).toContain("border-sky-500/20")
+    expect(html).not.toContain("border-amber-500/30")
+  })
+
+  it("uses a neutral info box for a directional window", () => {
+    const html = render({ summary: { ...summary, sessions: 48 } })
+
+    expect(html).toContain("Directional trends")
+    expect(html).not.toContain("border-sky-500/20")
+  })
+
+  it("hides the note once the sample is reliable", () => {
+    const html = render({ summary: { ...summary, sessions: 250 } })
+
+    expect(html).not.toContain("Early data preview")
+    expect(html).not.toContain("Directional trends")
+    expect(html).not.toContain("Statistically reliable")
+  })
+})
+
 describe("At a glance cards", () => {
   it("gives the eight cards one anatomy and reads the median, not a duplicate average", () => {
     const html = render()

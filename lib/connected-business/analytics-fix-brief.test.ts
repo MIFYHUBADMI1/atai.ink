@@ -298,9 +298,9 @@ describe("sample confidence in the brief", () => {
       generatedAt: 1_700_000_000_000,
     })
 
-    expect(brief).toContain("## Sample confidence — Early signal (Early sample (6 visits))")
-    expect(brief).toContain("High pages/visit (9.3) is likely driven by repeated retries")
-    expect(brief).toContain("One visitor can move most of these numbers")
+    expect(brief).toContain("## Sample confidence — Early data preview (6 visits)")
+    expect(brief).toContain("High pages/visit (9.3) can come from repeated retries")
+    expect(brief).toContain("one visitor can move most of these numbers")
   })
 
   it("labels a reliable window and points at the funnel", () => {

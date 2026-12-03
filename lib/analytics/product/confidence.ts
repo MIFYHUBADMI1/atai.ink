@@ -14,6 +14,16 @@ export type AnalyticsConfidence = "early" | "directional" | "reliable"
 export const EARLY_SAMPLE_MAX_VISITS = 29
 /** From here a rate holds its shape between windows. */
 export const RELIABLE_SAMPLE_MIN_VISITS = 201
+/**
+ * The confidence note is useful while the sample is still forming. Once the
+ * window is reliable, the note is noise — hide it instead of telling a founder
+ * with steady traffic that their numbers are too small.
+ */
+export const CONFIDENCE_BANNER_MAX_VISITS = RELIABLE_SAMPLE_MIN_VISITS - 1
+
+export function showConfidenceBanner(visits: number): boolean {
+  return Number.isFinite(visits) && visits <= CONFIDENCE_BANNER_MAX_VISITS
+}
 
 export interface ConfidenceView {
   level: AnalyticsConfidence
@@ -40,18 +50,18 @@ export function confidenceView(summary: ProductSummary): ConfidenceView {
     const caveats: string[] = []
     if (summary.pagesPerSession >= 5) {
       caveats.push(
-        `High pages/visit (${summary.pagesPerSession.toFixed(1)}) is likely driven by repeated retries rather than organic exploration.`,
+        `High pages/visit (${summary.pagesPerSession.toFixed(1)}) can come from repeated retries rather than organic exploration.`,
       )
     }
     if (visits <= 10) {
-      caveats.push("One visitor can move most of these numbers.")
+      caveats.push("With this few visits, one visitor can move most of these numbers.")
     }
     return {
       level,
-      label: "Early signal",
-      headline: `Early sample (${sample})`,
+      label: "Early data preview",
+      headline: sample,
       detail:
-        "Too few visits to call a trend. Treat every number here as an early signal and re-check after a few more sessions before making large changes.",
+        "Traffic volume is still low, so percentages and averages may fluctuate as new sessions come in. Check back after more visits for stronger trends.",
       caveats,
     }
   }

@@ -12,6 +12,7 @@ import {
   Download,
   Filter,
   Globe2,
+  Info,
   KeyRound,
   Layers,
   Link2,
@@ -40,7 +41,7 @@ import { EngagementBento } from "@/components/connected-business/engagement-bent
 import { Chip, SectionCard, StatTile } from "@/components/connected-business/page-ui"
 import { RetentionMatrix } from "@/components/connected-business/retention-matrix"
 import { SessionExplorer } from "@/components/connected-business/session-explorer"
-import { confidenceView } from "@/lib/analytics/product/confidence"
+import { confidenceView, showConfidenceBanner } from "@/lib/analytics/product/confidence"
 import { collectorChecks, missingCollectorSignals, type CollectorCheck } from "@/lib/analytics/product/diagnostics"
 import type {
   ProductComparison,
@@ -241,33 +242,33 @@ function dailySpark(summary: ProductSummary, pick: (day: ProductDayStat) => numb
 }
 
 function ConfidenceStrip({ summary }: { summary: ProductSummary }) {
+  if (!showConfidenceBanner(summary.sessions)) return null
   const confidence = confidenceView(summary)
-  const tone =
-    confidence.level === "early"
-      ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-      : confidence.level === "reliable"
-        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-        : "border-border/70 bg-muted/60 text-muted-foreground"
+  const early = confidence.level === "early"
 
   return (
-    <div className="flex flex-col gap-2 rounded-2xl border border-border/70 bg-card/60 p-4 sm:flex-row sm:items-start sm:gap-3">
+    <div
+      className={cn(
+        "flex flex-col gap-2 rounded-2xl border p-4 sm:flex-row sm:items-start sm:gap-3",
+        early ? "border-sky-500/20 bg-sky-500/[0.05]" : "border-border/70 bg-muted/40",
+      )}
+    >
       <span
         className={cn(
-          "inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em]",
-          tone,
+          "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em]",
+          early
+            ? "border-sky-500/25 bg-sky-500/10 text-sky-700 dark:text-sky-300"
+            : "border-border bg-muted/60 text-muted-foreground",
         )}
       >
-        {confidence.label}
+        <Info className="size-3" aria-hidden />
+        {early ? `${confidence.label} (${confidence.headline})` : confidence.label}
       </span>
       <div className="min-w-0 text-xs leading-5 text-muted-foreground">
         <p>
-          <span className="font-medium text-foreground">{confidence.headline}.</span> {confidence.detail}
+          {early ? null : <span className="font-medium text-foreground">{confidence.headline}.</span>}{" "}
+          {confidence.detail}
         </p>
-        {confidence.caveats.map((caveat) => (
-          <p key={caveat} className="mt-1 text-amber-700 dark:text-amber-300">
-            {caveat}
-          </p>
-        ))}
       </div>
     </div>
   )

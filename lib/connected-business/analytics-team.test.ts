@@ -46,7 +46,7 @@ describe("buildAnalyticsTeamGrounding", () => {
 
     expect(grounding.system).toContain("Analytics Team")
     expect(grounding.system).toContain("study.atai.ink")
-    expect(grounding.system).toContain("Confidence for this window: Early signal")
+    expect(grounding.system).toContain("Confidence for this window: Early data preview")
     expect(grounding.system).toContain("Snapshot (aggregate, PII-free)")
     expect(grounding.system).toContain("atai-action")
     expect(grounding.system).toContain('"type":"set_window"')

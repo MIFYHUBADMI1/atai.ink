@@ -14,10 +14,10 @@ describe("fix-brief modal copy", () => {
       site: "study.atai.ink",
       windowDays: 30,
       sessions: 6,
-      confidenceLabel: "Early signal",
+      confidenceLabel: "Early data preview",
     })
 
-    expect(line).toBe("study.atai.ink · 30d window · 6 visits (Early signal)")
+    expect(line).toBe("study.atai.ink · 30d window · 6 visits (Early data preview)")
     expect(line.match(/early/gi)).toHaveLength(1)
   })
 
