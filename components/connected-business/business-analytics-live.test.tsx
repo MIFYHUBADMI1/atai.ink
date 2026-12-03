@@ -5,7 +5,7 @@ import { emptyProductSummary } from "@/lib/analytics/product/summary"
 
 import { BusinessAnalyticsLive } from "./business-analytics-live"
 
-function render(summary = emptyProductSummary(30), initialPromotion = false) {
+function render(summary = emptyProductSummary(30)) {
   return renderToStaticMarkup(
     <BusinessAnalyticsLive
       initial={{
@@ -16,8 +16,6 @@ function render(summary = emptyProductSummary(30), initialPromotion = false) {
         timeline: [],
       }}
       endpoint="/api/businesses/biz_1/analytics?windowDays=30&compare=1"
-      initialPromotion={initialPromotion}
-      promotionAvailable={initialPromotion}
       keysHref="/business/biz_1/settings"
       exportHref="/api/businesses/biz_1/analytics?format=csv"
       businessName="Acme"
@@ -60,14 +58,5 @@ describe("BusinessAnalyticsLive", () => {
 
   it("never introduces a project-surface link", () => {
     expect(render()).not.toContain('href="/project/')
-  })
-
-  it("wraps the viewport in the promotion glow only while promotion impact is on", () => {
-    const on = render(undefined, true)
-    expect(on).toContain("data-promotion-glow")
-    expect(on).toContain("promotion-glow--visible")
-    expect(on).toContain("pointer-events-none")
-
-    expect(render()).not.toContain("data-promotion-glow")
   })
 })

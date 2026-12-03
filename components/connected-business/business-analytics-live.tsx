@@ -28,7 +28,6 @@ import { sameValue } from "@/lib/store/reconcile"
 import { AnalyticsBriefHeaderButton, AnalyticsBriefModal, type AnalyticsBriefContext } from "./analytics-brief-prompt"
 import { AnalyticsTeamChat } from "./analytics-team-chat"
 import { BusinessAnalyticsView } from "./business-analytics"
-import { PromotionGlowOverlay } from "./promotion-glow-overlay"
 
 // The live bar re-renders every 15s for its clock; the report only re-renders
 // when a poll actually returned different data.
@@ -146,15 +145,6 @@ export function BusinessAnalyticsLive({
   const [data, setData] = useState(initial)
   const [promotionOn, setPromotionOn] = useState(initialPromotion)
   const promotionOnRef = useRef(promotionOn)
-
-  // A client navigation can land on the same analytics component with a new
-  // `?promotion=1` value. The state is initialised once, so without this the
-  // URL and the visible switch can disagree and the glow never mounts.
-  useEffect(() => {
-    setPromotionOn(initialPromotion)
-    promotionOnRef.current = initialPromotion
-  }, [initialPromotion])
-
   const promotionComparison =
     promotionOn && data.promotion
       ? reconcileComparisonWithBaseline(data.summary, data.promotion.comparison)
@@ -391,7 +381,6 @@ export function BusinessAnalyticsLive({
 
   return (
     <div className="flex flex-col gap-4">
-      <PromotionGlowOverlay active={promotionOn} />
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5">
         {windows.length > 0 ? (
           <div
