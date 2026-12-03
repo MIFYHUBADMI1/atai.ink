@@ -5,7 +5,7 @@ import { userActor, type Actor } from "@/lib/business/permissions"
 import { resolveBusinessAnchorProject } from "@/lib/connected-business/anchor"
 import { auditableSiteUrl } from "@/lib/connected-business/site-url"
 import { AppError } from "@/lib/errors"
-import { acceptProposal, issueProposal } from "@/lib/marketing/ads/lifecycle"
+import { acceptProposal, issueProposal, transitionAdRequest } from "@/lib/marketing/ads/lifecycle"
 import { chargeAdRequest } from "@/lib/marketing/ads/billing"
 import { createAdRequest } from "@/lib/marketing/ads/requests"
 import { getPricingPackage, listPricingPackages } from "@/lib/marketing/ads/pricing"
@@ -230,7 +230,7 @@ export async function purchaseAdPackage(input: {
     throw new AppError("VALIDATION", "Tell us in one sentence what people should know about the business.", 422)
   }
 
-  const request = await createAdRequest({
+  let request = await createAdRequest({
     userId: input.userId,
     projectId: project.id,
     idempotencyKey: input.idempotencyKey,
@@ -243,14 +243,31 @@ export async function purchaseAdPackage(input: {
     }),
   })
 
-  // The package *is* the quotation. Issuing it here keeps the price, the
-  // duration and the reach estimate identical to what the founder saw.
-  await issueProposal({
-    requestId: request.id,
-    adminId: PACKAGE_ISSUER_ID,
-    draft: packageProposalDraft({ project, pkg }),
-  })
-  await acceptProposal({ requestId: request.id, userId: input.userId })
+  // The package *is* the quotation, so no human review happens before it. A
+  // fresh request is `submitted`, which cannot quote directly, so move it into
+  // review first. Each step is skipped on a retry so a lost response cannot
+  // re-issue a quotation or move a paid request backwards.
+  if (request.status === "submitted") {
+    request = await transitionAdRequest({
+      requestId: request.id,
+      to: "under_review",
+      actor: "system",
+      actorUserId: PACKAGE_ISSUER_ID,
+      detail: "Package purchase received. Preparing the quotation.",
+      visibility: "internal",
+      notify: false,
+    })
+  }
+  if (!request.proposal) {
+    request = await issueProposal({
+      requestId: request.id,
+      adminId: PACKAGE_ISSUER_ID,
+      draft: packageProposalDraft({ project, pkg }),
+    })
+  }
+  if (request.status === "awaiting_approval") {
+    request = await acceptProposal({ requestId: request.id, userId: input.userId })
+  }
   const paid = await chargeAdRequest({
     requestId: request.id,
     userId: input.userId,

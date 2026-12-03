@@ -10,12 +10,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
-const { requireBusinessAccess, resolveBusinessAnchorProject, auditableSiteUrl, createAdRequest, issueProposal, acceptProposal, chargeAdRequest, getPricingPackage } =
+const { requireBusinessAccess, resolveBusinessAnchorProject, auditableSiteUrl, createAdRequest, transitionAdRequest, issueProposal, acceptProposal, chargeAdRequest, getPricingPackage } =
   await vi.hoisted(() => ({
     requireBusinessAccess: vi.fn(),
     resolveBusinessAnchorProject: vi.fn(),
     auditableSiteUrl: vi.fn(),
     createAdRequest: vi.fn(),
+    transitionAdRequest: vi.fn(),
     issueProposal: vi.fn(),
     acceptProposal: vi.fn(),
     chargeAdRequest: vi.fn(),
@@ -26,7 +27,7 @@ vi.mock("@/lib/business/access", () => ({ requireBusinessAccess }))
 vi.mock("@/lib/connected-business/anchor", () => ({ resolveBusinessAnchorProject }))
 vi.mock("@/lib/connected-business/site-url", () => ({ auditableSiteUrl }))
 vi.mock("@/lib/marketing/ads/requests", () => ({ createAdRequest }))
-vi.mock("@/lib/marketing/ads/lifecycle", () => ({ issueProposal, acceptProposal }))
+vi.mock("@/lib/marketing/ads/lifecycle", () => ({ issueProposal, acceptProposal, transitionAdRequest }))
 vi.mock("@/lib/marketing/ads/billing", () => ({ chargeAdRequest }))
 vi.mock("@/lib/marketing/ads/pricing", () => ({
   getPricingPackage,
@@ -78,9 +79,22 @@ beforeEach(() => {
   resolveBusinessAnchorProject.mockResolvedValue({ project, ownerId: "user_owner" })
   auditableSiteUrl.mockResolvedValue({ url: "https://northwind.coffee", source: "verified" })
   getPricingPackage.mockResolvedValue(pkg)
-  createAdRequest.mockImplementation(async (input: { requestId?: string }) => ({ id: "adreq_1", ...input }))
-  issueProposal.mockResolvedValue({ id: "adreq_1" })
-  acceptProposal.mockResolvedValue({ id: "adreq_1" })
+  createAdRequest.mockImplementation(async (input: { requestId?: string }) => ({
+    id: "adreq_1",
+    status: "submitted",
+    ...input,
+  }))
+  transitionAdRequest.mockResolvedValue({ id: "adreq_1", status: "under_review" })
+  issueProposal.mockResolvedValue({
+    id: "adreq_1",
+    status: "awaiting_approval",
+    proposal: { title: pkg.name, creditsPrice: 9000, duration: "14 days" },
+  })
+  acceptProposal.mockResolvedValue({
+    id: "adreq_1",
+    status: "awaiting_payment",
+    proposal: { title: pkg.name, creditsPrice: 9000, duration: "14 days" },
+  })
   chargeAdRequest.mockResolvedValue({
     id: "adreq_1",
     status: "approved",
@@ -154,16 +168,44 @@ describe("purchaseAdPackage", () => {
     idempotencyKey: "adpkg_key_12345",
   }
 
-  it("creates, quotes, accepts and charges in that order", async () => {
+  it("moves a submitted request into review before quoting", async () => {
+    await purchaseAdPackage(input)
+
+    expect(transitionAdRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ requestId: "adreq_1", to: "under_review", notify: false }),
+    )
+    expect(transitionAdRequest.mock.invocationCallOrder[0]).toBeLessThan(
+      issueProposal.mock.invocationCallOrder[0],
+    )
+  })
+
+  it("does not re-quote or move a retried request backwards", async () => {
+    createAdRequest.mockResolvedValue({
+      id: "adreq_1",
+      status: "awaiting_payment",
+      proposal: { title: pkg.name, creditsPrice: 9000, duration: "14 days" },
+    })
+
+    await purchaseAdPackage(input)
+
+    expect(transitionAdRequest).not.toHaveBeenCalled()
+    expect(issueProposal).not.toHaveBeenCalled()
+    expect(acceptProposal).not.toHaveBeenCalled()
+    expect(chargeAdRequest).toHaveBeenCalledTimes(1)
+  })
+
+  it("creates, reviews, quotes, accepts and charges in that order", async () => {
     const result = await purchaseAdPackage(input)
 
     expect(createAdRequest).toHaveBeenCalledTimes(1)
+    expect(transitionAdRequest).toHaveBeenCalledTimes(1)
     expect(issueProposal).toHaveBeenCalledTimes(1)
     expect(acceptProposal).toHaveBeenCalledTimes(1)
     expect(chargeAdRequest).toHaveBeenCalledTimes(1)
 
     const order = [
       createAdRequest.mock.invocationCallOrder[0],
+      transitionAdRequest.mock.invocationCallOrder[0],
       issueProposal.mock.invocationCallOrder[0],
       acceptProposal.mock.invocationCallOrder[0],
       chargeAdRequest.mock.invocationCallOrder[0],
