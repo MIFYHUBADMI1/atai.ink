@@ -11,7 +11,7 @@ import {
 } from "@/lib/cofounder/pending-actions"
 import { getTool } from "@/lib/cofounder/tool-registry"
 import { buildToolContext } from "@/lib/cofounder/context"
-import type { ToolOutcome, CofounderConversationMessage } from "@/lib/cofounder/types"
+import type { ToolOutcome } from "@/lib/cofounder/types"
 import { logger } from "@/lib/logging/logger"
 import { store } from "@/lib/store/store"
 import { refuseInsufficientCredits } from "@/lib/api/credit-refusal"
@@ -162,35 +162,37 @@ async function appendResolutionMessage(
 ) {
   try {
     if (!action?.conversationId) return
-    const { getCofounderConversation, appendCofounderMessages, cofounderMessage } = await import("@/lib/cofounder/conversation")
+    const {
+      getCofounderConversation,
+      appendCofounderMessages,
+      updateCofounderMessage,
+      cofounderMessage,
+    } = await import("@/lib/cofounder/conversation")
     const conversation = await getCofounderConversation(action.conversationId, userId)
     if (!conversation) return
-    const messages: CofounderConversationMessage[] = []
 
     // 1. Resolve the original pending_action card so it doesn't look active.
+    // An update, not an append: the card already has an id, and the append
+    // path skips known ids, which used to leave a settled card pending forever.
     const index = [...conversation.messages].reverse().findIndex((m) => m.action?.kind === "pending_action" && m.action.actionId === action.id)
     if (index >= 0) {
       const realIndex = conversation.messages.length - 1 - index
       const original = conversation.messages[realIndex]
       const updatedAction = original.action && original.action.kind === "pending_action" ? { ...original.action, resolved: resolution } : original.action
-      messages.push({ ...original, action: updatedAction })
+      await updateCofounderMessage(action.conversationId, userId, { ...original, action: updatedAction })
     }
 
     // 2. For executed mutations, append an action_result card from the actual
     // backend result — never from model prose (spec section 40).
     if (resolution === "executed" && result && result.success) {
-      messages.push(
+      await appendCofounderMessages(action.conversationId, userId, [
         cofounderMessage("assistant", "", {
           kind: "action_result",
           resultType: result.type,
           data: result.data,
           success: true,
         }),
-      )
-    }
-
-    if (messages.length) {
-      await appendCofounderMessages(action.conversationId, userId, messages)
+      ])
     }
   } catch (e) {
     logger.warn("cofounder.action", "failed to record resolution in conversation (non-fatal)", {

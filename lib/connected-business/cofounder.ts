@@ -3,9 +3,11 @@ import "server-only"
 import {
   createCofounderConversation,
   getCofounderConversation,
-  getLatestCofounderConversation,
+  getLatestConversationForProject,
+  listCofounderConversations,
 } from "@/lib/cofounder/conversation"
 import type { CofounderConversationDoc } from "@/lib/cofounder/types"
+import type { CofounderConversationSummary } from "@/lib/cofounder/workspace-types"
 
 /**
  * A connected business gets its own co-founder conversation.
@@ -19,8 +21,38 @@ export async function findBusinessConversation(
   userId: string,
   projectId: string,
 ): Promise<CofounderConversationDoc | null> {
-  const latest = await getLatestCofounderConversation(userId)
-  return latest && latest.activeProjectId === projectId ? latest : null
+  return getLatestConversationForProject(userId, projectId)
+}
+
+/** Every saved planning chat for this business, newest first. */
+export async function listBusinessConversations(
+  userId: string,
+  projectId: string,
+): Promise<CofounderConversationSummary[]> {
+  return listCofounderConversations(userId, { activeProjectId: projectId })
+}
+
+/** One saved chat, but only when it belongs to this business. */
+export async function getBusinessConversation(
+  userId: string,
+  projectId: string,
+  conversationId: string,
+): Promise<CofounderConversationDoc | null> {
+  const found = await getCofounderConversation(conversationId, userId)
+  return found && found.activeProjectId === projectId ? found : null
+}
+
+/**
+ * Start a fresh planning thread without leaving an abandoned empty row behind
+ * every time the founder presses "New plan" and changes their mind.
+ */
+export async function startBusinessConversation(
+  userId: string,
+  projectId: string,
+): Promise<CofounderConversationDoc> {
+  const latest = await findBusinessConversation(userId, projectId)
+  if (latest && latest.messages.length === 0) return latest
+  return createCofounderConversation(userId, projectId)
 }
 
 export async function resolveBusinessConversation(
@@ -29,8 +61,8 @@ export async function resolveBusinessConversation(
   conversationId?: string,
 ): Promise<CofounderConversationDoc> {
   if (conversationId) {
-    const found = await getCofounderConversation(conversationId, userId)
-    if (found && found.activeProjectId === projectId) return found
+    const found = await getBusinessConversation(userId, projectId, conversationId)
+    if (found) return found
   }
   return (await findBusinessConversation(userId, projectId)) ?? createCofounderConversation(userId, projectId)
 }

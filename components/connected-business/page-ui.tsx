@@ -149,12 +149,16 @@ export function EmptyPanel({
   title,
   description,
   action,
+  headingLevel = "h1",
 }: {
   icon?: IconType
   title: string
   description?: ReactNode
   action?: ReactNode
+  /** A page with its own hero already owns the h1. */
+  headingLevel?: "h1" | "h2"
 }) {
+  const Heading = headingLevel
   return (
     <div className="flex flex-col items-start gap-4 rounded-3xl border border-dashed border-border bg-card/60 p-5 sm:p-7">
       {Icon ? (
@@ -163,9 +167,9 @@ export function EmptyPanel({
         </span>
       ) : null}
       <div className="flex flex-col gap-2">
-        <h1 className="max-w-2xl break-words text-xl font-semibold tracking-tight text-balance sm:text-2xl">
+        <Heading className="max-w-2xl break-words text-xl font-semibold tracking-tight text-balance sm:text-2xl">
           {title}
-        </h1>
+        </Heading>
         {description ? (
           <p className="max-w-2xl text-sm leading-6 text-muted-foreground">{description}</p>
         ) : null}

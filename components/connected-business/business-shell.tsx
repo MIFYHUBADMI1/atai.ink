@@ -200,6 +200,9 @@ export function BusinessShell({
 
   const activeNav = BUSINESS_NAV.find((item) => isActivePath(pathname, root, item.href))
   const title = pathname === root ? businessName : activeNav?.label ?? businessName
+  // The plan page is the co-founder conversation; a second entry point in the
+  // header would open a different surface for the same conversation.
+  const onPlan = pathname === `${root}/plan`
 
   useEffect(() => {
     setMobileOpen(false)
@@ -296,15 +299,17 @@ export function BusinessShell({
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-                <Link
-                  href={`/cofounder?scope=business&scopeId=${encodeURIComponent(businessId)}`}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3 sm:text-sm"
-                  title="Ask your AI co-founder"
-                >
-                  <Sparkles className="size-3.5" aria-hidden />
-                  <span className="hidden sm:inline">Ask your AI co-founder</span>
-                  <span className="sm:hidden">Ask</span>
-                </Link>
+                {onPlan ? null : (
+                  <Link
+                    href={`/cofounder?scope=business&scopeId=${encodeURIComponent(businessId)}`}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3 sm:text-sm"
+                    title="Ask your AI co-founder"
+                  >
+                    <Sparkles className="size-3.5" aria-hidden />
+                    <span className="hidden sm:inline">Ask your AI co-founder</span>
+                    <span className="sm:hidden">Ask</span>
+                  </Link>
+                )}
 
                 <Link
                   href="/tours"

@@ -12,11 +12,13 @@ import { AssistantHistoryDialog } from "@/components/connected-business/assistan
 import { CofounderActionCard } from "@/components/cofounder/action-cards"
 import { CofounderWorklog, buildCofounderWorklogSteps } from "@/components/cofounder/cofounder-worklog"
 import { CofounderMarkdown } from "@/components/cofounder/markdown"
+import { PromptContextChip } from "@/components/cofounder/prompt-context"
 import { useCofounderConversations } from "@/components/cofounder/use-cofounder-conversations"
 import { jsonFetcher } from "@/lib/client/api"
 import { sendCofounderMessage } from "@/lib/client/cofounder"
 import { useVoiceDictation } from "@/lib/client/use-voice-dictation"
 import { resolveNavigationTarget } from "@/lib/navigation/routes"
+import { parseUserPrompt } from "@/lib/cofounder/prompt-scaffold"
 import type { CofounderConversationMessage } from "@/lib/cofounder/types"
 import type { CofounderScope } from "@/lib/cofounder/workspace-types"
 import { cn } from "@/lib/utils"
@@ -357,38 +359,50 @@ export function CofounderPanel() {
                 </p>
               </div>
             ) : (
-              messages.map((m) => (
-                <div key={m.id} className={cn("flex flex-col gap-2", m.role === "user" ? "items-end" : "items-start")}>
-                  {m.role === "assistant" ? (
-                    <div className="w-full">
-                      <p className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                        <Sparkles className="size-3 text-primary" aria-hidden />
-                        Co-founder
-                      </p>
-                      <CofounderMarkdown>{m.content}</CofounderMarkdown>
-                    </div>
-                  ) : (
-                    <div className="max-w-[88%] text-right">
-                      <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/70">
-                        You
-                      </p>
-                      <CofounderMarkdown variant="user">{m.content}</CofounderMarkdown>
-                    </div>
-                  )}
-                  {m.action ? (
-                    <div className="w-full max-w-[95%]">
-                      <CofounderActionCard
-                        message={m}
-                        onActionResolved={() => {
-                          // Reload after a mutation so the transcript reflects
-                          // the executed result cards (spec section 55).
-                          void loadConversation()
-                        }}
-                      />
-                    </div>
-                  ) : null}
-                </div>
-              ))
+              messages.map((m) => {
+                const parsed = m.role === "user" ? parseUserPrompt(m.content) : null
+                return (
+                  <div
+                    key={m.id}
+                    className={cn(
+                      "flex flex-col gap-2",
+                      m.role === "user" ? "items-end" : "items-start",
+                    )}
+                  >
+                    {m.role === "assistant" ? (
+                      <div className="w-full">
+                        <p className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                          <Sparkles className="size-3 text-primary" aria-hidden />
+                          Co-founder
+                        </p>
+                        <CofounderMarkdown>{m.content}</CofounderMarkdown>
+                      </div>
+                    ) : (
+                      <div className="flex max-w-[88%] flex-col items-end gap-1.5 text-right">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/70">
+                          You
+                        </p>
+                        {parsed?.context ? <PromptContextChip context={parsed.context} /> : null}
+                        <CofounderMarkdown variant="user">
+                          {parsed?.text ?? m.content}
+                        </CofounderMarkdown>
+                      </div>
+                    )}
+                    {m.action ? (
+                      <div className="w-full max-w-[95%]">
+                        <CofounderActionCard
+                          message={m}
+                          onActionResolved={() => {
+                            // Reload after a mutation so the transcript reflects
+                            // the executed result cards (spec section 55).
+                            void loadConversation()
+                          }}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                )
+              })
             )}
             {lastRun && worklogVisible && !error ? (
               <CofounderWorklog key={lastRun.id} steps={worklogSteps} active={sending} />

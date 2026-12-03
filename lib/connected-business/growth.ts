@@ -26,6 +26,35 @@ function segmentOf(href: string, projectId: string): string {
   return href.startsWith(prefix) ? href.slice(prefix.length) : ""
 }
 
+/**
+ * Project routes the objectives table uses, mapped to the operate screen that
+ * actually exists. An unmapped target returns "" — a priority card must never
+ * render a link to `/business/<id>/market`, which is not a page.
+ */
+const PRIORITY_ROUTES: Record<string, string> = {
+  market: "onboarding",
+  "market/seo": "seo-conversion-audit",
+  "market/studio": "growth/studio",
+  studio: "growth/studio",
+  finances: "money",
+  intelligence: "analytics",
+  collaborate: "plan",
+  plan: "plan",
+  ads: "onboarding",
+  campaigns: "onboarding",
+  applications: "applications",
+  onboarding: "onboarding",
+  settings: "settings",
+  money: "money",
+  analytics: "analytics",
+  "seo-conversion-audit": "seo-conversion-audit",
+}
+
+function priorityHref(base: ReturnType<typeof businessBase>, target: string): string {
+  const mapped = target ? PRIORITY_ROUTES[target] : undefined
+  return mapped ? base.segment(mapped) : ""
+}
+
 export function businessNextMoves(input: {
   project: MirrorProject
   userId: string
@@ -81,7 +110,7 @@ export function businessPriorities(input: { project: MirrorProject; businessId: 
     expectedOutcome: priority.expectedOutcome ?? "",
     priority: horizonOf(priority.priority),
     ataiSection: priority.ataiSection ?? "",
-    href: priority.route ? base.segment(segmentOf(priority.route, input.project.id)) : "",
+    href: priority.route ? priorityHref(base, segmentOf(priority.route, input.project.id)) : "",
     executableNow: priority.executableNow === true,
     needs: priority.needs,
   }))

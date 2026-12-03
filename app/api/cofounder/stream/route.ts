@@ -40,6 +40,13 @@ const BodySchema = z
     conversationId: z.string().min(1).max(80).optional(),
     message: z.string().min(1).max(8000),
     scope: ScopeSchema.optional(),
+    // A same-origin path only. It tells the model which screen the founder is
+    // on without trusting a client-supplied URL.
+    currentRoute: z
+      .string()
+      .max(200)
+      .regex(/^\/(?!\/)/)
+      .optional(),
   })
   .strip()
 
@@ -80,7 +87,7 @@ async function post(req: NextRequest) {
       history: resolvedScope.conversation.messages,
       ...(resolvedScope.activeProjectId ? { activeProjectId: resolvedScope.activeProjectId } : {}),
       ...(resolvedScope.activeBusinessId ? { activeBusinessId: resolvedScope.activeBusinessId } : {}),
-      currentRoute: "/cofounder",
+      currentRoute: body.data.currentRoute ?? "/cofounder",
       currentSurface: resolvedScope.currentSurface,
     })
 

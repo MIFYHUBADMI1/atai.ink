@@ -55,6 +55,27 @@ export async function getLatestCofounderConversation(userId: string): Promise<Co
 }
 
 /**
+ * The newest conversation that belongs to one project/business scope.
+ *
+ * The workspace's global "latest" query is the wrong answer for a surface that
+ * owns a scope: a founder who chatted on the build workspace would otherwise
+ * open the business plan page and find that transcript replayed there.
+ */
+export async function getLatestConversationForProject(
+  userId: string,
+  activeProjectId: string,
+): Promise<CofounderConversationDoc | null> {
+  const col = await cofounderConversationsCol()
+  const doc = await col
+    .find({ userId, activeProjectId })
+    .sort({ updatedAt: -1 })
+    .limit(1)
+    .next()
+  if (!doc) return null
+  return toDoc(doc)
+}
+
+/**
  * The chats this founder can reopen for one scope, newest first.
  *
  * A conversation with no turns is not history: the workspace creates a row
@@ -219,6 +240,32 @@ export async function appendCofounderMessages(
         : {}),
     },
   )
+}
+
+/**
+ * Update one stored message in place.
+ *
+ * `appendCofounderMessages` deliberately skips an id it already holds, so a
+ * resolution update pushed through it was silently dropped and a settled card
+ * came back as pending on reload. The positional operator keeps this a single
+ * atomic write and never grows the transcript.
+ */
+export async function updateCofounderMessage(
+  conversationId: string,
+  userId: string,
+  message: CofounderConversationMessage,
+): Promise<boolean> {
+  const col = await cofounderConversationsCol()
+  const set: Record<string, unknown> = {
+    "messages.$.content": message.content,
+    "messages.$.action": message.action ?? null,
+    updatedAt: Date.now(),
+  }
+  const result = await col.updateOne(
+    { id: conversationId, userId, "messages.id": message.id },
+    { $set: set },
+  )
+  return result.modifiedCount > 0
 }
 
 /** Build a conversation message record with the shared shape. */

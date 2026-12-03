@@ -27,11 +27,34 @@ const stored = {
 }
 
 describe("businessPriorities", () => {
-  it("re-addresses a stored priority onto the business surface", () => {
+  it("re-addresses a stored priority onto a business screen that exists", () => {
     const [priority] = businessPriorities({ project: project([stored]), businessId: "biz_1" })
 
     expect(priority?.priority).toBe("immediate")
-    expect(priority?.href).toBe("/business/biz_1/market")
+    expect(priority?.href).toBe("/business/biz_1/onboarding")
+  })
+
+  it("maps the SEO audit and money routes to the operate pages that render them", () => {
+    const [seo] = businessPriorities({
+      project: project([{ ...stored, route: "/project/p1/market/seo" }]),
+      businessId: "biz_1",
+    })
+    const [money] = businessPriorities({
+      project: project([{ ...stored, route: "/project/p1/finances" }]),
+      businessId: "biz_1",
+    })
+
+    expect(seo?.href).toBe("/business/biz_1/seo-conversion-audit")
+    expect(money?.href).toBe("/business/biz_1/money")
+  })
+
+  it("offers no link when the objective has no operate screen", () => {
+    const [priority] = businessPriorities({
+      project: project([{ ...stored, route: "/project/p1/competition" }]),
+      businessId: "biz_1",
+    })
+
+    expect(priority?.href).toBe("")
   })
 
   it("reads a priority written before the horizon existed as the neutral one", () => {

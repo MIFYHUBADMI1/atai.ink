@@ -74,6 +74,8 @@ const ACTION_LABELS: Array<[RegExp, string]> = [
   [/\/deploy(\?|$)/, "launching your site"],
   [/\/fork(\?|$)/, "the fork"],
   [/\/plan-chat(\?|$)/, "your co-founder's reply"],
+  [/\/cofounder\/stream(\?|$)/, "your co-founder's reply"],
+  [/\/api\/businesses\/[^/]+\/cofounder(\?|$)/, "your co-founder's reply"],
   [/\/auto-complete(\?|$)/, "the plan autocomplete"],
   [/\/analyze-plan(\?|$)/, "the plan analysis"],
   [/\/generate-visual(\?|$)/, "the visual mockup"],

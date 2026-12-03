@@ -10,6 +10,7 @@ vi.mock("@/lib/store/id", () => ({ cryptoId: () => "id" }))
 import {
   buildHistoryBlock,
   resolveCofounderConversation,
+  updateCofounderMessage,
   MAX_HISTORY_MESSAGES,
   MAX_HISTORY_CHARS,
 } from "./conversation"
@@ -165,5 +166,38 @@ describe("resolveCofounderConversation — scope normalization", () => {
     expect(conversation.id).not.toBe("cc_p1")
     expect(conversation.activeProjectId).toBe("p2")
     expect(rows).toHaveLength(2)
+  })
+})
+
+describe("updateCofounderMessage", () => {
+  it("updates a stored message in place instead of appending a duplicate", async () => {
+    const updateOne = vi.fn().mockResolvedValue({ modifiedCount: 1 })
+    vi.mocked(cofounderConversationsCol).mockResolvedValue({ updateOne } as never)
+
+    const ok = await updateCofounderMessage("cc_1", "u1", {
+      id: "m1",
+      role: "assistant",
+      content: "",
+      at: 1,
+      action: {
+        kind: "pending_action",
+        actionId: "pa_1",
+        toolName: "run_business_seo_audit",
+        risk: "CONFIRM",
+        description: "Run an SEO audit",
+        expiresAt: 10,
+        resolved: "executed",
+      },
+    })
+
+    expect(ok).toBe(true)
+    expect(updateOne).toHaveBeenCalledWith(
+      { id: "cc_1", userId: "u1", "messages.id": "m1" },
+      {
+        $set: expect.objectContaining({
+          "messages.$.action": expect.objectContaining({ resolved: "executed" }),
+        }),
+      },
+    )
   })
 })

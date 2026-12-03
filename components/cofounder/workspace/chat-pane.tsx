@@ -5,10 +5,12 @@ import { ArrowUp, History, Mic, SlidersHorizontal, Sparkles, Square } from "luci
 
 import { CofounderActionCard } from "@/components/cofounder/action-cards"
 import { CofounderMarkdown } from "@/components/cofounder/markdown"
+import { PromptContextChip } from "@/components/cofounder/prompt-context"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Textarea } from "@/components/ui/textarea"
 import { useVoiceDictation } from "@/lib/client/use-voice-dictation"
+import { parseUserPrompt } from "@/lib/cofounder/prompt-scaffold"
 import type { CofounderConversationMessage } from "@/lib/cofounder/types"
 import type {
   CofounderScope,
@@ -149,34 +151,38 @@ export function ChatPane({
               </p>
             </div>
           ) : (
-            messages.map((message) => (
-              <div
-                key={message.id}
-                className={cn("flex flex-col gap-1.5", message.role === "user" ? "items-end" : "items-start")}
-              >
-                {message.role === "assistant" ? (
-                  <div className="w-full min-w-0">
-                    <p className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                      <Sparkles className="size-3 text-primary" aria-hidden />
-                      {name}
-                    </p>
-                    <CofounderMarkdown>{message.content}</CofounderMarkdown>
-                  </div>
-                ) : (
-                  <div className="max-w-[88%] min-w-0 text-right">
-                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/70">
-                      You
-                    </p>
-                    <CofounderMarkdown variant="user">{message.content}</CofounderMarkdown>
-                  </div>
-                )}
-                {message.action ? (
-                  <div className="w-full max-w-[95%]">
-                    <CofounderActionCard message={message} onActionResolved={onActionResolved} />
-                  </div>
-                ) : null}
-              </div>
-            ))
+            messages.map((message) => {
+              const parsed = message.role === "user" ? parseUserPrompt(message.content) : null
+              return (
+                <div
+                  key={message.id}
+                  className={cn("flex flex-col gap-1.5", message.role === "user" ? "items-end" : "items-start")}
+                >
+                  {message.role === "assistant" ? (
+                    <div className="w-full min-w-0">
+                      <p className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                        <Sparkles className="size-3 text-primary" aria-hidden />
+                        {name}
+                      </p>
+                      <CofounderMarkdown>{message.content}</CofounderMarkdown>
+                    </div>
+                  ) : (
+                    <div className="flex max-w-[88%] min-w-0 flex-col items-end gap-1.5 text-right">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/70">
+                        You
+                      </p>
+                      {parsed?.context ? <PromptContextChip context={parsed.context} /> : null}
+                      <CofounderMarkdown variant="user">{parsed?.text ?? message.content}</CofounderMarkdown>
+                    </div>
+                  )}
+                  {message.action ? (
+                    <div className="w-full max-w-[95%]">
+                      <CofounderActionCard message={message} onActionResolved={onActionResolved} />
+                    </div>
+                  ) : null}
+                </div>
+              )
+            })
           )}
 
           {worklogVisible ? <LiveWorklog steps={steps} running={sending} onHide={onHideWorklog} /> : null}

@@ -20,6 +20,8 @@ export interface SendCofounderStreamArgs {
   message: string
   conversationId?: string
   scope: CofounderScope
+  /** The screen the founder is on, so the model's advice matches the page. */
+  currentRoute?: string
   signal?: AbortSignal
   onDelta: (text: string) => void
   onStep?: (step: CofounderWorklogStep) => void
@@ -33,6 +35,7 @@ export function sendCofounderStream(args: SendCofounderStreamArgs): Promise<Cofo
       ...(args.conversationId ? { conversationId: args.conversationId } : {}),
       message: args.message,
       scope: args.scope,
+      ...(args.currentRoute ? { currentRoute: args.currentRoute } : {}),
     },
     {
       onDelta: args.onDelta,

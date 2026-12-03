@@ -187,7 +187,7 @@ function ActionResultCard({ action }: { action: Extract<CofounderMessageAction, 
   )
 }
 
-function PendingActionCard({ action, onResolved }: { action: Extract<CofounderMessageAction, { kind: "pending_action" }>; onResolved?: () => void }) {
+function PendingActionCard({ action, onResolved }: { action: Extract<CofounderMessageAction, { kind: "pending_action" }>; onResolved?: (resolution: "approved" | "rejected") => void }) {
   const [confirmText, setConfirmText] = useState("")
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null)
   // A card can arrive already resolved (persisted by the approval endpoint) —
@@ -209,10 +209,10 @@ function PendingActionCard({ action, onResolved }: { action: Extract<CofounderMe
       const res = await decideCofounderAction(action.actionId, decision, needsWord ? confirmText : undefined)
       if (decision === "approve" && res.status === "executed" && res.result) {
         setResolved("approved")
-        onResolved?.()
+        onResolved?.("approved")
       } else {
         setResolved(decision === "approve" ? "approved" : "rejected")
-        onResolved?.()
+        onResolved?.(decision === "approve" ? "approved" : "rejected")
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "That didn't work.")
@@ -295,10 +295,10 @@ function PendingActionCard({ action, onResolved }: { action: Extract<CofounderMe
           onClick={() => decide("approve")}
         >
           {busy === "approve" ? <Loader2 className="size-3.5 animate-spin" /> : null}
-          Confirm
+          Approve
         </Button>
         <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => decide("reject")}>
-          Cancel
+          Reject
         </Button>
         {isHardConfirm ? (
           <span className="ml-auto flex items-center gap-1 text-[11px] text-amber-600">
@@ -310,7 +310,7 @@ function PendingActionCard({ action, onResolved }: { action: Extract<CofounderMe
   )
 }
 
-export function CofounderActionCard({ message, onActionResolved }: { message: CofounderConversationMessage; onActionResolved?: () => void }) {
+export function CofounderActionCard({ message, onActionResolved }: { message: CofounderConversationMessage; onActionResolved?: (resolution: "approved" | "rejected") => void }) {
   if (!message.action) return null
   switch (message.action.kind) {
     case "pending_action":
