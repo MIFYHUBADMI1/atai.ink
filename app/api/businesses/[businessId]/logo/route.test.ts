@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const { requireUser, requireWorkspace, readImageFile, uploadImageToImageKit, setBusinessLogo, clearBusinessLogo, release } =
+const { requireUser, requireWorkspace, requireBusinessAccess, readImageFile, uploadImageToImageKit, setBusinessLogo, release, usageInsert } =
   vi.hoisted(() => ({
     requireUser: vi.fn(),
     requireWorkspace: vi.fn(),
+    requireBusinessAccess: vi.fn(),
     readImageFile: vi.fn(),
     uploadImageToImageKit: vi.fn(),
     setBusinessLogo: vi.fn(),
-    clearBusinessLogo: vi.fn(),
     release: vi.fn(async () => {}),
+    usageInsert: vi.fn(async () => {}),
   }))
 
 vi.mock("@/lib/auth/session", () => ({ requireUser }))
@@ -16,7 +17,9 @@ vi.mock("@/lib/business/http", () => ({
   requireWorkspace,
   actorOf: (user: { id: string }) => ({ kind: "user", id: user.id }),
 }))
-vi.mock("@/lib/business/service", () => ({ setBusinessLogo, clearBusinessLogo }))
+vi.mock("@/lib/business/access", () => ({ requireBusinessAccess }))
+vi.mock("@/lib/business/service", () => ({ setBusinessLogo }))
+vi.mock("@/lib/db/collections", () => ({ providerUsageCol: vi.fn(async () => ({ insertOne: usageInsert })) }))
 vi.mock("@/lib/imagekit/validate-image", () => ({ readImageFile }))
 vi.mock("@/lib/imagekit/upload", () => ({ uploadImageToImageKit }))
 vi.mock("@/lib/auth/rate-limit", () => ({ checkRateLimit: vi.fn(async () => {}) }))
@@ -30,6 +33,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   requireUser.mockResolvedValue({ id: "member" })
   requireWorkspace.mockResolvedValue({ enabled: true })
+  requireBusinessAccess.mockResolvedValue({ role: "owner", business: { id: "biz_1" } })
   readImageFile.mockResolvedValue({
     name: "mark.png",
     type: "image/png",
@@ -42,8 +46,7 @@ beforeEach(() => {
     width: 256,
     height: 256,
   })
-  setBusinessLogo.mockResolvedValue({ id: "biz_1", name: "Acme" })
-  clearBusinessLogo.mockResolvedValue({ id: "biz_1", name: "Acme" })
+  setBusinessLogo.mockResolvedValue({ id: "biz_1", name: "Acme", logoUrl: "https://ik.imagekit.io/test/logo.png" })
 })
 
 describe("business logo route", () => {
@@ -55,19 +58,15 @@ describe("business logo route", () => {
       expect.objectContaining({
         fileName: "mark.png",
         mimeType: "image/png",
-        folder: "/Atai/businesses/biz_1/logo",
+        folder: "/Atai/businesses/biz_1",
       }),
     )
     expect(setBusinessLogo).toHaveBeenCalledWith({
       businessId: "biz_1",
       actor: { kind: "user", id: "member" },
-      logo: expect.objectContaining({
-        url: "https://ik.imagekit.io/test/Atai/businesses/biz_1/logo/mark.png",
-        mimeType: "image/png",
-        size: 3,
-      }),
+      logoUrl: "https://ik.imagekit.io/test/Atai/businesses/biz_1/logo/mark.png",
     })
-    expect((await response.json()).data.business.id).toBe("biz_1")
+    expect((await response.json()).data.logoUrl).toBe("https://ik.imagekit.io/test/logo.png")
   })
 
   it("releases the image lease after a successful upload", async () => {
@@ -79,9 +78,10 @@ describe("business logo route", () => {
     const response = await logo.DELETE(new Request("http://localhost", { method: "DELETE" }), params)
 
     expect(response.status).toBe(200)
-    expect(clearBusinessLogo).toHaveBeenCalledWith({
+    expect(setBusinessLogo).toHaveBeenCalledWith({
       businessId: "biz_1",
       actor: { kind: "user", id: "member" },
+      logoUrl: null,
     })
   })
 

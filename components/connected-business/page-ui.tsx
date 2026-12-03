@@ -41,12 +41,14 @@ export function PageHero({
   eyebrow,
   title,
   description,
+  leading,
   meta,
   actions,
 }: {
   eyebrow: string
   title: string
   description?: ReactNode
+  leading?: ReactNode
   meta?: ReactNode
   actions?: ReactNode
 }) {
@@ -57,6 +59,7 @@ export function PageHero({
         className="pointer-events-none absolute -top-24 -right-16 size-64 rounded-full bg-primary/10 blur-3xl"
       />
       <div className="relative flex flex-col gap-4">
+        {leading ? <div className="flex items-center gap-3">{leading}</div> : null}
         <div className="flex flex-col gap-2">
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-primary">{eyebrow}</p>
           <h1 className="max-w-3xl break-words text-2xl font-semibold tracking-tight text-balance sm:text-3xl lg:text-4xl">

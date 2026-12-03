@@ -11,11 +11,11 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { StateBadge } from "@/components/state-badge"
+import { BusinessLogo } from "@/components/connected-business/business-logo"
+import { DeleteConnectedBusinessDialog } from "@/components/connected-business/delete-business-dialog"
 import { ProjectThumbnail } from "@/components/project-thumbnail"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { deleteJson, postJson, useSession } from "@/lib/client/api"
+import { deleteJson } from "@/lib/client/api"
 import { selectOrphanedBuilds } from "@/lib/projects/build-recovery"
 import { cn } from "@/lib/utils"
 import type { BusinessStatus } from "@/lib/types/business"
@@ -178,134 +178,6 @@ function DeleteDialog({
 
 // ─── Connected business delete dialog ─────────────────────────────────────────
 
-function DeleteConnectedBusinessDialog({
-  business,
-  open,
-  onOpenChange,
-  onDeleted,
-}: {
-  business: ConnectedBusinessItem | null
-  open: boolean
-  onOpenChange: (v: boolean) => void
-  onDeleted: () => void
-}) {
-  const { session } = useSession()
-  const isPasswordUser = session?.user?.authProvider === "password"
-  const [email, setEmail] = useState("")
-  const [password, setPassword] = useState("")
-  const [deleting, setDeleting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (open) return
-    setEmail("")
-    setPassword("")
-    setError(null)
-    setDeleting(false)
-  }, [open])
-
-  if (!business) return null
-
-  const emailMatches =
-    email.trim().toLowerCase() === (session?.user?.email ?? "").toLowerCase()
-  const canDelete = !deleting && emailMatches && (!isPasswordUser || password.length > 0)
-
-  async function handleDelete() {
-    if (!business) return
-    setDeleting(true)
-    setError(null)
-    try {
-      await postJson(`/api/businesses/${business.id}/delete`, {
-        confirmEmail: email.trim(),
-        ...(isPasswordUser ? { currentPassword: password } : {}),
-      })
-      toast.success("Business deleted")
-      onOpenChange(false)
-      onDeleted()
-    } catch (e) {
-      setError((e as Error).message || "Failed to delete business")
-      setDeleting(false)
-    }
-  }
-
-  return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="max-h-[min(90vh,44rem)] overflow-y-auto">
-        <AlertDialogHeader>
-          <AlertDialogTitle>Permanently delete {business.name}?</AlertDialogTitle>
-          <AlertDialogDescription className="block space-y-2">
-            <span className="block">
-              This permanently removes the connected business, its applications, its people and its workspace
-              records. Atai also releases its ownership claim on the website, so another Atai account can connect
-              it. Runtime keys are revoked.
-            </span>
-            <span className="block">
-              Anything running outside Atai — hosting, DNS, your domain registrar, third-party subscriptions — is
-              not cancelled or removed. Billing, refund and audit records are retained. This cannot be undone.
-            </span>
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="delete-business-email" className="text-sm font-medium">
-              Confirm with your account email
-            </Label>
-            <Input
-              id="delete-business-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={session?.user?.email ?? "you@example.com"}
-              autoComplete="email"
-              disabled={deleting}
-            />
-          </div>
-
-          {isPasswordUser ? (
-            <div className="space-y-2">
-              <Label htmlFor="delete-business-password" className="text-sm font-medium">
-                Confirm with your current password
-              </Label>
-              <Input
-                id="delete-business-password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter current password"
-                autoComplete="current-password"
-                disabled={deleting}
-              />
-            </div>
-          ) : (
-            <p className="text-xs leading-5 text-muted-foreground">
-              Your account signs in with {session?.user?.authProvider === "github" ? "GitHub" : "Google"}, so typing
-              your account email is the confirmation.
-            </p>
-          )}
-
-          {error ? (
-            <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-              {error}
-            </p>
-          ) : null}
-        </div>
-
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-          <Button
-            variant="destructive"
-            onClick={() => void handleDelete()}
-            disabled={!canDelete}
-          >
-            {deleting ? <Loader2 className="size-3.5 animate-spin" /> : "Delete permanently"}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  )
-}
-
 // ─── Portfolio overview cards ─────────────────────────────────────────────────
 
 function PortfolioOverview({
@@ -445,9 +317,13 @@ function BusinessCard({
         <div className={hasThumbnail ? "flex flex-1 flex-col gap-3 p-4" : "flex flex-1 flex-col gap-4 p-5"}>
           {!hasThumbnail && (
             <div className="flex items-center justify-between">
-              <div className="flex size-9 items-center justify-center rounded-xl bg-primary/10">
-                <ModeIcon mode={itemMode(item)} className="size-4 text-primary" />
-              </div>
+              {isConnectedBusinessItem(item) && item.logoUrl ? (
+                <BusinessLogo name={item.name} logoUrl={item.logoUrl} className="size-9 rounded-xl ring-1 ring-border" />
+              ) : (
+                <div className="flex size-9 items-center justify-center rounded-xl bg-primary/10">
+                  <ModeIcon mode={itemMode(item)} className="size-4 text-primary" />
+                </div>
+              )}
               {badge}
             </div>
           )}
@@ -457,6 +333,9 @@ function BusinessCard({
             <p className="mt-0.5 font-mono text-[10px] text-muted-foreground/70 uppercase tracking-widest">
               {itemLabel(item)}
             </p>
+            {isConnectedBusinessItem(item) && item.description ? (
+              <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">{item.description}</p>
+            ) : null}
             {recovering ? <RecoveringNote className="mt-1.5" /> : null}
           </div>
 
@@ -528,9 +407,13 @@ function BusinessRow({
 
   return (
     <div className="group relative flex items-center gap-4 rounded-xl border border-border bg-card px-5 py-4 transition-all hover:border-primary/30 hover:shadow-sm">
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10">
-        <ModeIcon mode={itemMode(item)} className="size-4 text-primary" />
-      </div>
+      {isConnectedBusinessItem(item) && item.logoUrl ? (
+        <BusinessLogo name={item.name} logoUrl={item.logoUrl} className="size-9 rounded-xl ring-1 ring-border" />
+      ) : (
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+          <ModeIcon mode={itemMode(item)} className="size-4 text-primary" />
+        </div>
+      )}
 
       <div className="min-w-0 flex-1">
         <Link href={href} className="group/link">
@@ -541,6 +424,9 @@ function BusinessRow({
             {itemLabel(item)}
             {isPlanReady && <span className="ml-2 text-primary">· Plan ready</span>}
           </p>
+          {isConnectedBusinessItem(item) && item.description ? (
+            <p className="mt-0.5 truncate text-xs text-muted-foreground">{item.description}</p>
+          ) : null}
           {recovering ? <RecoveringNote className="mt-1.5 normal-case tracking-normal" /> : null}
         </Link>
       </div>

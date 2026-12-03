@@ -128,7 +128,9 @@ describe("service-boundary authorization", () => {
       "listMembers",
       "resolveMember",
       "getBusiness",
-      "renameBusiness",
+      "updateBusinessProfile",
+      "setBusinessLogo",
+      "updateBusinessNotificationPreferences",
       "archiveBusiness",
       "deleteBusiness",
     ]

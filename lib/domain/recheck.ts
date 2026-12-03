@@ -10,6 +10,7 @@
  */
 import { businessDomainsCol } from "@/lib/db/collections"
 import { logger } from "@/lib/logging/logger"
+import { notifyBusinessConnectionFailure } from "@/lib/notifications/business-security"
 import { refreshConnectionStatus } from "@/lib/connected-business/service"
 import { verifyDomainOwnership } from "@/lib/domain/service"
 import type { BusinessDomainDoc } from "@/lib/types/business-intake"
@@ -21,6 +22,8 @@ export const RECHECK_MIN_INTERVAL_MS = 20 * 60 * 60 * 1000
 export const RECHECK_BATCH_SIZE = 25
 /** Stop starting new checks well inside the route's function budget. */
 const RECHECK_TIME_BUDGET_MS = 240_000
+/** One connection notice per domain per week, at most. */
+const CONNECTION_NOTICE_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000
 
 export type RecheckReport = {
   scanned: number
@@ -97,6 +100,26 @@ export async function recheckVerifiedDomains(input: {
         else report.stillVerified += 1
       } else if (status === "expired" || status === "revoked") {
         report.expired += 1
+      }
+
+      const startedFailing = status === "verified" && outcome.doc.needsAttention && !doc.needsAttention
+      const ended = status === "expired" || status === "revoked"
+      const noticeDue =
+        !doc.connectionNoticeAt || now - doc.connectionNoticeAt >= CONNECTION_NOTICE_INTERVAL_MS
+      if (doc.businessId && (startedFailing || ended) && noticeDue) {
+        const result = await notifyBusinessConnectionFailure({
+          businessId: doc.businessId,
+          hostname: doc.hostname,
+          reason: ended
+            ? `Ownership could not be re-confirmed after ${outcome.doc.failedChecks ?? 0} checks, so the claim expired.`
+            : "The verification tag or file was not found on a re-check. Ownership still stands for now.",
+        })
+        if (result === "sent") {
+          await col.updateOne({ id: doc.id }, { $set: { connectionNoticeAt: now } })
+        }
+      }
+      if (status === "verified" && !outcome.doc.needsAttention && doc.connectionNoticeAt) {
+        await col.updateOne({ id: doc.id }, { $unset: { connectionNoticeAt: "" } })
       }
       // The sweep is the only writer that can change a verified domain's status
       // without the founder on the page, so the cached connection must follow.

@@ -56,6 +56,18 @@ async function post(req: Request, context: { params: Promise<{ businessId: strin
       history: conversation.messages,
       activeProjectId: anchor.projectId,
       activeBusinessId: businessId,
+      ...(anchor.business.description?.trim() || anchor.business.industry?.trim()
+        ? {
+            businessProfile: {
+              ...(anchor.business.description?.trim()
+                ? { description: anchor.business.description.trim().slice(0, 280) }
+                : {}),
+              ...(anchor.business.industry?.trim()
+                ? { industry: anchor.business.industry.trim().slice(0, 60) }
+                : {}),
+            },
+          }
+        : {}),
       currentRoute: `/business/${businessId}/plan`,
       currentSurface: "business",
     })

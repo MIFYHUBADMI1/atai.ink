@@ -71,6 +71,9 @@ export default async function ProjectsPage() {
     name: business.name,
     status: business.status,
     updatedAt: business.updatedAt,
+    ...(business.logoUrl ? { logoUrl: business.logoUrl } : {}),
+    ...(business.description ? { description: business.description } : {}),
+    ...(business.industry ? { industry: business.industry } : {}),
   }))
 
   // Build a map of project finances for quick lookup

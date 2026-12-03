@@ -23,6 +23,7 @@ import {
 
 import { AccountMenu } from "@/components/account-menu"
 import { BusinessBillingCard } from "@/components/connected-business/business-billing-card"
+import { BusinessLogo } from "@/components/connected-business/business-logo"
 import { BusinessDataProvider } from "@/components/connected-business/business-data-provider"
 import { BusinessCheckoutReturn } from "@/components/connected-business/business-checkout-return"
 import { BrandLogo } from "@/components/brand-logo"
@@ -78,11 +79,6 @@ const STATUS_CLASS: Record<BusinessStatus, string> = {
   archived: "bg-muted text-muted-foreground",
 }
 
-function initialOf(name: string): string {
-  const letter = name.trim().charAt(0)
-  return letter ? letter.toUpperCase() : "B"
-}
-
 function isActivePath(pathname: string, root: string, href: string): boolean {
   if (href === "") return pathname === root
   const target = `${root}${href}`
@@ -119,19 +115,11 @@ function BusinessSidebarBody({
         <div className="rounded-xl border border-border bg-background p-3">
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Connected business</p>
           <div className="mt-2 flex min-w-0 items-center gap-2.5">
-            {businessLogoUrl ? (
-              <img
-                src={businessLogoUrl}
-                alt={`${businessName} logo`}
-                loading="lazy"
-                decoding="async"
-                className="size-9 shrink-0 rounded-xl border border-border bg-card object-contain"
-              />
-            ) : (
-              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-primary to-primary/60 text-sm font-semibold text-primary-foreground">
-                {initialOf(businessName)}
-              </span>
-            )}
+            <BusinessLogo
+              name={businessName}
+              logoUrl={businessLogoUrl}
+              className="size-9 rounded-xl ring-1 ring-border"
+            />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold tracking-tight">{businessName}</p>
               <span
@@ -298,15 +286,11 @@ export function BusinessShell({
                   <Menu className="size-4" />
                 </button>
 
-                {businessLogoUrl ? (
-                  <img
-                    src={businessLogoUrl}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    className="size-8 shrink-0 rounded-lg border border-border bg-card object-contain"
-                  />
-                ) : null}
+                <BusinessLogo
+                  name={businessName}
+                  logoUrl={businessLogoUrl}
+                  className="size-8 rounded-lg ring-1 ring-border"
+                />
 
                 <div className="min-w-0">
                   <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Atai</p>

@@ -315,6 +315,8 @@ export interface BusinessDomainDoc {
   claimReminderSentAt?: number
   /** Set when the founder was told an unverified claim was released. */
   claimExpiryNoticeSentAt?: number
+  /** Set when a business was emailed that this claim stopped verifying. */
+  connectionNoticeAt?: number
   /** True only when the release came from the expiry window (not from the
    * founder deleting the business or releasing the domain) — the notice sweep
    * keys on it so nobody is emailed about a release they performed. */

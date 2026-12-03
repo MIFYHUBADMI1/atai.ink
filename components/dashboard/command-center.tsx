@@ -13,6 +13,7 @@ import {
   MessageSquare,
   Sparkles,
 } from "lucide-react"
+import { BusinessLogo } from "@/components/connected-business/business-logo"
 import { FirstMission } from "@/components/onboarding/first-mission"
 import { ActivationEmpty } from "@/components/onboarding/activation-empty"
 import { ProjectThumbnail } from "@/components/project-thumbnail"
@@ -277,9 +278,16 @@ export function ConnectedBusinessesCard() {
                 className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-4 py-3 transition-colors hover:border-primary/30 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="flex min-w-0 items-center gap-2.5">
-                  <Building2 className="size-4 shrink-0 text-primary" />
+                  {business.logoUrl ? (
+                    <BusinessLogo name={business.name} logoUrl={business.logoUrl} className="size-4 rounded-md" />
+                  ) : (
+                    <Building2 className="size-4 shrink-0 text-primary" />
+                  )}
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium">{business.name}</span>
+                    {business.description ? (
+                      <span className="block truncate text-xs text-muted-foreground">{business.description}</span>
+                    ) : null}
                     <span className="block truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                       {BUSINESS_STATUS_LABEL[business.status] ?? business.status}
                     </span>

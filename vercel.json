@@ -36,6 +36,14 @@
     {
       "path": "/api/admin/builders/status-sweep",
       "schedule": "15 8 * * *"
+    },
+    {
+      "path": "/api/admin/notifications/weekly-summary",
+      "schedule": "30 8 * * 1"
+    },
+    {
+      "path": "/api/admin/notifications/low-credits",
+      "schedule": "45 8 * * *"
     }
   ]
 }

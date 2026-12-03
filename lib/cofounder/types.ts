@@ -50,6 +50,12 @@ export interface CofounderBuildSummary {
   developmentUrl?: string
 }
 
+/** Founder-written business identity, kept separate from the site assessment. */
+export interface CofounderBusinessProfile {
+  description?: string
+  industry?: string
+}
+
 /** Bounded digest of an existing-business intake for the system prompt block.
  * Never carries verification tokens or full crawl output — the READ tool
  * serves the full assessment on demand. */

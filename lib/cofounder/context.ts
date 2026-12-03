@@ -10,6 +10,7 @@ import { listProjectDomains } from "@/lib/domain/service"
 import { CONNECTION_STATUS_LABEL, businessConnectionStatus } from "@/lib/connected-business/status"
 import type {
   CofounderBuildSummary,
+  CofounderBusinessProfile,
   CofounderCreditCosts,
   CofounderEventSummary,
   CofounderExistingBusinessBrief,
@@ -172,6 +173,7 @@ export async function buildActiveProjectBrief(
     includePlanBrief?: boolean
     includeAnalytics?: boolean
     includeBusinessAssessment?: boolean
+    businessProfile?: CofounderBusinessProfile
   } = {},
 ): Promise<{
   id: string
@@ -193,6 +195,8 @@ export async function buildActiveProjectBrief(
   analyticsConsentEnabled?: boolean
   /** Present only for businesses that joined with an existing business. */
   existingBusiness?: CofounderExistingBusinessBrief
+  /** Founder-written identity from Settings, not the site assessment. */
+  businessProfile?: CofounderBusinessProfile
   /** Headline numbers from the latest SEO & conversion audit, so the co-founder
    * has content to work with and can hand deep SEO work to the specialist. */
   seo?: {
@@ -241,6 +245,7 @@ export async function buildActiveProjectBrief(
       mode: project.mode,
       state: project.state,
       ...(existingBusiness ? { existingBusiness } : {}),
+      ...(options.businessProfile ? { businessProfile: options.businessProfile } : {}),
       ...(seo ? { seo } : {}),
     }
   }

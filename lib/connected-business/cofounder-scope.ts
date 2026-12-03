@@ -9,7 +9,7 @@ import { resolveBusinessConversation } from "./cofounder"
 import {
   resolveCofounderConversation,
 } from "@/lib/cofounder/conversation"
-import type { CofounderConversationDoc } from "@/lib/cofounder/types"
+import type { CofounderBusinessProfile, CofounderConversationDoc } from "@/lib/cofounder/types"
 import type { CofounderScope } from "@/lib/cofounder/workspace-types"
 
 /**
@@ -29,6 +29,7 @@ export interface ResolvedCofounderScope {
   scope: CofounderScope
   activeProjectId?: string
   activeBusinessId?: string
+  businessProfile?: CofounderBusinessProfile
   currentSurface: "build" | "business"
   conversation: CofounderConversationDoc
 }
@@ -37,6 +38,7 @@ export interface CofounderScopeAccess {
   scope: CofounderScope
   activeProjectId?: string
   activeBusinessId?: string
+  businessProfile?: CofounderBusinessProfile
   currentSurface: "build" | "business"
 }
 
@@ -66,6 +68,7 @@ export async function resolveCofounderScopeAccess(
       scope,
       activeProjectId: anchor.projectId,
       activeBusinessId: scope.id,
+      businessProfile: businessProfileOf(anchor.business),
       currentSurface: "business",
     }
   }
@@ -79,6 +82,16 @@ export async function resolveCofounderScopeAccess(
   }
 
   return { scope: { kind: "none" }, currentSurface: "build" }
+}
+
+function businessProfileOf(business: { description?: string; industry?: string }): CofounderBusinessProfile | undefined {
+  const description = business.description?.trim()
+  const industry = business.industry?.trim()
+  if (!description && !industry) return undefined
+  return {
+    ...(description ? { description: description.slice(0, 280) } : {}),
+    ...(industry ? { industry: industry.slice(0, 60) } : {}),
+  }
 }
 
 export async function resolveCofounderScope(

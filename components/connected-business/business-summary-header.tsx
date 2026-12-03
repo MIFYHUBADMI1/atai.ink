@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { BadgeCheck, CheckCircle2, Globe, KeyRound, MessagesSquare, PlugZap, ScanText, Sparkles, ShieldQuestion } from "lucide-react"
 
+import { BusinessLogo } from "@/components/connected-business/business-logo"
 import { Chip, PageHero } from "@/components/connected-business/page-ui"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
@@ -17,6 +18,8 @@ export function BusinessSummaryHeader({
   eyebrow = "Connected business",
   title,
   description,
+  logoUrl,
+  industry,
   hostname,
   domainVerified,
   connected,
@@ -31,6 +34,8 @@ export function BusinessSummaryHeader({
   eyebrow?: string
   title: string
   description?: React.ReactNode
+  logoUrl?: string | null
+  industry?: string | null
   hostname?: string | null
   domainVerified: boolean
   connected: boolean
@@ -49,8 +54,10 @@ export function BusinessSummaryHeader({
       eyebrow={eyebrow}
       title={title}
       description={description}
+      leading={<BusinessLogo name={title} logoUrl={logoUrl} className="size-12 rounded-2xl" />}
       meta={
         <>
+          {industry ? <Chip tone="primary">{industry}</Chip> : null}
           {displayHost ? (
             <Chip tone="primary">
               <Globe className="size-3" aria-hidden />

@@ -61,12 +61,14 @@ export default async function BusinessOverviewPage({
   return (
     <div className="flex flex-col gap-6">
       <BusinessSummaryHeader
-        title={view.displayName || business.name}
+        title={business.name}
         description={
           setupComplete
             ? "All three steps are done. Your co-founder can see this business now — ask it anything, or open the read behind its advice."
             : `${doneCount} of ${steps.length} steps done. Finish this one and the next opens on its own.`
         }
+        logoUrl={business.logoUrl}
+        industry={business.industry}
         hostname={hostname}
         domainVerified={view.domain.verified}
         connected={view.connection.status === "verified"}

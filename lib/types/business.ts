@@ -52,27 +52,19 @@ export interface ApplicationConnection {
   revokedAt?: number
 }
 
-/** The founder-owned mark shown in the workspace and settings. */
-export interface BusinessLogo {
-  url: string
-  fileId?: string
-  filePath?: string
-  width?: number
-  height?: number
-  mimeType?: string
-  size?: number
-  updatedAt: number
-  updatedBy?: string
-}
-
+/** A connected business. */
 export interface BusinessDoc {
   _id?: ObjectId
   id: string
   /** Lookup and billing only. Authorisation always goes through business_members. */
   ownerId: string
   name: string
-  /** Optional founder-uploaded mark. Absent means the initial is used. */
-  logo?: BusinessLogo
+  /** ImageKit URL only. Provider file ids stay in provider usage, never here. */
+  logoUrl?: string
+  /** A short tagline the founder writes in Settings. */
+  description?: string
+  /** Free text, not an enum: a fixed taxonomy would need its own admin surface. */
+  industry?: string
   suggestedName?: string
   suggestedNameSource?: SuggestedNameSource
   status: BusinessStatus
@@ -153,6 +145,40 @@ export interface BusinessMemberDoc {
   migration?: MigrationStamp
   createdAt: number
   updatedAt: number
+}
+
+export const BUSINESS_NOTIFICATION_KINDS = [
+  "weeklySummary",
+  "lowCredits",
+  "connectionFailures",
+  "security",
+] as const
+export type BusinessNotificationKind = (typeof BUSINESS_NOTIFICATION_KINDS)[number]
+
+export interface BusinessNotificationPreferences {
+  weeklySummary: boolean
+  lowCredits: boolean
+  connectionFailures: boolean
+  security: boolean
+}
+
+export interface BusinessNotificationPreferencesDoc extends BusinessNotificationPreferences {
+  _id?: ObjectId
+  id: string
+  businessId: string
+  createdAt: number
+  updatedAt: number
+  updatedBy?: string
+}
+
+/** One claimed delivery, so a retried sweep cannot send the same email twice. */
+export interface BusinessNotificationDeliveryDoc {
+  _id?: ObjectId
+  id: string
+  key: string
+  businessId: string
+  createdAt: number
+  expiresAt: number
 }
 
 export const BUSINESS_SCHEMA_VERSION = 1

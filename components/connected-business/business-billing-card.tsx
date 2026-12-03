@@ -19,19 +19,14 @@ import {
 } from "@/components/ui/dialog"
 import { jsonFetcher, useSession } from "@/lib/client/api"
 import { CREDIT_UNIT_NAME, formatUSD, type PermanentCreditPack, type SubscriptionPlan } from "@/lib/billing/config"
+import { billingModeFor, LOW_CREDITS_THRESHOLD, type BusinessBillingMode } from "@/lib/billing/low-credits"
 import { cn } from "@/lib/utils"
 
 /** Below this the rail asks for a top-up or an upgrade instead of a quiet
  *  "add credits" prompt. Keep it a named threshold so the copy and test agree. */
-export const LOW_CREDITS_THRESHOLD = 130_000
-
-export type BusinessBillingMode = "upgrade" | "add_credits" | "low_credits"
+export { LOW_CREDITS_THRESHOLD, billingModeFor } from "@/lib/billing/low-credits"
+export type { BusinessBillingMode } from "@/lib/billing/low-credits"
 export type BusinessBillingTab = "plans" | "packs"
-
-export function billingModeFor({ hasPaidPlan, available }: { hasPaidPlan: boolean; available: number }): BusinessBillingMode {
-  if (!hasPaidPlan) return "upgrade"
-  return available > LOW_CREDITS_THRESHOLD ? "add_credits" : "low_credits"
-}
 
 interface BillingOverview {
   balance: { total: number; subscription: number; permanent: number }

@@ -87,6 +87,7 @@ async function post(req: NextRequest) {
       history: resolvedScope.conversation.messages,
       ...(resolvedScope.activeProjectId ? { activeProjectId: resolvedScope.activeProjectId } : {}),
       ...(resolvedScope.activeBusinessId ? { activeBusinessId: resolvedScope.activeBusinessId } : {}),
+      ...(resolvedScope.businessProfile ? { businessProfile: resolvedScope.businessProfile } : {}),
       currentRoute: body.data.currentRoute ?? "/cofounder",
       currentSurface: resolvedScope.currentSurface,
     })

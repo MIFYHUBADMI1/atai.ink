@@ -24,6 +24,7 @@ import { cryptoId, store } from "@/lib/store/store"
 import { generateToken } from "@/lib/auth/crypto"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { logger } from "@/lib/logging/logger"
+import { notifyBusinessSecurityEvent } from "@/lib/notifications/business-security"
 import { decryptDomainToken, encryptDomainToken } from "@/lib/domain/token-cipher"
 import {
   DomainInputError,
@@ -870,7 +871,11 @@ export async function verifyDomainOwnership(input: {
     }
     await col.updateOne(
       { id: doc.id },
-      { $set: { status: "verified", verifiedAt: now, verifiedMethod: method, lastFailure: null, failedChecks: 0, lastCheckedAt: now, updatedAt: now }, $push: historyPush("verified", `${method} verified`) },
+      {
+        $set: { status: "verified", verifiedAt: now, verifiedMethod: method, lastFailure: null, failedChecks: 0, lastCheckedAt: now, updatedAt: now },
+        ...(doc.connectionNoticeAt ? { $unset: { connectionNoticeAt: "" } } : {}),
+        $push: historyPush("verified", `${method} verified`),
+      },
     )
     if (doc.needsAttention || doc.lastFailure) {
       await notifyOwner(input.projectId, `Ownership of ${doc.hostname} is confirmed again.`, "info")
@@ -963,7 +968,14 @@ function historyPush(status: BusinessDomainStatus, detail: string) {
  * released record keeps its `releasedAt` so the hostname becomes available
  * while the audit trail survives. Verification never transfers silently.
  */
-export async function releaseDomain(input: { userId: string; projectId: string; domainId: string; reason?: string }): Promise<BusinessDomainDoc> {
+export async function releaseDomain(input: {
+  userId: string
+  projectId: string
+  domainId: string
+  reason?: string
+  /** The signed-in member; absent means the owning account performed it. */
+  actorId?: string
+}): Promise<BusinessDomainDoc> {
   const doc = await getOwnedDomain(input)
   const col = await businessDomainsCol()
   const now = Date.now()
@@ -987,6 +999,13 @@ export async function releaseDomain(input: { userId: string; projectId: string; 
     },
   )
   logger.info("domain.release", "claim released", { domainId: doc.id, hostname: doc.hostname })
+  if (doc.businessId) {
+    await notifyBusinessSecurityEvent({
+      businessId: doc.businessId,
+      actorId: input.actorId ?? input.userId,
+      detail: `The domain claim for ${doc.hostname} was released.`,
+    })
+  }
   // Releasing the last verified domain must drop a cached "connected" status.
   try {
     const { refreshConnectionStatus } = await import("@/lib/connected-business/service")

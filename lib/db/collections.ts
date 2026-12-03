@@ -1,6 +1,13 @@
 import { getDb } from "@/lib/db/mongodb"
 import type { UserDoc, SessionDoc, VerificationTokenDoc, RateLimitDoc, ProjectAssetDoc, ProjectAttachmentDoc, ProviderUsageDoc, TopUpDoc, PublishEventDoc, ReferralDoc, DocFeedbackDoc, WebhookEventDoc, PlanningRunDoc, ProjectLikeDoc, UserFollowDoc, ProjectForkDoc, ProjectGitHubDoc, SeoAuditDoc, ContentItemDoc, BrandProfileDoc, GrowthTaskDoc, GrowthTaskHistoryDoc, CampaignDoc, CampaignHistoryDoc, AnalyticsEventDoc, BillingResourceLockDoc, BillingResourceHoldDoc } from "@/lib/types/db"
-import type { BusinessDoc, BusinessMemberDoc, BusinessRolloutDoc, ConnectedApplicationDoc } from "@/lib/types/business"
+import type {
+  BusinessDoc,
+  BusinessMemberDoc,
+  BusinessNotificationDeliveryDoc,
+  BusinessNotificationPreferencesDoc,
+  BusinessRolloutDoc,
+  ConnectedApplicationDoc,
+} from "@/lib/types/business"
 import type {
   BuilderConnectionDoc,
   BuilderDispatchJobDoc,
@@ -328,6 +335,16 @@ export async function connectedApplicationsCol() {
 }
 export async function businessMembersCol() {
   return (await getDbCached()).collection<BusinessMemberDoc>("business_members")
+}
+
+/** One notification-preferences document per business. Missing means defaults. */
+export async function businessNotificationPreferencesCol() {
+  return (await getDbCached()).collection<BusinessNotificationPreferencesDoc>("business_notification_preferences")
+}
+
+/** Short-lived delivery claims so a retried sweep cannot send twice. */
+export async function businessNotificationDeliveriesCol() {
+  return (await getDbCached()).collection<BusinessNotificationDeliveryDoc>("business_notification_deliveries")
 }
 
 /** Admin-controlled rollout switch for the connected-business workspace. */
@@ -1166,12 +1183,14 @@ async function runEnsureIndexes(): Promise<void> {
   // business_domains; these indexes enforce the model's own invariants. A
   // failure here is logged and retried on a later call, but it does prevent
   // __mirrorIndexesReady from being set for that attempt.
-  const [businesses, applications, members, domains, rollout, builderConnections, implementationTasks, implementationTaskEvents, builderDispatchJobs, builderOAuthStates] = await Promise.all([
+  const [businesses, applications, members, domains, rollout, notificationPreferences, notificationDeliveries, builderConnections, implementationTasks, implementationTaskEvents, builderDispatchJobs, builderOAuthStates] = await Promise.all([
     businessesCol(),
     connectedApplicationsCol(),
     businessMembersCol(),
     businessDomainsCol(),
     businessRolloutCol(),
+    businessNotificationPreferencesCol(),
+    businessNotificationDeliveriesCol(),
     builderConnectionsCol(),
     implementationTasksCol(),
     implementationTaskEventsCol(),
@@ -1221,6 +1240,13 @@ async function runEnsureIndexes(): Promise<void> {
     // One settings document. Without this, two admins saving at the same moment
     // can both upsert and leave two documents disagreeing about who is allowed in.
     rollout.createIndex({ id: 1 }, { unique: true, name: "business_rollout_singleton" }),
+    notificationPreferences.createIndex(
+      { businessId: 1 },
+      { unique: true, name: "business_notification_preferences_business_unique" },
+    ),
+    notificationDeliveries.createIndex({ key: 1 }, { unique: true, name: "business_notification_deliveries_key_unique" }),
+    notificationDeliveries.createIndex({ businessId: 1 }, { name: "business_notification_deliveries_business" }),
+    notificationDeliveries.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: "business_notification_deliveries_ttl" }),
     builderConnections.createIndex({ id: 1 }, { unique: true, name: "builder_connections_id_unique" }),
     builderConnections.createIndex(
       { businessId: 1, provider: 1 },

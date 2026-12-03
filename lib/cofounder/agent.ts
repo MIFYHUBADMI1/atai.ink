@@ -15,7 +15,7 @@ import { cofounderMessage, appendCofounderMessages, buildHistoryBlock } from "./
 import { readCofounderSettings, type ResolvedCofounderSettings } from "./profile"
 import { buildFounderProfile } from "./founder-profile"
 import { wrapUntrustedContent } from "@/lib/planning/utils/security"
-import type { CofounderConversationMessage, ToolContext, ToolDefinition } from "./types"
+import type { CofounderBusinessProfile, CofounderConversationMessage, ToolContext, ToolDefinition } from "./types"
 import type { CofounderModelTier } from "./models"
 import { aiSignal } from "@/lib/api/ai-context"
 
@@ -57,6 +57,8 @@ export interface AgentTurnInput {
   activeProjectId?: string
   /** Operate surface only: the business this turn belongs to. */
   activeBusinessId?: string
+  /** The founder-written description and industry for that business. */
+  businessProfile?: CofounderBusinessProfile
   currentRoute?: string
   currentSurface?: string
   /** Pre-resolved settings, so a streaming route reads them once. */
@@ -200,6 +202,7 @@ export async function prepareAgentTurn(input: AgentTurnInput): Promise<PreparedA
           includePlanBrief: settings.context.includePlanBrief,
           includeAnalytics: settings.context.includeAnalytics,
           includeBusinessAssessment: settings.context.includeBusinessAssessment,
+          ...(input.businessProfile ? { businessProfile: input.businessProfile } : {}),
         })
       : Promise.resolve(null),
     // Compact recent-projects list from the same store listing the workspace

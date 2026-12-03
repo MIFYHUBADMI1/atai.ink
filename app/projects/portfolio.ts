@@ -27,6 +27,9 @@ export interface ConnectedBusinessItem {
   name: string
   status: BusinessStatus
   updatedAt: number
+  logoUrl?: string
+  description?: string
+  industry?: string
 }
 
 export type PortfolioItem = (EnrichedProject & { kind?: "project" }) | ConnectedBusinessItem

@@ -13,7 +13,7 @@ import { userActor, type Actor, type Permission } from "@/lib/business/permissio
 import { createApplication } from "@/lib/business/applications"
 import { createBusiness } from "@/lib/business/service"
 import { store } from "@/lib/store/store"
-import type { ConnectedApplicationDoc } from "@/lib/types/business"
+import type { BusinessDoc, ConnectedApplicationDoc } from "@/lib/types/business"
 import type { MirrorProject } from "@/lib/types/project"
 
 /**
@@ -34,6 +34,8 @@ import type { MirrorProject } from "@/lib/types/project"
 
 export interface BusinessAnchor {
   businessId: string
+  /** The business row the actor was authorised against. */
+  business: BusinessDoc
   /** The application the founder connected, when one exists. */
   applicationId?: string
   /** The hidden project carrying credits, api keys and runtime auth. */
@@ -114,7 +116,7 @@ export async function resolveBusinessAnchor(input: {
     applications.find((application) => application.legacyProjectId === projectId)?.id ??
     applications[0]?.id
 
-  return { businessId: business.id, applicationId, projectId }
+  return { businessId: business.id, business, applicationId, projectId }
 }
 
 /** Reverse lookup: which business owns this project, if any. */

@@ -135,6 +135,7 @@ export function buildAgentContextBlock(input: {
       issues: string[]
     }
     existingBusiness?: CofounderExistingBusinessBrief
+    businessProfile?: { description?: string; industry?: string }
   }
   recentProjects?: Array<{ id: string; name: string; state: string; updatedAt: number }>
   /** Founder context switches. */
@@ -197,6 +198,15 @@ export function buildAgentContextBlock(input: {
         ...(p.hasBuiltApp
           ? [
               `- The application is BUILT: the plan above is a read-only archive of what it was built from. When the founder wants changes to the built application, prepare them with request_followup_edit (an edit instruction to the builder) — never offer to rewrite plan sections, and never claim the plan edit alone changes the live app.`,
+            ]
+          : []),
+        ...(p.businessProfile
+          ? [
+              `- Business profile (founder-written in Settings):`,
+              ...(p.businessProfile.industry ? [`    - Industry: ${p.businessProfile.industry.slice(0, 60)}`] : []),
+              ...(p.businessProfile.description
+                ? [`    - Description: ${p.businessProfile.description.slice(0, 280)}`]
+                : []),
             ]
           : []),
         ...(p.existingBusiness ? existingBusinessLines(p.existingBusiness) : []),

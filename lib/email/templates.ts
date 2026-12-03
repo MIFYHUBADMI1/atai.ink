@@ -6,6 +6,7 @@ import {
   emailParagraph,
   emailStrong,
   renderEmailShell,
+  escapeHtml,
 } from "@/lib/email/layout"
 
 export function verificationEmail(name: string, verifyUrl: string) {
@@ -215,5 +216,135 @@ export function claimReleasedEmail(name: string, hostname: string, reconnectUrl:
       footerNote: "This is a transactional email about a business you started connecting.",
     }),
     text: `Hey ${name}, the reservation on ${hostname} expired. Reconnect it: ${reconnectUrl}`,
+  }
+}
+
+export function weeklyBusinessSummaryEmail(
+  name: string,
+  businessName: string,
+  input: {
+    sessions: number
+    pageViews: number
+    topPage?: string
+    seoScore: number | null
+    setupDone: number
+    setupTotal: number
+    dashboardUrl: string
+  },
+) {
+  const rows = [
+    { label: "Sessions", value: input.sessions.toLocaleString() },
+    { label: "Page views", value: input.pageViews.toLocaleString() },
+    ...(input.topPage ? [{ label: "Most visited page", value: input.topPage }] : []),
+    ...(input.seoScore !== null ? [{ label: "SEO score", value: `${input.seoScore}/100` }] : []),
+    { label: "Setup", value: `${input.setupDone} of ${input.setupTotal} steps` },
+  ]
+  const bodyHtml = [
+    emailParagraph(`Hey ${emailStrong(name)},`),
+    emailParagraph(`Here is the week for ${emailStrong(businessName)}, from what Atai could actually observe.`),
+    emailMetaTable(rows),
+    emailButton(input.dashboardUrl, "Open the business"),
+    emailNote(
+      "These numbers come from the Atai snippet and the latest audit. If a card is empty, the site has not sent that signal yet. Turn this email off in Settings → Notifications.",
+    ),
+  ].join("")
+  return {
+    subject: `Your week at ${businessName}`,
+    html: renderEmailShell({
+      title: `Your week at ${businessName}`,
+      preheader: `Sessions, page views and setup progress for ${businessName}.`,
+      eyebrow: "Weekly summary",
+      heading: `Your week at ${businessName}`,
+      bodyHtml,
+      footerNote: "You are receiving this because weekly summaries are on for this business.",
+    }),
+    text: `Hey ${name}, here is the week for ${businessName}: ${input.sessions} sessions, ${input.pageViews} page views${input.topPage ? `, top page ${input.topPage}` : ""}${input.seoScore !== null ? `, SEO score ${input.seoScore}/100` : ""}. Setup: ${input.setupDone} of ${input.setupTotal} steps. ${input.dashboardUrl}`,
+  }
+}
+
+export function lowCreditsEmail(
+  name: string,
+  businessNames: string[],
+  input: { balance: number; threshold: number; billingUrl: string },
+) {
+  const businesses = businessNames.join(", ")
+  const bodyHtml = [
+    emailParagraph(`Hey ${emailStrong(name)},`),
+    emailParagraph(
+      `Your Atai credit balance is ${emailStrong(input.balance.toLocaleString())}. That is at or below the low-credit mark of ${emailStrong(input.threshold.toLocaleString())}, so work in ${emailStrong(businesses)} will stop when it reaches zero.`,
+    ),
+    emailButton(input.billingUrl, "Add credits"),
+    emailNote(
+      "Credits are shared across your businesses. A top-up or a plan change takes effect immediately. Turn this email off in Settings → Notifications.",
+    ),
+  ].join("")
+  return {
+    subject: "Your Atai credits are running low",
+    html: renderEmailShell({
+      title: "Your Atai credits are running low",
+      preheader: `Your balance is ${input.balance.toLocaleString()} credits.`,
+      eyebrow: "Billing",
+      heading: "Your Atai credits are running low",
+      bodyHtml,
+      footerNote: "You are receiving this because low-credit emails are on for a business you own.",
+    }),
+    text: `Hey ${name}, your Atai balance is ${input.balance.toLocaleString()} credits, at or below the low-credit mark of ${input.threshold.toLocaleString()}. Add credits: ${input.billingUrl}`,
+  }
+}
+
+export function connectionFailureEmail(
+  name: string,
+  businessName: string,
+  input: { hostname: string; reason: string; connectionUrl: string },
+) {
+  const bodyHtml = [
+    emailParagraph(`Hey ${emailStrong(name)},`),
+    emailParagraph(
+      `Atai could not confirm the connection for ${emailStrong(businessName)} at ${emailStrong(input.hostname)}.`,
+    ),
+    emailNote(escapeHtml(input.reason)),
+    emailParagraph("Your ownership claim is not dropped on a single failed check. Re-check from the connection page and restore the tag or file if it was removed."),
+    emailButton(input.connectionUrl, "Check the connection"),
+    emailNote("Turn connection-failure emails off in Settings → Notifications."),
+  ].join("")
+  return {
+    subject: `Connection needs attention: ${businessName}`,
+    html: renderEmailShell({
+      title: `Connection needs attention: ${businessName}`,
+      preheader: `Atai could not confirm ${input.hostname}.`,
+      eyebrow: "Connection",
+      heading: `Connection needs attention: ${businessName}`,
+      bodyHtml,
+      footerNote: "You are receiving this because connection-failure emails are on for this business.",
+    }),
+    text: `Hey ${name}, Atai could not confirm the connection for ${businessName} at ${input.hostname}. ${input.reason} Check it: ${input.connectionUrl}`,
+  }
+}
+
+export function businessSecurityEmail(
+  name: string,
+  businessName: string,
+  input: { detail: string; settingsUrl: string },
+) {
+  const bodyHtml = [
+    emailParagraph(`Hey ${emailStrong(name)},`),
+    emailParagraph(`A security or access change was made to ${emailStrong(businessName)}.`),
+    emailNote(escapeHtml(input.detail)),
+    emailButton(input.settingsUrl, "Review the business"),
+    emailNote(
+      "If you did not expect this, review the people and domains on the business, then contact support at hi@atai.ink. Turn security emails off in Settings → Notifications.",
+    ),
+  ].join("")
+  return {
+    subject: `Access changed for ${businessName}`,
+    html: renderEmailShell({
+      title: `Access changed for ${businessName}`,
+      preheader: input.detail,
+      eyebrow: "Security",
+      heading: `Access changed for ${businessName}`,
+      bodyHtml,
+      footerNote: "You are receiving this because security emails are on for this business.",
+    }),
+    text: `Hey ${name}, ${input.detail} Review ${businessName}: ${input.settingsUrl}`,
   }
 }

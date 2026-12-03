@@ -1,15 +1,13 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
-import { useRouter } from "next/navigation"
-import { Globe, Loader2, Plus, RotateCcw, Trash2, Upload, Users } from "lucide-react"
+import { useState } from "react"
+import { Globe, Plus, RotateCcw, Trash2, Users } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Separator } from "@/components/ui/separator"
 import { formatTimestamp } from "@/lib/client/format"
 import { sendJson } from "./api-client"
 import { useClientStore } from "@/lib/store/client-store"
@@ -22,7 +20,7 @@ import {
   type ConnectedApplicationDoc,
 } from "@/lib/types/business"
 
-const TABS = ["Overview", "Applications", "People", "Settings"] as const
+const TABS = ["Overview", "Applications", "People"] as const
 type Tab = (typeof TABS)[number]
 
 const ROLE_LABEL: Record<BusinessRole, string> = {
@@ -45,6 +43,7 @@ export function BusinessWorkspace({
   initialTab = "Overview",
   showTabBar = true,
   showHeader = true,
+  canManageMembers = true,
 }: {
   business: BusinessDoc
   applications: ConnectedApplicationDoc[]
@@ -55,13 +54,13 @@ export function BusinessWorkspace({
   initialTab?: Tab
   showTabBar?: boolean
   showHeader?: boolean
+  /** A viewer sees the people list but cannot add or remove anyone. */
+  canManageMembers?: boolean
 }) {
-  const router = useRouter()
   const [tab, setTab] = useState<Tab>(initialTab)
   const [applications, setApplications] = useState(initialApplications)
   const [archived, setArchived] = useState(initialArchived)
   const [members, setMembers] = useState(initialMembers)
-  const [name, setName] = useState(business.name)
 
   // The Zustand snapshot is the shared client copy. The props remain the
   // first-paint fallback until the provider's first snapshot arrives.
@@ -76,7 +75,6 @@ export function BusinessWorkspace({
   const currentArchived = storeArchived ?? archived
   const currentMembers = storeMembers ?? members
 
-  useEffect(() => setName(currentBusiness.name), [currentBusiness.name])
 
   const refresh = () => void useClientStore.getState().refreshBusiness()
   const persistSections = (nextApplications: ConnectedApplicationDoc[], nextArchived: ConnectedApplicationDoc[]) => {
@@ -167,6 +165,7 @@ export function BusinessWorkspace({
           businessId={business.id}
           applications={currentApplications}
           members={currentMembers}
+          canManage={canManageMembers}
           onAdded={(member) => {
             persistMembers([...currentMembers, member])
             refresh()
@@ -180,23 +179,6 @@ export function BusinessWorkspace({
         />
       ) : null}
 
-      {tab === "Settings" ? (
-        <Settings
-          business={currentBusiness}
-          name={name}
-          onNameChange={setName}
-          onRenamed={() => {
-            refresh()
-            router.refresh()
-          }}
-          onLogoUpdated={() => {
-            refresh()
-            router.refresh()
-          }}
-          onArchived={() => router.push("/projects")}
-          onRestored={refresh}
-        />
-      ) : null}
     </div>
   )
 }
@@ -454,12 +436,14 @@ function People({
   businessId,
   applications,
   members,
+  canManage,
   onAdded,
   onRemoved,
 }: {
   businessId: string
   applications: ConnectedApplicationDoc[]
   members: BusinessMemberDoc[]
+  canManage: boolean
   onAdded: (member: BusinessMemberDoc) => void
   onRemoved: (userId: string) => void
 }) {
@@ -516,7 +500,7 @@ function People({
                   <div className="flex items-center gap-2">
                     <Badge variant={member.status === "active" ? "default" : "secondary"}>{member.status}</Badge>
                     <Badge variant="secondary">{ROLE_LABEL[member.role]}</Badge>
-                    {member.role !== "owner" ? (
+                    {canManage && member.role !== "owner" ? (
                       <Button variant="ghost" size="icon" aria-label="Remove person" onClick={() => remove(member.userId)}>
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -529,6 +513,7 @@ function People({
         </ul>
       )}
 
+      {canManage ? (
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-medium">Add someone</CardTitle>
@@ -599,279 +584,11 @@ function People({
           {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
         </CardContent>
       </Card>
-    </div>
-  )
-}
-
-function Settings({
-  business,
-  name,
-  onNameChange,
-  onRenamed,
-  onLogoUpdated,
-  onArchived,
-  onRestored,
-}: {
-  business: BusinessDoc
-  name: string
-  onNameChange: (value: string) => void
-  onRenamed: () => void
-  onLogoUpdated: () => void
-  onArchived: () => void
-  onRestored: () => void
-}) {
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [confirming, setConfirming] = useState(false)
-  const [logoUrl, setLogoUrl] = useState<string | null>(business.logo?.url ?? null)
-  const [logoBusy, setLogoBusy] = useState(false)
-  const [logoError, setLogoError] = useState<string | null>(null)
-  const [dragging, setDragging] = useState(false)
-  const fileInput = useRef<HTMLInputElement>(null)
-  const archived = business.status === "archived"
-  const initial = business.name.trim().charAt(0).toUpperCase() || "B"
-
-  useEffect(() => {
-    setLogoUrl(business.logo?.url ?? null)
-  }, [business.logo?.url])
-
-  async function rename(event: React.FormEvent) {
-    event.preventDefault()
-    setError(null)
-    setBusy(true)
-    const result = await sendJson(`/api/businesses/${business.id}`, "PATCH", { name })
-    setBusy(false)
-    if (!result.ok) setError(result.message ?? "Could not rename the business.")
-    else {
-      onRenamed()
-      void useClientStore.getState().invalidateBusinesses()
-    }
-  }
-
-  async function uploadLogo(file: File) {
-    if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type)) {
-      setLogoError("Choose a PNG, JPEG, WEBP or GIF image.")
-      return
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      setLogoError("Choose an image no larger than 5 MB.")
-      return
-    }
-
-    setLogoError(null)
-    setLogoBusy(true)
-    try {
-      const form = new FormData()
-      form.append("file", file)
-      const response = await fetch(`/api/businesses/${business.id}/logo`, { method: "POST", body: form })
-      const payload = (await response.json().catch(() => null)) as
-        | { ok?: boolean; data?: { business?: { logo?: { url?: string } } }; error?: { message?: string } }
-        | null
-      if (!response.ok || !payload?.ok) {
-        throw new Error(payload?.error?.message ?? "Could not upload the logo.")
-      }
-      setLogoUrl(payload.data?.business?.logo?.url ?? null)
-      onLogoUpdated()
-    } catch (cause) {
-      setLogoError(cause instanceof Error ? cause.message : "Could not upload the logo.")
-    } finally {
-      setLogoBusy(false)
-    }
-  }
-
-  async function removeLogo() {
-    setLogoError(null)
-    setLogoBusy(true)
-    try {
-      const response = await fetch(`/api/businesses/${business.id}/logo`, { method: "DELETE" })
-      const payload = (await response.json().catch(() => null)) as
-        | { ok?: boolean; error?: { message?: string } }
-        | null
-      if (!response.ok || !payload?.ok) {
-        throw new Error(payload?.error?.message ?? "Could not remove the logo.")
-      }
-      setLogoUrl(null)
-      onLogoUpdated()
-    } catch (cause) {
-      setLogoError(cause instanceof Error ? cause.message : "Could not remove the logo.")
-    } finally {
-      setLogoBusy(false)
-    }
-  }
-
-  async function archive() {
-    setError(null)
-    const result = await sendJson(`/api/businesses/${business.id}`, "DELETE")
-    if (!result.ok) setError(result.message ?? "Could not archive the business.")
-    else {
-      onArchived()
-      void useClientStore.getState().invalidateBusinesses()
-    }
-  }
-
-  async function restore() {
-    setError(null)
-    setBusy(true)
-    const result = await sendJson(`/api/businesses/${business.id}/restore`, "POST")
-    setBusy(false)
-    if (!result.ok) setError(result.message ?? "Could not restore the business.")
-    else {
-      onRestored()
-      void useClientStore.getState().invalidateBusinesses()
-    }
-  }
-
-  return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-medium">Business profile</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            The logo and name your team sees across this workspace.
-          </p>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-            <button
-              type="button"
-              onClick={() => fileInput.current?.click()}
-              disabled={logoBusy || archived}
-              onDragOver={(event) => {
-                event.preventDefault()
-                if (!archived) setDragging(true)
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(event) => {
-                event.preventDefault()
-                setDragging(false)
-                if (archived) return
-                const file = event.dataTransfer.files[0]
-                if (file) void uploadLogo(file)
-              }}
-              aria-label={logoUrl ? "Change business logo" : "Upload business logo"}
-              className={`group relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-2xl border border-border bg-muted transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-70 ${
-                dragging ? "ring-2 ring-primary" : ""
-              }`}
-            >
-              {logoUrl ? (
-                <img
-                  src={logoUrl}
-                  alt={`${business.name} logo`}
-                  loading="lazy"
-                  decoding="async"
-                  className="size-full bg-card object-contain"
-                />
-              ) : (
-                <span className="text-2xl font-semibold text-muted-foreground">{initial}</span>
-              )}
-              <span className="absolute inset-0 grid place-items-center bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100">
-                {logoBusy ? <Loader2 className="size-5 animate-spin" /> : <Upload className="size-5" />}
-              </span>
-              {logoBusy ? (
-                <span className="absolute inset-0 grid place-items-center bg-black/50 text-white">
-                  <Loader2 className="size-5 animate-spin" />
-                </span>
-              ) : null}
-            </button>
-            <input
-              ref={fileInput}
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              className="hidden"
-              disabled={logoBusy || archived}
-              onChange={(event) => {
-                const file = event.target.files?.[0]
-                if (file) void uploadLogo(file)
-                event.target.value = ""
-              }}
-            />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">Logo</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Square images look best. PNG, JPG, WEBP or GIF, up to 5 MB.
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  loading={logoBusy}
-                  disabled={logoBusy || archived}
-                  onClick={() => fileInput.current?.click()}
-                >
-                  <Upload className="size-3.5" aria-hidden />
-                  {logoUrl ? "Change logo" : "Upload logo"}
-                </Button>
-                {logoUrl ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={logoBusy || archived}
-                    onClick={removeLogo}
-                  >
-                    <Trash2 className="size-3.5" aria-hidden />
-                    Remove
-                  </Button>
-                ) : null}
-              </div>
-              {logoError ? <p className="mt-2 text-sm text-destructive">{logoError}</p> : null}
-            </div>
-          </div>
-
-          <Separator />
-
-          <form onSubmit={rename} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="flex-1 space-y-1.5">
-              <Label htmlFor="rename">Business name</Label>
-              <Input
-                id="rename"
-                value={name}
-                onChange={(event) => onNameChange(event.target.value)}
-                disabled={archived}
-                required
-              />
-            </div>
-            <Button loading={busy} type="submit" disabled={busy || archived || name.trim() === business.name}>
-              Save
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-medium">{archived ? "Archived" : "Archive"}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            {archived
-              ? "This business is read-only until you restore it. Its applications, people and records are all still here."
-              : "Archiving stops every write to this business. Its applications, people and records are kept, and you can restore it later."}
-          </p>
-          <Separator />
-          {archived ? (
-            <Button loading={busy} variant="outline" onClick={restore} disabled={busy}>
-              Restore business
-            </Button>
-          ) : confirming ? (
-            <div className="flex flex-wrap gap-2">
-              <Button variant="destructive" onClick={archive}>
-                Yes, archive
-              </Button>
-              <Button variant="outline" onClick={() => setConfirming(false)}>
-                Cancel
-              </Button>
-            </div>
-          ) : (
-            <Button variant="outline" onClick={() => setConfirming(true)}>
-              Archive business
-            </Button>
-          )}
-        </CardContent>
-      </Card>
-
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      ) : (
+        <p className="text-xs leading-5 text-muted-foreground">
+          Only an owner or admin can add or remove people.
+        </p>
+      )}
     </div>
   )
 }

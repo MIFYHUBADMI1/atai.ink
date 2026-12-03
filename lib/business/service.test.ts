@@ -21,12 +21,16 @@ vi.mock("@/lib/db/collections", async () => {
   })
   const applications = fakeCollection()
   const domains = fakeCollection()
+  const notificationPreferences = fakeCollection()
+  const notificationDeliveries = fakeCollection()
   return {
     ensureIndexes: async () => {},
     businessesCol: async () => businesses,
     businessMembersCol: async () => members,
     connectedApplicationsCol: async () => applications,
     businessDomainsCol: async () => domains,
+    businessNotificationPreferencesCol: async () => notificationPreferences,
+    businessNotificationDeliveriesCol: async () => notificationDeliveries,
     __fakes: { businesses, members, applications, domains },
   }
 })
@@ -46,14 +50,13 @@ import { addMember, removeMember } from "./members"
 import { systemActor, userActor } from "./permissions"
 import {
   archiveBusiness,
-  clearBusinessLogo,
   createBusiness,
   deleteBusiness,
   getBusiness,
   listBusinessesForUser,
-  renameBusiness,
   restoreBusiness,
   setBusinessLogo,
+  updateBusinessProfile,
 } from "./service"
 
 interface Fakes {
@@ -152,7 +155,7 @@ describe("business operations", () => {
 
   it("keeps the suggestion when the founder renames the business", async () => {
     const business = await createBusiness({ actor: userActor("u1"), suggestedName: "acme-site", now: 100 })
-    const renamed = await renameBusiness({ businessId: business.id, name: "Acme Inc", actor: userActor("u1"), now: 200 })
+    const renamed = await updateBusinessProfile({ businessId: business.id, name: "Acme Inc", actor: userActor("u1"), now: 200 })
 
     expect(renamed.name).toBe("Acme Inc")
     expect(renamed.suggestedName).toBe("acme-site")
@@ -163,7 +166,7 @@ describe("business operations", () => {
     const business = await seed()
     await addMember({ businessId: business.id, userId: "u2", actor: userActor("u1"), role: "viewer", now: 150 })
     await expect(
-      renameBusiness({ businessId: business.id, name: "Hijacked", actor: userActor("u2"), now: 200 }),
+      updateBusinessProfile({ businessId: business.id, name: "Hijacked", actor: userActor("u2"), now: 200 }),
     ).rejects.toMatchObject({ code: "BUSINESS_FORBIDDEN" })
     expect(fakes.businesses.docs[0].name).toBe("Acme")
   })
@@ -172,7 +175,7 @@ describe("business operations", () => {
     const business = await seed()
     fakes.businesses.docs[0].status = "suspended"
     await expect(
-      renameBusiness({ businessId: business.id, name: "Acme 2", actor: userActor("u1"), now: 200 }),
+      updateBusinessProfile({ businessId: business.id, name: "Acme 2", actor: userActor("u1"), now: 200 }),
     ).rejects.toMatchObject({ code: "BUSINESS_SUSPENDED" })
     expect(fakes.businesses.docs[0].name).toBe("Acme")
   })
@@ -181,7 +184,7 @@ describe("business operations", () => {
     const business = await seed()
     fakes.businesses.docs[0].status = "archived"
     await expect(
-      renameBusiness({ businessId: business.id, name: "Acme 2", actor: userActor("u1"), now: 200 }),
+      updateBusinessProfile({ businessId: business.id, name: "Acme 2", actor: userActor("u1"), now: 200 }),
     ).rejects.toMatchObject({ code: "BUSINESS_FORBIDDEN" })
   })
 
@@ -190,26 +193,15 @@ describe("business operations", () => {
     const withLogo = await setBusinessLogo({
       businessId: business.id,
       actor: userActor("u1"),
-      logo: {
-        url: "https://ik.imagekit.io/test/Atai/businesses/acme/logo/mark.png",
-        fileId: "file_1",
-        filePath: "/Atai/businesses/acme/logo/mark.png",
-        width: 256,
-        height: 256,
-        mimeType: "image/png",
-        size: 2048,
-      },
+      logoUrl: "https://ik.imagekit.io/test/Atai/businesses/acme/logo/mark.png",
       now: 250,
     })
 
-    expect(withLogo.logo).toMatchObject({
-      url: "https://ik.imagekit.io/test/Atai/businesses/acme/logo/mark.png",
-      updatedAt: 250,
-      updatedBy: "u1",
-    })
+    expect(withLogo.logoUrl).toBe("https://ik.imagekit.io/test/Atai/businesses/acme/logo/mark.png")
+    expect(withLogo.updatedAt).toBe(250)
 
-    const cleared = await clearBusinessLogo({ businessId: business.id, actor: userActor("u1"), now: 260 })
-    expect(cleared.logo).toBeUndefined()
+    const cleared = await setBusinessLogo({ businessId: business.id, actor: userActor("u1"), logoUrl: null, now: 260 })
+    expect(cleared.logoUrl).toBeUndefined()
     expect(cleared.updatedAt).toBe(260)
   })
 
@@ -220,11 +212,11 @@ describe("business operations", () => {
       setBusinessLogo({
         businessId: business.id,
         actor: userActor("u2"),
-        logo: { url: "https://ik.imagekit.io/test/logo.png" },
+        logoUrl: "https://ik.imagekit.io/test/logo.png",
         now: 200,
       }),
     ).rejects.toMatchObject({ code: "BUSINESS_FORBIDDEN" })
-    expect(fakes.businesses.docs[0].logo).toBeUndefined()
+    expect(fakes.businesses.docs[0].logoUrl).toBeUndefined()
   })
 
   it("refuses a logo that is not an https image URL", async () => {
@@ -233,7 +225,7 @@ describe("business operations", () => {
       setBusinessLogo({
         businessId: business.id,
         actor: userActor("u1"),
-        logo: { url: "javascript:alert(1)" },
+        logoUrl: "javascript:alert(1)",
         now: 200,
       }),
     ).rejects.toMatchObject({ code: "VALIDATION" })
@@ -364,7 +356,7 @@ describe("business restoration", () => {
     const business = await archivedBusiness()
 
     await expect(
-      renameBusiness({ businessId: business.id, name: "New", actor: userActor("u1"), now: 500 }),
+      updateBusinessProfile({ businessId: business.id, name: "New", actor: userActor("u1"), now: 500 }),
     ).rejects.toMatchObject({ code: "BUSINESS_FORBIDDEN" })
   })
 })

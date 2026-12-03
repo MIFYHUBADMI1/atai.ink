@@ -4,16 +4,18 @@ import { AppError } from "@/lib/errors"
 import {
   businessDomainsCol,
   businessMembersCol,
+  businessNotificationDeliveriesCol,
+  businessNotificationPreferencesCol,
   businessesCol,
   connectedApplicationsCol,
 } from "@/lib/db/collections"
 import { MAX_DOMAIN_HISTORY } from "@/lib/domain/service"
 import { getMongoClient } from "@/lib/db/mongodb"
+import { notifyBusinessSecurityEvent } from "@/lib/notifications/business-security"
 import { cryptoId } from "@/lib/store/id"
 import {
   BUSINESS_SCHEMA_VERSION,
   type BusinessDoc,
-  type BusinessLogo,
   type MigrationStamp,
   type SuggestedNameSource,
 } from "@/lib/types/business"
@@ -102,11 +104,13 @@ export async function getBusiness(input: { businessId: string; actor: Actor }): 
   return access.business
 }
 
-/** Renaming never touches `suggestedName` — the suggestion is history, not a fallback. */
-export async function renameBusiness(input: {
+/** One profile write for name, description and industry. Only `business.manage` can change it. */
+export async function updateBusinessProfile(input: {
   businessId: string
-  name: string
   actor: Actor
+  name?: string
+  description?: string
+  industry?: string
   now?: number
 }): Promise<BusinessDoc> {
   await requireBusinessAccess({
@@ -115,13 +119,37 @@ export async function renameBusiness(input: {
     permission: "business.manage",
   })
 
-  const name = input.name.trim()
-  if (!name) throw new AppError("VALIDATION", "Give the business a name.")
+  const set: Record<string, unknown> = {}
+  const unset: Record<string, ""> = {}
 
+  if (input.name !== undefined) {
+    const name = input.name.trim()
+    if (!name || name.length > 120) throw new AppError("VALIDATION", "Give the business a name of 120 characters or fewer.")
+    set.name = name
+  }
+  if (input.description !== undefined) {
+    const description = input.description.trim()
+    if (description.length > 280) throw new AppError("VALIDATION", "Keep the description to 280 characters or fewer.")
+    if (description) set.description = description
+    else unset.description = ""
+  }
+  if (input.industry !== undefined) {
+    const industry = input.industry.trim()
+    if (industry.length > 60) throw new AppError("VALIDATION", "Keep the industry to 60 characters or fewer.")
+    if (industry) set.industry = industry
+    else unset.industry = ""
+  }
+
+  if (Object.keys(set).length === 0 && Object.keys(unset).length === 0) {
+    throw new AppError("VALIDATION", "Nothing to update.")
+  }
+
+  const now = input.now ?? Date.now()
+  set.updatedAt = now
   const col = await businessesCol()
   const result = await col.updateOne(
     { id: input.businessId },
-    { $set: { name, updatedAt: input.now ?? Date.now() } },
+    { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) },
   )
   if (result.matchedCount === 0) throw new AppError("BUSINESS_NOT_FOUND")
   const updated = await col.findOne({ id: input.businessId })
@@ -129,11 +157,11 @@ export async function renameBusiness(input: {
   return updated
 }
 
-/** Store a validated upload as the business mark. Only `business.manage` can change it. */
+/** Store or clear the business mark. Only `business.manage` can change it. */
 export async function setBusinessLogo(input: {
   businessId: string
-  logo: Omit<BusinessLogo, "updatedAt" | "updatedBy">
   actor: Actor
+  logoUrl: string | null
   now?: number
 }): Promise<BusinessDoc> {
   await requireBusinessAccess({
@@ -142,52 +170,25 @@ export async function setBusinessLogo(input: {
     permission: "business.manage",
   })
 
-  let parsed: URL
-  try {
-    parsed = new URL(input.logo.url)
-  } catch {
-    throw new AppError("VALIDATION", "Choose a valid image to use as the logo.")
+  let logoUrl: string | null = null
+  if (input.logoUrl !== null) {
+    let parsed: URL
+    try {
+      parsed = new URL(input.logoUrl)
+    } catch {
+      throw new AppError("VALIDATION", "Choose a valid image to use as the logo.")
+    }
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+      throw new AppError("VALIDATION", "Choose a valid image to use as the logo.")
+    }
+    logoUrl = parsed.toString()
   }
-  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
-    throw new AppError("VALIDATION", "Choose a valid image to use as the logo.")
-  }
-
-  const now = input.now ?? Date.now()
-  const logo: BusinessLogo = {
-    ...input.logo,
-    url: parsed.toString(),
-    updatedAt: now,
-    updatedBy: input.actor.id,
-  }
-
-  const col = await businessesCol()
-  const result = await col.updateOne(
-    { id: input.businessId },
-    { $set: { logo, updatedAt: now } },
-  )
-  if (result.matchedCount === 0) throw new AppError("BUSINESS_NOT_FOUND")
-  const updated = await col.findOne({ id: input.businessId })
-  if (!updated) throw new AppError("BUSINESS_NOT_FOUND")
-  return updated
-}
-
-/** Removing the mark is a normal settings write, not a deletion of the business. */
-export async function clearBusinessLogo(input: {
-  businessId: string
-  actor: Actor
-  now?: number
-}): Promise<BusinessDoc> {
-  await requireBusinessAccess({
-    businessId: input.businessId,
-    actor: input.actor,
-    permission: "business.manage",
-  })
 
   const now = input.now ?? Date.now()
   const col = await businessesCol()
   const result = await col.updateOne(
     { id: input.businessId },
-    { $unset: { logo: "" }, $set: { updatedAt: now } },
+    logoUrl ? { $set: { logoUrl, updatedAt: now } } : { $unset: { logoUrl: "" }, $set: { updatedAt: now } },
   )
   if (result.matchedCount === 0) throw new AppError("BUSINESS_NOT_FOUND")
   const updated = await col.findOne({ id: input.businessId })
@@ -216,6 +217,11 @@ export async function archiveBusiness(input: {
   if (result.matchedCount === 0) throw new AppError("BUSINESS_NOT_FOUND")
   const updated = await col.findOne({ id: input.businessId })
   if (!updated) throw new AppError("BUSINESS_NOT_FOUND")
+  await notifyBusinessSecurityEvent({
+    businessId: input.businessId,
+    actorId: input.actor.id,
+    detail: "The business was archived.",
+  })
   return updated
 }
 
@@ -260,6 +266,11 @@ export async function restoreBusiness(input: {
   if (result.matchedCount === 0) throw new AppError("BUSINESS_NOT_FOUND")
   const updated = await col.findOne({ id: input.businessId })
   if (!updated) throw new AppError("BUSINESS_NOT_FOUND")
+  await notifyBusinessSecurityEvent({
+    businessId: input.businessId,
+    actorId: input.actor.id,
+    detail: "The business was restored.",
+  })
   return updated
 }
 
@@ -318,6 +329,8 @@ export async function deleteBusiness(input: {
 
       await (await connectedApplicationsCol()).deleteMany({ businessId: input.businessId }, { session })
       await (await businessMembersCol()).deleteMany({ businessId: input.businessId }, { session })
+      await (await businessNotificationPreferencesCol()).deleteMany({ businessId: input.businessId }, { session })
+      await (await businessNotificationDeliveriesCol()).deleteMany({ businessId: input.businessId }, { session })
       await (await businessesCol()).deleteOne({ id: input.businessId }, { session })
     })
   } finally {

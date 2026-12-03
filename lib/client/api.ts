@@ -625,4 +625,7 @@ export interface BusinessSummary {
   status: BusinessStatus
   createdAt: number
   updatedAt: number
+  logoUrl?: string
+  description?: string
+  industry?: string
 }

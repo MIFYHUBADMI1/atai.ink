@@ -12,6 +12,7 @@ import {
   type MemberScope,
   type MigrationStamp,
 } from "@/lib/types/business"
+import { notifyBusinessSecurityEvent } from "@/lib/notifications/business-security"
 import { requireBusinessAccess } from "./access"
 import type { Actor } from "./permissions"
 
@@ -104,7 +105,13 @@ export async function addMember(input: {
   }
   const scope = await validateScope(input.businessId, input.scope ?? { kind: "all" })
   assertScopeWithin(access.member?.scope, scope)
-  return createMember({ ...input, scope })
+  const member = await createMember({ ...input, scope })
+  await notifyBusinessSecurityEvent({
+    businessId: input.businessId,
+    actorId: input.actor.id,
+    detail: `${input.userId} was added as ${input.role}.`,
+  })
+  return member
 }
 
 /**
@@ -151,7 +158,7 @@ export async function reactivateMember(input: {
     },
   )
 
-  return {
+  const next: BusinessMemberDoc = {
     ...member,
     status: "active",
     role: input.role,
@@ -160,6 +167,12 @@ export async function reactivateMember(input: {
     reactivatedAt: now,
     updatedAt: now,
   }
+  await notifyBusinessSecurityEvent({
+    businessId: input.businessId,
+    actorId: input.actor.id,
+    detail: `${input.userId} was restored as ${input.role}.`,
+  })
+  return next
 }
 
 export async function removeMember(input: {
@@ -185,6 +198,11 @@ export async function removeMember(input: {
     { businessId: input.businessId, userId: input.userId },
     { $set: { status: "removed", updatedAt: input.now ?? Date.now() } },
   )
+  await notifyBusinessSecurityEvent({
+    businessId: input.businessId,
+    actorId: input.actor.id,
+    detail: `${input.userId} was removed from the business.`,
+  })
 }
 
 export async function listMembers(input: {

@@ -41,12 +41,14 @@ export default async function BusinessConnectionPage({
     <div className="flex flex-col gap-6">
       <BusinessSummaryHeader
         eyebrow="Connection"
-        title={view.displayName || business.name}
+        title={business.name}
         description={
           setupComplete
             ? "The key, the handshake and the live signal that keeps your co-founder working from what actually happens in your business."
             : "Finish the three setup steps here. The key and the handshake unlock once the domain is proved and your application has called Atai."
         }
+        logoUrl={business.logoUrl}
+        industry={business.industry}
         hostname={hostname}
         domainVerified={view.domain.verified}
         connected={view.connection.status === "verified"}

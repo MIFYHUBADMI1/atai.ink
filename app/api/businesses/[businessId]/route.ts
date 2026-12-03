@@ -5,10 +5,16 @@ import { requireUser } from "@/lib/auth/session"
 import { listApplications } from "@/lib/business/applications"
 import { actorOf, requireWorkspace } from "@/lib/business/http"
 import { listMembers } from "@/lib/business/members"
-import { archiveBusiness, getBusiness, renameBusiness } from "@/lib/business/service"
+import { archiveBusiness, getBusiness, updateBusinessProfile } from "@/lib/business/service"
 import { AppError } from "@/lib/errors"
 
-const RenameSchema = z.object({ name: z.string().trim().min(1).max(120) })
+const ProfileSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+    description: z.string().trim().max(280).optional(),
+    industry: z.string().trim().max(60).optional(),
+  })
+  .refine((value) => Object.values(value).some((entry) => entry !== undefined), "Nothing to update.")
 
 export async function GET(_request: Request, { params }: { params: Promise<{ businessId: string }> }) {
   try {
@@ -34,13 +40,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ bu
     await requireWorkspace(user.id, "write")
     const { businessId } = await params
 
-    const parsed = RenameSchema.safeParse(await request.json().catch(() => null))
-    if (!parsed.success) throw new AppError("VALIDATION", "Give the business a name.")
+    const parsed = ProfileSchema.safeParse(await request.json().catch(() => null))
+    if (!parsed.success) {
+      throw new AppError("VALIDATION", parsed.error.issues[0]?.message ?? "Check the profile values and try again.")
+    }
 
-    const business = await renameBusiness({ businessId, actor: actorOf(user), name: parsed.data.name })
+    const business = await updateBusinessProfile({ businessId, actor: actorOf(user), ...parsed.data })
     return ok({ business })
   } catch (error) {
-    return handleRouteError("businesses.rename", error)
+    return handleRouteError("businesses.profile", error)
   }
 }
 

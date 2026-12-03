@@ -46,7 +46,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ busine
     } else if (action === "regenerate") {
       doc = await regenerateChallenge({ ...scope, method })
     } else if (action === "release") {
-      doc = await releaseDomain({ ...scope, reason: typeof body.reason === "string" ? body.reason.slice(0, 200) : undefined })
+      doc = await releaseDomain({ ...scope, actorId: user.id, reason: typeof body.reason === "string" ? body.reason.slice(0, 200) : undefined })
     } else {
       return fail("VALIDATION", "Choose an action: set_method, regenerate or release.", 422)
     }
