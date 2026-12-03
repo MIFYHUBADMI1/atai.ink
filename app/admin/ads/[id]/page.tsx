@@ -7,13 +7,10 @@ import useSWR from "swr"
 import { jsonFetcher, patchJson } from "@/lib/client/api"
 import type { CampaignSubjectContext } from "@/lib/marketing/ads/business-context"
 import {
-  AD_ACTIVITY_STATUS_LABELS,
-  AD_ESTIMATE_DISCLAIMER,
-  AD_PERFORMANCE_SOURCE_LABELS,
   AD_REQUEST_PRIORITY_LABELS,
   AD_REQUEST_STATUS_LABELS,
 } from "@/lib/marketing/ads/request-shared"
-import { AD_ACTIVITY_STATUSES, AD_PERFORMANCE_SOURCES, AD_REQUEST_PRIORITIES, AD_REQUEST_STATUSES } from "@/lib/types/ads"
+import { AD_REQUEST_PRIORITIES, AD_REQUEST_STATUSES } from "@/lib/types/ads"
 
 type AdminPayload = {
   request: {
@@ -27,7 +24,6 @@ type AdminPayload = {
     assets: { url: string; label: string; kind: string }[]
     creation: Record<string, unknown>
     confirmations?: Record<string, unknown>
-    proposal?: { version: number; title: string; creditsPrice: number }
     payment?: { status: string; creditsCharged: number }
   }
   dossier: {
@@ -41,10 +37,6 @@ type AdminPayload = {
     generatedAds: { id: string; title: string }[]
   }
   dossierError?: string | null
-  events: { id: string; actor: string; action: string; detail?: string; visibility?: string; createdAt: number }[]
-  activities: { id: string; title: string; status: string; channel: string; publicationUrl: string }[]
-  performance: { id: string; metric: string; value: number; source: string; reportedAt: number }[]
-  packages: { id: string; name: string; creditsPrice: number; durationDays: number; estimatedImpressionsMin: number; estimatedImpressionsMax: number; channels: string[] }[]
 }
 
 export default function AdminAdsDetailPage() {
@@ -53,22 +45,7 @@ export default function AdminAdsDetailPage() {
   const key = `/api/admin/ads/${encodeURIComponent(id)}`
   const { data, error, isLoading, mutate } = useSWR<AdminPayload>(key, jsonFetcher)
   const [busy, setBusy] = useState(false)
-  const [note, setNote] = useState("")
-  const [message, setMessage] = useState("")
-  const [info, setInfo] = useState("")
   const [err, setErr] = useState<string | null>(null)
-  const [proposal, setProposal] = useState({
-    title: "",
-    description: "",
-    creditsPrice: 1500,
-    duration: "7 days",
-    estimatedImpressionsMin: 3000,
-    estimatedImpressionsMax: 10000,
-    platforms: "Instagram, Facebook",
-    packageId: "",
-  })
-  const [activityTitle, setActivityTitle] = useState("")
-  const [metric, setMetric] = useState({ metric: "impressions", value: 0, source: "manual" as const, note: "" })
 
   async function act(body: Record<string, unknown>) {
     setBusy(true)
@@ -94,25 +71,9 @@ export default function AdminAdsDetailPage() {
     )
   }
 
-  const { request, dossier, events, activities, performance, packages } = data
+  const { request, dossier } = data
   const objective = (request.preferences as { objective?: string } | undefined)?.objective?.trim()
   const campaignTitle = objective || `Promotion for ${dossier.subject.label || "this business"}`
-
-  function applyPackage(packageId: string) {
-    const pkg = packages.find((p) => p.id === packageId)
-    if (!pkg) return
-    setProposal((current) => ({
-      ...current,
-      packageId,
-      title: pkg.name,
-      creditsPrice: pkg.creditsPrice,
-      duration: `${pkg.durationDays} days`,
-      estimatedImpressionsMin: pkg.estimatedImpressionsMin,
-      estimatedImpressionsMax: pkg.estimatedImpressionsMax,
-      platforms: pkg.channels.join(", "),
-      description: current.description || pkg.name,
-    }))
-  }
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
@@ -232,117 +193,6 @@ export default function AdminAdsDetailPage() {
         <RedactionNote redaction={dossier.redaction} />
       </div>
 
-      <section className="mt-6 rounded-2xl border border-border bg-card p-4">
-        <h3 className="font-semibold">Quotation builder</h3>
-        <p className="mt-1 text-xs italic text-muted-foreground">{AD_ESTIMATE_DISCLAIMER}</p>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <select
-            value={proposal.packageId}
-            onChange={(e) => applyPackage(e.target.value)}
-            className="rounded-lg border border-border bg-background px-3 py-2 text-sm sm:col-span-2"
-          >
-            <option value="">Custom quotation</option>
-            {packages.map((pkg) => (
-              <option key={pkg.id} value={pkg.id}>
-                {pkg.name} · {pkg.creditsPrice} credits
-              </option>
-            ))}
-          </select>
-          <input value={proposal.title} onChange={(e) => setProposal({ ...proposal, title: e.target.value })} placeholder="Title" className="rounded-lg border border-border bg-background px-3 py-2 text-sm" />
-          <input type="number" value={proposal.creditsPrice} onChange={(e) => setProposal({ ...proposal, creditsPrice: Number(e.target.value) })} className="rounded-lg border border-border bg-background px-3 py-2 text-sm" />
-          <textarea value={proposal.description} onChange={(e) => setProposal({ ...proposal, description: e.target.value })} placeholder="Description" className="rounded-lg border border-border bg-background px-3 py-2 text-sm sm:col-span-2" />
-          <input type="number" value={proposal.estimatedImpressionsMin} onChange={(e) => setProposal({ ...proposal, estimatedImpressionsMin: Number(e.target.value) })} className="rounded-lg border border-border bg-background px-3 py-2 text-sm" />
-          <input type="number" value={proposal.estimatedImpressionsMax} onChange={(e) => setProposal({ ...proposal, estimatedImpressionsMax: Number(e.target.value) })} className="rounded-lg border border-border bg-background px-3 py-2 text-sm" />
-        </div>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() =>
-            act({
-              action: "proposal",
-              draft: {
-                ...proposal,
-                platforms: proposal.platforms.split(",").map((s) => s.trim()).filter(Boolean),
-                estimateNote: AD_ESTIMATE_DISCLAIMER,
-              },
-            })
-          }
-          className="mt-3 rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
-        >
-          Send quotation
-        </button>
-      </section>
-
-      <section className="mt-6 grid gap-6 lg:grid-cols-2">
-        <div className="rounded-2xl border border-border bg-card p-4">
-          <h3 className="font-semibold">Messages</h3>
-          <textarea value={message} onChange={(e) => setMessage(e.target.value)} className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" rows={3} placeholder="Visible to the founder" />
-          <button type="button" disabled={busy || !message.trim()} onClick={() => { void act({ action: "message", body: message.trim() }); setMessage("") }} className="mt-2 rounded-lg border border-border px-3 py-1.5 text-sm">
-            Send to founder
-          </button>
-          <textarea value={info} onChange={(e) => setInfo(e.target.value)} className="mt-4 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" rows={3} placeholder="Ask for more information" />
-          <button type="button" disabled={busy || !info.trim()} onClick={() => { void act({ action: "request_info", body: info.trim() }); setInfo("") }} className="mt-2 rounded-lg border border-border px-3 py-1.5 text-sm">
-            Request more information
-          </button>
-          <textarea value={note} onChange={(e) => setNote(e.target.value)} className="mt-4 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" rows={3} placeholder="Internal note (hidden from founder)" />
-          <button type="button" disabled={busy || !note.trim()} onClick={() => { void act({ action: "internal_note", body: note.trim() }); setNote("") }} className="mt-2 rounded-lg border border-border px-3 py-1.5 text-sm">
-            Save internal note
-          </button>
-        </div>
-        <div className="rounded-2xl border border-border bg-card p-4">
-          <h3 className="font-semibold">Manual execution</h3>
-          <div className="mt-2 flex gap-2">
-            <input value={activityTitle} onChange={(e) => setActivityTitle(e.target.value)} placeholder="Activity title" className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm" />
-            <button type="button" disabled={busy || !activityTitle.trim()} onClick={() => { void act({ action: "add_activity", title: activityTitle.trim() }); setActivityTitle("") }} className="rounded-lg border border-border px-3 py-1.5 text-sm">
-              Add
-            </button>
-          </div>
-          <ul className="mt-3 space-y-2 text-sm">
-            {activities.map((activity) => (
-              <li key={activity.id} className="rounded-lg border border-border p-2">
-                <p className="font-medium">{activity.title}</p>
-                <select
-                  value={activity.status}
-                  onChange={(e) => act({ action: "update_activity", activityId: activity.id, status: e.target.value })}
-                  className="mt-1 rounded border border-border bg-background px-2 py-1 text-xs"
-                >
-                  {AD_ACTIVITY_STATUSES.map((status) => (
-                    <option key={status} value={status}>
-                      {AD_ACTIVITY_STATUS_LABELS[status]}
-                    </option>
-                  ))}
-                </select>
-                {activity.publicationUrl ? <p className="mt-1 break-all text-xs">{activity.publicationUrl}</p> : null}
-              </li>
-            ))}
-          </ul>
-          <div className="mt-4 grid gap-2">
-            <input value={metric.metric} onChange={(e) => setMetric({ ...metric, metric: e.target.value })} className="rounded-lg border border-border bg-background px-3 py-2 text-sm" />
-            <input type="number" value={metric.value} onChange={(e) => setMetric({ ...metric, value: Number(e.target.value) })} className="rounded-lg border border-border bg-background px-3 py-2 text-sm" />
-            <select value={metric.source} onChange={(e) => setMetric({ ...metric, source: e.target.value as typeof metric.source })} className="rounded-lg border border-border bg-background px-3 py-2 text-sm">
-              {AD_PERFORMANCE_SOURCES.map((source) => (
-                <option key={source} value={source}>
-                  {AD_PERFORMANCE_SOURCE_LABELS[source]}
-                </option>
-              ))}
-            </select>
-            <button type="button" disabled={busy} onClick={() => act({ action: "add_performance", ...metric })} className="rounded-lg border border-border px-3 py-1.5 text-sm">
-              Record result
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <ol className="mt-6 space-y-2">
-        {events.map((event) => (
-          <li key={event.id} className="rounded-xl border border-border bg-card px-4 py-3 text-sm">
-            <p className="text-xs text-muted-foreground">
-              {event.actor} · {event.visibility ?? "founder"} · {new Date(event.createdAt).toLocaleString()}
-            </p>
-            <p className="mt-1">{event.detail || event.action}</p>
-          </li>
-        ))}
-      </ol>
     </div>
   )
 }
