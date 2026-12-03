@@ -49,6 +49,7 @@ const FOOTER_COLS = [
       { href: "/terms", label: "Terms of service" },
       { href: "/refund-policy", label: "Refund policy" },
       { href: "/database-terms", label: "Database terms" },
+      { href: "/advertising-terms", label: "Advertising terms & data" },
     ],
   },
 ]

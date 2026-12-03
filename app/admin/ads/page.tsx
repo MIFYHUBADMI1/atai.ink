@@ -13,6 +13,8 @@ type Row = {
   userId: string
   businessName: string
   liveUrl: string
+  surface: "project" | "business"
+  businessId: string | null
   objective: string
   channels: string[]
   budgetNote: string
@@ -116,7 +118,12 @@ export default function AdminAdsPage() {
                   </Link>
                 </td>
                 <td className="px-3 py-2">
-                  <p className="font-medium">{row.businessName}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-medium">{row.businessName}</p>
+                    <span className="rounded-full border border-border bg-muted/40 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
+                      {row.surface === "business" ? "Business workspace" : "Project workspace"}
+                    </span>
+                  </div>
                   <p className="max-w-xs truncate text-xs text-muted-foreground">{row.liveUrl}</p>
                 </td>
                 <td className="px-3 py-2">{AD_REQUEST_STATUS_LABELS[row.status] ?? row.status}</td>

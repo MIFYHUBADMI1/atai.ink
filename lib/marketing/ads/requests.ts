@@ -139,6 +139,9 @@ export async function createAdRequest(input: {
   projectId: string
   idempotencyKey: string
   submission: AdRequestSubmission
+  /** Labels the surface the request came from; a retry never rewrites it. */
+  surface?: "project" | "business"
+  businessId?: string
 }): Promise<AdCampaignRequestDoc> {
   const key = (input.idempotencyKey ?? "").trim()
   if (!key || key.length > 120) throw new AppError("VALIDATION")
@@ -190,6 +193,8 @@ export async function createAdRequest(input: {
     ...submission,
     priority: "normal",
     executionMode: "manual",
+    ...(input.surface ? { purchaseSurface: input.surface } : {}),
+    ...(input.businessId ? { businessId: input.businessId } : {}),
     payment: {
       status: "unpaid",
       creditsCharged: 0,

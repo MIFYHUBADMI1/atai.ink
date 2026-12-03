@@ -139,6 +139,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       userId: user.id,
       projectId: id,
       idempotencyKey: parsed.data.idempotencyKey,
+      surface: "project",
       submission: parsed.data.submission,
     })
     keepAlive(notifyAdRequestSubmitted({

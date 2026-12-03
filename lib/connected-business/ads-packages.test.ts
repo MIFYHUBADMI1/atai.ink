@@ -198,6 +198,9 @@ describe("purchaseAdPackage", () => {
     const result = await purchaseAdPackage(input)
 
     expect(createAdRequest).toHaveBeenCalledTimes(1)
+    expect(createAdRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ surface: "business", businessId: "biz_1" }),
+    )
     expect(transitionAdRequest).toHaveBeenCalledTimes(1)
     expect(issueProposal).toHaveBeenCalledTimes(1)
     expect(acceptProposal).toHaveBeenCalledTimes(1)

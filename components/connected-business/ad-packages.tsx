@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import { toast } from "sonner"
 import { ArrowRight, Coins, Loader2, Megaphone } from "lucide-react"
 
@@ -212,6 +213,14 @@ export function AdPackages({
                 campaign.
               </span>
             </label>
+
+            <p className="text-xs leading-5 text-muted-foreground">
+              By buying, you agree to the{" "}
+              <Link href="/advertising-terms" className="text-primary hover:underline">
+                Advertising Terms &amp; Data Policy
+              </Link>
+              .
+            </p>
 
             {error ? (
               <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">

@@ -1,6 +1,7 @@
 "use client"
 
 import { useRef, useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ArrowLeft, ArrowRight, Check, ImageIcon, Link2, Loader2, Send, TriangleAlert, Upload, X } from "lucide-react"
 import { postJson } from "@/lib/client/api"
@@ -559,6 +560,13 @@ export function PromoteWizard({ projectId, prefill }: { projectId: string; prefi
             <p className="text-xs leading-5 text-muted-foreground">
               Submitting is free. Atai&apos;s team reviews your business and comes back with a proposal and transparent
               pricing — you approve before anything is charged or run. No guaranteed sales, customers, or reach.
+            </p>
+            <p className="text-xs leading-5 text-muted-foreground">
+              By submitting, you agree to the{" "}
+              <Link href="/advertising-terms" className="text-primary hover:underline">
+                Advertising Terms &amp; Data Policy
+              </Link>
+              .
             </p>
           </div>
         )}

@@ -702,6 +702,13 @@ export default async function TermsPage() {
             <p><strong className="text-foreground">We are invested in your success.</strong> That said, there are important things to understand about what the platform can and cannot guarantee.</p>
             <p>Atai provides powerful tools, infrastructure, and AI assistance. We cannot guarantee specific business outcomes, revenue, user acquisition, investment, search rankings, or product-market fit. Business success depends on many factors — your idea, your execution, your market, and your customers. Atai gives you the strongest possible foundation; what you build on it is yours to drive.</p>
             <p>Advertising and promotion packages show estimated reach and impression ranges. Those ranges are planning estimates based on the selected package and audience. They are not guaranteed delivery, customers, clicks, or sales.</p>
+            <p>
+              The data Atai uses to tailor an advertising campaign is described in the{" "}
+              <Link href="/advertising-terms" className="text-primary hover:underline">
+                Advertising Terms &amp; Data Policy
+              </Link>
+              .
+            </p>
             <p>AI-generated output is designed to be production-ready and high quality. It may still contain imperfections, and we encourage you to review your application before launch. We continuously improve output quality with every release.</p>
             <p className="uppercase text-xs leading-6">THE SERVICE IS PROVIDED &quot;AS IS&quot; AND &quot;AS AVAILABLE.&quot; TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, ATAI DISCLAIMS ALL WARRANTIES, EXPRESS OR IMPLIED, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. ATAI DOES NOT WARRANT THAT THE SERVICE WILL BE UNINTERRUPTED OR COMPLETELY ERROR-FREE.</p>
           </Section>

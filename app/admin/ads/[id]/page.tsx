@@ -1,10 +1,11 @@
 "use client"
 
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import useSWR from "swr"
 import { jsonFetcher, patchJson } from "@/lib/client/api"
+import type { CampaignSubjectContext } from "@/lib/marketing/ads/business-context"
 import {
   AD_ACTIVITY_STATUS_LABELS,
   AD_ESTIMATE_DISCLAIMER,
@@ -25,11 +26,15 @@ type AdminPayload = {
     preferences: Record<string, unknown>
     assets: { url: string; label: string; kind: string }[]
     creation: Record<string, unknown>
+    confirmations?: Record<string, unknown>
     proposal?: { version: number; title: string; creditsPrice: number }
     payment?: { status: string; creditsCharged: number }
   }
   dossier: {
     founder: { name: string; email: string }
+    subject: { surface: "business" | "project"; businessId: string | null; label: string; url: string }
+    businessContext: CampaignSubjectContext | null
+    redaction: { exclusions: string[]; note: string }
     project: Record<string, unknown>
     application: { valueProposition: string; marketingPlan: string }
     founderStrategy: Record<string, unknown> | null
@@ -81,7 +86,6 @@ export default function AdminAdsDetailPage() {
   if (error || !data) return <p className="p-6 text-sm text-destructive">Could not load this campaign.</p>
 
   const { request, dossier, events, activities, performance, packages } = data
-  const business = request.business as { name?: string; liveUrl?: string; description?: string }
 
   function applyPackage(packageId: string) {
     const pkg = packages.find((p) => p.id === packageId)
@@ -105,14 +109,22 @@ export default function AdminAdsDetailPage() {
         ← Inbox
       </Link>
       <header className="mt-3 mb-6">
-        <p className="font-mono text-xs text-muted-foreground">{request.id}</p>
-        <h2 className="text-2xl font-semibold">{business.name}</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-full border border-border bg-muted/40 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
+            {dossier.subject.surface === "business" ? "Business workspace" : "Project workspace"}
+          </span>
+          <span className="rounded-full border border-border bg-muted/40 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
+            {dossier.subject.surface === "business" ? "Business context" : "Project context"}
+          </span>
+        </div>
+        <p className="mt-2 font-mono text-xs text-muted-foreground">{request.id}</p>
+        <h2 className="text-2xl font-semibold">{dossier.subject.label}</h2>
         <p className="text-sm text-muted-foreground">
           {AD_REQUEST_STATUS_LABELS[request.status]} · {dossier.founder.name} ({dossier.founder.email})
         </p>
-        {business.liveUrl ? (
-          <a href={String(business.liveUrl)} className="text-sm text-primary hover:underline" target="_blank" rel="noopener noreferrer">
-            {String(business.liveUrl)}
+        {dossier.subject.url ? (
+          <a href={dossier.subject.url} className="text-sm text-primary hover:underline" target="_blank" rel="noopener noreferrer">
+            {dossier.subject.url}
           </a>
         ) : null}
       </header>
@@ -160,24 +172,8 @@ export default function AdminAdsDetailPage() {
         ) : null}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl border border-border bg-card p-4">
-          <h3 className="font-semibold">Founder submission</h3>
-          <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap text-xs leading-5">
-            {JSON.stringify(
-              {
-                business: request.business,
-                promote: request.promote,
-                audience: request.audience,
-                preferences: request.preferences,
-                creation: request.creation,
-                assets: request.assets,
-              },
-              null,
-              2,
-            )}
-          </pre>
-        </section>
+      <div className="grid gap-6">
+        <SubmissionSection request={request} />
         <section className="rounded-2xl border border-border bg-card p-4">
           <h3 className="font-semibold">Application intelligence</h3>
           <p className="mt-1 text-xs italic text-muted-foreground">Saved project data — not verified facts. Secrets are never included.</p>
@@ -191,6 +187,23 @@ export default function AdminAdsDetailPage() {
             </ul>
           ) : null}
         </section>
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <BusinessProfileSection context={dossier.businessContext} />
+        <AnalyticsSection context={dossier.businessContext} />
+      </div>
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <SeoSection context={dossier.businessContext} />
+        <GrowthSection context={dossier.businessContext} />
+      </div>
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <CampaignHistorySection context={dossier.businessContext} />
+        <TeamSection context={dossier.businessContext} />
+      </div>
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <OtherProjectsSection context={dossier.businessContext} />
+        <RedactionNote redaction={dossier.redaction} />
       </div>
 
       <section className="mt-6 rounded-2xl border border-border bg-card p-4">
@@ -307,3 +320,724 @@ export default function AdminAdsDetailPage() {
     </div>
   )
 }
+
+type SubmissionBusiness = {
+  name?: string
+  liveUrl?: string
+  description?: string
+  industry?: string
+  targetAudience?: string
+  mainProduct?: string
+  location?: string
+  contact?: string
+  socialLinks?: string[]
+  pricingInfo?: string
+  stage?: string
+}
+
+type SubmissionPromote = { goals?: string[]; pitch?: string; context?: string }
+
+type SubmissionAudience = {
+  who?: string
+  ageRange?: string
+  countries?: string
+  regions?: string
+  interests?: string
+  customerType?: string
+  problems?: string
+  profile?: string
+}
+
+type SubmissionPreferences = {
+  objective?: string
+  channels?: string[]
+  duration?: string
+  startDate?: string
+  frequency?: string
+  contentFormat?: string
+  brandVoice?: string
+  callToAction?: string
+  budgetNote?: string
+  instructions?: string
+}
+
+type SubmissionCreation = { mode?: string; vision?: string }
+
+type SubmissionConfirmations = {
+  urlCorrect?: boolean
+  infoAccurate?: boolean
+  assetsAuthorized?: boolean
+  manualExecutionUnderstood?: boolean
+  noGuarantees?: boolean
+  noAutoApproval?: boolean
+}
+
+function Panel({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+  return (
+    <section className="rounded-2xl border border-border bg-card p-4">
+      <h3 className="font-semibold">{title}</h3>
+      {description ? <p className="mt-1 text-xs italic text-muted-foreground">{description}</p> : null}
+      <div className="mt-3 space-y-4 text-sm">{children}</div>
+    </section>
+  )
+}
+
+function Empty({ children }: { children: ReactNode }) {
+  return <p className="text-sm text-muted-foreground">{children}</p>
+}
+
+function Stat({ label, value }: { label: string; value: string | number }) {
+  return (
+    <div className="rounded-xl border border-border bg-background p-3">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="mt-1 text-lg font-semibold tabular-nums">{value}</p>
+    </div>
+  )
+}
+
+function Field({ label, value, link }: { label: string; value?: string; link?: boolean }) {
+  if (!value) return null
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="break-words">
+        {link ? (
+          <a href={value} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+            {value}
+          </a>
+        ) : (
+          value
+        )}
+      </dd>
+    </div>
+  )
+}
+
+function GroupTitle({ children }: { children: ReactNode }) {
+  return <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{children}</h4>
+}
+
+function SubmissionSection({ request }: { request: AdminPayload["request"] }) {
+  const b = request.business as SubmissionBusiness
+  const p = request.promote as SubmissionPromote
+  const a = request.audience as SubmissionAudience
+  const prefs = request.preferences as SubmissionPreferences
+  const c = request.creation as SubmissionCreation
+  const conf = (request.confirmations ?? {}) as SubmissionConfirmations
+  const confirmations: Array<[string, boolean | undefined]> = [
+    ["Live URL is correct", conf.urlCorrect],
+    ["Information is accurate", conf.infoAccurate],
+    ["Assets are authorised", conf.assetsAuthorized],
+    ["Manual execution understood", conf.manualExecutionUnderstood],
+    ["No guarantees understood", conf.noGuarantees],
+    ["No auto-approval understood", conf.noAutoApproval],
+  ]
+
+  return (
+    <Panel title="Founder submission" description="What the founder told us — not verified facts.">
+      <div>
+        <GroupTitle>Business</GroupTitle>
+        <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+          <Field label="Name" value={b.name} />
+          <Field label="Live URL" value={b.liveUrl} link />
+          <Field label="Industry" value={b.industry} />
+          <Field label="Stage" value={b.stage} />
+          <Field label="Target audience" value={b.targetAudience} />
+          <Field label="Main product" value={b.mainProduct} />
+          <Field label="Location" value={b.location} />
+          <Field label="Contact" value={b.contact} />
+          <Field label="Pricing" value={b.pricingInfo} />
+          <Field label="Social links" value={(b.socialLinks ?? []).join(", ")} />
+        </dl>
+        {b.description ? <p className="mt-2 whitespace-pre-wrap">{b.description}</p> : null}
+      </div>
+
+      <div>
+        <GroupTitle>Goals &amp; pitch</GroupTitle>
+        {p.goals?.length ? (
+          <p className="mt-1">
+            <span className="text-muted-foreground">Goals:</span> {p.goals.join(", ")}
+          </p>
+        ) : null}
+        {p.pitch ? <p className="mt-1 whitespace-pre-wrap">{p.pitch}</p> : null}
+        {p.context ? <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{p.context}</p> : null}
+        {!p.goals?.length && !p.pitch && !p.context ? <Empty>No goals or pitch recorded.</Empty> : null}
+      </div>
+
+      <div>
+        <GroupTitle>Audience</GroupTitle>
+        <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+          <Field label="Who" value={a.who} />
+          <Field label="Age range" value={a.ageRange} />
+          <Field label="Countries" value={a.countries} />
+          <Field label="Regions" value={a.regions} />
+          <Field label="Interests" value={a.interests} />
+          <Field label="Customer type" value={a.customerType} />
+          <Field label="Problems" value={a.problems} />
+          <Field label="Profile" value={a.profile} />
+        </dl>
+      </div>
+
+      <div>
+        <GroupTitle>Preferences</GroupTitle>
+        <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+          <Field label="Objective" value={prefs.objective} />
+          <Field label="Channels" value={(prefs.channels ?? []).join(", ")} />
+          <Field label="Duration" value={prefs.duration} />
+          <Field label="Start date" value={prefs.startDate} />
+          <Field label="Frequency" value={prefs.frequency} />
+          <Field label="Content format" value={prefs.contentFormat} />
+          <Field label="Brand voice" value={prefs.brandVoice} />
+          <Field label="Call to action" value={prefs.callToAction} />
+          <Field label="Budget note" value={prefs.budgetNote} />
+          <Field label="Instructions" value={prefs.instructions} />
+        </dl>
+      </div>
+
+      <div>
+        <GroupTitle>Assets</GroupTitle>
+        {request.assets.length === 0 ? (
+          <Empty>No assets attached.</Empty>
+        ) : (
+          <ul className="mt-2 space-y-1">
+            {request.assets.map((asset) => (
+              <li key={`${asset.kind}:${asset.url}`} className="min-w-0">
+                <span className="font-medium">{asset.label || asset.kind}</span>{" "}
+                <a
+                  href={asset.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="break-all text-primary hover:underline"
+                >
+                  {asset.url}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div>
+        <GroupTitle>Creation</GroupTitle>
+        <p className="mt-1">
+          <span className="text-muted-foreground">Mode:</span> {c.mode || "—"}
+        </p>
+        {c.vision ? <p className="mt-1 whitespace-pre-wrap">{c.vision}</p> : null}
+      </div>
+
+      <div>
+        <GroupTitle>Confirmations</GroupTitle>
+        <ul className="mt-2 space-y-1">
+          {confirmations.map(([label, ok]) => (
+            <li key={label} className={ok ? "text-foreground" : "text-muted-foreground"}>
+              <span aria-hidden>{ok ? "✓" : "✗"}</span> {label}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Panel>
+  )
+}
+
+function BusinessProfileSection({ context }: { context: CampaignSubjectContext | null }) {
+  const profile = context?.profile
+  const assessment = profile?.assessment
+  return (
+    <Panel title="Business profile" description="Read from the connected business and its first assessment.">
+      {context?.business ? (
+        <p className="text-xs text-muted-foreground">
+          {context.business.name} · {context.business.status} · connected{" "}
+          {new Date(context.business.createdAt).toLocaleDateString()}
+        </p>
+      ) : null}
+      {!profile ? (
+        <Empty>No business profile on file.</Empty>
+      ) : (
+        <>
+          <div>
+            <GroupTitle>Profile</GroupTitle>
+            <p className="mt-1 font-medium">{profile.displayName}</p>
+            {profile.description ? <p className="mt-1 whitespace-pre-wrap">{profile.description}</p> : null}
+            {profile.targetCustomers ? (
+              <p className="mt-1">
+                <span className="text-muted-foreground">Target customers:</span> {profile.targetCustomers}
+              </p>
+            ) : null}
+            {profile.objectives.length ? (
+              <p className="mt-1">
+                <span className="text-muted-foreground">Objectives:</span> {profile.objectives.join(", ")}
+              </p>
+            ) : null}
+          </div>
+
+          <div>
+            <GroupTitle>Website read</GroupTitle>
+            {!profile.website ? (
+              <Empty>No website read on file.</Empty>
+            ) : (
+              <>
+                <p className="mt-1">
+                  <span className="text-muted-foreground">Address:</span>{" "}
+                  <a
+                    href={profile.website.finalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="break-all text-primary hover:underline"
+                  >
+                    {profile.website.finalUrl || "—"}
+                  </a>
+                </p>
+                {profile.website.redirectedFrom ? (
+                  <p className="mt-1">
+                    <span className="text-muted-foreground">Redirected from:</span>{" "}
+                    {profile.website.redirectedFrom}
+                  </p>
+                ) : null}
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {profile.website.pagesRead} pages · {profile.website.charsRead.toLocaleString()} characters read
+                </p>
+                {profile.website.pages.length ? (
+                  <ul className="mt-2 space-y-2">
+                    {profile.website.pages.map((page) => (
+                      <li key={page.url} className="min-w-0 rounded-lg border border-border p-2">
+                        <p className="break-all text-xs font-medium">{page.url}</p>
+                        {page.title ? <p className="text-xs text-muted-foreground">{page.title}</p> : null}
+                        {page.excerpt ? (
+                          <p className="mt-1 whitespace-pre-wrap text-xs text-muted-foreground">{page.excerpt}</p>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </>
+            )}
+          </div>
+
+          <div>
+            <GroupTitle>Assessment</GroupTitle>
+            {!assessment ? (
+              <Empty>No assessment on file.</Empty>
+            ) : (
+              <>
+                {assessment.understanding ? (
+                  <p className="mt-1 whitespace-pre-wrap">{assessment.understanding}</p>
+                ) : null}
+                {assessment.currentPosition ? (
+                  <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{assessment.currentPosition}</p>
+                ) : null}
+                <FindingList title="Strengths" items={assessment.strengths} />
+                <FindingList title="Challenges" items={assessment.challenges} />
+                <FindingList title="Growth opportunities" items={assessment.growthOpportunities} />
+                <FindingList title="Technical opportunities" items={assessment.technicalOpportunities} />
+                <FindingList title="Marketing opportunities" items={assessment.marketingOpportunities} />
+                {assessment.priorities.length ? (
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Priorities
+                    </p>
+                    <ul className="mt-1 space-y-1">
+                      {assessment.priorities.map((priority) => (
+                        <li key={priority.title}>
+                          <span className="font-medium">{priority.title}</span> — {priority.whyItMatters}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+                {assessment.actionPlan.length ? (
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Action plan
+                    </p>
+                    {assessment.actionPlan.map((group) => (
+                      <div key={group.horizon} className="mt-1">
+                        <p className="text-xs italic text-muted-foreground">{group.horizon}</p>
+                        <ul className="list-disc pl-5">
+                          {group.items.map((item) => (
+                            <li key={item}>{item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                {assessment.openQuestions.length ? (
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Open questions
+                    </p>
+                    <ul className="mt-1 list-disc pl-5">
+                      {assessment.openQuestions.map((question) => (
+                        <li key={question}>{question}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </Panel>
+  )
+}
+
+function FindingList({ title, items }: { title: string; items: Array<{ title: string; detail: string }> }) {
+  if (items.length === 0) return null
+  return (
+    <div>
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
+      <ul className="mt-1 space-y-1">
+        {items.map((item, index) => (
+          <li key={`${item.title}:${index}`}>
+            <span className="font-medium">{item.title}</span> — {item.detail}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function AnalyticsSection({ context }: { context: CampaignSubjectContext | null }) {
+  const analytics = context?.analytics
+  return (
+    <Panel
+      title="Analytics"
+      description="Aggregates from the analytics Atai recorded — never individual visitor rows."
+    >
+      {!analytics ? (
+        <Empty>No analytics recorded for this site.</Empty>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <Stat label="Sessions" value={analytics.sessions.toLocaleString()} />
+            <Stat label="Visitors" value={analytics.visitors.toLocaleString()} />
+            <Stat label="Page views" value={analytics.pageViews.toLocaleString()} />
+            <Stat label="Bounce rate" value={`${Math.round(analytics.bounceRate * 100)}%`} />
+            <Stat
+              label="Median session"
+              value={analytics.medianSessionMs !== null ? `${Math.round(analytics.medianSessionMs / 1000)}s` : "—"}
+            />
+            <Stat label="Window" value={`${analytics.windowDays}d`} />
+          </div>
+          {analytics.sampled ? (
+            <p className="text-xs italic text-muted-foreground">
+              Sampled: the window held more events than the read cap, so numbers are a floor.
+            </p>
+          ) : null}
+          <RankedList title="Top pages" rows={analytics.topPages.map((page) => ({ label: page.path, value: page.views }))} />
+          <RankedList
+            title="Entry pages"
+            rows={analytics.entryPages.map((page) => ({ label: page.path, value: page.sessions }))}
+          />
+          <RankedList
+            title="Exit pages"
+            rows={analytics.exitPages.map((page) => ({ label: page.path, value: page.sessions }))}
+          />
+          <RankedList
+            title="Channels"
+            rows={analytics.channels.map((channel) => ({ label: channel.channel, value: channel.sessions }))}
+          />
+          <RankedList
+            title="Campaigns"
+            rows={analytics.campaigns.map((campaign) => ({
+              label: campaign.campaign || campaign.channel,
+              value: campaign.sessions,
+            }))}
+          />
+          <RankedList
+            title="Conversions"
+            rows={analytics.conversions.map((conversion) => ({ label: conversion.name, value: conversion.count }))}
+          />
+          {analytics.revenue.totalMinor !== null ? (
+            <p>
+              <span className="text-muted-foreground">Revenue:</span>{" "}
+              {(analytics.revenue.totalMinor / 100).toFixed(2)} {analytics.revenue.currency ?? ""}
+            </p>
+          ) : null}
+          {analytics.signals.length ? (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Signals</p>
+              <ul className="mt-1 list-disc pl-5">
+                {analytics.signals.map((signal) => (
+                  <li key={signal}>{signal}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </>
+      )}
+    </Panel>
+  )
+}
+
+function RankedList({ title, rows }: { title: string; rows: Array<{ label: string; value: number }> }) {
+  if (rows.length === 0) return null
+  return (
+    <div>
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
+      <ul className="mt-1 space-y-1">
+        {rows.map((row, index) => (
+          <li key={`${title}:${row.label}:${index}`} className="flex items-baseline justify-between gap-3">
+            <span className="min-w-0 break-all">{row.label}</span>
+            <span className="tabular-nums text-muted-foreground">{row.value.toLocaleString()}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function SeoSection({ context }: { context: CampaignSubjectContext | null }) {
+  const seo = context?.seo
+  return (
+    <Panel title="SEO" description="The latest stored audit — a crawl and a grounded report, not a ranking.">
+      {!seo ? (
+        <Empty>No SEO audit on file.</Empty>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Stat label="Pass" value={seo.score.pass} />
+            <Stat label="Fail" value={seo.score.fail} />
+            <Stat label="Not observed" value={seo.score.notObserved} />
+            <Stat label="Pages crawled" value={seo.pagesCrawled} />
+          </div>
+          {seo.completedAt ? (
+            <p className="text-xs text-muted-foreground">Completed {new Date(seo.completedAt).toLocaleString()}</p>
+          ) : null}
+          {seo.findings.length ? (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Failing findings
+              </p>
+              <ul className="mt-1 space-y-1">
+                {seo.findings.map((finding, index) => (
+                  <li key={`${finding.title}:${index}`}>
+                    <span className="font-medium">{finding.title}</span>
+                    {finding.severity ? ` (${finding.severity})` : ""}
+                    {finding.detail ? ` — ${finding.detail}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {seo.report ? (
+            <>
+              <p className="whitespace-pre-wrap">{seo.report.summary}</p>
+              {seo.report.issues.length ? (
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Issues</p>
+                  <ul className="mt-1 space-y-1">
+                    {seo.report.issues.map((issue) => (
+                      <li key={issue.title}>
+                        <span className="font-medium">{issue.title}</span> ({issue.severity}) — {issue.evidence}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {seo.report.opportunities.length ? (
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Opportunities
+                  </p>
+                  <ul className="mt-1 list-disc pl-5">
+                    {seo.report.opportunities.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {seo.report.nextSteps.length ? (
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Next steps
+                  </p>
+                  <ul className="mt-1 list-disc pl-5">
+                    {seo.report.nextSteps.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </>
+          ) : null}
+        </>
+      )}
+    </Panel>
+  )
+}
+
+function GrowthSection({ context }: { context: CampaignSubjectContext | null }) {
+  const packages = context?.growth.packages ?? []
+  const blog = context?.growth.blog ?? []
+  return (
+    <Panel title="Growth & blog" description="Packages the business bought and posts it submitted.">
+      {packages.length === 0 ? (
+        <Empty>No growth packages on file.</Empty>
+      ) : (
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Packages</p>
+          <ul className="mt-1 space-y-1">
+            {packages.map((pkg) => (
+              <li key={pkg.id}>
+                <span className="font-medium">{pkg.packageName}</span> — {pkg.status} ·{" "}
+                {pkg.creditsPrice.toLocaleString()} credits · expert post: {pkg.expertPostState} ·{" "}
+                {pkg.blogPostCreditsRemaining}/{pkg.blogPostCredits} post credits left
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {blog.length === 0 ? (
+        <Empty>No blog posts on file.</Empty>
+      ) : (
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Blog posts</p>
+          <ul className="mt-1 space-y-1">
+            {blog.map((post) => (
+              <li key={post.id}>
+                <span className="font-medium">{post.title}</span> — {post.status}
+                {post.submittedAt ? ` · submitted ${new Date(post.submittedAt).toLocaleDateString()}` : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Panel>
+  )
+}
+
+function CampaignHistorySection({ context }: { context: CampaignSubjectContext | null }) {
+  const campaigns = context?.campaignHistory ?? []
+  return (
+    <Panel title="Campaign history" description="Previous requests for this business or project.">
+      {campaigns.length === 0 ? (
+        <Empty>No previous campaigns.</Empty>
+      ) : (
+        <ul className="space-y-2">
+          {campaigns.map((campaign) => (
+            <li key={campaign.id} className="rounded-lg border border-border p-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Link href={`/admin/ads/${campaign.id}`} className="font-mono text-xs text-primary hover:underline">
+                  {campaign.id}
+                </Link>
+                <span className="text-xs text-muted-foreground">
+                  {new Date(campaign.submittedAt).toLocaleDateString()}
+                </span>
+              </div>
+              <p className="mt-1">
+                {campaign.status} · {campaign.objective || "No objective"} ·{" "}
+                {campaign.creditsCharged.toLocaleString()} credits
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  )
+}
+
+function TeamSection({ context }: { context: CampaignSubjectContext | null }) {
+  const members = context?.members ?? []
+  const applications = context?.applications ?? []
+  const domains = context?.verifiedDomains ?? []
+  return (
+    <Panel title="Team & applications" description="Members, connected applications and proved domains.">
+      {members.length === 0 ? (
+        <Empty>No members on file.</Empty>
+      ) : (
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Members</p>
+          <ul className="mt-1 space-y-1">
+            {members.map((member, index) => (
+              <li key={`${member.email}:${index}`} className="min-w-0">
+                <span className="font-medium">{member.name || member.email || "Member"}</span>{" "}
+                <span className="break-all text-muted-foreground">({member.email})</span> — {member.role}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {applications.length === 0 ? (
+        <Empty>No applications on file.</Empty>
+      ) : (
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Applications</p>
+          <ul className="mt-1 space-y-1">
+            {applications.map((application) => (
+              <li key={application.id} className="min-w-0">
+                <span className="font-medium">{application.name}</span> — {application.kind} ·{" "}
+                <span className="break-all">{application.primaryUrl}</span> ·{" "}
+                {application.hostVerified ? "verified" : "unverified"}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {domains.length === 0 ? (
+        <Empty>No verified domains on file.</Empty>
+      ) : (
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Verified domains</p>
+          <ul className="mt-1 space-y-1">
+            {domains.map((domain) => (
+              <li key={domain.hostname} className="break-all">
+                {domain.hostname}
+                {domain.verifiedAt ? ` · ${new Date(domain.verifiedAt).toLocaleDateString()}` : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Panel>
+  )
+}
+
+function OtherProjectsSection({ context }: { context: CampaignSubjectContext | null }) {
+  const projects = context?.otherProjects ?? []
+  return (
+    <Panel title="Founder's other projects" description="Other projects on the same account.">
+      {projects.length === 0 ? (
+        <Empty>No other projects.</Empty>
+      ) : (
+        <ul className="space-y-2">
+          {projects.map((project) => (
+            <li key={project.id} className="rounded-lg border border-border p-2">
+              <p className="font-medium">{project.name}</p>
+              <p className="text-xs text-muted-foreground">{project.stateLabel}</p>
+              {project.idea ? <p className="mt-1 text-xs">{project.idea}</p> : null}
+              {project.liveUrl ? (
+                <a
+                  href={project.liveUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 block break-all text-xs text-primary hover:underline"
+                >
+                  {project.liveUrl}
+                </a>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  )
+}
+
+function RedactionNote({ redaction }: { redaction: { exclusions: string[]; note: string } }) {
+  return (
+    <Panel title="What Atai never shares" description={redaction.note || undefined}>
+      {redaction.exclusions.length === 0 ? (
+        <Empty>No redaction manifest.</Empty>
+      ) : (
+        <ul className="list-disc space-y-1 pl-5">
+          {redaction.exclusions.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  )
+}
+

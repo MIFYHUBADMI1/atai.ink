@@ -118,6 +118,8 @@ export function adminRequestSummary(request: AdCampaignRequestDoc) {
     userId: request.userId,
     businessName: request.business.name,
     liveUrl: request.business.liveUrl,
+    surface: request.purchaseSurface ?? "project",
+    businessId: request.businessId ?? null,
     objective: request.preferences.objective || request.promote.goals[0] || "",
     channels: request.preferences.channels,
     budgetNote: request.preferences.budgetNote,

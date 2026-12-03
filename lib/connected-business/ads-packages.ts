@@ -234,6 +234,8 @@ export async function purchaseAdPackage(input: {
     userId: input.userId,
     projectId: project.id,
     idempotencyKey: input.idempotencyKey,
+    surface: "business",
+    businessId: input.businessId,
     submission: buildPackageSubmission({
       businessName: access.business.name,
       siteUrl: site.url,

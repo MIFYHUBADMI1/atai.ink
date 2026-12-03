@@ -247,6 +247,10 @@ export interface AdCampaignRequestDoc {
   assignedAdminEmail?: string
   /** Always "manual" in this release — future providers can change this. */
   executionMode: AdExecutionMode
+  /** Where the request was created. Absent on rows written before this field. */
+  purchaseSurface?: "project" | "business"
+  /** Set only for a business-workspace purchase. */
+  businessId?: string
   proposal?: AdCampaignProposal
   payment?: AdCampaignPayment
   createdAt: number

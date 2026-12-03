@@ -557,6 +557,13 @@ export default function PrivacyPage() {
                 <p className="text-sm font-medium text-foreground mb-1">We do not sell your data.</p>
                 <p className="text-sm text-muted-foreground">Atai does not sell personal information to third parties for advertising or any other purpose. Your data is used to power your experience on the platform — full stop.</p>
               </div>
+              <p>
+                When you request or buy an advertising campaign, the data Atai uses to tailor it is described in the{" "}
+                <Link href="/advertising-terms" className="text-primary hover:underline">
+                  Advertising Terms &amp; Data Policy
+                </Link>
+                .
+              </p>
             </div>
           </section>
 
