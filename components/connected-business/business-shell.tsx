@@ -17,7 +17,6 @@ import {
   SearchCheck,
   Settings,
   Sparkles,
-  TrendingUp,
   Wallet,
   X,
 } from "lucide-react"
@@ -51,7 +50,6 @@ export const BUSINESS_NAV = [
   { href: "", label: "Overview", icon: LayoutDashboard, tour: "nav-business-overview" },
   { href: "/onboarding", label: "Getting started", icon: Rocket, tour: "nav-business-onboarding" },
   { href: "/applications", label: "Applications", icon: AppWindow, tour: "nav-business-applications" },
-  { href: "/growth", label: "Growth", icon: TrendingUp, tour: "nav-business-growth" },
   {
     href: "/seo-conversion-audit",
     label: "SEO & conversion",

@@ -29,10 +29,10 @@ export default async function BusinessStudioPage({
         description="Draft posts, pages and emails in your own voice, grounded in the copy Atai read from your site. Nothing is published or sent automatically."
         actions={
           <Link
-            href={`/business/${business.id}/growth`}
+            href={`/business/${business.id}/onboarding`}
             className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
           >
-            ← Back to Growth
+            ← Back to Getting started
           </Link>
         }
       />

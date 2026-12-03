@@ -117,7 +117,7 @@ export function buildOnboardingRoadmap(input: {
       number: 4,
       title: "Grow your visibility and customers",
       description:
-        "Grow the number of people who find, trust and buy from you. A growth package combines blog posts for the Atai blog, search-engine optimisation and, on some packages, an article from the Atai team. Every post is reviewed before it is published.",
+        "Grow the number of people who find, trust and buy from you. Choose search visibility — blog posts for the Atai blog, search-engine optimisation and, on some packages, an article from the Atai team — or a wider audience with ad packages prepared and run by Atai's team.",
       state: growthDone ? "completed" : seoDone ? "current" : "upcoming",
       action: "growth",
     },

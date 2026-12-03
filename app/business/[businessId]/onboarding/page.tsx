@@ -6,6 +6,7 @@ import { OnboardingRoadmapView } from "@/components/connected-business/onboardin
 import { Chip, EmptyPanel, PageHero } from "@/components/connected-business/page-ui"
 import { buttonVariants } from "@/components/ui/button"
 import { businessPageContext } from "@/lib/connected-business/page-context"
+import { auditableSiteUrl } from "@/lib/connected-business/site-url"
 import { growthPackageOverview } from "@/lib/connected-business/growth-packages"
 import { buildOnboardingRoadmap } from "@/lib/connected-business/onboarding-roadmap"
 import { onboardingCompletedStepIds } from "@/lib/connected-business/onboarding"
@@ -33,7 +34,7 @@ export default async function BusinessOnboardingPage({
   params: Promise<{ businessId: string }>
 }) {
   const { businessId } = await params
-  const { business, anchor, project, actor } = await businessPageContext(businessId, "business.read")
+  const { user, business, anchor, project, actor } = await businessPageContext(businessId, "business.read")
 
   if (!anchor || !project) redirect(`/business/${business.id}`)
 
@@ -71,6 +72,8 @@ export default async function BusinessOnboardingPage({
   // in-place store, which says the same thing when it opens.
   const growth = await growthPackageOverview({ businessId: business.id, actor }).catch(() => null)
   const growthPackageReady = (growth?.purchases.length ?? 0) > 0
+  const site = await auditableSiteUrl(project, business.id)
+  const canBuy = project.userId === user.id
   const roadmap = buildOnboardingRoadmap({
     analyticsReady,
     seoReady,
@@ -87,7 +90,7 @@ export default async function BusinessOnboardingPage({
       <PageHero
         eyebrow="Getting started"
         title="Onboard your application or business"
-        description="A guided path that takes Atai from connected to genuinely useful — install analytics, audit the site, then launch a campaign Atai can measure. Your progress is saved as you go."
+        description="A guided path that takes Atai from connected to genuinely useful — install analytics, audit the site, then choose how to grow. Your progress is saved as you go."
         meta={
           <Chip tone={roadmap.completed === roadmap.total ? "success" : "primary"}>
             <Rocket className="size-3" aria-hidden />
@@ -101,6 +104,9 @@ export default async function BusinessOnboardingPage({
         apiBaseUrl={getAppUrl()}
         canUnmarkAnalytics={canUnmarkAnalytics}
         growth={growth}
+        businessName={business.name}
+        siteUrl={site?.url ?? null}
+        canBuy={canBuy}
       />
     </div>
   )

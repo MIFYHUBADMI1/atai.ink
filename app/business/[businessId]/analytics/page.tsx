@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Download, Globe2, KeyRound, TrendingUp } from "lucide-react"
+import { Download, Globe2, KeyRound } from "lucide-react"
 
 import { BusinessAnalyticsLive } from "@/components/connected-business/business-analytics-live"
 import { NotConnected } from "@/components/connected-business/not-connected"
@@ -135,10 +135,6 @@ export default async function BusinessAnalyticsPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link href={`/business/${business.id}/growth`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-            <TrendingUp className="size-3.5" aria-hidden />
-            Growth
-          </Link>
           <Link href={keysHref} className={buttonVariants({ variant: "outline", size: "sm" })}>
             <KeyRound className="size-3.5" aria-hidden />
             Browser keys

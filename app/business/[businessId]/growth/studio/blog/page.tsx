@@ -5,6 +5,7 @@ import { BlogStudio } from "@/components/connected-business/blog-studio"
 import { Chip, PageHero } from "@/components/connected-business/page-ui"
 import { blogStudioSnapshot } from "@/lib/connected-business/blog-studio"
 import { businessPageContext } from "@/lib/connected-business/page-context"
+import { auditableSiteUrl } from "@/lib/connected-business/site-url"
 
 export const dynamic = "force-dynamic"
 
@@ -15,8 +16,9 @@ export const dynamic = "force-dynamic"
  */
 export default async function BlogStudioPage({ params }: { params: Promise<{ businessId: string }> }) {
   const { businessId } = await params
-  const { user, business } = await businessPageContext(businessId, "content.write")
+  const { user, business, project } = await businessPageContext(businessId, "content.write")
   const snapshot = await blogStudioSnapshot({ businessId: business.id, userId: user.id })
+  const site = await auditableSiteUrl(project, business.id)
 
   return (
     <div className="flex flex-col gap-6">
@@ -31,14 +33,20 @@ export default async function BlogStudioPage({ params }: { params: Promise<{ bus
         }
       />
 
-      <BlogStudio businessId={business.id} initial={snapshot} />
+      <BlogStudio
+        businessId={business.id}
+        initial={snapshot}
+        businessName={business.name}
+        siteUrl={site?.url ?? null}
+        canBuy={project?.userId === user.id}
+      />
 
       <Link
-        href={`/business/${business.id}/growth`}
+        href={`/business/${business.id}/onboarding`}
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
       >
         <ArrowLeft className="size-3.5" aria-hidden />
-        Back to growth
+        Back to Getting started
       </Link>
     </div>
   )

@@ -86,10 +86,13 @@ function inclusions(pkg: GrowthPackageOfferView): Array<{ icon: typeof BookOpen;
 export function GrowthPackageStore({
   businessId,
   initial,
+  showHeading = true,
 }: {
   businessId: string
   /** What the page already read, so the cards open on content. */
   initial: GrowthPackageOverviewView
+  /** False when the surrounding dialog already carries the heading. */
+  showHeading?: boolean
 }) {
   const router = useRouter()
   const { data, mutate } = useSWR<GrowthPackageOverviewView>(
@@ -135,13 +138,15 @@ export function GrowthPackageStore({
 
   return (
     <section className="flex flex-col gap-3">
-      <div>
-        <h2 className="text-sm font-semibold">Growth packages</h2>
-        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          A package includes blog posts you write in the Atai Blog Studio. Every post is reviewed by an editor before
-          it is published, and some packages also include one article written by the Atai team.
-        </p>
-      </div>
+      {showHeading ? (
+        <div>
+          <h2 className="text-sm font-semibold">Growth packages</h2>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+            A package includes blog posts you write in the Atai Blog Studio. Every post is reviewed by an editor before
+            it is published, and some packages also include one article written by the Atai team.
+          </p>
+        </div>
+      ) : null}
 
       {error ? (
         <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">

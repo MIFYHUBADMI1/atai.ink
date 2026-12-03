@@ -101,7 +101,9 @@ const BUILD_PAGES: Record<BusinessPage, string> = {
 const BUSINESS_PAGES: Record<BusinessPage, string> = {
   overview: "",
   applications: "applications",
-  growth: "growth",
+  // The Growth hub page was removed: growth is chosen in place from the
+  // onboarding step, so a link to the logical "growth" page lands there.
+  growth: "onboarding",
   "growth/studio": "growth/studio",
   "growth/seo": "seo-conversion-audit",
   plan: "plan",
@@ -161,7 +163,7 @@ export function workspaceBase(ref: WorkspaceBaseRef): WorkspaceBase {
     segment(target) {
       const trimmed = target.replace(/^\/+/, "")
       const first = trimmed.split("/")[0] ?? ""
-      if (!trimmed || BUILD_ONLY_SEGMENTS.has(first)) return `${root}/growth`
+      if (!trimmed || BUILD_ONLY_SEGMENTS.has(first)) return `${root}/onboarding`
       return `${root}/${OPERATE_SEGMENTS[trimmed] ?? trimmed}`
     },
   }

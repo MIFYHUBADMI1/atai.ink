@@ -42,7 +42,7 @@ describe("two surfaces, one rule", () => {
   it("refuses a build-only segment on the operate surface", () => {
     const base = businessBase("biz_1")
     for (const target of ["source", "database", "deploy", "runtime", "collaborate", "hosting"]) {
-      expect(base.segment(target)).toBe("/business/biz_1/growth")
+      expect(base.segment(target)).toBe("/business/biz_1/onboarding")
     }
     expect(base.segment("market")).toBe("/business/biz_1/market")
   })

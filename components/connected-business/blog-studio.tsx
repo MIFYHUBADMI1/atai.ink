@@ -17,7 +17,7 @@ import {
 } from "lucide-react"
 
 import { Chip, type ChipTone } from "@/components/connected-business/page-ui"
-import { GrowthPackagesDialog } from "@/components/connected-business/growth-packages-dialog"
+import { GrowthOptionsDialog } from "@/components/connected-business/growth-options-dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -87,9 +87,15 @@ function formatDate(ms: number | null): string {
 export function BlogStudio({
   businessId,
   initial,
+  businessName,
+  siteUrl,
+  canBuy,
 }: {
   businessId: string
   initial: BlogStudioSnapshot
+  businessName?: string
+  siteUrl?: string | null
+  canBuy?: boolean
 }) {
   const { data, mutate } = useSWR<BlogStudioSnapshot>(`/api/businesses/${businessId}/blog`, jsonFetcher, {
     fallbackData: initial,
@@ -218,7 +224,14 @@ export function BlogStudio({
             package to open the studio.
           </p>
         </div>
-        <GrowthPackagesDialog businessId={businessId} triggerLabel="Choose a package" />
+        <GrowthOptionsDialog
+          businessId={businessId}
+          businessName={businessName}
+          siteUrl={siteUrl}
+          canBuy={canBuy}
+          initialOption="seo"
+          triggerLabel="Choose a package"
+        />
       </div>
     )
   }

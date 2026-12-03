@@ -131,7 +131,7 @@ describe("BusinessProfile", () => {
       }),
     )
 
-    expect(html).toContain('href="/business/biz_1/growth"')
+    expect(html).toContain('href="/business/biz_1/onboarding"')
     expect(html).toContain('href="/business/biz_1/money"')
     expect(html).toContain('href="/business/biz_1/plan"')
     expect(html).not.toContain('href="/project/p1/market"')

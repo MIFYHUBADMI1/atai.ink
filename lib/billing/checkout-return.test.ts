@@ -26,7 +26,8 @@ describe("checkout return path", () => {
     expect(checkoutReturnPath("/business/biz_08629b46-80c0-41d3-a73b-7e264f8352c0")).toBe(
       "/business/biz_08629b46-80c0-41d3-a73b-7e264f8352c0",
     )
-    expect(checkoutReturnPath("/business/biz_1/growth")).toBe("/business/biz_1/growth")
+    expect(checkoutReturnPath("/business/biz_1/onboarding")).toBe("/business/biz_1/onboarding")
+    expect(checkoutReturnPath("/business/biz_1/growth/studio")).toBe("/business/biz_1/growth/studio")
     expect(checkoutReturnPath("/business/biz_1/connection")).toBe("/business/biz_1/connection")
   })
 
