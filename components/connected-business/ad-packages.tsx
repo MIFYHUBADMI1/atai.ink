@@ -117,19 +117,19 @@ export function AdPackages({
 
   return (
     <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
+      <div>
+        <div className="flex flex-wrap items-center gap-2">
           <h2 className="flex items-center gap-1.5 text-sm font-semibold">
             <Megaphone className="size-3.5 text-primary" aria-hidden />
             Campaigns made by people, not tools
           </h2>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            A fixed-price campaign crafted by Atai&apos;s team — real people who write, design and place it, not a
-            template. That is why it stands out from the automated noise and sounds like your business. Pay in Atai
-            Credits.
-          </p>
+          <Chip tone="primary">Made by people</Chip>
         </div>
-        <Chip tone="primary">Made by people</Chip>
+        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+          A fixed-price campaign crafted by Atai&apos;s team — real people who write, design and place it, not a
+          template. That is why it stands out from the automated noise and sounds like your business. Pay in Atai
+          Credits.
+        </p>
       </div>
 
       {!siteUrl ? (
@@ -213,7 +213,11 @@ export function AdPackages({
                 <p className="text-[11px] leading-5 text-emerald-700 dark:text-emerald-400">
                   This promotion is already running. You can buy it again once it ends.
                 </p>
-              ) : null}
+              ) : (
+                <p className="text-[11px] leading-5 text-muted-foreground">
+                  Starts when you buy. Nothing goes live until Atai&apos;s team confirms the schedule with you.
+                </p>
+              )}
 
               <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
                 <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
