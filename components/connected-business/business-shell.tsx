@@ -92,6 +92,7 @@ function isActivePath(pathname: string, root: string, href: string): boolean {
 function BusinessSidebarBody({
   businessId,
   businessName,
+  businessLogoUrl,
   status,
   pathname,
   showBuilder,
@@ -99,6 +100,7 @@ function BusinessSidebarBody({
 }: {
   businessId: string
   businessName: string
+  businessLogoUrl?: string | null
   status: BusinessStatus
   pathname: string
   showBuilder: boolean
@@ -117,9 +119,19 @@ function BusinessSidebarBody({
         <div className="rounded-xl border border-border bg-background p-3">
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Connected business</p>
           <div className="mt-2 flex min-w-0 items-center gap-2.5">
-            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-primary to-primary/60 text-sm font-semibold text-primary-foreground">
-              {initialOf(businessName)}
-            </span>
+            {businessLogoUrl ? (
+              <img
+                src={businessLogoUrl}
+                alt={`${businessName} logo`}
+                loading="lazy"
+                decoding="async"
+                className="size-9 shrink-0 rounded-xl border border-border bg-card object-contain"
+              />
+            ) : (
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-primary to-primary/60 text-sm font-semibold text-primary-foreground">
+                {initialOf(businessName)}
+              </span>
+            )}
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold tracking-tight">{businessName}</p>
               <span
@@ -183,12 +195,14 @@ function BusinessSidebarBody({
 export function BusinessShell({
   businessId,
   businessName,
+  businessLogoUrl,
   status,
   showBuilder = true,
   children,
 }: {
   businessId: string
   businessName: string
+  businessLogoUrl?: string | null
   status: BusinessStatus
   showBuilder?: boolean
   children: React.ReactNode
@@ -226,6 +240,7 @@ export function BusinessShell({
           <BusinessSidebarBody
             businessId={businessId}
             businessName={businessName}
+            businessLogoUrl={businessLogoUrl}
             status={status}
             pathname={pathname}
             showBuilder={showBuilder}
@@ -258,6 +273,7 @@ export function BusinessShell({
               <BusinessSidebarBody
                 businessId={businessId}
                 businessName={businessName}
+                businessLogoUrl={businessLogoUrl}
                 status={status}
                 pathname={pathname}
                 showBuilder={showBuilder}
@@ -281,6 +297,16 @@ export function BusinessShell({
                 >
                   <Menu className="size-4" />
                 </button>
+
+                {businessLogoUrl ? (
+                  <img
+                    src={businessLogoUrl}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="size-8 shrink-0 rounded-lg border border-border bg-card object-contain"
+                  />
+                ) : null}
 
                 <div className="min-w-0">
                   <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Atai</p>

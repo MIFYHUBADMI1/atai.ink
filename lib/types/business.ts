@@ -52,12 +52,27 @@ export interface ApplicationConnection {
   revokedAt?: number
 }
 
+/** The founder-owned mark shown in the workspace and settings. */
+export interface BusinessLogo {
+  url: string
+  fileId?: string
+  filePath?: string
+  width?: number
+  height?: number
+  mimeType?: string
+  size?: number
+  updatedAt: number
+  updatedBy?: string
+}
+
 export interface BusinessDoc {
   _id?: ObjectId
   id: string
   /** Lookup and billing only. Authorisation always goes through business_members. */
   ownerId: string
   name: string
+  /** Optional founder-uploaded mark. Absent means the initial is used. */
+  logo?: BusinessLogo
   suggestedName?: string
   suggestedNameSource?: SuggestedNameSource
   status: BusinessStatus

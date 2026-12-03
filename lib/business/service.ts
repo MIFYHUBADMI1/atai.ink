@@ -13,6 +13,7 @@ import { cryptoId } from "@/lib/store/id"
 import {
   BUSINESS_SCHEMA_VERSION,
   type BusinessDoc,
+  type BusinessLogo,
   type MigrationStamp,
   type SuggestedNameSource,
 } from "@/lib/types/business"
@@ -121,6 +122,72 @@ export async function renameBusiness(input: {
   const result = await col.updateOne(
     { id: input.businessId },
     { $set: { name, updatedAt: input.now ?? Date.now() } },
+  )
+  if (result.matchedCount === 0) throw new AppError("BUSINESS_NOT_FOUND")
+  const updated = await col.findOne({ id: input.businessId })
+  if (!updated) throw new AppError("BUSINESS_NOT_FOUND")
+  return updated
+}
+
+/** Store a validated upload as the business mark. Only `business.manage` can change it. */
+export async function setBusinessLogo(input: {
+  businessId: string
+  logo: Omit<BusinessLogo, "updatedAt" | "updatedBy">
+  actor: Actor
+  now?: number
+}): Promise<BusinessDoc> {
+  await requireBusinessAccess({
+    businessId: input.businessId,
+    actor: input.actor,
+    permission: "business.manage",
+  })
+
+  let parsed: URL
+  try {
+    parsed = new URL(input.logo.url)
+  } catch {
+    throw new AppError("VALIDATION", "Choose a valid image to use as the logo.")
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+    throw new AppError("VALIDATION", "Choose a valid image to use as the logo.")
+  }
+
+  const now = input.now ?? Date.now()
+  const logo: BusinessLogo = {
+    ...input.logo,
+    url: parsed.toString(),
+    updatedAt: now,
+    updatedBy: input.actor.id,
+  }
+
+  const col = await businessesCol()
+  const result = await col.updateOne(
+    { id: input.businessId },
+    { $set: { logo, updatedAt: now } },
+  )
+  if (result.matchedCount === 0) throw new AppError("BUSINESS_NOT_FOUND")
+  const updated = await col.findOne({ id: input.businessId })
+  if (!updated) throw new AppError("BUSINESS_NOT_FOUND")
+  return updated
+}
+
+/** Removing the mark is a normal settings write, not a deletion of the business. */
+export async function clearBusinessLogo(input: {
+  businessId: string
+  actor: Actor
+  now?: number
+}): Promise<BusinessDoc> {
+  await requireBusinessAccess({
+    businessId: input.businessId,
+    actor: input.actor,
+    permission: "business.manage",
+  })
+
+  const now = input.now ?? Date.now()
+  const col = await businessesCol()
+  const result = await col.updateOne(
+    { id: input.businessId },
+    { $unset: { logo: "" }, $set: { updatedAt: now } },
   )
   if (result.matchedCount === 0) throw new AppError("BUSINESS_NOT_FOUND")
   const updated = await col.findOne({ id: input.businessId })

@@ -60,6 +60,7 @@ export default async function BusinessLayout({
     <BusinessShell
       businessId={business.id}
       businessName={business.name}
+      businessLogoUrl={business.logo?.url ?? null}
       status={business.status}
       showBuilder={canManageIntegrations}
     >

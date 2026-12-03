@@ -33,8 +33,8 @@ export default async function BusinessSettingsPage({
     <div className="flex flex-col gap-6">
       <PageHero
         eyebrow="Settings"
-        title="Who works on this business"
-        description="Members and their roles, and the one place a business is archived. Ownership cannot be handed over from here."
+        title="Make this business yours"
+        description="Your logo and name, the people who work here, and the one place a business is archived. Ownership cannot be handed over from here."
       />
       <BusinessWorkspace
         business={business}

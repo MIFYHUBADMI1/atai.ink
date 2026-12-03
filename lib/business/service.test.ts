@@ -46,12 +46,14 @@ import { addMember, removeMember } from "./members"
 import { systemActor, userActor } from "./permissions"
 import {
   archiveBusiness,
+  clearBusinessLogo,
   createBusiness,
   deleteBusiness,
   getBusiness,
   listBusinessesForUser,
   renameBusiness,
   restoreBusiness,
+  setBusinessLogo,
 } from "./service"
 
 interface Fakes {
@@ -181,6 +183,60 @@ describe("business operations", () => {
     await expect(
       renameBusiness({ businessId: business.id, name: "Acme 2", actor: userActor("u1"), now: 200 }),
     ).rejects.toMatchObject({ code: "BUSINESS_FORBIDDEN" })
+  })
+
+  it("stores and clears a founder-uploaded logo", async () => {
+    const business = await seed()
+    const withLogo = await setBusinessLogo({
+      businessId: business.id,
+      actor: userActor("u1"),
+      logo: {
+        url: "https://ik.imagekit.io/test/Atai/businesses/acme/logo/mark.png",
+        fileId: "file_1",
+        filePath: "/Atai/businesses/acme/logo/mark.png",
+        width: 256,
+        height: 256,
+        mimeType: "image/png",
+        size: 2048,
+      },
+      now: 250,
+    })
+
+    expect(withLogo.logo).toMatchObject({
+      url: "https://ik.imagekit.io/test/Atai/businesses/acme/logo/mark.png",
+      updatedAt: 250,
+      updatedBy: "u1",
+    })
+
+    const cleared = await clearBusinessLogo({ businessId: business.id, actor: userActor("u1"), now: 260 })
+    expect(cleared.logo).toBeUndefined()
+    expect(cleared.updatedAt).toBe(260)
+  })
+
+  it("refuses a logo change from a member without business.manage", async () => {
+    const business = await seed()
+    await addMember({ businessId: business.id, userId: "u2", actor: userActor("u1"), role: "viewer", now: 150 })
+    await expect(
+      setBusinessLogo({
+        businessId: business.id,
+        actor: userActor("u2"),
+        logo: { url: "https://ik.imagekit.io/test/logo.png" },
+        now: 200,
+      }),
+    ).rejects.toMatchObject({ code: "BUSINESS_FORBIDDEN" })
+    expect(fakes.businesses.docs[0].logo).toBeUndefined()
+  })
+
+  it("refuses a logo that is not an https image URL", async () => {
+    const business = await seed()
+    await expect(
+      setBusinessLogo({
+        businessId: business.id,
+        actor: userActor("u1"),
+        logo: { url: "javascript:alert(1)" },
+        now: 200,
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION" })
   })
 
   it("archives by status without deleting anything", async () => {

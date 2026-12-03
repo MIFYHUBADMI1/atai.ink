@@ -1,8 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Globe, Plus, RotateCcw, Trash2, Users } from "lucide-react"
+import { Globe, Loader2, Plus, RotateCcw, Trash2, Upload, Users } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -185,7 +185,14 @@ export function BusinessWorkspace({
           business={currentBusiness}
           name={name}
           onNameChange={setName}
-          onRenamed={() => refresh()}
+          onRenamed={() => {
+            refresh()
+            router.refresh()
+          }}
+          onLogoUpdated={() => {
+            refresh()
+            router.refresh()
+          }}
           onArchived={() => router.push("/projects")}
           onRestored={refresh}
         />
@@ -601,6 +608,7 @@ function Settings({
   name,
   onNameChange,
   onRenamed,
+  onLogoUpdated,
   onArchived,
   onRestored,
 }: {
@@ -608,13 +616,24 @@ function Settings({
   name: string
   onNameChange: (value: string) => void
   onRenamed: () => void
+  onLogoUpdated: () => void
   onArchived: () => void
   onRestored: () => void
 }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const [logoUrl, setLogoUrl] = useState<string | null>(business.logo?.url ?? null)
+  const [logoBusy, setLogoBusy] = useState(false)
+  const [logoError, setLogoError] = useState<string | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
   const archived = business.status === "archived"
+  const initial = business.name.trim().charAt(0).toUpperCase() || "B"
+
+  useEffect(() => {
+    setLogoUrl(business.logo?.url ?? null)
+  }, [business.logo?.url])
 
   async function rename(event: React.FormEvent) {
     event.preventDefault()
@@ -626,6 +645,57 @@ function Settings({
     else {
       onRenamed()
       void useClientStore.getState().invalidateBusinesses()
+    }
+  }
+
+  async function uploadLogo(file: File) {
+    if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type)) {
+      setLogoError("Choose a PNG, JPEG, WEBP or GIF image.")
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setLogoError("Choose an image no larger than 5 MB.")
+      return
+    }
+
+    setLogoError(null)
+    setLogoBusy(true)
+    try {
+      const form = new FormData()
+      form.append("file", file)
+      const response = await fetch(`/api/businesses/${business.id}/logo`, { method: "POST", body: form })
+      const payload = (await response.json().catch(() => null)) as
+        | { ok?: boolean; data?: { business?: { logo?: { url?: string } } }; error?: { message?: string } }
+        | null
+      if (!response.ok || !payload?.ok) {
+        throw new Error(payload?.error?.message ?? "Could not upload the logo.")
+      }
+      setLogoUrl(payload.data?.business?.logo?.url ?? null)
+      onLogoUpdated()
+    } catch (cause) {
+      setLogoError(cause instanceof Error ? cause.message : "Could not upload the logo.")
+    } finally {
+      setLogoBusy(false)
+    }
+  }
+
+  async function removeLogo() {
+    setLogoError(null)
+    setLogoBusy(true)
+    try {
+      const response = await fetch(`/api/businesses/${business.id}/logo`, { method: "DELETE" })
+      const payload = (await response.json().catch(() => null)) as
+        | { ok?: boolean; error?: { message?: string } }
+        | null
+      if (!response.ok || !payload?.ok) {
+        throw new Error(payload?.error?.message ?? "Could not remove the logo.")
+      }
+      setLogoUrl(null)
+      onLogoUpdated()
+    } catch (cause) {
+      setLogoError(cause instanceof Error ? cause.message : "Could not remove the logo.")
+    } finally {
+      setLogoBusy(false)
     }
   }
 
@@ -655,9 +725,102 @@ function Settings({
     <div className="space-y-4">
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-medium">Name</CardTitle>
+          <CardTitle className="text-sm font-medium">Business profile</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            The logo and name your team sees across this workspace.
+          </p>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-5">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+            <button
+              type="button"
+              onClick={() => fileInput.current?.click()}
+              disabled={logoBusy || archived}
+              onDragOver={(event) => {
+                event.preventDefault()
+                if (!archived) setDragging(true)
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(event) => {
+                event.preventDefault()
+                setDragging(false)
+                if (archived) return
+                const file = event.dataTransfer.files[0]
+                if (file) void uploadLogo(file)
+              }}
+              aria-label={logoUrl ? "Change business logo" : "Upload business logo"}
+              className={`group relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-2xl border border-border bg-muted transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-70 ${
+                dragging ? "ring-2 ring-primary" : ""
+              }`}
+            >
+              {logoUrl ? (
+                <img
+                  src={logoUrl}
+                  alt={`${business.name} logo`}
+                  loading="lazy"
+                  decoding="async"
+                  className="size-full bg-card object-contain"
+                />
+              ) : (
+                <span className="text-2xl font-semibold text-muted-foreground">{initial}</span>
+              )}
+              <span className="absolute inset-0 grid place-items-center bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                {logoBusy ? <Loader2 className="size-5 animate-spin" /> : <Upload className="size-5" />}
+              </span>
+              {logoBusy ? (
+                <span className="absolute inset-0 grid place-items-center bg-black/50 text-white">
+                  <Loader2 className="size-5 animate-spin" />
+                </span>
+              ) : null}
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              className="hidden"
+              disabled={logoBusy || archived}
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (file) void uploadLogo(file)
+                event.target.value = ""
+              }}
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">Logo</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Square images look best. PNG, JPG, WEBP or GIF, up to 5 MB.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  loading={logoBusy}
+                  disabled={logoBusy || archived}
+                  onClick={() => fileInput.current?.click()}
+                >
+                  <Upload className="size-3.5" aria-hidden />
+                  {logoUrl ? "Change logo" : "Upload logo"}
+                </Button>
+                {logoUrl ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={logoBusy || archived}
+                    onClick={removeLogo}
+                  >
+                    <Trash2 className="size-3.5" aria-hidden />
+                    Remove
+                  </Button>
+                ) : null}
+              </div>
+              {logoError ? <p className="mt-2 text-sm text-destructive">{logoError}</p> : null}
+            </div>
+          </div>
+
+          <Separator />
+
           <form onSubmit={rename} className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="flex-1 space-y-1.5">
               <Label htmlFor="rename">Business name</Label>
