@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { buildOnboardingRoadmap, isRoadmapStepId } from "./onboarding-roadmap"
 
 describe("onboarding roadmap", () => {
-  it("is nine ordered steps, with the first blog post as step four", () => {
+  it("is nine ordered steps, with growth as step four", () => {
     const { steps, total } = buildOnboardingRoadmap({ analyticsReady: false })
 
     expect(total).toBe(9)
@@ -12,8 +12,8 @@ describe("onboarding roadmap", () => {
     expect(steps[1].title).toBe("Onboard Atai Analytics")
     expect(steps[2].title).toBe("Run SEO tests & optimizations")
     expect(steps[3].id).toBe("launch")
-    expect(steps[3].title).toBe("Publish your first blog post")
-    expect(steps[3].action).toBe("studio")
+    expect(steps[3].title).toBe("Grow your visibility and customers")
+    expect(steps[3].action).toBe("growth")
   })
 
   it("starts with the agent step complete and analytics current", () => {
@@ -36,17 +36,17 @@ describe("onboarding roadmap", () => {
     expect(roadmap.currentId).toBe("seo")
   })
 
-  it("makes the first post current only after the audit is done", () => {
+  it("makes the growth step current only after the audit is done", () => {
     const roadmap = buildOnboardingRoadmap({ analyticsReady: true, seoReady: true })
 
     expect(roadmap.steps[2].state).toBe("completed")
     expect(roadmap.steps[3].state).toBe("current")
-    expect(roadmap.steps[3].action).toBe("studio")
+    expect(roadmap.steps[3].action).toBe("growth")
     expect(roadmap.completed).toBe(3)
     expect(roadmap.currentId).toBe("launch")
   })
 
-  it("completes the post step only once a post has actually been submitted", () => {
+  it("completes the growth step when a post has been submitted", () => {
     const roadmap = buildOnboardingRoadmap({ analyticsReady: true, seoReady: true, firstPostReady: true })
 
     expect(roadmap.steps[3].state).toBe("completed")
@@ -54,7 +54,15 @@ describe("onboarding roadmap", () => {
     expect(roadmap.currentId).toBeNull()
   })
 
-  it("leaves the steps after the first post as placeholders that never mark themselves done", () => {
+  it("completes the growth step when a growth package has been bought", () => {
+    const roadmap = buildOnboardingRoadmap({ analyticsReady: true, seoReady: true, growthPackageReady: true })
+
+    expect(roadmap.steps[3].state).toBe("completed")
+    expect(roadmap.completed).toBe(4)
+    expect(roadmap.currentId).toBeNull()
+  })
+
+  it("leaves the steps after the growth step as placeholders that never mark themselves done", () => {
     const { steps } = buildOnboardingRoadmap({ analyticsReady: true, seoReady: true, firstPostReady: true })
 
     for (const step of steps.slice(4)) {

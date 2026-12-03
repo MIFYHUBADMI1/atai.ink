@@ -132,6 +132,5 @@ describe("GrowthPackageStore", () => {
     const html = render(overview({ packages: [] }))
 
     expect(html).toContain("No package is on sale right now")
-    expect(html).toContain("Advertising packages are still available below")
   })
 })

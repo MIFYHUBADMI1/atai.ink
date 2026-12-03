@@ -4,23 +4,24 @@
  * Connecting a business proves the site and the handshake. It does not make
  * Atai useful on its own — analytics, goals and the work that follows are what
  * turn a connection into a co-founder that can advise. This module is the pure
- * model behind that journey: ten steps, their order, and which one is done.
+ * model behind that journey: nine steps, their order, and which one is done.
  *
  * Completion is derived from evidence, never asserted. Step 1 is finished the
  * moment the roadmap is reachable (the connection handshake is what unlocks
  * it). Step 2 is finished when Atai has recorded an analytics event, or when
  * the founder marks it complete by hand. Step 3 is finished when a completed
  * SEO audit exists, or when the founder marks it complete by hand. Step 4 is
- * finished when a post has actually been submitted for review — a draft nobody
- * finished is not a published post — or when the founder marks it complete by
- * hand. The remaining steps are placeholders until each one is specified; they
- * never mark themselves done.
+ * the growth step: it is finished when a growth package has been bought (the
+ * founder has committed to the marketing work) or a post has been submitted for
+ * review — a draft nobody finished is not a published post — or when the
+ * founder marks it complete by hand. The remaining steps are placeholders
+ * until each one is specified; they never mark themselves done.
  */
 
 export type RoadmapStepState = "completed" | "current" | "upcoming"
 
 /** The working surface a step opens, when it has one. */
-export type RoadmapStepAction = "analytics" | "seo" | "studio"
+export type RoadmapStepAction = "analytics" | "seo" | "growth"
 
 export interface RoadmapStep {
   id: string
@@ -74,13 +75,15 @@ export function buildOnboardingRoadmap(input: {
   seoReady?: boolean
   /** True when a post has been submitted for review — the founder finished one. */
   firstPostReady?: boolean
+  /** True when the business has bought a growth package. */
+  growthPackageReady?: boolean
   /** Steps a founder marked complete by hand, stored on the business. */
   completedStepIds?: readonly string[]
 }): OnboardingRoadmap {
   const marked = new Set(input.completedStepIds ?? [])
   const analyticsDone = input.analyticsReady || marked.has("analytics")
   const seoDone = input.seoReady === true || marked.has("seo")
-  const firstPostDone = input.firstPostReady === true || marked.has("launch")
+  const growthDone = input.growthPackageReady === true || input.firstPostReady === true || marked.has("launch")
   const steps: RoadmapStep[] = [
     {
       id: "agent",
@@ -112,11 +115,11 @@ export function buildOnboardingRoadmap(input: {
       // hand keep that mark, and the stored value is still a known step.
       id: "launch",
       number: 4,
-      title: "Publish your first blog post",
+      title: "Grow your visibility and customers",
       description:
-        "Write a post from your growth package in the Atai Blog Studio and submit it for review. An Atai editor reads it before it goes live, and your blog package says how many posts you have left.",
-      state: firstPostDone ? "completed" : seoDone ? "current" : "upcoming",
-      action: "studio",
+        "Grow the number of people who find, trust and buy from you. A growth package combines blog posts for the Atai blog, search-engine optimisation and, on some packages, an article from the Atai team. Every post is reviewed before it is published.",
+      state: growthDone ? "completed" : seoDone ? "current" : "upcoming",
+      action: "growth",
     },
     ...PLACEHOLDER_STEPS.map((step, index) => ({
       id: step.id,

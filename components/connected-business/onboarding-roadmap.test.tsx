@@ -3,48 +3,73 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import { OnboardingRoadmapView } from "./onboarding-roadmap"
 import { buildOnboardingRoadmap } from "@/lib/connected-business/onboarding-roadmap"
+import type { GrowthPackageOverviewView } from "@/lib/types/growth-packages"
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }))
 
-const render = (input: Parameters<typeof buildOnboardingRoadmap>[0]) =>
+const noGrowth: GrowthPackageOverviewView = {
+  packages: [],
+  purchases: [],
+  postCreditsTotal: 0,
+  postCreditsUsed: 0,
+  postCreditsRemaining: 0,
+  studioAccess: false,
+  expertPostPending: false,
+}
+
+const render = (
+  input: Parameters<typeof buildOnboardingRoadmap>[0],
+  growth: GrowthPackageOverviewView | null = null,
+) =>
   renderToStaticMarkup(
     <OnboardingRoadmapView
       businessId="biz_1"
       roadmap={buildOnboardingRoadmap(input)}
       apiBaseUrl="https://atai.ink"
       canUnmarkAnalytics={false}
+      growth={growth}
     />,
   )
 
 describe("onboarding roadmap view", () => {
-  it("shows the first blog post as step four, with its own action", () => {
-    const html = render({ analyticsReady: true, seoReady: true })
+  it("shows growth as step four, and opens the package store while it is locked", () => {
+    const html = render({ analyticsReady: true, seoReady: true }, noGrowth)
 
-    expect(html).toContain("Publish your first blog post")
-    expect(html).toContain("Open the Blog Studio")
+    expect(html).toContain("Grow your visibility and customers")
+    expect(html).toContain("Choose a growth package")
     expect(html).toContain("Current step")
   })
 
-  it("offers a review once a post has been submitted", () => {
+  it("opens Growth once a growth package has been bought", () => {
+    const html = render(
+      { analyticsReady: true, seoReady: true, growthPackageReady: true },
+      noGrowth,
+    )
+
+    expect(html).toContain("Open Growth")
+    expect(html).not.toContain("Choose a growth package")
+  })
+
+  it("offers Growth once a post has been submitted", () => {
     const html = render({ analyticsReady: true, seoReady: true, firstPostReady: true })
 
-    expect(html).toContain("Review your posts")
+    expect(html).toContain("Open Growth")
     expect(html).toContain("Completed")
   })
 
-  it("keeps the first post upcoming until the audit is finished, but leaves the shortcut open", () => {
-    const html = render({ analyticsReady: true })
+  it("keeps the growth step upcoming until the audit is finished, but leaves the shortcut open", () => {
+    const html = render({ analyticsReady: true }, noGrowth)
 
-    expect(html).toContain("Publish your first blog post")
+    expect(html).toContain("Grow your visibility and customers")
     expect(html).toContain("Upcoming")
     // Same as steps 2 and 3: the working surface opens early, the step itself
     // still waits for the one before it.
-    expect(html).toContain("Open the Blog Studio")
+    expect(html).toContain("Choose a growth package")
   })
 
-  it("keeps the steps after the first post as coming-soon placeholders", () => {
-    const html = render({ analyticsReady: true, seoReady: true })
+  it("keeps the steps after the growth step as coming-soon placeholders", () => {
+    const html = render({ analyticsReady: true, seoReady: true }, noGrowth)
 
     expect(html).toContain("Review your co-founder&#x27;s plan")
     expect(html).toContain("Coming soon")

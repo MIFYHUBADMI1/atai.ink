@@ -16,6 +16,7 @@ import {
   Users,
 } from "lucide-react"
 
+import { GrowthPackagesDialog } from "@/components/connected-business/growth-packages-dialog"
 import { SdkSetupCard } from "@/components/connected-business/sdk-setup-card"
 import { SetupKeysCard, type ServerCredential } from "@/components/connected-business/setup-keys-card"
 import { Chip } from "@/components/connected-business/page-ui"
@@ -31,6 +32,7 @@ import {
 } from "@/components/ui/dialog"
 import { deleteJson, postJson } from "@/lib/client/api"
 import type { OnboardingRoadmap, RoadmapStep } from "@/lib/connected-business/onboarding-roadmap"
+import type { GrowthPackageOverviewView } from "@/lib/types/growth-packages"
 import { cn } from "@/lib/utils"
 
 type SetupPath = "agent" | "manual"
@@ -42,11 +44,12 @@ interface GuideResponse {
 }
 
 /**
- * The ten-step "Getting started" roadmap.
+ * The nine-step "Getting started" roadmap.
  *
  * Progress is shown, not hidden: a founder can see how far they have come and
  * what is next. Step 2 opens the analytics setup; step 3 opens the combined
- * SEO and conversion audit; step 4 opens the Blog Studio. Completion is
+ * SEO and conversion audit; step 4 opens the growth packages, or the Growth hub
+ * once a package is owned. Completion is
  * re-read from the server after a key is created, a brief is downloaded, an
  * audit finishes, a post is submitted or the founder marks a step done by
  * hand.
@@ -56,6 +59,7 @@ export function OnboardingRoadmapView({
   roadmap,
   apiBaseUrl,
   canUnmarkAnalytics,
+  growth,
 }: {
   businessId: string
   roadmap: OnboardingRoadmap
@@ -63,6 +67,8 @@ export function OnboardingRoadmapView({
   apiBaseUrl: string
   /** True only when step 2 is complete because the founder marked it, not because events exist. */
   canUnmarkAnalytics: boolean
+  /** What the founder already owns, so the package dialog opens on content. */
+  growth?: GrowthPackageOverviewView | null
 }) {
   const router = useRouter()
   const [analyticsOpen, setAnalyticsOpen] = useState(false)
@@ -99,6 +105,7 @@ export function OnboardingRoadmapView({
             key={step.id}
             step={step}
             businessId={businessId}
+            growth={growth}
             onOpenAnalytics={() => setAnalyticsOpen(true)}
           />
         ))}
@@ -121,10 +128,12 @@ export function OnboardingRoadmapView({
 function StepRow({
   step,
   businessId,
+  growth,
   onOpenAnalytics,
 }: {
   step: RoadmapStep
   businessId: string
+  growth?: GrowthPackageOverviewView | null
   onOpenAnalytics: () => void
 }) {
   const isCompleted = step.state === "completed"
@@ -170,14 +179,25 @@ function StepRow({
               {isCompleted ? "Review setup" : "Open setup"}
               <ChevronRight className="ml-1 size-4" aria-hidden />
             </Button>
-          ) : step.action === "studio" ? (
-            <Link
-              href={`/business/${businessId}/growth/studio/blog`}
-              className={`${buttonVariants({ size: "sm", variant: isCompleted ? "outline" : "default" })} mt-3 w-full sm:w-auto`}
-            >
-              {isCompleted ? "Review your posts" : "Open the Blog Studio"}
-              <ChevronRight className="ml-1 size-4" aria-hidden />
-            </Link>
+          ) : step.action === "growth" ? (
+            isCompleted ? (
+              <Link
+                href={`/business/${businessId}/growth`}
+                className={`${buttonVariants({ size: "sm", variant: "outline" })} mt-3 w-full sm:w-auto`}
+              >
+                Open Growth
+                <ChevronRight className="ml-1 size-4" aria-hidden />
+              </Link>
+            ) : (
+              // Growing needs a package first, so the step opens the store in
+              // place instead of dropping the founder into a locked studio.
+              <GrowthPackagesDialog
+                businessId={businessId}
+                growth={growth}
+                triggerLabel="Choose a growth package"
+                triggerClassName="mt-3 w-full sm:w-auto"
+              />
+            )
           ) : step.action === "seo" ? (
             <Link
               href={`/business/${businessId}/seo-conversion-audit`}

@@ -6,6 +6,7 @@ import { OnboardingRoadmapView } from "@/components/connected-business/onboardin
 import { Chip, EmptyPanel, PageHero } from "@/components/connected-business/page-ui"
 import { buttonVariants } from "@/components/ui/button"
 import { businessPageContext } from "@/lib/connected-business/page-context"
+import { growthPackageOverview } from "@/lib/connected-business/growth-packages"
 import { buildOnboardingRoadmap } from "@/lib/connected-business/onboarding-roadmap"
 import { onboardingCompletedStepIds } from "@/lib/connected-business/onboarding"
 import { hasSubmittedContribution } from "@/lib/blog/contributions"
@@ -32,7 +33,7 @@ export default async function BusinessOnboardingPage({
   params: Promise<{ businessId: string }>
 }) {
   const { businessId } = await params
-  const { business, anchor, project } = await businessPageContext(businessId, "business.read")
+  const { business, anchor, project, actor } = await businessPageContext(businessId, "business.read")
 
   if (!anchor || !project) redirect(`/business/${business.id}`)
 
@@ -61,14 +62,20 @@ export default async function BusinessOnboardingPage({
   const analyticsReady = await hasAnalyticsEvents(project.id).catch(() => false)
   const seoLatest = await getLatestSeoAudit(project.id).catch(() => null)
   const seoReady = seoLatest?.status === "completed"
-  // A draft is not a published post: step 4 completes only once a post has been
-  // submitted for review (or the founder says they published elsewhere).
+  // A submitted post is evidence the growth step was acted on; a bought package
+  // is the other signal. A draft nobody finished is not evidence.
   const firstPostReady = await hasSubmittedContribution(business.id).catch(() => false)
   const markedStepIds = onboardingCompletedStepIds(business)
+  // Step 4 needs a package before it can open the studio. A member without
+  // `growth.read` is not a broken page, so a refusal simply falls back to the
+  // in-place store, which says the same thing when it opens.
+  const growth = await growthPackageOverview({ businessId: business.id, actor }).catch(() => null)
+  const growthPackageReady = (growth?.purchases.length ?? 0) > 0
   const roadmap = buildOnboardingRoadmap({
     analyticsReady,
     seoReady,
     firstPostReady,
+    growthPackageReady,
     completedStepIds: markedStepIds,
   })
   // Undo only applies to a hand-marked step. Once events exist, the evidence
@@ -93,6 +100,7 @@ export default async function BusinessOnboardingPage({
         roadmap={roadmap}
         apiBaseUrl={getAppUrl()}
         canUnmarkAnalytics={canUnmarkAnalytics}
+        growth={growth}
       />
     </div>
   )

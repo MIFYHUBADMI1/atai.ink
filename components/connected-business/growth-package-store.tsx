@@ -28,7 +28,8 @@ import type {
 } from "@/lib/types/growth-packages"
 
 /**
- * The growth packages, sold from the campaigns page.
+ * The growth packages, opened in place from the onboarding step and the growth
+ * page.
  *
  * A package is the product: the price and every inclusion come from the admin
  * catalogue (`/admin/growth-packages`), never from this file. Buying it is what
@@ -137,8 +138,8 @@ export function GrowthPackageStore({
       <div>
         <h2 className="text-sm font-semibold">Growth packages</h2>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          Buy the work you need. A blog package gives you posts in the Atai Blog Studio — each one reviewed before it
-          is published — and the Atai team writes one of them.
+          A package includes blog posts you write in the Atai Blog Studio. Every post is reviewed by an editor before
+          it is published, and some packages also include one article written by the Atai team.
         </p>
       </div>
 
@@ -150,7 +151,7 @@ export function GrowthPackageStore({
 
       {packages.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
-          No package is on sale right now. Advertising packages are still available below.
+          No package is on sale right now.
         </p>
       ) : (
         <div className={packages.length > 1 ? "grid gap-4 md:grid-cols-2" : "grid gap-4"}>

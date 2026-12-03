@@ -17,7 +17,8 @@ import {
 } from "lucide-react"
 
 import { Chip, type ChipTone } from "@/components/connected-business/page-ui"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { GrowthPackagesDialog } from "@/components/connected-business/growth-packages-dialog"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -213,14 +214,11 @@ export function BlogStudio({
         <div>
           <h2 className="text-sm font-semibold">The Blog Studio comes with a Growth Package</h2>
           <p className="mt-1 max-w-xl text-sm leading-6 text-muted-foreground">
-            A package includes blog posts for the Atai blog, written by you and reviewed by our editors. Buy the SEO
-            &amp; Visibility package to open the studio.
+            A package includes blog posts for the Atai blog, written by you and reviewed by our editors. Choose a
+            package to open the studio.
           </p>
         </div>
-        <Link href={`/business/${businessId}/growth/campaigns`} className={buttonVariants({ size: "sm" })}>
-          See the package
-          <ArrowRight className="ml-1 size-3.5" aria-hidden />
-        </Link>
+        <GrowthPackagesDialog businessId={businessId} triggerLabel="Choose a package" />
       </div>
     )
   }

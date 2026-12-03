@@ -2,12 +2,16 @@ import Link from "next/link"
 import { BadgeCheck, Compass, Globe, ListChecks, Megaphone, PenLine, ShieldQuestion } from "lucide-react"
 
 import { NotConnected } from "@/components/connected-business/not-connected"
+import { AdPackages } from "@/components/connected-business/ad-packages"
+import { GrowthPackagesDialog } from "@/components/connected-business/growth-packages-dialog"
 import { Chip, PageHero, SectionCard } from "@/components/connected-business/page-ui"
 import { GrowthOverviewView } from "@/components/marketing/growth-overview-view"
 import { SiteReadingCard } from "@/components/connected-business/site-reading-card"
 import { buttonVariants } from "@/components/ui/button"
 import { verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
+import { listAdPackageOffers } from "@/lib/connected-business/ads-packages"
 import { businessPageContext } from "@/lib/connected-business/page-context"
+import { growthPackageOverview } from "@/lib/connected-business/growth-packages"
 import { businessNextMoves, businessPriorities } from "@/lib/connected-business/growth"
 import { auditableSiteUrl } from "@/lib/connected-business/site-url"
 import { businessBase } from "@/lib/connected-business/surface"
@@ -40,7 +44,7 @@ export default async function BusinessGrowthPage({
   params: Promise<{ businessId: string }>
 }) {
   const { businessId } = await params
-  const { user, business, project } = await businessPageContext(businessId, "growth.read")
+  const { user, business, project, actor } = await businessPageContext(businessId, "growth.read")
 
   if (!project) return <NotConnected businessId={business.id} what="growth" />
 
@@ -58,6 +62,10 @@ export default async function BusinessGrowthPage({
   // business is told what to do instead of being offered an audit that will
   // refuse. Credits are charged to the acting member.
   const site = await auditableSiteUrl(project, business.id)
+  const [growth, adPackages] = await Promise.all([
+    growthPackageOverview({ businessId: business.id, actor }).catch(() => null),
+    listAdPackageOffers({ businessId: business.id, actor }).catch(() => []),
+  ])
   const overview = await getGrowthOverview({
     user,
     project,
@@ -162,14 +170,26 @@ export default async function BusinessGrowthPage({
 
       <SectionCard
         icon={Megaphone}
-        title="Campaigns"
-        description="Plan a campaign and share its tracked link, or buy the package that puts Atai's SEO work behind your business."
+        title="Growth packages"
+        description="Blog posts for the Atai blog, search-engine optimisation and, on some packages, an article from the Atai team. Every post is reviewed by an editor before it is published."
         actions={
-          <Link href={businessBase(business.id).href("campaigns")} className={buttonVariants()}>
-            Open campaigns
-          </Link>
+          <GrowthPackagesDialog
+            businessId={business.id}
+            growth={growth}
+            triggerLabel="See packages"
+          />
         }
       />
+
+      {adPackages.length > 0 ? (
+        <AdPackages
+          businessId={business.id}
+          businessName={business.name}
+          packages={adPackages}
+          siteUrl={site?.url ?? null}
+          canBuy={project.userId === user.id}
+        />
+      ) : null}
 
       <SectionCard
         icon={PenLine}
