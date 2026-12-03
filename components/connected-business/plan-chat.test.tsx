@@ -103,4 +103,48 @@ describe("PlanChat", () => {
     expect(html).toContain("Atai Balanced")
     expect(html).toContain("15 credits per message")
   })
+
+  it("turns a raw project state id into a human label", () => {
+    const html = renderToStaticMarkup(
+      <PlanChat
+        {...baseProps}
+        initialMessages={[
+          {
+            id: "m3",
+            role: "assistant",
+            content: "Your project is specification_ready.",
+            at: 3,
+          },
+        ]}
+      />,
+    )
+
+    expect(html).toContain("Specification Ready")
+    expect(html).not.toContain("specification_ready")
+  })
+
+  it("shows the assessment and audit state in the context rail", () => {
+    const html = renderToStaticMarkup(
+      <PlanChat
+        {...baseProps}
+        initialMessages={[]}
+        context={{
+          assessmentStatus: "Ready · Dec 1, 2026",
+          assessmentActionLabel: "Read again",
+          assessmentHref: "/business/biz_1/connection",
+          hasAssessment: true,
+          seoStatus: "6 issues",
+          seoActionLabel: "Open audit",
+          seoHref: "/business/biz_1/seo-conversion-audit",
+          seoState: "complete",
+          seoIssueCount: 6,
+        }}
+      />,
+    )
+
+    expect(html).toContain("Ready · Dec 1, 2026")
+    expect(html).toContain("6 issues")
+    expect(html).toContain("Open audit")
+    expect(html).toContain("Read again")
+  })
 })
