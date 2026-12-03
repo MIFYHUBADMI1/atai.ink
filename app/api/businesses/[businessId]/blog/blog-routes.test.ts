@@ -17,6 +17,7 @@ const {
   saveBusinessContribution,
   submitBusinessContribution,
   deleteBusinessContribution,
+  auditBusinessContribution,
 } = vi.hoisted(() => ({
   requireUser: vi.fn(),
   requireWorkspace: vi.fn(),
@@ -25,6 +26,7 @@ const {
   saveBusinessContribution: vi.fn(),
   submitBusinessContribution: vi.fn(),
   deleteBusinessContribution: vi.fn(),
+  auditBusinessContribution: vi.fn(),
 }))
 
 vi.mock("@/lib/auth/session", () => ({ requireUser }))
@@ -38,12 +40,14 @@ vi.mock("@/lib/connected-business/blog-studio", () => ({
   saveBusinessContribution,
   submitBusinessContribution,
   deleteBusinessContribution,
+  auditBusinessContribution,
 }))
 
 const { AppError } = await import("@/lib/errors")
 const studio = await import("./route")
 const contribution = await import("./[contributionId]/route")
 const submit = await import("./[contributionId]/submit/route")
+const audit = await import("./[contributionId]/audit/route")
 
 const params = <T extends Record<string, string>>(value: T) => ({ params: Promise.resolve(value) })
 const post = (body: unknown) =>
@@ -82,6 +86,7 @@ beforeEach(() => {
   saveBusinessContribution.mockResolvedValue(view)
   submitBusinessContribution.mockResolvedValue({ ...view, status: "in_review", creditCharged: true })
   deleteBusinessContribution.mockResolvedValue(undefined)
+  auditBusinessContribution.mockResolvedValue({ score: 80, findings: [], wordCount: 200 })
 })
 
 describe("GET /api/businesses/[businessId]/blog", () => {
@@ -245,5 +250,34 @@ describe("POST /api/businesses/[businessId]/blog/[contributionId]/submit", () =>
     )
 
     expect(response.status).toBe(422)
+  })
+})
+
+describe("GET /api/businesses/[businessId]/blog/[contributionId]/audit", () => {
+  it("runs the audit for the owner's own post", async () => {
+    const response = await audit.GET(
+      new Request("http://localhost"),
+      params({ businessId: "biz_1", contributionId: "bct_1" }),
+    )
+
+    expect(response.status).toBe(200)
+    expect(requireWorkspace).toHaveBeenCalledWith("member", "read")
+    expect(auditBusinessContribution).toHaveBeenCalledWith({
+      businessId: "biz_1",
+      userId: "member",
+      contributionId: "bct_1",
+    })
+    expect((await json(response)).data).toMatchObject({ report: { score: 80 } })
+  })
+
+  it("turns someone else's post into a 404", async () => {
+    auditBusinessContribution.mockRejectedValue(new AppError("NOT_FOUND", "That post was not found.", 404))
+
+    const response = await audit.GET(
+      new Request("http://localhost"),
+      params({ businessId: "biz_1", contributionId: "bct_1" }),
+    )
+
+    expect(response.status).toBe(404)
   })
 })

@@ -13,6 +13,8 @@
 
 import type { ObjectId } from "mongodb"
 
+import type { BlogAuthor, BlogSeo } from "@/lib/blog/types"
+
 export const CONTRIBUTION_STATUSES = ["draft", "in_review", "approved", "rejected", "withdrawn"] as const
 export type ContributionStatus = (typeof CONTRIBUTION_STATUSES)[number]
 
@@ -58,7 +60,7 @@ export interface BlogContributionDoc {
   updatedAt: number
 }
 
-/** The founder's list view. Never carries the article body. */
+/** The founder's list view. Never carries another member's article. */
 export interface BlogContributionView {
   id: string
   articleId: string
@@ -67,10 +69,16 @@ export interface BlogContributionView {
   slug: string
   /** Editable fields, for the owner's editor. Never sent to another member. */
   description: string
+  excerpt: string
   body: string
   category: string
   tags: string[]
+  author: BlogAuthor
+  featuredImage?: { url: string; alt: string }
+  seo: BlogSeo
   words: number
+  /** True once a post credit was spent — a resubmission never charges again. */
+  creditCharged: boolean
   submittedAt: number | null
   reviewedAt: number | null
   reviewNote: string | null

@@ -19,9 +19,12 @@ const contribution = (overrides: Partial<BlogContributionView> = {}): BlogContri
   title: "How we doubled repeat orders",
   slug: "how-we-doubled-repeat-orders",
   description: "One email, one segment, a month of testing.",
+  excerpt: "",
   body: "word ".repeat(200),
   category: "growth",
   tags: ["retention"],
+  author: { name: "Northwind Coffee", role: "Founder" },
+  seo: {},
   words: 200,
   creditCharged: false,
   submittedAt: null,
@@ -51,6 +54,7 @@ describe("BlogStudio", () => {
     const html = renderToStaticMarkup(
       <BlogStudio
         businessId="biz_1"
+        blogSiteUrl="https://atai.ink"
         initial={snapshot({
           entitlements: {
             postCreditsTotal: 0,
@@ -68,13 +72,13 @@ describe("BlogStudio", () => {
   })
 
   it("shows the credits the submit route will spend", () => {
-    const html = renderToStaticMarkup(<BlogStudio businessId="biz_1" initial={snapshot()} />)
+    const html = renderToStaticMarkup(<BlogStudio businessId="biz_1" blogSiteUrl="https://atai.ink" initial={snapshot()} />)
     expect(html).toContain("2</span> of")
     expect(html).toContain("post credits left")
   })
 
   it("lists a draft with its title and status", () => {
-    const html = renderToStaticMarkup(<BlogStudio businessId="biz_1" initial={snapshot()} />)
+    const html = renderToStaticMarkup(<BlogStudio businessId="biz_1" blogSiteUrl="https://atai.ink" initial={snapshot()} />)
     expect(html).toContain("How we doubled repeat orders")
     expect(html).toContain("Draft")
   })
@@ -83,6 +87,7 @@ describe("BlogStudio", () => {
     const html = renderToStaticMarkup(
       <BlogStudio
         businessId="biz_1"
+        blogSiteUrl="https://atai.ink"
         initial={snapshot({
           contributions: [contribution({ status: "in_review", creditCharged: true, submittedAt: 2 })],
         })}
@@ -96,6 +101,7 @@ describe("BlogStudio", () => {
     const html = renderToStaticMarkup(
       <BlogStudio
         businessId="biz_1"
+        blogSiteUrl="https://atai.ink"
         initial={snapshot({
           contributions: [
             contribution({

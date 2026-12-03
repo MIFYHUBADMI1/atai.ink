@@ -6,6 +6,7 @@ import { Chip, PageHero } from "@/components/connected-business/page-ui"
 import { blogStudioSnapshot } from "@/lib/connected-business/blog-studio"
 import { businessPageContext } from "@/lib/connected-business/page-context"
 import { auditableSiteUrl } from "@/lib/connected-business/site-url"
+import { SITE_URL } from "@/lib/env"
 
 export const dynamic = "force-dynamic"
 
@@ -38,6 +39,7 @@ export default async function BlogStudioPage({ params }: { params: Promise<{ bus
         initial={snapshot}
         businessName={business.name}
         siteUrl={site?.url ?? null}
+        blogSiteUrl={SITE_URL}
         canBuy={project?.userId === user.id}
       />
 

@@ -380,7 +380,22 @@ describe("the founder's list", () => {
     const [row] = await listContributionsForUser({ businessId: BUSINESS, userId: OWNER })
     expect(row.body).toContain("word0")
     expect(row.description).toContain("One email")
+    expect(row.excerpt).toContain("One email")
     expect(row.category).toBe("growth")
+    expect(row.author.name).toBe("Northwind Coffee")
+    expect(row.author.role).toBe("Founder")
+    expect(row.seo).toEqual({})
+    expect(row.creditCharged).toBe(false)
     expect(row.id).toBe(created.id)
+  })
+
+  it("keeps a founder-supplied byline", async () => {
+    seedPurchase()
+    const view = await draft({
+      author: { name: "Ada Lovelace", role: "Founder", bio: "Runs Northwind Coffee." },
+    })
+
+    expect(view.author.name).toBe("Ada Lovelace")
+    expect(view.author.bio).toBe("Runs Northwind Coffee.")
   })
 })

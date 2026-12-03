@@ -6,6 +6,7 @@ import { blogContributionsCol, ensureBlogContributionIndexes } from "@/lib/db/bl
 import { growthPackagePurchasesCol, ensureGrowthPackageIndexes } from "@/lib/db/growth-package-collections"
 import { blogArticleInputSchema } from "@/lib/blog/admin-schema"
 import {
+  auditOne,
   createArticle,
   deleteArticle,
   getAdminArticle,
@@ -36,17 +37,22 @@ import type { BlogArticleDoc, BlogArticleInput } from "@/lib/blog/types"
  * editable — a post in review belongs to the editor.
  */
 
-export const customerArticleSchema = blogArticleInputSchema.pick({
-  title: true,
-  slug: true,
-  description: true,
-  excerpt: true,
-  body: true,
-  category: true,
-  tags: true,
-  featuredImage: true,
-  seo: true,
-})
+export const customerArticleSchema = blogArticleInputSchema
+  .pick({
+    title: true,
+    slug: true,
+    description: true,
+    excerpt: true,
+    body: true,
+    category: true,
+    tags: true,
+    featuredImage: true,
+    seo: true,
+  })
+  .extend({
+    // The byline defaults to the business name; a founder may still set it.
+    author: blogArticleInputSchema.shape.author.optional(),
+  })
 
 export type CustomerArticleInput = z.infer<typeof customerArticleSchema>
 
@@ -63,10 +69,15 @@ function contributionView(contribution: BlogContributionDoc, article: BlogArticl
     title: meta.title,
     slug: meta.slug,
     description: article?.description ?? "",
+    excerpt: article?.excerpt ?? "",
     body: article?.body ?? "",
     category: article?.category ?? "",
     tags: article?.tags ?? [],
+    author: article?.author ?? { name: contribution.businessName, role: "Founder" },
+    featuredImage: article?.featuredImage,
+    seo: article?.seo ?? {},
     words: meta.words,
+    creditCharged: contribution.creditCharged,
     submittedAt: contribution.submittedAt,
     reviewedAt: contribution.reviewedAt,
     reviewNote: contribution.reviewNote,
@@ -220,7 +231,7 @@ async function createArticleWithSlugFallback(
     body: input.body ?? "",
     category: input.category,
     tags: input.tags ?? [],
-    author: { name: businessName, role: "Founder" },
+    author: input.author ?? { name: businessName, role: "Founder" },
     featured: false,
     relatedSlugs: [],
     seo: input.seo ?? {},
@@ -270,6 +281,7 @@ export async function saveContributionDraft(input: {
     body: input.article.body ?? "",
     category: input.article.category,
     tags: input.article.tags ?? [],
+    author: input.article.author ?? existing.author,
     seo: input.article.seo ?? {},
     featuredImage: input.article.featuredImage,
     status: "draft",
@@ -334,6 +346,21 @@ async function spendPostCredit(purchaseId: string): Promise<boolean> {
     { $inc: { blogPostCreditsUsed: 1, blogPostCreditsRemaining: -1 }, $set: { updatedAt: Date.now() } },
   )
   return result.modifiedCount === 1
+}
+
+/** The admin audit, scoped to the owner's own draft. It reads the stored
+ * article, so unsaved edits are not audited. */
+export async function auditContribution(input: {
+  contributionId: string
+  businessId: string
+  userId: string
+}) {
+  const contribution = await findContribution(input.contributionId)
+  assertOwned(contribution, input.userId)
+  if (contribution.businessId !== input.businessId) {
+    throw new AppError("NOT_FOUND", "That post was not found.", 404)
+  }
+  return auditOne(contribution.articleId)
 }
 
 export async function deleteContributionDraft(input: {

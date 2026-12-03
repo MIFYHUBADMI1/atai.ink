@@ -6,6 +6,7 @@ import { resolveBusinessAnchor } from "@/lib/connected-business/anchor"
 import { publicCategories } from "@/lib/blog/store"
 import {
   approveContribution,
+  auditContribution,
   contributionEntitlements,
   createContributionDraft,
   deleteContributionDraft,
@@ -110,6 +111,19 @@ export async function deleteBusinessContribution(input: {
 }): Promise<void> {
   await studioDeps(input.businessId, userActor(input.userId), true)
   await deleteContributionDraft({ contributionId: input.contributionId, userId: input.userId })
+}
+
+export async function auditBusinessContribution(input: {
+  businessId: string
+  userId: string
+  contributionId: string
+}) {
+  await studioDeps(input.businessId, userActor(input.userId), false)
+  return auditContribution({
+    contributionId: input.contributionId,
+    businessId: input.businessId,
+    userId: input.userId,
+  })
 }
 
 export async function reviewQueue(): Promise<BlogContributionQueueView[]> {
