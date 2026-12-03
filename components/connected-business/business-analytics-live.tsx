@@ -28,6 +28,7 @@ import { sameValue } from "@/lib/store/reconcile"
 import { AnalyticsBriefHeaderButton, AnalyticsBriefModal, type AnalyticsBriefContext } from "./analytics-brief-prompt"
 import { AnalyticsTeamChat } from "./analytics-team-chat"
 import { BusinessAnalyticsView } from "./business-analytics"
+import { PromotionGlowOverlay } from "./promotion-glow-overlay"
 
 // The live bar re-renders every 15s for its clock; the report only re-renders
 // when a poll actually returned different data.
@@ -381,6 +382,7 @@ export function BusinessAnalyticsLive({
 
   return (
     <div className="flex flex-col gap-4">
+      <PromotionGlowOverlay active={promotionOn} />
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5">
         {windows.length > 0 ? (
           <div
