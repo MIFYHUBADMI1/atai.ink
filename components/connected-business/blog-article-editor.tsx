@@ -18,6 +18,7 @@ import { AuditPanel } from "@/components/admin/blog/audit-panel"
 import { MarkdownToolbar } from "@/components/admin/blog/markdown-toolbar"
 import { SeoPanel } from "@/components/admin/blog/seo-panel"
 import { ArticlePreview } from "@/components/blog/article-preview"
+import { BlogWritingPlaybookDownload } from "@/components/connected-business/blog-writing-playbook-download"
 import { Chip, type ChipTone } from "@/components/connected-business/page-ui"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -699,6 +700,14 @@ export function BlogArticleEditor({
         </div>
 
         <aside className="space-y-4">
+          <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+            <Label>Writing playbook</Label>
+            <p className="text-xs leading-5 text-muted-foreground">
+              The format, examples and indexing checks behind a strong Atai post.
+            </p>
+            <BlogWritingPlaybookDownload label="Download the playbook (.md)" className="w-full" />
+          </section>
+
           <section className="space-y-3 rounded-xl border border-border bg-card p-4">
             <Label>Review</Label>
             <p className="text-sm leading-6 text-muted-foreground">

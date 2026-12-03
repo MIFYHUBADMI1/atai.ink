@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { ArrowRight, FileText, Loader2, Lock, PenLine, Trash2 } from "lucide-react"
 
 import { BlogArticleEditor } from "@/components/connected-business/blog-article-editor"
+import { BlogWritingPlaybookDownload } from "@/components/connected-business/blog-writing-playbook-download"
 import { Chip, SectionCard, type ChipTone } from "@/components/connected-business/page-ui"
 import { GrowthOptionsDialog } from "@/components/connected-business/growth-options-dialog"
 import { Button } from "@/components/ui/button"
@@ -236,6 +237,20 @@ export function BlogStudio({
             {data?.entitlements.postCreditsTotal ?? 0} post credits left
           </p>
         </div>
+
+        <SectionCard
+          title="Writing playbook"
+          description="The format, examples and indexing checks behind a strong Atai post."
+        >
+          <div className="space-y-3">
+            <ul className="space-y-1 text-xs leading-5 text-muted-foreground">
+              <li>· The layout rules that create the sidebar, FAQ and cards.</li>
+              <li>· A fill-in template and six article shapes.</li>
+              <li>· How to check Google, Bing and AI answers.</li>
+            </ul>
+            <BlogWritingPlaybookDownload label="Download the playbook (.md)" className="w-full" />
+          </div>
+        </SectionCard>
 
         <SectionCard
           title="How review works"

@@ -2,6 +2,7 @@ import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 
 import { BlogStudio } from "@/components/connected-business/blog-studio"
+import { BlogWritingPlaybookDownload } from "@/components/connected-business/blog-writing-playbook-download"
 import { Chip, PageHero } from "@/components/connected-business/page-ui"
 import { blogStudioSnapshot } from "@/lib/connected-business/blog-studio"
 import { businessPageContext } from "@/lib/connected-business/page-context"
@@ -32,6 +33,7 @@ export default async function BlogStudioPage({ params }: { params: Promise<{ bus
             {snapshot.entitlements.postCreditsRemaining} of {snapshot.entitlements.postCreditsTotal} post credits left
           </Chip>
         }
+        actions={<BlogWritingPlaybookDownload label="Writing playbook (.md)" />}
       />
 
       <BlogStudio

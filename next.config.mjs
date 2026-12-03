@@ -4,6 +4,13 @@ const nextConfig = {
   // behind require(). Bundling it into a route tries to resolve those and
   // fails the production build; keep the driver external on the server.
   serverExternalPackages: ["mongodb"],
+  // The blog writing playbook is read from `docs/` at build time. Trace it
+  // into the route (and keep the docs corpus in llms-full.txt) so the download
+  // works in the deployed function, not only in the repository.
+  outputFileTracingIncludes: {
+    "/blog/writing-playbook.md": ["./docs/BLOG_WRITING_PLAYBOOK.md"],
+    "/llms-full.txt": ["./docs/**/*.md"],
+  },
   images: {
     // Deliberate: media is served from ImageKit, which already resizes and
     // optimizes at the edge, and Vercel's optimizer would bill a second pass

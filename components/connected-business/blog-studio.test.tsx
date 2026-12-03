@@ -97,6 +97,12 @@ describe("BlogStudio", () => {
     expect(html).not.toContain("Delete")
   })
 
+  it("offers the writing playbook for download", () => {
+    const html = renderToStaticMarkup(<BlogStudio businessId="biz_1" blogSiteUrl="https://atai.ink" initial={snapshot()} />)
+    expect(html).toContain("Writing playbook")
+    expect(html).toContain("/blog/writing-playbook.md")
+  })
+
   it("shows the editor's reason on a post that was sent back", () => {
     const html = renderToStaticMarkup(
       <BlogStudio

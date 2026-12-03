@@ -62,6 +62,8 @@ describe("BlogArticleEditor", () => {
     expect(html).not.toContain("Schedule publication")
     expect(html).not.toContain(">Publish<")
     expect(html).not.toContain("Send to review")
+    expect(html).toContain("Writing playbook")
+    expect(html).toContain("/blog/writing-playbook.md")
   })
 
   it("is read only while an editor holds the post", () => {
