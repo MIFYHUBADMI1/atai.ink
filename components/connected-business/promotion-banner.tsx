@@ -28,17 +28,22 @@ export function PromotionStatusChip({
   promotion,
   now,
   className,
+  compact = false,
 }: {
   promotion: PromotionView
   now: number
   className?: string
+  /** Drop the "Running" label; the countdown alone is enough in a narrow card. */
+  compact?: boolean
 }) {
   if (promotion.endsAt > now) {
     return (
       <Chip tone="success">
         <TimerReset className="size-3" aria-hidden />
-        <span className={cn("truncate", className)}>
-          Running · {formatPromotionCountdown(promotion.endsAt, now)}
+        <span className={cn("whitespace-nowrap", className)}>
+          {compact
+            ? formatPromotionCountdown(promotion.endsAt, now)
+            : `Running · ${formatPromotionCountdown(promotion.endsAt, now)}`}
         </span>
       </Chip>
     )
@@ -46,7 +51,7 @@ export function PromotionStatusChip({
   return (
     <Chip tone="muted">
       <CalendarClock className="size-3" aria-hidden />
-      Ended {formatPromotionDate(promotion.endsAt)}
+      <span className={cn("whitespace-nowrap", className)}>Ended {formatPromotionDate(promotion.endsAt)}</span>
     </Chip>
   )
 }

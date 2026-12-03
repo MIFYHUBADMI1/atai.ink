@@ -16,6 +16,7 @@ import {
   usePromotionClock,
 } from "@/components/connected-business/promotion-banner"
 import { formatNumber } from "@/lib/client/format"
+import { cn } from "@/lib/utils"
 import { postJson, type ApiError } from "@/lib/client/api"
 import { formatPromotionDate, promotionDaysLeft, type PromotionView } from "@/lib/types/promotions"
 import type { AdPackageOfferView, AdPackagePurchaseView } from "@/lib/connected-business/ads-packages"
@@ -158,7 +159,7 @@ export function AdPackages({
         </div>
       ) : null}
 
-      <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="mt-4 grid gap-3 sm:grid-cols-2">
         {packages.map((pkg) => {
           const justBought: PromotionView | null =
             bought && boughtFor === pkg.id && bought.promotionEndsAt && bought.promotionEndsAt > now
@@ -176,38 +177,57 @@ export function AdPackages({
               : null
           const activePromotion = promotions.find((row) => row.packageId === pkg.id && row.endsAt > now) ?? justBought
           return (
-            <li key={pkg.id} className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-background p-3">
+            <li
+              key={pkg.id}
+              className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-background p-4 transition-colors hover:border-primary/30"
+            >
               <div className="flex min-w-0 items-start justify-between gap-2">
-                <p className="min-w-0 break-words text-sm font-semibold">{pkg.name}</p>
-                {activePromotion ? (
-                  <PromotionStatusChip promotion={activePromotion} now={now} />
-                ) : (
-                  <span className="shrink-0 text-xs font-medium text-primary">
-                    {formatNumber(pkg.creditsPrice)} cr
-                  </span>
-                )}
+                <p className="min-w-0 flex-1 text-sm font-semibold leading-5 break-words">{pkg.name}</p>
+                <span
+                  className={cn(
+                    "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                    activePromotion ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary",
+                  )}
+                >
+                  {formatNumber(pkg.creditsPrice)} cr
+                </span>
               </div>
+
+              {activePromotion ? (
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <PromotionStatusChip promotion={activePromotion} now={now} compact />
+                  <span className="text-[11px] text-muted-foreground">
+                    Ends {formatPromotionDate(activePromotion.endsAt)}
+                  </span>
+                </div>
+              ) : null}
+
               <p className="text-xs leading-5 text-muted-foreground">{pkg.description}</p>
+
               <p className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
                 {pkg.durationDays} days · {formatNumber(pkg.estimatedImpressionsMin)}–
                 {formatNumber(pkg.estimatedImpressionsMax)} est. impressions
               </p>
+
               {activePromotion ? (
                 <p className="text-[11px] leading-5 text-emerald-700 dark:text-emerald-400">
-                  Already running until {formatPromotionDate(activePromotion.endsAt)}. You can buy it again once it
-                  ends.
+                  This promotion is already running. You can buy it again once it ends.
                 </p>
               ) : null}
-              <div className="mt-auto flex items-center justify-between gap-2 pt-1">
-                <span className="truncate text-[11px] text-muted-foreground">{pkg.channels.join(" · ")}</span>
+
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
+                <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+                  {pkg.channels.join(" · ")}
+                </span>
                 <Button
                   type="button"
                   size="sm"
+                  variant={activePromotion ? "outline" : "default"}
                   disabled={!siteUrl || !canBuy || Boolean(activePromotion)}
                   onClick={() => open(pkg)}
                 >
                   {activePromotion ? "Running" : "Buy"}
-                  <ArrowRight className="ml-1 size-3.5" aria-hidden />
+                  {activePromotion ? null : <ArrowRight className="ml-1 size-3.5" aria-hidden />}
                 </Button>
               </div>
             </li>

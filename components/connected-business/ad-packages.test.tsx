@@ -75,8 +75,9 @@ describe("AdPackages", () => {
     )
 
     expect(html).toContain("Running")
-    expect(html).toContain("Already running until")
+    expect(html).toContain("This promotion is already running.")
     expect(html).toContain("buy it again once it ends.")
+    expect(html).toContain("Ends")
     expect(html).toContain("disabled")
   })
 })
