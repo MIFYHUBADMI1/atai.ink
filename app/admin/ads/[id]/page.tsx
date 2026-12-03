@@ -95,7 +95,14 @@ export default function AdminAdsDetailPage() {
         <h2 className="mt-1 break-words text-2xl font-semibold tracking-tight">{campaignTitle}</h2>
         <p className="text-sm text-muted-foreground">
           {dossier.subject.label ? <>{dossier.subject.label} · </> : null}
-          {AD_REQUEST_STATUS_LABELS[request.status]} · {dossier.founder.name} ({dossier.founder.email})
+          {AD_REQUEST_STATUS_LABELS[request.status]}
+          {dossier.founder.name || dossier.founder.email ? (
+            <>
+              {" · "}
+              {dossier.founder.name}
+              {dossier.founder.email ? ` (${dossier.founder.email})` : ""}
+            </>
+          ) : null}
         </p>
         {dossier.subject.url ? (
           <a href={dossier.subject.url} className="text-sm text-primary hover:underline" target="_blank" rel="noopener noreferrer">
