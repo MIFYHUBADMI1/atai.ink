@@ -110,7 +110,7 @@ export default async function BusinessPlanPage({
     : "Run audit"
 
   return (
-    <div className="flex min-h-0 flex-col overflow-clip rounded-xl border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-950 lg:h-[calc(100dvh-7rem)] lg:overflow-hidden">
+    <div className="flex min-h-0 flex-col overflow-clip rounded-xl border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-950 lg:h-[calc(100dvh-8rem)] lg:overflow-hidden">
       <header className="flex shrink-0 flex-col gap-3 border-b border-slate-200/80 px-4 py-3 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <div className="flex min-w-0 flex-wrap items-center gap-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -124,9 +124,6 @@ export default async function BusinessPlanPage({
           <span className="inline-flex items-center gap-1 rounded-full border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
             <Sparkles className="size-3 text-primary" aria-hidden />
             Marketing &amp; growth only
-          </span>
-          <span className="hidden text-[11px] text-slate-400 dark:text-slate-500 lg:inline">
-            Never builds, deploys, or changes code
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-2">

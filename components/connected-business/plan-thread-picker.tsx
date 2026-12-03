@@ -51,7 +51,7 @@ export function PlanThreadPicker({
           value={value}
           disabled={pending}
           onChange={(event) => go(event.target.value)}
-          className="h-8 max-w-[16rem] min-w-0 truncate rounded-lg border border-border bg-background pr-2 pl-8 text-xs text-foreground outline-none focus:border-primary disabled:opacity-60"
+          className="h-8 max-w-[20rem] min-w-[11rem] truncate rounded-lg border border-border bg-background pr-2 pl-8 text-xs text-foreground outline-none focus:border-primary disabled:opacity-60"
         >
           <option value="new">New plan</option>
           {threads.map((thread) => (
@@ -65,6 +65,7 @@ export function PlanThreadPicker({
         type="button"
         size="sm"
         variant="outline"
+        className="h-8"
         disabled={pending || value === "new"}
         onClick={() => go("new")}
       >

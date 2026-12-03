@@ -301,20 +301,21 @@ export function PlanChat({
         className="flex min-h-[60vh] min-w-0 flex-col lg:min-h-0"
         aria-label="Plan conversation"
       >
-        <div
-          ref={scrollRef}
-          role="log"
-          aria-live="polite"
-          aria-relevant="additions text"
-          onScroll={() => {
-            const viewport = scrollRef.current
-            if (!viewport) return
-            stickRef.current =
-              viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 80
-          }}
-          className="flex-1 overflow-y-auto px-4 py-6 sm:px-6"
-        >
-          <div className="mx-auto flex min-h-[50vh] w-full max-w-3xl flex-col gap-6 lg:min-h-full">
+        <div className="relative min-h-0 flex-1">
+          <div
+            ref={scrollRef}
+            role="log"
+            aria-live="polite"
+            aria-relevant="additions text"
+            onScroll={() => {
+              const viewport = scrollRef.current
+              if (!viewport) return
+              stickRef.current =
+                viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 80
+            }}
+            className="h-full overflow-y-auto px-4 py-6 sm:px-6"
+          >
+            <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-6">
             {messages.length === 0 && !busy ? (
               <div className="flex flex-1 flex-col items-center justify-center px-2 py-10 text-center">
                 <div className="grid size-10 place-items-center rounded-full border border-slate-200 bg-white text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
@@ -462,10 +463,13 @@ export function PlanChat({
                 </div>
               </div>
             ) : null}
+            </div>
           </div>
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-8 bg-gradient-to-b from-white to-transparent dark:from-slate-950" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-8 bg-gradient-to-t from-white to-transparent dark:from-slate-950" />
         </div>
 
-        <div className="sticky bottom-0 shrink-0 border-t border-slate-200/80 bg-white/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95 sm:px-6">
+        <div className="sticky bottom-0 shrink-0 border-t border-slate-200/80 bg-white/95 px-4 py-2.5 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95 sm:px-6">
           <div className="mx-auto w-full max-w-3xl">
             {notice ? (
               <div
@@ -521,9 +525,9 @@ export function PlanChat({
                 rows={2}
                 aria-label="Message your co-founder"
                 placeholder="Ask your co-founder what to do next…"
-                className="max-h-40 min-h-[44px] resize-none overflow-y-auto border-0 bg-transparent px-3.5 pt-3 pb-1 text-sm shadow-none focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent"
+                className="max-h-28 min-h-[44px] resize-none overflow-y-auto border-0 bg-transparent px-3.5 pt-2.5 pb-1 text-sm shadow-none focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent"
               />
-              <div className="flex items-center justify-between gap-2 px-2.5 pb-2">
+              <div className="flex items-center justify-between gap-2 px-2.5 pb-1.5">
                 <div className="flex min-w-0 items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                   <Link
                     href={settingsHref}
@@ -560,6 +564,7 @@ export function PlanChat({
                     <Button
                       type="button"
                       size="sm"
+                      title="Send with Enter. Shift+Enter adds a new line."
                       onClick={() => void send()}
                       disabled={draft.trim().length === 0 || draft.length > MAX_MESSAGE}
                     >
@@ -570,9 +575,6 @@ export function PlanChat({
                 </div>
               </div>
             </div>
-            <p className="mt-1.5 hidden text-[11px] text-slate-400 dark:text-slate-500 sm:block">
-              Enter to send · Shift+Enter for a new line
-            </p>
           </div>
         </div>
       </section>
@@ -582,14 +584,9 @@ export function PlanChat({
         aria-label="Plan context"
       >
         <div className="border-b border-slate-200/80 px-4 py-4 dark:border-slate-800">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
-              Context
-            </h2>
-            <span className="text-[10px] text-slate-400 dark:text-slate-500">
-              What the co-founder sees
-            </span>
-          </div>
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+            Context
+          </h2>
           <div className="mt-3 space-y-3">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
@@ -642,9 +639,9 @@ export function PlanChat({
           </div>
         </div>
 
-        <div className="px-4 py-4">
+        <div className="px-4 py-4 pb-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
               Starting points
             </h2>
             {priorities.length > 4 ? (
@@ -665,43 +662,41 @@ export function PlanChat({
               {priorities.slice(0, 4).map((priority, index) => (
                 <li
                   key={`${priority.title}-${priority.priority}-${index}`}
-                  className="group border-b border-slate-200/70 last:border-0 dark:border-slate-800"
+                  className="border-b border-slate-200/70 last:border-0 dark:border-slate-800"
                 >
-                  <div className="flex items-start gap-2 rounded-lg px-1 py-2.5 transition-colors hover:bg-white dark:hover:bg-slate-900">
-                    <span
-                      className={cn(
-                        "mt-1.5 size-1.5 shrink-0 rounded-full",
-                        priority.priority === "immediate"
-                          ? "bg-amber-500"
-                          : "bg-slate-300 dark:bg-slate-600",
-                      )}
-                      aria-hidden
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <span
-                          className={cn(
-                            "shrink-0 rounded px-1 py-0.5 text-[9px] font-semibold uppercase tracking-[0.08em]",
-                            priority.priority === "immediate"
-                              ? "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
-                              : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400",
-                          )}
-                        >
-                          {HORIZON_LABEL[priority.priority]}
-                        </span>
-                        <p className="truncate text-xs font-medium text-slate-900 dark:text-slate-100">
-                          {priority.title}
-                        </p>
-                      </div>
-                      <p className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-slate-500 dark:text-slate-400">
-                        {priority.whyItMatters || priority.explanation}
+                  <div className="rounded-lg px-1 py-2.5 transition-colors hover:bg-white dark:hover:bg-slate-900">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span
+                        className={cn(
+                          "size-1.5 shrink-0 rounded-full",
+                          priority.priority === "immediate"
+                            ? "bg-amber-500"
+                            : "bg-slate-300 dark:bg-slate-600",
+                        )}
+                        aria-hidden
+                      />
+                      <span
+                        className={cn(
+                          "shrink-0 text-[9px] font-semibold uppercase tracking-[0.08em]",
+                          priority.priority === "immediate"
+                            ? "text-amber-600 dark:text-amber-400"
+                            : "text-slate-400 dark:text-slate-500",
+                        )}
+                      >
+                        {HORIZON_LABEL[priority.priority]}
+                      </span>
+                      <p className="min-w-0 flex-1 truncate text-xs font-medium text-slate-900 dark:text-slate-100">
+                        {priority.title}
                       </p>
                     </div>
+                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-slate-500 dark:text-slate-400">
+                      {priority.whyItMatters || priority.explanation}
+                    </p>
                     <button
                       type="button"
                       onClick={() => planPriority(priority)}
                       disabled={busy}
-                      className="mt-0.5 inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-1 text-[11px] font-medium text-slate-400 opacity-100 transition-all hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 disabled:opacity-40 dark:hover:bg-slate-800 dark:hover:text-slate-100 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100"
+                      className="mt-1 inline-flex items-center gap-0.5 rounded px-0.5 text-[11px] font-medium text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 disabled:opacity-40 dark:text-slate-400 dark:hover:text-slate-100"
                     >
                       Plan this
                       <ArrowRight className="size-3" aria-hidden />
