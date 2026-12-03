@@ -1,23 +1,35 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { createPortal } from "react-dom"
 
 import { cn } from "@/lib/utils"
 
 /** Matches the overlay's fade transition in globals.css. */
-const FADE_MS = 900
+const FADE_MS = 800
 
 /**
- * The promotion impact surface gets an ambient liquid edge, not a frame.
+ * The promotion impact surface gets a liquid wash that settles into an edge
+ * glow, never a frame.
  *
- * The layer is fixed and pointer-events-none, so it can sit above the page
- * chrome without taking a click or a scroll. The centre is masked out by CSS;
- * only the perimeter carries colour, and the blobs drift slowly enough to be
- * noticed only when the reader pauses.
+ * The DOM is portalled to <body> once hydrated. The analytics page lives
+ * inside the business shell, and a parent stacking context or clip must not be
+ * able to hide a viewport layer; the portal keeps the layer at the top of the
+ * document while `pointer-events-none` keeps it out of the way of clicks.
+ *
+ * Three gradient layers do the work: a short full-screen wash, a perimeter
+ * glow, and one entry ripple. There is no live filter: every soft edge is
+ * already baked into the radial gradients, so the browser only composites
+ * opacity and transform.
  */
 export function PromotionGlowOverlay({ active }: { active: boolean }) {
   const [mounted, setMounted] = useState(active)
   const [visible, setVisible] = useState(active)
+  const [host, setHost] = useState<HTMLElement | null>(null)
+
+  useEffect(() => {
+    setHost(document.body)
+  }, [])
 
   useEffect(() => {
     if (active) {
@@ -33,7 +45,7 @@ export function PromotionGlowOverlay({ active }: { active: boolean }) {
 
   if (!mounted) return null
 
-  return (
+  const overlay = (
     <div
       aria-hidden="true"
       data-promotion-glow=""
@@ -43,14 +55,10 @@ export function PromotionGlowOverlay({ active }: { active: boolean }) {
       )}
     >
       <span className="promotion-glow__wash" />
+      <span className="promotion-glow__edge" />
       <span className="promotion-glow__ripple" />
-      <span className="promotion-glow__blob promotion-glow__blob--a" />
-      <span className="promotion-glow__blob promotion-glow__blob--b" />
-      <span className="promotion-glow__blob promotion-glow__blob--c" />
-      <span className="promotion-glow__blob promotion-glow__blob--d" />
-      <span className="promotion-glow__blob promotion-glow__blob--e" />
-      <span className="promotion-glow__blob promotion-glow__blob--f" />
-      <span className="promotion-glow__rim" />
     </div>
   )
+
+  return host ? createPortal(overlay, host) : overlay
 }

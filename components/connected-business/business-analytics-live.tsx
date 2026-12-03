@@ -146,6 +146,15 @@ export function BusinessAnalyticsLive({
   const [data, setData] = useState(initial)
   const [promotionOn, setPromotionOn] = useState(initialPromotion)
   const promotionOnRef = useRef(promotionOn)
+
+  // A client navigation can land on the same analytics component with a new
+  // `?promotion=1` value. The state is initialised once, so without this the
+  // URL and the visible switch can disagree and the glow never mounts.
+  useEffect(() => {
+    setPromotionOn(initialPromotion)
+    promotionOnRef.current = initialPromotion
+  }, [initialPromotion])
+
   const promotionComparison =
     promotionOn && data.promotion
       ? reconcileComparisonWithBaseline(data.summary, data.promotion.comparison)
