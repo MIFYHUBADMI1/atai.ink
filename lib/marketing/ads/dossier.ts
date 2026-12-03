@@ -12,20 +12,15 @@ import { STATE_LABELS } from "@/lib/types/project"
 import type { AdCampaignRequestDoc } from "@/lib/types/ads"
 import { getAdStrategy } from "./strategy"
 import { listAdsKitDrafts } from "@/lib/marketing/studio/ads-kit"
-import { listActivities, listPerformance } from "./operations"
-import { listAdRequestEventsById } from "./requests"
 import { AD_ESTIMATE_DISCLAIMER } from "./request-shared"
 import { loadCampaignSubjectContext, type CampaignSubjectContext } from "./business-context"
 
 export async function buildCampaignDossier(request: AdCampaignRequestDoc) {
-  const [project, founder, strategy, drafts, events, activities, performance, context] = await Promise.all([
+  const [project, founder, strategy, drafts, context] = await Promise.all([
     store.getProject(request.projectId),
     (await usersCol()).findOne({ id: request.userId }, { projection: { email: 1, name: 1, passwordHash: 0 } }),
     getAdStrategy(request.projectId).catch(() => null),
     listAdsKitDrafts(request.projectId, { limit: 20 }).catch(() => []),
-    listAdRequestEventsById(request.id, { includeInternal: true }),
-    listActivities(request.id),
-    listPerformance(request.id),
     loadCampaignSubjectContext(request).catch(() => null),
   ])
 
@@ -117,34 +112,6 @@ export async function buildCampaignDossier(request: AdCampaignRequestDoc) {
       createdAt: draft.createdAt,
       hasMedia: draft.hasMedia,
     })),
-    timeline: events.map((event) => ({
-      id: event.id,
-      actor: event.actor,
-      action: event.action,
-      detail: event.detail ?? "",
-      visibility: event.visibility ?? "founder",
-      fromStatus: event.fromStatus,
-      toStatus: event.toStatus,
-      createdAt: event.createdAt,
-    })),
-    activities: activities.map((activity) => ({
-      id: activity.id,
-      title: activity.title,
-      status: activity.status,
-      channel: activity.channel,
-      publicationUrl: activity.publicationUrl,
-      notes: activity.notes,
-      completedAt: activity.completedAt,
-    })),
-    performance: performance.map((row) => ({
-      id: row.id,
-      metric: row.metric,
-      value: row.value,
-      source: row.source,
-      evidenceUrl: row.evidenceUrl,
-      note: row.note,
-      reportedAt: row.reportedAt,
-    })),
   }
 }
 
@@ -192,9 +159,6 @@ export function buildFallbackDossier(request: AdCampaignRequestDoc): Awaited<Ret
     application: { source: "project_saved_data" as const, valueProposition: "", marketingPlan: "", targetUsers: "" },
     founderStrategy: null,
     generatedAds: [],
-    timeline: [],
-    activities: [],
-    performance: [],
   }
 }
 
@@ -222,16 +186,13 @@ export function dossierToHtml(dossier: Awaited<ReturnType<typeof buildCampaignDo
       preferences: req.preferences,
       creation: req.creation,
     })],
-    ["Proposal", req.proposal ? jsonBlock(req.proposal) : "<p>No quotation issued yet.</p>"],
     ["Payment", req.payment ? jsonBlock(req.payment) : "<p>Unpaid — submission does not charge credits.</p>"],
     ["Application (saved project data)", jsonBlock(dossier.application)],
     ["Founder strategy", dossier.founderStrategy ? jsonBlock(dossier.founderStrategy) : "<p>No saved strategy.</p>"],
     ["AI-generated ads (titles only)", jsonBlock(dossier.generatedAds)],
-    ["Execution", jsonBlock(dossier.activities)],
-    ["Performance (source-aware)", jsonBlock(dossier.performance)],
   ]
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"/><title>Campaign ${escapeHtml(req.id)}</title>
+<html lang="en"><head><meta charset="utf-8"/><title>Campaign brief — ${escapeHtml(req.business.name)}</title>
 <style>
 body{font-family:Georgia,serif;max-width:880px;margin:40px auto;padding:0 24px;color:#111;line-height:1.5}
 h1{font-size:28px}h2{font-size:18px;margin-top:32px}
@@ -240,7 +201,7 @@ pre{background:#f6f6f4;padding:12px;overflow:auto;font-size:12px}
 </style></head><body>
 <p class="note">Atai campaign brief — print this page to save a PDF. ${escapeHtml(dossier.disclaimer)}</p>
 <h1>${escapeHtml(req.business.name)}</h1>
-<p>${escapeHtml(req.business.liveUrl)} · ${escapeHtml(req.id)} · ${escapeHtml(req.status)}</p>
+<p>${escapeHtml(req.business.liveUrl)} · ${escapeHtml(req.status)}</p>
 ${sections.map(([title, body]) => `<h2>${escapeHtml(String(title))}</h2>${body}`).join("\n")}
 </body></html>`
 }

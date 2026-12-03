@@ -9,9 +9,6 @@ const {
   readCombinedMarketingPlan,
   listAdsKitDrafts,
   getAdStrategy,
-  listActivities,
-  listPerformance,
-  listAdRequestEventsById,
   loadCampaignSubjectContext,
 } = await vi.hoisted(() => ({
   store: { getProject: vi.fn() },
@@ -20,9 +17,6 @@ const {
   readCombinedMarketingPlan: vi.fn(() => ""),
   listAdsKitDrafts: vi.fn(async () => []),
   getAdStrategy: vi.fn(async () => null),
-  listActivities: vi.fn(async () => []),
-  listPerformance: vi.fn(async () => []),
-  listAdRequestEventsById: vi.fn(async () => []),
   loadCampaignSubjectContext: vi.fn(),
 }))
 
@@ -31,8 +25,6 @@ vi.mock("@/lib/db/collections", () => ({ usersCol }))
 vi.mock("@/lib/analysis/plan-sections", () => ({ readValuePropositionText, readCombinedMarketingPlan }))
 vi.mock("@/lib/marketing/studio/ads-kit", () => ({ listAdsKitDrafts }))
 vi.mock("./strategy", () => ({ getAdStrategy }))
-vi.mock("./operations", () => ({ listActivities, listPerformance }))
-vi.mock("./requests", () => ({ listAdRequestEventsById }))
 vi.mock("./request-shared", () => ({ AD_ESTIMATE_DISCLAIMER: "Estimates are not guarantees." }))
 vi.mock("./business-context", () => ({ loadCampaignSubjectContext }))
 
@@ -165,9 +157,9 @@ describe("buildFallbackDossier", () => {
       url: "https://northwind.coffee",
     })
     expect(dossier.businessContext).toBeNull()
-    expect(dossier.timeline).toEqual([])
-    expect(dossier.activities).toEqual([])
-    expect(dossier.performance).toEqual([])
+    expect("timeline" in dossier).toBe(false)
+    expect("activities" in dossier).toBe(false)
+    expect("performance" in dossier).toBe(false)
     expect(dossier.redaction.exclusions).toEqual([])
   })
 })

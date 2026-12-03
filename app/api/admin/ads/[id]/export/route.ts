@@ -13,10 +13,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
     const format = new URL(req.url).searchParams.get("format") ?? "json"
     const dossier = await buildCampaignDossier(request)
-    const customerSafe = {
-      ...dossier,
-      timeline: dossier.timeline.filter((event) => event.visibility !== "internal"),
-    }
 
     logger.info("marketing.ads.export", "admin exported campaign dossier", {
       requestId: id,
@@ -25,7 +21,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     })
 
     if (format === "html" || format === "pdf") {
-      const html = dossierToHtml(customerSafe)
+      const html = dossierToHtml(dossier)
       return new Response(html, {
         headers: {
           "content-type": "text/html; charset=utf-8",
@@ -34,7 +30,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       })
     }
 
-    return new Response(JSON.stringify(customerSafe, null, 2), {
+    return new Response(JSON.stringify(dossier, null, 2), {
       headers: {
         "content-type": "application/json; charset=utf-8",
         "content-disposition": `attachment; filename="${safeName(request.id)}.json"`,
