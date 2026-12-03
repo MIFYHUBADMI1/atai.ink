@@ -8,7 +8,16 @@ import { buttonVariants } from "@/components/ui/button"
 import { verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
 import { auditableSiteUrl, previewSiteUrl } from "@/lib/connected-business/site-url"
 import { businessPageContext } from "@/lib/connected-business/page-context"
-import { getProductAnalytics, getProductComparison, getProductFunnel, getProductRetention, getProductTimeline } from "@/lib/analytics/product/service"
+import { toPromotionImpactView } from "@/lib/connected-business/promotion-view"
+import { promotionOverviewForBusiness } from "@/lib/connected-business/promotions"
+import {
+  getProductAnalytics,
+  getProductComparison,
+  getProductFunnel,
+  getProductRetention,
+  getProductTimeline,
+  getPromotionComparison,
+} from "@/lib/analytics/product/service"
 import { parseFunnelSteps } from "@/lib/analytics/product/http"
 import { emptyProductSummary, type ProductSummary } from "@/lib/analytics/product/summary"
 import type {
@@ -55,7 +64,7 @@ export default async function BusinessAnalyticsPage({
   searchParams,
 }: {
   params: Promise<{ businessId: string }>
-  searchParams: Promise<{ windowDays?: string; funnel?: string; retention?: string; timeline?: string; scope?: string }>
+  searchParams: Promise<{ windowDays?: string; funnel?: string; retention?: string; timeline?: string; scope?: string; promotion?: string }>
 }) {
   const [{ businessId }, query] = await Promise.all([params, searchParams])
   const { business, project } = await businessPageContext(businessId, "growth.read")
@@ -85,6 +94,20 @@ export default async function BusinessAnalyticsPage({
     retention = retentionResult
     timeline = timelineResult
   }
+
+  // The promotion baseline is the first paid package. The comparison is the
+  // period since then against the same length of time before it, so a founder
+  // can see what the package changed rather than a generic window trend. The
+  // comparison costs two extra event reads, so it only runs when the toggle
+  // asked for it; the overview that says a promotion exists is cheap.
+  const promotion = await promotionOverviewForBusiness(business.id).catch(() => null)
+  const firstPromotion = promotion?.first ?? null
+  const promotionImpact =
+    query.promotion === "1" && firstPromotion
+      ? await getPromotionComparison(project.id, firstPromotion.purchasedAt)
+          .then((impact) => toPromotionImpactView(firstPromotion, impact.comparison, impact.days))
+          .catch(() => null)
+      : null
 
   // The click heatmap previews the founder's own pages, so it needs their
   // origin — the deployed app or the hostname they proved.
@@ -153,8 +176,10 @@ export default async function BusinessAnalyticsPage({
           previous window's state. */}
       <BusinessAnalyticsLive
         key={windowDays}
-        initial={{ summary, comparison: comparison?.comparison ?? null, funnel, retention, timeline }}
+        initial={{ summary, comparison: comparison?.comparison ?? null, funnel, retention, timeline, promotion: promotionImpact }}
         endpoint={liveEndpoint}
+        initialPromotion={query.promotion === "1"}
+        promotionAvailable={Boolean(firstPromotion)}
         keysHref={keysHref}
         exportHref={exportHref}
         siteUrl={previewSite}

@@ -72,7 +72,10 @@ export default async function BusinessOnboardingPage({
   // `growth.read` is not a broken page, so a refusal simply falls back to the
   // in-place store, which says the same thing when it opens.
   const growth = await growthPackageOverview({ businessId: business.id, actor }).catch(() => null)
-  const growthPackageReady = (growth?.purchases.length ?? 0) > 0
+  // A paid package of either kind is the commitment step 4 asks for: the SEO
+  // package buys the blog work, the ad package starts the campaign. Both appear
+  // in `promotions`, so one check covers the two stores.
+  const growthPackageReady = (growth?.promotions.length ?? 0) > 0
   const site = await auditableSiteUrl(project, business.id)
   const canBuy = project.userId === user.id
   const roadmap = buildOnboardingRoadmap({

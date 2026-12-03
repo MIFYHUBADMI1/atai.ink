@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
 
 import { BlogStudio } from "./blog-studio"
 import type { BlogStudioSnapshot } from "@/lib/connected-business/blog-studio"
 import type { BlogContributionView } from "@/lib/blog/contribution-types"
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }))
 
 /**
  * The studio's contract with the founder: no package means no studio, a post

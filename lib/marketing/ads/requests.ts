@@ -278,6 +278,12 @@ export async function getAdRequestById(requestId: string): Promise<AdCampaignReq
   return (await (await adCampaignRequestsCol()).findOne({ id: requestId })) as AdCampaignRequestDoc | null
 }
 
+/** Idempotency lookup, so a retried package purchase can skip the "still running" guard. */
+export async function getAdRequestByIdempotencyKey(key: string): Promise<AdCampaignRequestDoc | null> {
+  await ensureAdsIndexes()
+  return (await (await adCampaignRequestsCol()).findOne({ idempotencyKey: key })) as AdCampaignRequestDoc | null
+}
+
 /** Founder history for one project, newest first. */
 export async function listAdRequests(projectId: string, opts: { limit?: number } = {}): Promise<AdCampaignRequestDoc[]> {
   await ensureAdsIndexes()
@@ -295,6 +301,25 @@ export async function listAdRequestsForUser(userId: string, opts: { limit?: numb
     .find({ userId })
     .sort({ updatedAt: -1 })
     .limit(Math.min(Math.max(opts.limit ?? 20, 1), 50))
+    .toArray()) as unknown as AdCampaignRequestDoc[]
+}
+
+/**
+ * Paid package purchases for one business, newest first.
+ *
+ * A package purchase is a normal ad request whose proposal carries the
+ * package id. This is the read the promotion window and the analytics baseline
+ * use; it never returns an unpaid or manually-submitted request.
+ */
+export async function listPaidAdPackageRequestsForBusiness(
+  businessId: string,
+  opts: { limit?: number } = {},
+): Promise<AdCampaignRequestDoc[]> {
+  await ensureAdsIndexes()
+  return (await (await adCampaignRequestsCol())
+    .find({ businessId, "payment.status": "paid", "proposal.packageId": { $exists: true } })
+    .sort({ "payment.chargedAt": -1 })
+    .limit(Math.min(Math.max(opts.limit ?? 50, 1), 100))
     .toArray()) as unknown as AdCampaignRequestDoc[]
 }
 

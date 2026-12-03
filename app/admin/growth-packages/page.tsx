@@ -28,6 +28,7 @@ type PackageRow = {
   blogPostCredits: number
   seoOptimisations: number
   visibilityLiftPercent: number
+  durationDays: number
   expertPostIncluded: boolean
   expertPostSlaDays: number
   active: boolean
@@ -213,6 +214,7 @@ function PackageEditor({
     blogPostCredits: pkg?.blogPostCredits ?? 5,
     seoOptimisations: pkg?.seoOptimisations ?? 2,
     visibilityLiftPercent: pkg?.visibilityLiftPercent ?? 40,
+    durationDays: pkg?.durationDays ?? 30,
     expertPostIncluded: pkg?.expertPostIncluded ?? true,
     expertPostSlaDays: pkg?.expertPostSlaDays ?? 2,
     active: pkg?.active ?? true,
@@ -295,6 +297,17 @@ function PackageEditor({
             max={100}
             value={form.visibilityLiftPercent}
             onChange={(event) => setForm({ ...form, visibilityLiftPercent: Number(event.target.value) })}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`duration-${pkg?.id ?? "new"}`}>Promotion runs for (days)</Label>
+          <Input
+            id={`duration-${pkg?.id ?? "new"}`}
+            type="number"
+            min={1}
+            max={365}
+            value={form.durationDays}
+            onChange={(event) => setForm({ ...form, durationDays: Number(event.target.value) })}
           />
         </div>
         <label className="flex items-center gap-2 text-sm">

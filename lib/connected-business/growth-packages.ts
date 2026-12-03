@@ -14,9 +14,10 @@ import "server-only"
 import type { Actor } from "@/lib/business/permissions"
 import { resolveBusinessAnchorProject } from "@/lib/connected-business/anchor"
 import { activeGrowthPackage, listGrowthPackages } from "@/lib/growth-packages/catalog"
+import { listPaidAdPackageRequestsForBusiness } from "@/lib/marketing/ads/requests"
+import { logger } from "@/lib/logging/logger"
 import {
   packageEntitlements,
-  packageView,
   purchaseGrowthPackage,
   purchaseView,
 } from "@/lib/growth-packages/purchases"
@@ -26,6 +27,8 @@ import type {
   GrowthPackageOverviewView,
 } from "@/lib/types/growth-packages"
 import { GROWTH_PACKAGE_KIND_LABELS } from "@/lib/types/growth-packages"
+import type { PromotionView } from "@/lib/types/promotions"
+import { adPromotionView, growthPromotionView } from "./promotion-view"
 
 function offerView(pkg: {
   id: string
@@ -36,6 +39,7 @@ function offerView(pkg: {
   blogPostCredits: number
   seoOptimisations?: number
   visibilityLiftPercent?: number
+  durationDays?: number
   expertPostIncluded: boolean
   expertPostSlaDays: number
 }): GrowthPackageOfferView {
@@ -49,6 +53,7 @@ function offerView(pkg: {
     blogPostCredits: pkg.blogPostCredits,
     seoOptimisations: pkg.seoOptimisations ?? 0,
     visibilityLiftPercent: pkg.visibilityLiftPercent ?? 0,
+    durationDays: pkg.durationDays ?? 30,
     expertPostIncluded: pkg.expertPostIncluded,
     expertPostSlaDays: pkg.expertPostSlaDays,
     active: true,
@@ -62,14 +67,32 @@ export async function growthPackageOverview(input: {
 }): Promise<GrowthPackageOverviewView> {
   await resolveBusinessAnchorProject({ businessId: input.businessId, actor: input.actor, permission: "growth.read" })
 
-  const [packages, entitlements] = await Promise.all([
+  const [packages, entitlements, adRequests] = await Promise.all([
     listGrowthPackages(),
     packageEntitlements(input.businessId),
+    // Ad promotions are context beside the growth packages; a failure to read
+    // them must not take the package store down with it.
+    listPaidAdPackageRequestsForBusiness(input.businessId).catch((error) => {
+      logger.warn("growth.packages", "ad promotions unavailable", {
+        businessId: input.businessId,
+        error: error instanceof Error ? error.message : String(error),
+      })
+      return []
+    }),
   ])
+
+  const now = Date.now()
+  const promotions: PromotionView[] = [
+    ...entitlements.purchases.map((purchase) => growthPromotionView(purchase, now)),
+    ...adRequests
+      .map((request) => adPromotionView(request, now))
+      .filter((promotion): promotion is PromotionView => promotion !== null),
+  ].sort((a, b) => b.purchasedAt - a.purchasedAt)
 
   return {
     packages: packages.map(offerView),
     purchases: entitlements.purchases.map(purchaseView),
+    promotions,
     postCreditsTotal: entitlements.postCreditsTotal,
     postCreditsUsed: entitlements.postCreditsUsed,
     postCreditsRemaining: entitlements.postCreditsRemaining,

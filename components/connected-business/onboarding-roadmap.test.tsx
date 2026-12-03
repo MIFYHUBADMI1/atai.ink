@@ -11,6 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: 
 const noGrowth: GrowthPackageOverviewView = {
   packages: [],
   purchases: [],
+  promotions: [],
   postCreditsTotal: 0,
   postCreditsUsed: 0,
   postCreditsRemaining: 0,
@@ -50,6 +51,36 @@ describe("onboarding roadmap view", () => {
     expect(html).toContain("See growth options")
     expect(html).not.toContain("Open Growth")
     expect(html).not.toContain("Choose how to grow")
+  })
+
+  it("shows the countdown and the repurchase lock while a promotion is running", () => {
+    const now = Date.now()
+    const growth: GrowthPackageOverviewView = {
+      ...noGrowth,
+      promotions: [
+        {
+          id: "gpp_1",
+          source: "growth_package",
+          packageId: "pkg_seo",
+          packageName: "SEO & Visibility",
+          purchasedAt: now - 20 * 24 * 60 * 60 * 1000,
+          durationDays: 30,
+          endsAt: now + 10 * 24 * 60 * 60 * 1000,
+          active: true,
+          daysLeft: 10,
+        },
+      ],
+    }
+
+    const html = render(
+      { analyticsReady: true, seoReady: true, growthPackageReady: true },
+      growth,
+    )
+
+    expect(html).toContain("Running ·")
+    expect(html).toContain("promotion is live")
+    expect(html).toContain("You can buy it again when it ends.")
+    expect(html).toContain("View your promotion")
   })
 
   it("offers growth options once a post has been submitted", () => {

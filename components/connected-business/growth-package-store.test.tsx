@@ -22,6 +22,7 @@ const offer = {
   blogPostCredits: 5,
   seoOptimisations: 2,
   visibilityLiftPercent: 40,
+  durationDays: 30,
   expertPostIncluded: true,
   expertPostSlaDays: 2,
   active: true,
@@ -30,6 +31,7 @@ const offer = {
 const overview = (overrides: Partial<GrowthPackageOverviewView> = {}): GrowthPackageOverviewView => ({
   packages: [offer],
   purchases: [],
+  promotions: [],
   postCreditsTotal: 0,
   postCreditsUsed: 0,
   postCreditsRemaining: 0,
@@ -40,6 +42,30 @@ const overview = (overrides: Partial<GrowthPackageOverviewView> = {}): GrowthPac
 
 const render = (data: GrowthPackageOverviewView) =>
   renderToStaticMarkup(<GrowthPackageStore businessId="biz_1" initial={data} />)
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const purchaseRow = {
+  id: "gpp_1",
+  packageId: "pkg_seo",
+  kind: "seo_visibility" as const,
+  packageName: offer.name,
+  creditsPrice: 12_000,
+  blogPostCredits: 5,
+  seoOptimisations: 2,
+  visibilityLiftPercent: 40,
+  durationDays: 30,
+  blogPostCreditsUsed: 1,
+  blogPostCreditsRemaining: 4,
+  expertPostIncluded: true,
+  expertPostState: "in_progress" as const,
+  expertPostDueAt: Date.UTC(2026, 0, 9),
+  expertPostDeliveredAt: null,
+  status: "paid" as const,
+  chargedAt: Date.UTC(2026, 0, 7),
+  promotionEndsAt: Date.UTC(2026, 1, 6),
+  refundedAt: null,
+}
 
 describe("GrowthPackageStore", () => {
   it("states every inclusion the package promises", () => {
@@ -96,6 +122,13 @@ describe("GrowthPackageStore", () => {
     expect(html).not.toContain("Buy for")
   })
 
+  it("offers a new promotion once the last window has ended", () => {
+    const html = render(overview({ purchases: [purchaseRow] }))
+
+    expect(html).toContain("Your last promotion ended")
+    expect(html).toContain("Start a new promotion")
+  })
+
   it("opens the studio rather than a purchase once every post is submitted", () => {
     const html = render(
       overview({
@@ -132,5 +165,57 @@ describe("GrowthPackageStore", () => {
     const html = render(overview({ packages: [] }))
 
     expect(html).toContain("No package is on sale right now")
+  })
+
+  it("shows a running promotion with a countdown and no buy button", () => {
+    const now = Date.now()
+    const html = render(
+      overview({
+        purchases: [purchaseRow],
+        promotions: [
+          {
+            id: "gpp_1",
+            source: "growth_package",
+            packageId: "pkg_seo",
+            packageName: offer.name,
+            purchasedAt: now - 20 * DAY_MS,
+            durationDays: 30,
+            endsAt: now + 10 * DAY_MS,
+            active: true,
+            daysLeft: 10,
+          },
+        ],
+      }),
+    )
+
+    expect(html).toContain("Running")
+    expect(html).toMatch(/\d+d \d+h left/)
+    expect(html).toContain("is already running until")
+    expect(html).not.toContain("Buy for 12,000 credits")
+  })
+
+  it("says when the last promotion ended instead of hiding the purchase", () => {
+    const html = render(
+      overview({
+        purchases: [purchaseRow],
+        promotions: [
+          {
+            id: "gpp_1",
+            source: "growth_package",
+            packageId: "pkg_seo",
+            packageName: offer.name,
+            purchasedAt: Date.UTC(2026, 0, 7),
+            durationDays: 30,
+            endsAt: Date.UTC(2026, 1, 6),
+            active: false,
+            daysLeft: 0,
+          },
+        ],
+      }),
+    )
+
+    expect(html).toContain("Your last promotion ended")
+    expect(html).toContain("Owned")
+    expect(html).not.toContain("Buy for 12,000 credits")
   })
 })

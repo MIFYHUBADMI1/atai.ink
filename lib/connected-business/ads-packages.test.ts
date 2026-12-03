@@ -10,23 +10,48 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
-const { requireBusinessAccess, resolveBusinessAnchorProject, auditableSiteUrl, createAdRequest, transitionAdRequest, issueProposal, acceptProposal, chargeAdRequest, getPricingPackage } =
-  await vi.hoisted(() => ({
-    requireBusinessAccess: vi.fn(),
-    resolveBusinessAnchorProject: vi.fn(),
-    auditableSiteUrl: vi.fn(),
-    createAdRequest: vi.fn(),
-    transitionAdRequest: vi.fn(),
-    issueProposal: vi.fn(),
-    acceptProposal: vi.fn(),
-    chargeAdRequest: vi.fn(),
-    getPricingPackage: vi.fn(),
-  }))
+const {
+  requireBusinessAccess,
+  resolveBusinessAnchorProject,
+  auditableSiteUrl,
+  createAdRequest,
+  transitionAdRequest,
+  issueProposal,
+  acceptProposal,
+  chargeAdRequest,
+  getPricingPackage,
+  getAdRequestByIdempotencyKey,
+  listPaidAdPackageRequestsForBusiness,
+  adCampaignRequestsCol,
+  updateOne,
+  runningPromotionForPackage,
+} = await vi.hoisted(() => ({
+  requireBusinessAccess: vi.fn(),
+  resolveBusinessAnchorProject: vi.fn(),
+  auditableSiteUrl: vi.fn(),
+  createAdRequest: vi.fn(),
+  transitionAdRequest: vi.fn(),
+  issueProposal: vi.fn(),
+  acceptProposal: vi.fn(),
+  chargeAdRequest: vi.fn(),
+  getPricingPackage: vi.fn(),
+  getAdRequestByIdempotencyKey: vi.fn(),
+  listPaidAdPackageRequestsForBusiness: vi.fn(),
+  adCampaignRequestsCol: vi.fn(),
+  updateOne: vi.fn(async () => ({ matchedCount: 1 })),
+  runningPromotionForPackage: vi.fn(),
+}))
 
 vi.mock("@/lib/business/access", () => ({ requireBusinessAccess }))
 vi.mock("@/lib/connected-business/anchor", () => ({ resolveBusinessAnchorProject }))
 vi.mock("@/lib/connected-business/site-url", () => ({ auditableSiteUrl }))
-vi.mock("@/lib/marketing/ads/requests", () => ({ createAdRequest }))
+vi.mock("@/lib/marketing/ads/requests", () => ({
+  createAdRequest,
+  getAdRequestByIdempotencyKey,
+  listPaidAdPackageRequestsForBusiness,
+}))
+vi.mock("@/lib/db/ads-collections", () => ({ adCampaignRequestsCol }))
+vi.mock("@/lib/connected-business/promotions", () => ({ runningPromotionForPackage }))
 vi.mock("@/lib/marketing/ads/lifecycle", () => ({ issueProposal, acceptProposal, transitionAdRequest }))
 vi.mock("@/lib/marketing/ads/billing", () => ({ chargeAdRequest }))
 vi.mock("@/lib/marketing/ads/pricing", () => ({
@@ -73,12 +98,19 @@ const project = {
   },
 } as unknown as MirrorProject
 
+const CHARGE_AT = Date.UTC(2026, 0, 7, 12, 0, 0)
+const DAY_MS = 24 * 60 * 60 * 1000
+
 beforeEach(() => {
   vi.clearAllMocks()
   requireBusinessAccess.mockResolvedValue({ business: { id: "biz_1", name: "Northwind Coffee" } })
   resolveBusinessAnchorProject.mockResolvedValue({ project, ownerId: "user_owner" })
   auditableSiteUrl.mockResolvedValue({ url: "https://northwind.coffee", source: "verified" })
   getPricingPackage.mockResolvedValue(pkg)
+  getAdRequestByIdempotencyKey.mockResolvedValue(null)
+  listPaidAdPackageRequestsForBusiness.mockResolvedValue([])
+  runningPromotionForPackage.mockResolvedValue(null)
+  adCampaignRequestsCol.mockResolvedValue({ updateOne })
   createAdRequest.mockImplementation(async (input: { requestId?: string }) => ({
     id: "adreq_1",
     status: "submitted",
@@ -99,7 +131,7 @@ beforeEach(() => {
     id: "adreq_1",
     status: "approved",
     proposal: { title: pkg.name, creditsPrice: 9000, duration: "14 days" },
-    payment: { status: "paid" },
+    payment: { status: "paid", chargedAt: CHARGE_AT },
     preferences: { objective: pkg.name },
     createdAt: 5,
   })
@@ -244,6 +276,78 @@ describe("purchaseAdPackage", () => {
     await expect(purchaseAdPackage({ ...input, pitch: "hi" })).rejects.toMatchObject({ status: 422 })
     expect(createAdRequest).not.toHaveBeenCalled()
   })
+
+  it("snapshots the promotion window at charge time", async () => {
+    const result = await purchaseAdPackage(input)
+
+    expect(result.request.promotionDays).toBe(14)
+    expect(result.request.promotionEndsAt).toBe(CHARGE_AT + 14 * DAY_MS)
+    expect(updateOne).toHaveBeenCalledWith(
+      { id: "adreq_1" },
+      {
+        $set: expect.objectContaining({
+          promotionDays: 14,
+          promotionEndsAt: CHARGE_AT + 14 * DAY_MS,
+        }),
+      },
+    )
+  })
+
+  it("refuses a second purchase while the package is still running", async () => {
+    runningPromotionForPackage.mockResolvedValue({
+      id: "adr_old",
+      source: "ad_package",
+      packageId: pkg.id,
+      packageName: pkg.name,
+      purchasedAt: CHARGE_AT,
+      durationDays: 14,
+      endsAt: CHARGE_AT + 14 * DAY_MS,
+      active: true,
+      daysLeft: 14,
+    })
+
+    await expect(
+      purchaseAdPackage({ ...input, idempotencyKey: "adpkg_second_12345" }),
+    ).rejects.toMatchObject({ code: "PROMOTION_ACTIVE", status: 409 })
+    expect(createAdRequest).not.toHaveBeenCalled()
+  })
+
+  it("refuses a key that belongs to another package", async () => {
+    getAdRequestByIdempotencyKey.mockResolvedValue({
+      id: "adreq_other",
+      userId: "user_owner",
+      businessId: "biz_1",
+      proposal: { packageId: "pkg_other" },
+    })
+
+    await expect(purchaseAdPackage(input)).rejects.toMatchObject({ status: 409 })
+    expect(createAdRequest).not.toHaveBeenCalled()
+  })
+
+  it("lets a retried request through while the package is running", async () => {
+    runningPromotionForPackage.mockResolvedValue({
+      id: "adr_1",
+      source: "ad_package",
+      packageId: pkg.id,
+      packageName: pkg.name,
+      purchasedAt: CHARGE_AT,
+      durationDays: 14,
+      endsAt: CHARGE_AT + 14 * DAY_MS,
+      active: true,
+      daysLeft: 14,
+    })
+    getAdRequestByIdempotencyKey.mockResolvedValue({
+      id: "adreq_1",
+      userId: "user_owner",
+      businessId: "biz_1",
+      status: "approved",
+    })
+
+    await purchaseAdPackage(input)
+
+    expect(runningPromotionForPackage).not.toHaveBeenCalled()
+    expect(createAdRequest).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe("adPackageRequestView", () => {
@@ -271,6 +375,7 @@ describe("adPackageRequestView", () => {
       duration: "14 days",
       estimatedImpressionsMin: 20_000,
       estimatedImpressionsMax: 40_000,
+      promotionEndsAt: null,
       paid: true,
       createdAt: 5,
     })

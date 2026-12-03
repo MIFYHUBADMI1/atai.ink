@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { Pause, Play, RefreshCw } from "lucide-react"
+import { Pause, Play, RefreshCw, TrendingUp } from "lucide-react"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
@@ -14,6 +14,7 @@ import type {
   ProductTimelineSession,
 } from "@/lib/analytics/product/insights"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
+import type { PromotionImpactView } from "@/lib/types/promotions"
 import {
   ANALYTICS_TEAM_ACTION_EVENT,
   nearestAnalyticsWindow,
@@ -43,6 +44,8 @@ export interface BusinessAnalyticsLiveData {
   funnel: ProductFunnel
   retention: ProductRetention
   timeline: ProductTimelineSession[]
+  /** The first paid promotion, compared with the same span before it. */
+  promotion: PromotionImpactView | null
 }
 
 interface AnalyticsEnvelope {
@@ -113,6 +116,8 @@ export function BusinessAnalyticsLive({
   hostname,
   businessId,
   windows = [],
+  initialPromotion = false,
+  promotionAvailable = false,
 }: {
   initial: BusinessAnalyticsLiveData
   endpoint: string
@@ -125,8 +130,14 @@ export function BusinessAnalyticsLive({
   businessId: string
   /** 7/30/90-day links rendered as the toolbar's segmented control. */
   windows?: AnalyticsWindowLink[]
+  /** The `?promotion=1` state the server rendered from. */
+  initialPromotion?: boolean
+  /** True when the business has at least one paid promotion to compare. */
+  promotionAvailable?: boolean
 }) {
   const [data, setData] = useState(initial)
+  const [promotionOn, setPromotionOn] = useState(initialPromotion)
+  const promotionOnRef = useRef(promotionOn)
   const [briefOpen, setBriefOpen] = useState(false)
   const briefDismissed = useRef(false)
   const issues = useMemo(
@@ -171,12 +182,16 @@ export function BusinessAnalyticsLive({
   }, [initial, endpoint])
 
   const refresh = useCallback(
-    async (source: "live" | "manual") => {
+    async (source: "live" | "manual", opts?: { promotion?: boolean }) => {
       if (inFlight.current) return
       inFlight.current = true
       setStatus("checking")
+      const includePromotion = opts?.promotion ?? (source === "manual" && promotionOnRef.current)
+      const url = includePromotion
+        ? `${endpoint}${endpoint.includes("?") ? "&" : "?"}promotion=1`
+        : endpoint
       try {
-        const response = await fetch(endpoint, { cache: "no-store", headers: { accept: "application/json" } })
+        const response = await fetch(url, { cache: "no-store", headers: { accept: "application/json" } })
         const body = (await response.json()) as AnalyticsEnvelope
         if (!response.ok || !body.ok || !body.data?.summary) {
           throw new Error(body.error?.message || `Analytics request returned ${response.status}`)
@@ -188,6 +203,7 @@ export function BusinessAnalyticsLive({
           funnel: body.data.funnel ?? current.funnel,
           retention: body.data.retention ?? current.retention,
           timeline: body.data.timeline ?? current.timeline,
+          promotion: body.data.promotion !== undefined ? body.data.promotion : current.promotion,
         }
         const payload = sameValue(current, incoming) ? current : incoming
         dataRef.current = payload
@@ -195,19 +211,45 @@ export function BusinessAnalyticsLive({
         setError(null)
         setStatus("idle")
         setLastCheckedAt(Date.now())
-        logReceived(source === "manual" ? "manual refresh" : "live check", payload, endpoint)
+        logReceived(source === "manual" ? "manual refresh" : "live check", payload, url)
       } catch (err) {
         const message = err instanceof Error ? err.message : "Analytics request failed"
         setError(message)
         setStatus("error")
         setLastCheckedAt(Date.now())
-        console.error("[Atai analytics] live check failed", { endpoint, message })
+        console.error("[Atai analytics] live check failed", { endpoint: url, message })
       } finally {
         inFlight.current = false
       }
     },
     [endpoint],
   )
+
+  useEffect(() => {
+    promotionOnRef.current = promotionOn
+  }, [promotionOn])
+
+  // A reload of `?promotion=1` whose server render could not build the
+  // comparison still opens on the toggle; ask for it once instead of leaving
+  // the switch on with the ordinary window underneath.
+  useEffect(() => {
+    if (initialPromotion && !initial.promotion) void refresh("manual", { promotion: true })
+  }, [initialPromotion, initial.promotion, refresh])
+
+  // The promotion view is opt-in: turning it on asks for the comparison once,
+  // and the 15s poll keeps using the ordinary window read.
+  function togglePromotion() {
+    const next = !promotionOn
+    setPromotionOn(next)
+    promotionOnRef.current = next
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href)
+      if (next) url.searchParams.set("promotion", "1")
+      else url.searchParams.delete("promotion")
+      window.history.replaceState(null, "", url.toString())
+    }
+    if (next && !data.promotion) void refresh("manual", { promotion: true })
+  }
 
   // The Analytics Team commands the same controls the founder sees: window,
   // refresh, pause, the brief and the CSV export — never a hidden path.
@@ -346,6 +388,23 @@ export function BusinessAnalyticsLive({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {promotionAvailable || data.promotion ? (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={promotionOn}
+              onClick={togglePromotion}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                promotionOn
+                  ? "border-primary/40 bg-primary/10 text-primary"
+                  : "border-border text-foreground hover:bg-muted",
+              )}
+            >
+              <TrendingUp className="size-3.5" aria-hidden />
+              Promotion impact
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => void refresh("manual")}
@@ -383,7 +442,8 @@ export function BusinessAnalyticsLive({
       <div key={data.summary.windowDays} className="animate-analytics-window">
         <AnalyticsReport
           summary={data.summary}
-          comparison={data.comparison}
+          comparison={promotionOn && data.promotion ? data.promotion.comparison : data.comparison}
+          promotionImpact={promotionOn ? data.promotion : null}
           funnel={data.funnel}
           retention={data.retention}
           timeline={data.timeline}
