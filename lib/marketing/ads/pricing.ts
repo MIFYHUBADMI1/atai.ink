@@ -16,7 +16,7 @@ import { bounded, boundedList, clampInt } from "./lifecycle-rules"
 const SEED: Array<Omit<AdPricingPackageDoc, "_id" | "id" | "createdAt" | "updatedAt">> = [
   {
     name: "Starter Promotion",
-    description: "A short, focused promotional burst. Impression ranges are estimates, not guarantees.",
+    description: "A short, focused burst, crafted by Atai's team — written and placed by a person, not a template.",
     durationDays: 3,
     creditsPrice: 1500,
     estimatedImpressionsMin: 1000,
@@ -26,7 +26,7 @@ const SEED: Array<Omit<AdPricingPackageDoc, "_id" | "id" | "createdAt" | "update
   },
   {
     name: "Growth Promotion",
-    description: "A one-week campaign with a wider audience. Estimates only — not guaranteed delivery.",
+    description: "A one-week campaign with a wider audience, crafted and run by Atai's team.",
     durationDays: 7,
     creditsPrice: 4000,
     estimatedImpressionsMin: 3000,
@@ -36,7 +36,7 @@ const SEED: Array<Omit<AdPricingPackageDoc, "_id" | "id" | "createdAt" | "update
   },
   {
     name: "Business Promotion",
-    description: "A two-week campaign. Visibility ranges are planning estimates, not customers or sales.",
+    description: "A two-week campaign that puts real people behind your message, from concept to placement.",
     durationDays: 14,
     creditsPrice: 9000,
     estimatedImpressionsMin: 10000,
@@ -46,7 +46,7 @@ const SEED: Array<Omit<AdPricingPackageDoc, "_id" | "id" | "createdAt" | "update
   },
   {
     name: "Extended Promotion",
-    description: "A month-long campaign. Atai's team executes manually; ranges are not guaranteed.",
+    description: "A month-long campaign, crafted end to end by Atai's team — the opposite of automated noise.",
     durationDays: 30,
     creditsPrice: 18000,
     estimatedImpressionsMin: 30000,

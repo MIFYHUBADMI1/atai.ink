@@ -42,11 +42,32 @@ export interface AdPackageOfferView {
 /** The system id stamped on a quotation the package issued, not a person. */
 export const PACKAGE_ISSUER_ID = "atai-package"
 
+/**
+ * The first seed described every package with "not guaranteed" language. That
+ * belongs in the Terms, not on the sales card, so a row still carrying the
+ * original text is shown with the human-crafted framing. An admin-edited
+ * description never matches and is shown as written.
+ */
+const LEGACY_PACKAGE_DESCRIPTIONS: Record<string, string> = {
+  "A short, focused promotional burst. Impression ranges are estimates, not guarantees.":
+    "A short, focused burst, crafted by Atai's team — written and placed by a person, not a template.",
+  "A one-week campaign with a wider audience. Estimates only — not guaranteed delivery.":
+    "A one-week campaign with a wider audience, crafted and run by Atai's team.",
+  "A two-week campaign. Visibility ranges are planning estimates, not customers or sales.":
+    "A two-week campaign that puts real people behind your message, from concept to placement.",
+  "A month-long campaign. Atai's team executes manually; ranges are not guaranteed.":
+    "A month-long campaign, crafted end to end by Atai's team — the opposite of automated noise.",
+}
+
+function customerFacingDescription(description: string): string {
+  return LEGACY_PACKAGE_DESCRIPTIONS[description] ?? description
+}
+
 function offerView(pkg: AdPricingPackageDoc): AdPackageOfferView {
   return {
     id: pkg.id,
     name: pkg.name,
-    description: pkg.description,
+    description: customerFacingDescription(pkg.description),
     durationDays: pkg.durationDays,
     creditsPrice: pkg.creditsPrice,
     estimatedImpressionsMin: pkg.estimatedImpressionsMin,
@@ -108,7 +129,7 @@ export function buildPackageSubmission(input: {
     promote: {
       goals: ["awareness"],
       pitch,
-      context: input.pkg.description,
+      context: customerFacingDescription(input.pkg.description),
     },
     audience: {
       who: audienceLine(input.project),
@@ -149,7 +170,7 @@ export function buildPackageSubmission(input: {
 export function packageProposalDraft(input: { project: MirrorProject; pkg: AdPricingPackageDoc }): ProposalDraftInput {
   return {
     title: input.pkg.name,
-    description: input.pkg.description,
+    description: customerFacingDescription(input.pkg.description),
     objectives: ["awareness"],
     audience: audienceLine(input.project),
     platforms: input.pkg.channels,
@@ -160,10 +181,10 @@ export function packageProposalDraft(input: { project: MirrorProject; pkg: AdPri
     deliverables: [],
     estimatedImpressionsMin: input.pkg.estimatedImpressionsMin,
     estimatedImpressionsMax: input.pkg.estimatedImpressionsMax,
-    estimateNote: "Estimates are not guaranteed results.",
+    estimateNote: "Estimated impressions are planning ranges based on the selected package and audience.",
     creditsPrice: input.pkg.creditsPrice,
     breakdown: [{ label: input.pkg.name, credits: input.pkg.creditsPrice }],
-    conditions: "Executed manually by Atai's team. Nothing is published automatically.",
+    conditions: "Crafted and run by Atai's team. Nothing is published automatically.",
     packageId: input.pkg.id,
   }
 }

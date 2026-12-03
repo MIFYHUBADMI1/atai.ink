@@ -91,7 +91,7 @@ export function GrowthOptionsDialog({
     option === "seo"
       ? "Blog posts for the Atai blog, search-engine optimisation and, on some packages, an article from the Atai team."
       : option === "audience"
-        ? "Reach new people, win attention and bring visitors back with ad packages prepared and run by Atai's team."
+        ? "Reach new people, win attention and bring visitors back with campaigns crafted by Atai's team."
         : "Choose what you want to grow first. Each option shows the packages that do that work."
 
   return (
@@ -127,7 +127,7 @@ export function GrowthOptionsDialog({
                   <OptionCard
                     icon={Megaphone}
                     title="Grow your user base"
-                    detail="Reach new people, win attention and bring visitors back with ad packages run by Atai's team."
+                    detail="Reach new people, win attention and bring visitors back with campaigns crafted by Atai's team."
                     onClick={() => setOption("audience")}
                   />
                 </div>

@@ -18,7 +18,7 @@ import type { AdPackageOfferView, AdPackagePurchaseView } from "@/lib/connected-
  * Advertising packages for a connected business.
  *
  * The package is the quotation: the price shown is the number the purchase
- * route charges, the campaign is executed manually by Atai's team, and nothing
+ * route charges, the campaign is crafted and run by Atai's team, and nothing
  * is published automatically. A shortfall opens the same dialog every other
  * credit refusal uses, so the founder sees the gap rather than "payment failed".
  */
@@ -95,14 +95,15 @@ export function AdPackages({
         <div>
           <h2 className="flex items-center gap-1.5 text-sm font-semibold">
             <Megaphone className="size-3.5 text-primary" aria-hidden />
-            Advertise with Atai
+            Campaigns made by people, not tools
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            A fixed-price package, prepared and run by Atai&apos;s team. Pay in Atai Credits, nothing is published
-            without a person doing it, and reach is an estimate — never a guarantee.
+            A fixed-price campaign crafted by Atai&apos;s team — real people who write, design and place it, not a
+            template. That is why it stands out from the automated noise and sounds like your business. Pay in Atai
+            Credits.
           </p>
         </div>
-        <Chip tone="muted">Manual execution</Chip>
+        <Chip tone="primary">Made by people</Chip>
       </div>
 
       {!siteUrl ? (
@@ -156,8 +157,8 @@ export function AdPackages({
       </ul>
 
       <p className="mt-3 text-[11px] text-muted-foreground">
-        Estimates are not results. Atai executes the campaign manually and reports what it did; nothing is posted on
-        your behalf automatically.
+        Every campaign is written and run by a person, not a template — that is what makes it stand out. Atai&apos;s
+        team reports what it did, and nothing is posted on your behalf automatically.
       </p>
 
       <Dialog open={selected !== null} onOpenChange={(next) => (next ? undefined : setSelected(null))}>
@@ -177,13 +178,13 @@ export function AdPackages({
                 <span className="font-medium text-foreground">Promoting:</span> {siteUrl}
               </p>
               <p className="mt-1">
-                <span className="font-medium text-foreground">Run by:</span> Atai&apos;s team, manually, for{" "}
+                <span className="font-medium text-foreground">Crafted by:</span> Atai&apos;s team, for{" "}
                 {selected?.durationDays} days.
               </p>
               <p className="mt-1">
                 <span className="font-medium text-foreground">Reach:</span>{" "}
                 {formatNumber(selected?.estimatedImpressionsMin ?? 0)}–
-                {formatNumber(selected?.estimatedImpressionsMax ?? 0)} estimated impressions. Not guaranteed.
+                {formatNumber(selected?.estimatedImpressionsMax ?? 0)} estimated impressions.
               </p>
             </div>
 
@@ -207,8 +208,8 @@ export function AdPackages({
                 className="mt-0.5 size-3.5 shrink-0"
               />
               <span>
-                The address and business information are correct, Atai executes this manually, and no result is
-                guaranteed.
+                The address and business information are correct, and Atai&apos;s team will craft and run this
+                campaign.
               </span>
             </label>
 

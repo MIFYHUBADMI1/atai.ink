@@ -46,7 +46,7 @@ const FOUNDER_COPY: Partial<Record<AdCampaignRequestDoc["status"], { subject: st
   },
   awaiting_approval: {
     subject: "A quotation is ready for your promotion request",
-    body: "Review the proposed campaign, price in Atai Credits, and estimated visibility. Estimates are not guaranteed results.",
+    body: "Review the proposed campaign, price in Atai Credits, and estimated visibility.",
   },
   awaiting_payment: {
     subject: "Approve payment for your Atai promotion",
@@ -54,7 +54,7 @@ const FOUNDER_COPY: Partial<Record<AdCampaignRequestDoc["status"], { subject: st
   },
   approved: {
     subject: "Your promotion is approved",
-    body: "Payment succeeded. Atai's team will schedule and execute the campaign manually.",
+    body: "Payment succeeded. Atai's team will schedule and run the campaign.",
   },
   scheduled: {
     subject: "Your promotion is scheduled",

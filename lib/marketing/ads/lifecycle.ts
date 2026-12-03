@@ -284,7 +284,7 @@ export async function issueProposal(input: {
     userId: input.adminId,
     actor: "admin",
     action: "proposal_issued",
-    detail: `Quotation v${proposal.version}: ${proposal.creditsPrice} Atai Credits. Estimates are not guaranteed.`,
+    detail: `Quotation v${proposal.version}: ${proposal.creditsPrice} Atai Credits.`,
     fromStatus: request.status,
     toStatus: nextStatus,
     visibility: "founder",

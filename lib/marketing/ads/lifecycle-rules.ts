@@ -26,7 +26,7 @@ export const PROPOSAL_BOUNDS = {
 } as const
 
 export const DEFAULT_ESTIMATE_NOTE =
-  "These impression ranges are planning estimates based on the selected package and audience, not guaranteed delivery. They are not customers, clicks, or sales."
+  "These impression ranges are planning estimates based on the selected package and audience. They are not customers, clicks, or sales."
 
 export function assertTransition(from: AdRequestStatus, to: AdRequestStatus): void {
   if (!canTransitionAdRequest(from, to)) {

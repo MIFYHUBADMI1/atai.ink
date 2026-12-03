@@ -87,8 +87,7 @@ export function AdRequestPanel({ projectId, requestId }: { projectId: string; re
       <div className="rounded-2xl border border-border bg-card p-5">
         <h3 className="text-base font-semibold tracking-tight">Where your request is</h3>
         <p className="mt-1 text-xs leading-5 text-muted-foreground">
-          Atai&apos;s team walks these stages by hand. Nothing publishes automatically, and estimated visibility is never
-          a guaranteed result.
+          Atai&apos;s team walks these stages by hand. Nothing publishes automatically.
         </p>
         <div className="mt-4">
           <LifecycleStepper status={request.status} />

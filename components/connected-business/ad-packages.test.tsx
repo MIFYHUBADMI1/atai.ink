@@ -6,7 +6,7 @@ import type { AdPackageOfferView } from "@/lib/connected-business/ads-packages"
 
 /**
  * The package cards say what the founder is buying before they click: the
- * price, the run length, the reach and the fact that a person executes it.
+ * price, the run length, the reach and the fact that people craft it.
  */
 
 const pkg: AdPackageOfferView = {
@@ -38,7 +38,7 @@ describe("AdPackages", () => {
     expect(html).toContain("9,000")
     expect(html).toContain("14 days")
     expect(html).toContain("Instagram")
-    expect(html).toContain("Manual execution")
+    expect(html).toContain("Made by people")
   })
 
   it("does not offer to buy a package when no address is proved", () => {

@@ -132,8 +132,8 @@ export const AD_REQUEST_CONFIRMATIONS: Array<{
   { key: "urlCorrect", label: "The application URL is correct." },
   { key: "infoAccurate", label: "The submitted business information is accurate." },
   { key: "assetsAuthorized", label: "I have permission to use the supplied promotional assets." },
-  { key: "manualExecutionUnderstood", label: "I understand campaign execution is currently handled manually by Atai's team." },
-  { key: "noGuarantees", label: "I understand estimated reach and visibility are not guaranteed results." },
+  { key: "manualExecutionUnderstood", label: "I understand Atai's team crafts and runs this campaign by hand." },
+  { key: "noGuarantees", label: "I understand estimated reach is a planning estimate, as set out in the Terms." },
   { key: "noAutoApproval", label: "I understand submitting does not automatically mean approval or publication." },
 ]
 
@@ -170,7 +170,7 @@ export const AD_PERFORMANCE_SOURCE_LABELS: Record<AdPerformanceSource, string> =
 }
 
 export const AD_ESTIMATE_DISCLAIMER =
-  "Estimated impressions and reach are planning ranges, not guaranteed delivery. They are not customers, sales, or revenue."
+  "Estimated impressions and reach are planning ranges based on the selected package and audience. They are not customers, sales, or revenue."
 
 export function founderRequestPath(projectId: string, requestId: string): string {
   return `/project/${projectId}/ads?tab=requests&request=${encodeURIComponent(requestId)}`

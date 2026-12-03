@@ -31,7 +31,7 @@ describe("normalizeProposalDraft", () => {
     expect(draft.title).toBe("Growth promo")
     expect(draft.creditsPrice).toBe(4000)
     expect(draft.platforms).toEqual(["Instagram"])
-    expect(draft.estimateNote.toLowerCase()).toContain("not guaranteed")
+    expect(draft.estimateNote.toLowerCase()).toContain("planning estimates")
   })
 })
 
