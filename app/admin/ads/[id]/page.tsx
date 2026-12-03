@@ -95,6 +95,8 @@ export default function AdminAdsDetailPage() {
   }
 
   const { request, dossier, events, activities, performance, packages } = data
+  const objective = (request.preferences as { objective?: string } | undefined)?.objective?.trim()
+  const campaignTitle = objective || `Promotion for ${dossier.subject.label || "this business"}`
 
   function applyPackage(packageId: string) {
     const pkg = packages.find((p) => p.id === packageId)
@@ -126,9 +128,12 @@ export default function AdminAdsDetailPage() {
             {dossier.subject.surface === "business" ? "Business context" : "Project context"}
           </span>
         </div>
-        <p className="mt-2 font-mono text-xs text-muted-foreground">{request.id}</p>
-        <h2 className="text-2xl font-semibold">{dossier.subject.label}</h2>
+        <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+          Campaign request
+        </p>
+        <h2 className="mt-1 break-words text-2xl font-semibold tracking-tight">{campaignTitle}</h2>
         <p className="text-sm text-muted-foreground">
+          {dossier.subject.label ? <>{dossier.subject.label} · </> : null}
           {AD_REQUEST_STATUS_LABELS[request.status]} · {dossier.founder.name} ({dossier.founder.email})
         </p>
         {dossier.subject.url ? (

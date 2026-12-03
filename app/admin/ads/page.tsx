@@ -3,9 +3,22 @@
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import useSWR from "swr"
+import {
+  ChevronRight,
+  Inbox,
+  Megaphone,
+  PackageSearch,
+  Search,
+  Send,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react"
+
+import { Chip, EmptyPanel, PageHero, StatTile, type ChipTone } from "@/components/connected-business/page-ui"
 import { jsonFetcher } from "@/lib/client/api"
-import { AD_REQUEST_STATUS_LABELS } from "@/lib/marketing/ads/request-shared"
+import { AD_REQUEST_PRIORITY_LABELS, AD_REQUEST_STATUS_LABELS } from "@/lib/marketing/ads/request-shared"
 import { AD_REQUEST_STATUSES } from "@/lib/types/ads"
+import { cn } from "@/lib/utils"
 
 type Row = {
   id: string
@@ -19,10 +32,53 @@ type Row = {
   channels: string[]
   budgetNote: string
   status: keyof typeof AD_REQUEST_STATUS_LABELS
-  priority: string
+  priority: keyof typeof AD_REQUEST_PRIORITY_LABELS
   assignedAdminEmail: string
   submittedAt: number
   creditsCharged: number
+}
+
+const STATUS_TONE: Record<string, ChipTone> = {
+  submitted: "primary",
+  under_review: "warning",
+  needs_info: "warning",
+  proposal_prepared: "primary",
+  awaiting_approval: "warning",
+  awaiting_payment: "warning",
+  approved: "success",
+  scheduled: "success",
+  in_progress: "success",
+  paused: "muted",
+  completed: "success",
+  rejected: "danger",
+  cancelled: "muted",
+  refunded: "muted",
+}
+
+const PRIORITY_TONE: Record<string, ChipTone> = {
+  low: "muted",
+  normal: "muted",
+  high: "warning",
+  urgent: "danger",
+}
+
+function campaignTitle(row: Row): string {
+  const objective = row.objective?.trim()
+  if (objective) return objective
+  return `Promotion for ${row.businessName || "this business"}`
+}
+
+function hostOf(url: string): string {
+  if (!url) return ""
+  try {
+    return new URL(url).hostname
+  } catch {
+    return url
+  }
+}
+
+function submittedLabel(ts: number): string {
+  return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
 }
 
 export default function AdminAdsPage() {
@@ -38,109 +94,198 @@ export default function AdminAdsPage() {
   const { data: statsData } = useSWR<{ stats: Record<string, number> }>("/api/admin/ads?stats=1", jsonFetcher)
 
   const stats = statsData?.stats ?? {}
+  const items = data?.items ?? []
+  const total = data?.total ?? 0
+  const hasFilters = status !== "all" || q.trim().length > 0
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Advertising</p>
-          <h2 className="text-2xl font-semibold tracking-tight">Promotion inbox</h2>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Atai executes campaigns manually. Nothing here publishes ads automatically.
-          </p>
-        </div>
-        <Link href="/admin/ads/packages" className="text-sm font-medium text-primary hover:underline">
-          Pricing packages
-        </Link>
-      </div>
+    <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6">
+      <PageHero
+        eyebrow="Advertising"
+        title="Promotion inbox"
+        description="Atai executes campaigns manually. Nothing here publishes ads automatically."
+        meta={
+          <>
+            <Chip tone="primary">Manual execution</Chip>
+            <Chip tone="muted">{total.toLocaleString()} requests</Chip>
+            <Chip tone="muted">{Number(stats.submitted ?? 0).toLocaleString()} new</Chip>
+          </>
+        }
+        actions={
+          <Link
+            href="/admin/ads/packages"
+            className="inline-flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium transition-colors hover:bg-muted"
+          >
+            <PackageSearch className="size-4" aria-hidden />
+            Pricing packages
+          </Link>
+        }
+      />
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          ["New submissions", stats.submitted ?? 0],
-          ["Needs review", (stats.under_review ?? 0) + (stats.needs_info ?? 0)],
-          ["Awaiting customer", (stats.awaiting_approval ?? 0) + (stats.awaiting_payment ?? 0)],
-          ["Credits collected", stats.creditsCollected ?? 0],
-        ].map(([label, value]) => (
-          <div key={String(label)} className="rounded-2xl border border-border bg-card p-4">
-            <p className="text-xs text-muted-foreground">{label}</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums">{Number(value).toLocaleString()}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="mb-4 flex flex-wrap gap-2">
-        <select
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value)
-            setPage(1)
-          }}
-          className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
-        >
-          <option value="all">All statuses</option>
-          {AD_REQUEST_STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {AD_REQUEST_STATUS_LABELS[value]}
-            </option>
-          ))}
-        </select>
-        <input
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value)
-            setPage(1)
-          }}
-          placeholder="Search name, URL, id"
-          className="min-w-48 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm"
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <StatTile label="New submissions" value={Number(stats.submitted ?? 0).toLocaleString()} icon={Send} tone="primary" />
+        <StatTile
+          label="Needs review"
+          value={(Number(stats.under_review ?? 0) + Number(stats.needs_info ?? 0)).toLocaleString()}
+          icon={Search}
+          tone="warning"
+        />
+        <StatTile
+          label="Awaiting customer"
+          value={(Number(stats.awaiting_approval ?? 0) + Number(stats.awaiting_payment ?? 0)).toLocaleString()}
+          icon={Inbox}
+          tone="warning"
+        />
+        <StatTile
+          label="Credits collected"
+          value={Number(stats.creditsCollected ?? 0).toLocaleString()}
+          icon={ShieldCheck}
+          tone="success"
         />
       </div>
 
-      {isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
-      {error ? <p className="text-sm text-destructive">Could not load the inbox.</p> : null}
+      <section className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <label className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Status</span>
+            <select
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value)
+                setPage(1)
+              }}
+              className="rounded-lg border border-border bg-background px-3 py-2 text-sm"
+            >
+              <option value="all">All statuses</option>
+              {AD_REQUEST_STATUSES.map((value) => (
+                <option key={value} value={value}>
+                  {AD_REQUEST_STATUS_LABELS[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <input
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value)
+                setPage(1)
+              }}
+              placeholder="Search by campaign, business or URL"
+              className="w-full rounded-lg border border-border bg-background py-2 pl-9 pr-3 text-sm"
+            />
+          </div>
+        </div>
+      </section>
 
-      <div className="overflow-x-auto rounded-2xl border border-border">
-        <table className="min-w-full text-left text-sm">
-          <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
-            <tr>
-              <th className="px-3 py-2">Campaign</th>
-              <th className="px-3 py-2">Business</th>
-              <th className="px-3 py-2">Status</th>
-              <th className="px-3 py-2">Priority</th>
-              <th className="px-3 py-2">Submitted</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(data?.items ?? []).map((row) => (
-              <tr key={row.id} className="border-t border-border">
-                <td className="px-3 py-2 font-mono text-xs">
-                  <Link href={`/admin/ads/${row.id}`} className="text-primary hover:underline">
-                    {row.id}
-                  </Link>
-                </td>
-                <td className="px-3 py-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-medium">{row.businessName}</p>
-                    <span className="rounded-full border border-border bg-muted/40 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
-                      {row.surface === "business" ? "Business workspace" : "Project workspace"}
-                    </span>
+      <section className="overflow-hidden rounded-2xl border border-border/80 bg-card">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-3 sm:px-5">
+          <div className="flex items-center gap-2">
+            <span className="grid size-7 place-items-center rounded-lg bg-primary/10 text-primary">
+              <Megaphone className="size-3.5" aria-hidden />
+            </span>
+            <h2 className="text-sm font-semibold tracking-tight">Campaigns</h2>
+          </div>
+          <span className="text-xs text-muted-foreground">
+            {total.toLocaleString()} request{total === 1 ? "" : "s"}
+          </span>
+        </div>
+
+        {isLoading ? (
+          <p className="px-4 py-6 text-sm text-muted-foreground sm:px-5">Loading campaigns…</p>
+        ) : null}
+        {error ? <p className="px-4 py-6 text-sm text-destructive sm:px-5">Could not load the inbox.</p> : null}
+        {!isLoading && !error && items.length === 0 ? (
+          <div className="p-4 sm:p-5">
+            <EmptyPanel
+              icon={Sparkles}
+              title={hasFilters ? "No campaigns match" : "No campaigns yet"}
+              description={
+                hasFilters
+                  ? "Try a different status or clear the search. The campaign stays in the inbox under its own status."
+                  : "A founder’s promotion request appears here as soon as it is submitted."
+              }
+            />
+          </div>
+        ) : null}
+
+        {items.length > 0 ? (
+          <ul className="divide-y divide-border/70">
+            {items.map((row) => (
+              <li key={row.id}>
+                <Link
+                  href={`/admin/ads/${row.id}`}
+                  className="group flex flex-col gap-3 px-4 py-4 transition-colors hover:bg-muted/40 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="truncate text-sm font-semibold tracking-tight">{campaignTitle(row)}</p>
+                      <Chip tone={row.surface === "business" ? "primary" : "muted"}>
+                        {row.surface === "business" ? "Business" : "Project"}
+                      </Chip>
+                    </div>
+                    <p className="mt-1 truncate text-xs text-muted-foreground">
+                      {row.businessName || "Unknown business"}
+                      {row.liveUrl ? (
+                        <>
+                          <span className="px-1.5 text-border" aria-hidden>
+                            ·
+                          </span>
+                          <span className="font-mono">{hostOf(row.liveUrl)}</span>
+                        </>
+                      ) : null}
+                    </p>
+                    {row.channels.length > 0 ? (
+                      <p className="mt-1 truncate text-xs text-muted-foreground">
+                        Channels: {row.channels.join(", ")}
+                      </p>
+                    ) : null}
                   </div>
-                  <p className="max-w-xs truncate text-xs text-muted-foreground">{row.liveUrl}</p>
-                </td>
-                <td className="px-3 py-2">{AD_REQUEST_STATUS_LABELS[row.status] ?? row.status}</td>
-                <td className="px-3 py-2">{row.priority}</td>
-                <td className="px-3 py-2 text-xs text-muted-foreground">{new Date(row.submittedAt).toLocaleString()}</td>
-              </tr>
+
+                  <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+                    <Chip tone={STATUS_TONE[row.status] ?? "muted"}>
+                      {AD_REQUEST_STATUS_LABELS[row.status] ?? row.status}
+                    </Chip>
+                    <Chip tone={PRIORITY_TONE[row.priority] ?? "muted"}>
+                      {AD_REQUEST_PRIORITY_LABELS[row.priority] ?? row.priority}
+                    </Chip>
+                    <span className="text-xs text-muted-foreground">{submittedLabel(row.submittedAt)}</span>
+                    <ChevronRight
+                      className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+                      aria-hidden
+                    />
+                  </div>
+                </Link>
+              </li>
             ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="mt-3 flex items-center justify-between text-sm text-muted-foreground">
-        <span>{data?.total ?? 0} requests</span>
+          </ul>
+        ) : null}
+      </section>
+
+      <div className="flex items-center justify-between text-sm text-muted-foreground">
+        <span>Page {data?.page ?? page}</span>
         <div className="flex gap-2">
-          <button type="button" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="rounded-lg border border-border px-2 py-1">
+          <button
+            type="button"
+            disabled={page <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            className={cn(
+              "rounded-lg border border-border px-3 py-1.5 transition-colors",
+              page <= 1 ? "cursor-not-allowed opacity-50" : "hover:bg-muted",
+            )}
+          >
             Previous
           </button>
-          <button type="button" onClick={() => setPage((p) => p + 1)} className="rounded-lg border border-border px-2 py-1">
+          <button
+            type="button"
+            disabled={items.length < 25}
+            onClick={() => setPage((p) => p + 1)}
+            className={cn(
+              "rounded-lg border border-border px-3 py-1.5 transition-colors",
+              items.length < 25 ? "cursor-not-allowed opacity-50" : "hover:bg-muted",
+            )}
+          >
             Next
           </button>
         </div>
