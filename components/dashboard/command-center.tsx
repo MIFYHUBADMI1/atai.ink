@@ -1,9 +1,8 @@
 "use client"
 
-import { useMemo } from "react"
+import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
 import {
-  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Compass,
@@ -30,18 +29,20 @@ import {
   useProjects,
   useSession,
   type ActivityEvent,
+  type PortfolioBusinessRow,
 } from "@/lib/client/api"
 import {
   filterMeaningfulActivity,
-  getDashboardAttentionItems,
   getJourneyProgress,
   greetingForHour,
   interpretProjectState,
-  selectActiveProject,
   type ActionSeverity,
+  isNoisyActivityMessage,
+  selectActiveProject,
   type JourneyStage,
 } from "@/lib/dashboard/view-model"
 import type { ProjectMode, ProjectSummary } from "@/lib/types/project"
+import { compact } from "@/components/finances/project-finances-view"
 import { cn } from "@/lib/utils"
 
 const JOURNEY: { id: JourneyStage; label: string }[] = [
@@ -74,16 +75,15 @@ function severityClass(severity: ActionSeverity): string {
 export function DashboardCommandCenter() {
   const { session, error: sessionError } = useSession()
   const { projects, isLoading: projectsLoading, error: projectsError } = useProjects()
+  // Per-business runtime usage lifted from the portfolio panel so each row in
+  // "Your businesses" carries its own credit/call tag — no separate breakdown box.
+  const [usageByProject, setUsageByProject] = useState<Map<string, { credits: number; calls: number }> | undefined>(undefined)
+  const handleUsageLoaded = useCallback((rows: PortfolioBusinessRow[]) => {
+    setUsageByProject(() => new Map(rows.map((r) => [r.projectId, { credits: r.creditsCharged, calls: r.requests }])))
+  }, [])
   const firstName = session?.user.name?.trim().split(/\s+/)[0] || "there"
   const greeting = greetingForHour(new Date().getHours())
   const active = selectActiveProject(projects)
-  const attention = session
-    ? getDashboardAttentionItems({
-        projects,
-        emailVerified: session.user.emailVerified,
-        creditsAvailable: session.credits.available,
-      })
-    : []
 
   const showEmpty =
     !projectsLoading &&
@@ -137,13 +137,13 @@ export function DashboardCommandCenter() {
         {!projectsLoading && projects.length === 0 && !showEmpty ? <DashboardEmpty /> : null}
 
         {active ? (
-          <NextActionCard
+          <ResumeHeroCard
             project={active}
             askHref={`/project/${active.id}/collaborate`}
           />
         ) : null}
 
-        {projects.length > 0 ? <BusinessesList projects={projects} attention={attention} /> : null}
+        {projects.length > 0 ? <BusinessesList projects={projects} usageByProject={usageByProject} /> : null}
 
         {projects.length > 0 ? (
           <div className="grid gap-4 lg:grid-cols-2">
@@ -152,7 +152,7 @@ export function DashboardCommandCenter() {
           </div>
         ) : null}
 
-        <PortfolioPanel />
+        <PortfolioPanel onUsageLoaded={handleUsageLoaded} />
 
         <UtilityStrip
           available={session.credits.available}
@@ -307,15 +307,18 @@ function DashboardEmpty() {
   )
 }
 
-function NextActionCard({ project, askHref }: { project: ProjectSummary; askHref: string }) {
+/**
+ * Hero resume card — merges "Continue where you left off" and "Your Journey"
+ * into one block. The 5-step progress stepper lives in a bottom strip inside
+ * the same card, directly above the quick project tabs, so the founder sees
+ * status, next action, and trajectory without scrolling past duplicate lists.
+ */
+function ResumeHeroCard({ project, askHref }: { project: ProjectSummary; askHref: string }) {
   const status = interpretProjectState(project.state, project.id)
+  const reached = new Set(getJourneyProgress(project.state))
+  const current = status.journeyStage
   return (
     <section data-atai-tour="dashboard-actions" className={cn("overflow-hidden rounded-2xl border p-0", severityClass(status.severity))}>
-      <ProjectThumbnail
-        src={project.thumbnailUrl}
-        alt={`Preview of ${project.name}`}
-        className="max-h-48 w-full object-cover object-top"
-      />
       <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between sm:p-6">
         <div className="min-w-0">
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
@@ -348,6 +351,30 @@ function NextActionCard({ project, askHref }: { project: ProjectSummary; askHref
           )}
         </div>
       </div>
+      <div data-atai-tour="dashboard-journey" className="border-t border-border/70 px-5 pt-3 sm:px-6">
+        <ol className="flex flex-wrap items-center gap-2" aria-label={`Journey for ${project.name}`}>
+          {JOURNEY.map((stage, i) => {
+            const done = reached.has(stage.id) && stage.id !== current
+            const activeStep = stage.id === current
+            return (
+              <li key={stage.id} className="flex items-center gap-2">
+                {i > 0 ? <span className="text-muted-foreground" aria-hidden>→</span> : null}
+                <span
+                  className={cn(
+                    "rounded-full border px-2.5 py-1 text-xs",
+                    activeStep && "border-primary bg-primary/10 text-foreground",
+                    done && "border-emerald-500/30 bg-emerald-500/10 text-foreground",
+                    !done && !activeStep && "border-border text-muted-foreground",
+                  )}
+                >
+                  {done ? <CheckCircle2 className="mr-1 inline size-3" /> : null}
+                  {stage.label}
+                </span>
+              </li>
+            )
+          })}
+        </ol>
+      </div>
       <nav className="flex flex-wrap gap-2 border-t border-border/70 px-5 py-3 sm:px-6" aria-label="Project">
         {[
           { href: `/project/${project.id}`, label: "Overview" },
@@ -370,107 +397,78 @@ function NextActionCard({ project, askHref }: { project: ProjectSummary; askHref
   )
 }
 
-function AttentionList({ items }: { items: ReturnType<typeof getDashboardAttentionItems> }) {
-  return (
-    <section className="rounded-2xl border border-border bg-card p-5">
-      <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Needs your attention</p>
-      {items.length === 0 ? (
-        <p className="mt-3 text-sm text-muted-foreground">Nothing needs you right now. Your businesses are up to date.</p>
-      ) : (
-        <ul className="mt-3 space-y-2">
-          {items.slice(0, 5).map((item) => (
-            <li key={item.id} className={cn("rounded-xl border px-3 py-2.5", severityClass(item.severity))}>
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="flex items-center gap-2 text-sm font-medium">
-                    {item.severity === "error" ? <AlertTriangle className="size-3.5" /> : null}
-                    {item.title}
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">{item.description}</p>
-                </div>
-                <Link href={item.href} className={cn(buttonVariants({ size: "sm", variant: "outline" }))}>
-                  {item.actionLabel}
-                </Link>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  )
-}
-
-function JourneyCard({ state, name }: { state: ProjectSummary["state"]; name: string }) {
-  const reached = new Set(getJourneyProgress(state))
-  const current = interpretProjectState(state, "_").journeyStage
-  return (
-    <section className="rounded-2xl border border-border bg-card p-5">
-      <p data-atai-tour="dashboard-journey" className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Your journey</p>
-      <p className="mt-2 text-sm text-muted-foreground">{name}</p>
-      <ol className="mt-4 flex flex-wrap items-center gap-2">
-        {JOURNEY.map((stage, i) => {
-          const done = reached.has(stage.id) && stage.id !== current
-          const active = stage.id === current
-          return (
-            <li key={stage.id} className="flex items-center gap-2">
-              {i > 0 ? <span className="text-muted-foreground" aria-hidden>→</span> : null}
-              <span
-                className={cn(
-                  "rounded-full border px-2.5 py-1 text-xs",
-                  active && "border-primary bg-primary/10 text-foreground",
-                  done && "border-emerald-500/30 bg-emerald-500/10 text-foreground",
-                  !done && !active && "border-border text-muted-foreground",
-                )}
-              >
-                {done ? <CheckCircle2 className="mr-1 inline size-3" /> : null}
-                {stage.label}
-              </span>
-            </li>
-          )
-        })}
-      </ol>
-    </section>
-  )
-}
-
+/**
+ * Compact activity bar — the dashboard summary shows only the latest 3 real
+ * milestones (raw validation errors are filtered out in the view model) and
+ * expands on demand via "View all activity". Full history stays on the project
+ * page; this card never re-prints system noise.
+ */
 function ActivityPanel({ project }: { project: ProjectSummary }) {
   const isBuilding = project.state === "building" || project.state === "analyzing" || project.state === "deploying"
   const { events, isLoading, error } = useProjectActivity(project.id, isBuilding)
+  const [expanded, setExpanded] = useState(false)
   const items = useMemo(() => {
     const list = Array.isArray(events) ? events : []
-    return filterMeaningfulActivity(list as ActivityEvent[], project)
-  }, [events, project])
+    return filterMeaningfulActivity(list as ActivityEvent[], project, expanded ? 8 : 3)
+  }, [events, project, expanded])
+  // True when the raw log holds more meaningful entries than the compact feed shows.
+  const hasMore = useMemo(() => {
+    const list = Array.isArray(events) ? (events as ActivityEvent[]) : []
+    return list.some((event) => !isNoisyActivityMessage(event.message)) && items.length >= 3
+  }, [events, items.length])
 
   return (
-    <section className="rounded-2xl border border-border bg-card p-5">
-      <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">What Atai did</p>
+    <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+      <div className="flex items-center justify-between gap-3">
+        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">What Atai did</p>
+        <Link href={`/project/${project.id}`} className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
+          View all activity <ArrowRight className="size-3" aria-hidden />
+        </Link>
+      </div>
       {error ? (
         <p className="mt-3 text-sm text-muted-foreground">Activity isn't available right now.</p>
       ) : isLoading && items.length === 0 ? (
         <div className="mt-3 space-y-2">
-          <Skeleton className="h-8" />
-          <Skeleton className="h-8" />
+          <Skeleton className="h-7" />
+          <Skeleton className="h-7" />
         </div>
       ) : items.length === 0 ? (
         <p className="mt-3 text-sm text-muted-foreground">
           No recent activity for {project.name} yet. Atai will show meaningful updates here as work happens.
         </p>
       ) : (
-        <ul className="mt-3 space-y-3">
-          {items.map((item) => (
-            <li key={item.id}>
-              <Link href={item.href} className="block rounded-lg hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <p className="text-[11px] text-muted-foreground">{relativeTime(item.at)}</p>
-                <p className="text-sm">{item.title}</p>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="mt-2 space-y-1.5">
+            {items.map((item) => (
+              <li key={item.id}>
+                <Link href={item.href} className="flex items-baseline gap-2 rounded-lg px-1 py-1 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{relativeTime(item.at)}</span>
+                  <span className="min-w-0 truncate text-sm">{item.title}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {hasMore ? (
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              className="mt-2 inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {expanded ? "Show less" : "View full activity"}
+              <ArrowRight className={cn("size-3 transition-transform", expanded ? "-rotate-90" : "rotate-90")} aria-hidden />
+            </button>
+          ) : null}
+        </>
       )}
     </section>
   )
 }
 
+/**
+ * Compact team status — one horizontal chip per agent with a live dot, derived
+ * from the same persisted project state as the rest of the dashboard. No tall
+ * text blocks; Ask Atai stays the prominent action.
+ */
 function AiTeamCard({ project }: { project: ProjectSummary | null }) {
   const ask = project ? `/project/${project.id}/collaborate` : "/new"
   const build = project ? `/project/${project.id}` : "/new"
@@ -478,43 +476,56 @@ function AiTeamCard({ project }: { project: ProjectSummary | null }) {
   // Derive each agent's live status from the persisted project state —
   // same server truth the rest of the dashboard uses. No invented metrics.
   const state = project?.state
-  const cofounderStatus =
-    !project ? "Start a business to meet your AI team."
+  const cofounder: { tone: "live" | "ready" | "standby"; label: string } =
+    !project ? { tone: "standby", label: "Start a business to meet your AI team" }
     : state === "created" || state === "pending_plan" || state === "analyzing" || state === "analysis_complete" || state === "specification_ready"
-      ? "Preparing your first plan."
+      ? { tone: "live", label: "Preparing your first plan" }
       : state === "plan_ready"
-        ? "Plan ready — waiting for your review."
+        ? { tone: "ready", label: "Ready for review" }
         : state === "awaiting_build_confirmation"
-          ? "Standing by to confirm the build."
-          : "Available — pick up where you left off."
-  const builderStatus =
-    !project ? ""
+          ? { tone: "ready", label: "Standing by to confirm the build" }
+          : { tone: "ready", label: "Ready — pick up where you left off" }
+  const builder: { tone: "live" | "ready" | "standby"; label: string } | null =
+    !project ? null
     : state === "building" || state === "deploying"
-      ? "Working on your application now."
+      ? { tone: "live", label: "Building now" }
       : state === "build_failed" || state === "deployment_failed"
-        ? "Needs attention — the last run didn't finish."
+        ? { tone: "ready", label: "Needs attention" }
         : state === "build_complete" || state === "ready" || state === "deployed"
-          ? "Delivered — your application is ready."
-          : "Waits for the plan to be approved."
+          ? { tone: "ready", label: "Delivered" }
+          : { tone: "standby", label: "Waiting for the plan" }
+
+  const dotClass = (tone: "live" | "ready" | "standby") =>
+    tone === "live" ? "bg-emerald-500 animate-pulse" : tone === "ready" ? "bg-amber-500" : "bg-muted-foreground/50"
 
   return (
-    <section className="rounded-2xl border border-border bg-card p-5">
+    <section className="flex flex-col rounded-2xl border border-border bg-card p-4 sm:p-5">
       <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Atai AI team</p>
-      <ul className="mt-3 space-y-3">
-        <li>
-          <p className="text-sm font-medium">AI Co-Founder</p>
-          <p className="text-xs text-muted-foreground">
-            {cofounderStatus} Planning, strategy, and decisions in plain language.
-          </p>
+      <ul className="mt-3 flex flex-col gap-2">
+        <li className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/40 px-3 py-2">
+          <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
+            <Sparkles className="size-3.5 shrink-0 text-primary" aria-hidden />
+            AI Co-Founder
+          </span>
+          <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+            <span className={cn("size-1.5 rounded-full", dotClass(cofounder.tone))} aria-hidden />
+            {cofounder.label}
+          </span>
         </li>
-        {builderStatus ? (
-          <li>
-            <p className="text-sm font-medium">Build Agent</p>
-            <p className="text-xs text-muted-foreground">{builderStatus} Turns an approved plan into a working product.</p>
+        {builder ? (
+          <li className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/40 px-3 py-2">
+            <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
+              <Building2 className="size-3.5 shrink-0 text-primary" aria-hidden />
+              Build Agent
+            </span>
+            <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+              <span className={cn("size-1.5 rounded-full", dotClass(builder.tone))} aria-hidden />
+              {builder.label}
+            </span>
           </li>
         ) : null}
       </ul>
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-auto flex flex-wrap gap-2 pt-4">
         <Link href={ask} className={cn(buttonVariants())}>
           <MessageSquare className="size-4" />
           Ask Atai
@@ -527,12 +538,39 @@ function AiTeamCard({ project }: { project: ProjectSummary | null }) {
   )
 }
 
-function BusinessesList({ projects }: { projects: ProjectSummary[] }) {
-  const rows = [...projects].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8)
+const ACTION_NEEDED_STATES = new Set<ProjectSummary["state"]>([
+  "plan_ready",
+  "specification_ready",
+  "awaiting_build_confirmation",
+  "analysis_failed",
+  "plan_failed",
+  "build_failed",
+  "deployment_failed",
+])
+
+/**
+ * Unified "Your businesses & action queue" — the attention list and the credit
+ * breakdown are folded into each row: an inline status pill (amber when the
+ * business needs the founder, slate otherwise), subtle usage stats, and a
+ * single primary action. One place to scan every business, no duplicates.
+ */
+function BusinessesList({
+  projects,
+  usageByProject,
+}: {
+  projects: ProjectSummary[]
+  usageByProject?: Map<string, { credits: number; calls: number }>
+}) {
+  const rows = [...projects].sort((a, b) => {
+    const aa = ACTION_NEEDED_STATES.has(a.state) ? 0 : 1
+    const bb = ACTION_NEEDED_STATES.has(b.state) ? 0 : 1
+    if (aa !== bb) return aa - bb
+    return b.updatedAt - a.updatedAt
+  }).slice(0, 8)
   return (
     <section>
       <div className="mb-3 flex items-center justify-between">
-        <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Your businesses</h3>
+        <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Your businesses &amp; action queue</h3>
         <Link href="/projects" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
           View all businesses <ArrowRight className="size-3" />
         </Link>
@@ -540,6 +578,8 @@ function BusinessesList({ projects }: { projects: ProjectSummary[] }) {
       <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
         {rows.map((project) => {
           const status = interpretProjectState(project.state, project.id)
+          const needsAction = ACTION_NEEDED_STATES.has(project.state)
+          const usage = usageByProject?.get(project.id)
           return (
             <li key={project.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 items-center gap-3">
@@ -556,13 +596,28 @@ function BusinessesList({ projects }: { projects: ProjectSummary[] }) {
                 <div className="min-w-0">
                   <p className="truncate font-medium">{project.name}</p>
                   <p className="text-xs text-muted-foreground">
-                    {status.founderLabel} · {MODE_LABEL[project.mode]} · {relativeTime(project.updatedAt)}
+                    {MODE_LABEL[project.mode]} · updated {relativeTime(project.updatedAt)}
                   </p>
                 </div>
               </div>
-              <Link href={status.primaryAction.href} className={cn(buttonVariants({ size: "sm", variant: "outline" }))}>
-                {status.primaryAction.label}
-              </Link>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:justify-end">
+                <span
+                  className={cn(
+                    "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs",
+                    needsAction ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400" : "border-border bg-muted/40 text-muted-foreground",
+                  )}
+                >
+                  {status.founderLabel}
+                </span>
+                {usage ? (
+                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground/80">
+                    {compact(usage.credits)} credits · {compact(usage.calls)} call{usage.calls === 1 ? "" : "s"}
+                  </span>
+                ) : null}
+                <Link href={status.primaryAction.href} className={cn(buttonVariants({ size: "sm", variant: needsAction ? "default" : "outline" }))}>
+                  {status.primaryAction.label}
+                </Link>
+              </div>
             </li>
           )
         })}
@@ -571,7 +626,13 @@ function BusinessesList({ projects }: { projects: ProjectSummary[] }) {
   )
 }
 
-function UsageCard({
+/**
+ * Compact footer strip — replaces the old 4-card grid (and the duplicate
+ * Shape Atai card, which lives in the header launcher) with one 3-column row:
+ * usage at a glance, discover, and a slightly accented referral conversion
+ * booster. Same routes, same numbers, a fraction of the vertical height.
+ */
+function UtilityStrip({
   available,
   balance,
   allowance,
@@ -582,56 +643,52 @@ function UsageCard({
   allowance: number
   emailVerified: boolean
 }) {
-  if (!emailVerified && balance === 0) {
-    return (
-      <section className="rounded-2xl border border-border bg-card p-5">
-        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Atai usage</p>
-        <p className="mt-2 text-sm">Verify your email to see credits.</p>
-        <Link href="/settings/profile" className="mt-3 inline-flex text-sm text-primary hover:underline">
-          Verify
-        </Link>
-      </section>
-    )
-  }
   // Spend down the plan's fixed monthly pool, not the live balance (which
   // would read 100% forever); without a plan the wallet balance is the pool.
   const pool = allowance > 0 ? allowance : balance
   const remaining = pool > 0 ? Math.min(100, Math.round((available / pool) * 100)) : 0
+
   return (
-    <section className="rounded-2xl border border-border bg-card p-5">
-      <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Atai usage</p>
-      <p className="mt-2 text-lg font-semibold tabular-nums">{remaining}% remaining</p>
-      <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
-        <div className="h-full bg-primary" style={{ width: `${Math.min(100, remaining)}%` }} />
+    <section className="grid gap-3 sm:grid-cols-3" aria-label="Account utilities">
+      <div className="rounded-xl border border-border bg-card p-4">
+        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Atai usage</p>
+        {!emailVerified && balance === 0 ? (
+          <>
+            <p className="mt-2 text-sm">Verify your email to see credits.</p>
+            <Link href="/settings/profile" className="mt-1 inline-flex text-xs text-primary hover:underline">
+              Verify
+            </Link>
+          </>
+        ) : (
+          <>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+              <div className="h-full bg-primary" style={{ width: `${remaining}%` }} />
+            </div>
+            <p className="mt-1.5 text-xs tabular-nums text-muted-foreground">
+              {available.toLocaleString()} credits available · {remaining}%
+            </p>
+            <Link href="/settings/billing" className="mt-1 inline-flex items-center gap-1 text-xs text-primary hover:underline">
+              Manage usage <ArrowRight className="size-3" aria-hidden />
+            </Link>
+          </>
+        )}
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">{available.toLocaleString()} credits available</p>
-      <Link href="/settings/billing" className="mt-3 inline-flex text-sm text-primary hover:underline">
-        Manage usage
-      </Link>
-    </section>
-  )
-}
 
-function DiscoverCard() {
-  return (
-    <section className="rounded-2xl border border-border bg-card p-5">
-      <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Discover</p>
-      <p className="mt-2 text-sm">See what other founders are building.</p>
-      <Link href="/explore" className="mt-3 inline-flex items-center gap-1 text-sm text-primary hover:underline">
-        <Compass className="size-3.5" /> Explore
-      </Link>
-    </section>
-  )
-}
+      <div className="flex flex-col justify-start rounded-xl border border-border bg-card p-4">
+        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Discover</p>
+        <p className="mt-2 text-sm text-muted-foreground">See what other founders are building.</p>
+        <Link href="/explore" className="mt-1 inline-flex items-center gap-1 text-xs text-primary hover:underline">
+          <Compass className="size-3.5" aria-hidden /> Explore
+        </Link>
+      </div>
 
-function ReferralCard() {
-  return (
-    <section className="rounded-2xl border border-border bg-card p-5">
-      <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Refer a founder</p>
-      <p className="mt-2 text-sm">Invite someone building a business. Earn Atai credits when they join.</p>
-      <Link href="/referrals" className="mt-3 inline-flex items-center gap-1 text-sm text-primary hover:underline">
-        <Sparkles className="size-3.5" /> Open referrals
-      </Link>
+      <div className="flex flex-col justify-start rounded-xl border border-blue-200/70 bg-blue-50/40 p-4 dark:border-blue-500/30 dark:bg-blue-500/5">
+        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Refer a founder</p>
+        <p className="mt-2 text-sm">Earn free Atai credits when founders join.</p>
+        <Link href="/referrals" className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+          <Sparkles className="size-3.5" aria-hidden /> Open referrals
+        </Link>
+      </div>
     </section>
   )
 }

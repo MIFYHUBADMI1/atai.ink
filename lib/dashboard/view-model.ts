@@ -537,16 +537,29 @@ export function selectNotifications(input: {
 
 const NOISY_STAGES = new Set(["heartbeat", "poll", "status"])
 
+/**
+ * Raw pipeline validation failures ("idea_understanding stage failed: Idea too
+ * short") are system noise on the dashboard summary — the founder already sees
+ * the actionable state through the project status. They stay in the full
+ * activity log; they never render in the compact feed.
+ */
+const NOISY_MESSAGE = /stage failed|validation failed|idea too short/i
+
+export function isNoisyActivityMessage(message: string | undefined): boolean {
+  return NOISY_MESSAGE.test(message ?? "")
+}
+
 export function filterMeaningfulActivity(
   events: DashboardActivityEvent[],
   project: ProjectSummary,
-  limit = 8,
+  limit = 3,
 ): ActivityItem[] {
   return events
     .filter((event) => {
       const stage = event.stage.toLowerCase()
       if (NOISY_STAGES.has(stage)) return false
       if (!event.message?.trim()) return false
+      if (isNoisyActivityMessage(event.message)) return false
       return true
     })
     .sort((a, b) => b.at - a.at)
