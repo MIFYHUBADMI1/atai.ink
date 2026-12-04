@@ -1,12 +1,12 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import Link from "next/link"
-import { ArrowRight, CircleAlert, Landmark, TrendingDown, TrendingUp, Wallet } from "lucide-react"
+import { ArrowRight, CircleAlert, Info, Landmark, TrendingDown, TrendingUp, Wallet } from "lucide-react"
 import { BreakdownBarsChart, MoneyTrendChart } from "@/components/finances/finance-trend-charts"
 import { compact, money, when } from "@/components/finances/project-finances-view"
 import { Skeleton } from "@/components/ui/skeleton"
-import { usePortfolioOverview, type PortfolioOverview, type PortfolioRange } from "@/lib/client/api"
+import { usePortfolioOverview, type PortfolioBusinessRow, type PortfolioOverview, type PortfolioRange } from "@/lib/client/api"
 import { cn } from "@/lib/utils"
 
 /**
@@ -72,9 +72,15 @@ function ChangeIndicator({ pct }: { pct: number | null }) {
   )
 }
 
-export function PortfolioPanel() {
+export function PortfolioPanel({ onUsageLoaded }: { onUsageLoaded?: (rows: PortfolioBusinessRow[]) => void } = {}) {
   const [days, setDays] = useState<PortfolioRange>(30)
   const { overview, error, isLoading } = usePortfolioOverview(days)
+
+  // Hand the per-business runtime usage up so the "Your businesses" rows can
+  // carry their own credit/call tags instead of a separate breakdown box.
+  useEffect(() => {
+    if (overview && onUsageLoaded) onUsageLoaded(overview.byProject)
+  }, [overview, onUsageLoaded])
 
   return (
     <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5" aria-label="Portfolio earnings and spend">
@@ -229,14 +235,22 @@ function PortfolioBody({ overview }: { overview: PortfolioOverview }) {
 
       {hasSpend || hasEarnings ? (
         <div className="rounded-xl border border-border bg-background/40 p-3 sm:p-4">
-          <h4 className="text-sm font-medium">Daily flow — spend against earnings</h4>
-          <p className="mt-1 text-xs text-muted-foreground">
-            UTC days · all businesses combined · {overview.days}-day window. Bars are credits (left axis) and
-            money (right axis); the line is cumulative earnings in {currency ?? "payment"} units. Hover a day for
-            its detail. Computed {when(overview.generatedAt)}.
-          </p>
+          <h4 className="flex items-center gap-1.5 text-sm font-medium">
+            Daily flow — spend against earnings
+            <span className="group relative inline-flex">
+              <Info className="size-3.5 cursor-help text-muted-foreground" aria-hidden tabIndex={0} />
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 w-64 -translate-x-1/2 rounded-lg border border-border bg-popover px-2.5 py-1.5 text-[11px] leading-snug font-normal text-popover-foreground opacity-0 shadow-md transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+              >
+                UTC days · all businesses combined · {overview.days}-day window. Bars are credits (left axis) and
+                money (right axis); the line is cumulative earnings in {currency ?? "payment"} units. Hover a day for
+                its detail. Computed {when(overview.generatedAt)}.
+              </span>
+            </span>
+          </h4>
           <div className="mt-3">
-            <MoneyTrendChart points={trendPoints} currency={currency} height={280} />
+            <MoneyTrendChart points={trendPoints} currency={currency} height={160} />
           </div>
         </div>
       ) : (
