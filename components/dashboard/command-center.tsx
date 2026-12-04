@@ -107,7 +107,7 @@ export function DashboardCommandCenter() {
   return (
     <>
       <FirstMission />
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-6 sm:py-8 lg:px-8">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:py-8 lg:px-8">
         <header data-atai-tour="dashboard-overview" className="flex flex-col gap-1">
           <p className="text-sm text-muted-foreground">
             {greeting}, {firstName}.
@@ -118,20 +118,6 @@ export function DashboardCommandCenter() {
         <CofounderLauncherInline />
 
         <ConnectedBusinessesCard />
-
-        <section className="flex flex-col gap-3 rounded-2xl border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Shape Atai</p>
-            <p className="mt-1 text-sm">Have an idea for Atai? Request it, vote with other founders, and follow it through to shipped.</p>
-          </div>
-          <Link
-            href="/feature-requests"
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0")}
-          >
-            <Lightbulb className="size-3.5" />
-            Feature requests
-          </Link>
-        </section>
 
         {sessionError || projectsError ? (
           <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
@@ -157,12 +143,7 @@ export function DashboardCommandCenter() {
           />
         ) : null}
 
-        {projects.length > 0 ? (
-          <div className="grid gap-4 lg:grid-cols-2">
-            <AttentionList items={attention} />
-            {active ? <JourneyCard state={active.state} name={active.name} /> : null}
-          </div>
-        ) : null}
+        {projects.length > 0 ? <BusinessesList projects={projects} attention={attention} /> : null}
 
         {projects.length > 0 ? (
           <div className="grid gap-4 lg:grid-cols-2">
@@ -171,21 +152,14 @@ export function DashboardCommandCenter() {
           </div>
         ) : null}
 
-        {projects.length > 0 ? <BusinessesList projects={projects} /> : null}
-
         <PortfolioPanel />
 
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <UsageCard
-            available={session.credits.available}
-            balance={session.credits.balance}
-            allowance={session.credits.allowance}
-            emailVerified={session.user.emailVerified}
-          />
-          <DiscoverCard />
-          <ShapeAtaiCard />
-          <ReferralCard />
-        </div>
+        <UtilityStrip
+          available={session.credits.available}
+          balance={session.credits.balance}
+          allowance={session.credits.allowance}
+          emailVerified={session.user.emailVerified}
+        />
       </div>
     </>
   )
@@ -645,18 +619,6 @@ function DiscoverCard() {
       <p className="mt-2 text-sm">See what other founders are building.</p>
       <Link href="/explore" className="mt-3 inline-flex items-center gap-1 text-sm text-primary hover:underline">
         <Compass className="size-3.5" /> Explore
-      </Link>
-    </section>
-  )
-}
-
-function ShapeAtaiCard() {
-  return (
-    <section className="rounded-2xl border border-border bg-card p-5">
-      <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Shape Atai</p>
-      <p className="mt-2 text-sm">Have an idea for Atai? Vote on what we should build next.</p>
-      <Link href="/feature-requests" className="mt-3 inline-flex items-center gap-1 text-sm text-primary hover:underline">
-        <Lightbulb className="size-3.5" /> Request a feature
       </Link>
     </section>
   )

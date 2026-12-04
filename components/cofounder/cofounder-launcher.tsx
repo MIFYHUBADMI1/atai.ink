@@ -1,6 +1,6 @@
 "use client"
 
-import { Sparkles } from "lucide-react"
+import { Lightbulb, Sparkles } from "lucide-react"
 import Link from "next/link"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { CofounderPanel, useCofounderPanel } from "@/components/cofounder/cofounder-panel"
@@ -62,25 +62,39 @@ export function CofounderLauncherButton({
 export function CofounderLauncherInline() {
   const { open } = useCofounderPanel()
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/10 via-card to-card px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-      <div className="flex min-w-0 items-start gap-3">
+    <section className="flex flex-col justify-between gap-6 rounded-2xl border border-slate-200/80 bg-white/60 p-6 backdrop-blur-sm lg:flex-row lg:items-center">
+      <div className="flex min-w-0 items-start gap-3 lg:w-[65%]">
         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/15 text-primary">
           <Sparkles className="size-4" />
         </span>
         <div className="min-w-0">
-          <p className="font-semibold tracking-tight">Ask your co-founder</p>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Your AI co-founder knows your projects, plans, and progress — and helps you move them forward.
+          <p className="font-semibold tracking-tight text-slate-900">Ask your co-founder</p>
+          <p className="mt-1 text-sm text-slate-600">
+            Knows your projects, plans, and progress to help you move forward.
           </p>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Button onClick={() => open()} size="sm">
+              <Sparkles className="size-3.5" />
+              Open co-founder
+            </Button>
+            <Link href="/new" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "rounded-full")}>
+              Start something new
+            </Link>
+          </div>
         </div>
       </div>
-      <div className="flex shrink-0 gap-2">
-        <Button onClick={() => open()} size="sm">
-          <Sparkles className="size-3.5" />
-          Open co-founder
-        </Button>
-        <Link href="/new" className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
-          Start something new
+
+      <div className="hidden w-px self-stretch bg-slate-200/80 mx-2 lg:block" />
+
+      <div className="min-w-0 border-t border-slate-200/80 pt-5 lg:w-[35%] lg:shrink-0 lg:border-t-0 lg:pt-0">
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Shape Atai</p>
+        <p className="mt-1 text-sm text-slate-600">Got an idea? Request &amp; vote on features.</p>
+        <Link
+          href="/feature-requests"
+          className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-4 rounded-full")}
+        >
+          <Lightbulb className="size-3.5" />
+          Feature requests
         </Link>
       </div>
     </section>
