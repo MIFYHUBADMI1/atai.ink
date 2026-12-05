@@ -144,10 +144,10 @@ describe("Business overview page", () => {
   it("puts onboarding and coding agents first, then SEO, connection and analytics", async () => {
     const html = await render()
 
-    // Onboarding and the coding agents share the first row; the remaining
-    // surfaces follow in the order a founder works through them, with the
-    // measured analytics last.
+    // Onboarding and the coding agents share the first row; SEO and connection
+    // keep their original two-column row; the measured analytics comes last.
     expect(html).toContain("grid items-start gap-4 lg:grid-cols-2")
+    expect(html).toContain("grid gap-4 lg:grid-cols-2")
 
     const order = [
       ">Onboard your application or business</h2>",

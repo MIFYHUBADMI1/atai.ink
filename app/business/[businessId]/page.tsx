@@ -133,24 +133,28 @@ export default async function BusinessOverviewPage({
             ) : null}
           </div>
 
-          {canReadGrowth ? (
-            <SeoSummaryCard
-              audit={seoAudit}
-              summary={analyticsSummary}
-              enabled={seoEnabled}
-              pagesRead={pagesRead}
-              assessedAt={view.assessment.generatedAt ?? null}
-              href={`/business/${business.id}/seo-conversion-audit`}
-            />
-          ) : null}
+          <div className="grid gap-4 lg:grid-cols-2">
+            {canReadGrowth ? (
+              <SeoSummaryCard
+                audit={seoAudit}
+                summary={analyticsSummary}
+                enabled={seoEnabled}
+                pagesRead={pagesRead}
+                assessedAt={view.assessment.generatedAt ?? null}
+                href={`/business/${business.id}/seo-conversion-audit`}
+              />
+            ) : null}
 
-          <ConnectionSummaryCard
-            connection={view.connection}
-            domainVerified={domainVerified}
-            pagesRead={pagesRead}
-            hasAssessment={hasAssessment}
-            href={`/business/${business.id}/connection`}
-          />
+            <div className={cn("min-w-0", canReadGrowth ? undefined : "lg:col-span-2")}>
+              <ConnectionSummaryCard
+                connection={view.connection}
+                domainVerified={domainVerified}
+                pagesRead={pagesRead}
+                hasAssessment={hasAssessment}
+                href={`/business/${business.id}/connection`}
+              />
+            </div>
+          </div>
 
           {canReadGrowth ? (
             <AnalyticsSummaryCard
