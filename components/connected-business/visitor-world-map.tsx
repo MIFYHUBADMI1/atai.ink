@@ -1,6 +1,6 @@
 "use client"
 
-import { geoCentroid, geoGraticule10, geoInterpolate, geoOrthographic, geoPath } from "d3-geo"
+import { geoCentroid, geoEquirectangular, geoGraticule10, geoInterpolate, geoOrthographic, geoPath } from "d3-geo"
 import { Minus, Plus, RotateCcw } from "lucide-react"
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { feature } from "topojson-client"
@@ -89,18 +89,23 @@ interface Marker extends ProjectedMarker {
   share: number
 }
 
+export type VisitorMapView = "globe" | "flat"
+
 export function VisitorWorldMap({
   rows,
   activeCode,
   selectedCode,
   onHover,
   onSelect,
+  view = "globe",
 }: {
   rows: VisitorCountryRow[]
   activeCode?: string | null
   selectedCode?: string | null
   onHover?: (code: string | null) => void
   onSelect?: (code: string) => void
+  /** "flat" shows every market at once; "globe" is the default draggable sphere. */
+  view?: VisitorMapView
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -109,6 +114,7 @@ export function VisitorWorldMap({
   const [zoom, setZoom] = useState(MIN_ZOOM)
 
   const rowsRef = useRef(rows)
+  const viewRef = useRef<VisitorMapView>(view)
   const activeRef = useRef<string | null>(null)
   const selectedRef = useRef<string | null>(null)
   const zoomRef = useRef(MIN_ZOOM)
@@ -128,6 +134,14 @@ export function VisitorWorldMap({
   useEffect(() => {
     rowsRef.current = rows
   }, [rows])
+  useEffect(() => {
+    viewRef.current = view
+    dragRef.current.active = false
+    velocityRef.current = { lambda: 0, phi: 0 }
+    hoverCodeRef.current = null
+    setDragging(false)
+    setTooltip(null)
+  }, [view])
   useEffect(() => {
     activeRef.current = activeCode ?? null
   }, [activeCode])
@@ -165,8 +179,10 @@ export function VisitorWorldMap({
     }
     media.addEventListener("change", onMediaChange)
 
-    const projection = geoOrthographic().clipAngle(90).precision(0.4)
-    const path = geoPath(projection, ctx)
+    const globeProjection = geoOrthographic().clipAngle(90).precision(0.4)
+    const flatProjection = geoEquirectangular().precision(0.4)
+    const globePath = geoPath(globeProjection, ctx)
+    const flatPath = geoPath(flatProjection, ctx)
     const graticule = geoGraticule10()
 
     const dotCanvas = document.createElement("canvas")
@@ -215,33 +231,48 @@ export function VisitorWorldMap({
       if (width < 2 || height < 2) return
       ctx.clearRect(0, 0, width, height)
 
+      const isFlat = viewRef.current === "flat"
       const cx = width / 2
       const cy = height / 2
       const radius = Math.max(40, Math.min(width, height) / 2 - 24)
       const zoomLevel = zoomRef.current
       const rotation = rotationRef.current
-      projection
-        .translate([cx, cy])
-        .scale(radius * zoomLevel)
-        .rotate([rotation.lambda, rotation.phi, 0])
+      const projection = isFlat ? flatProjection : globeProjection
+      const path = isFlat ? flatPath : globePath
+      const flatScale = isFlat
+        ? Math.max(1, Math.min((width - 32) / (Math.PI * 2), (height - 32) / Math.PI) * zoomLevel)
+        : 0
 
-      const halo = ctx.createRadialGradient(cx, cy, radius * 0.86, cx, cy, radius * 1.22)
-      halo.addColorStop(0, "rgba(34,211,238,0.30)")
-      halo.addColorStop(0.45, "rgba(34,211,238,0.10)")
-      halo.addColorStop(1, "rgba(34,211,238,0)")
-      ctx.fillStyle = halo
-      ctx.beginPath()
-      ctx.arc(cx, cy, radius * 1.22, 0, TAU)
-      ctx.fill()
+      if (isFlat) {
+        // Keep the starfield faintly visible behind the flat map; the container
+        // already supplies the night background.
+        ctx.fillStyle = "rgba(5,12,23,0.55)"
+        ctx.fillRect(0, 0, width, height)
+        flatProjection.translate([cx, cy]).scale(flatScale)
+      } else {
+        globeProjection
+          .translate([cx, cy])
+          .scale(radius * zoomLevel)
+          .rotate([rotation.lambda, rotation.phi, 0])
 
-      const ocean = ctx.createRadialGradient(cx - radius * 0.35, cy - radius * 0.42, radius * 0.05, cx, cy, radius)
-      ocean.addColorStop(0, "#123a52")
-      ocean.addColorStop(0.5, "#0a2033")
-      ocean.addColorStop(1, "#040b16")
-      ctx.beginPath()
-      ctx.arc(cx, cy, radius, 0, TAU)
-      ctx.fillStyle = ocean
-      ctx.fill()
+        const halo = ctx.createRadialGradient(cx, cy, radius * 0.86, cx, cy, radius * 1.22)
+        halo.addColorStop(0, "rgba(34,211,238,0.30)")
+        halo.addColorStop(0.45, "rgba(34,211,238,0.10)")
+        halo.addColorStop(1, "rgba(34,211,238,0)")
+        ctx.fillStyle = halo
+        ctx.beginPath()
+        ctx.arc(cx, cy, radius * 1.22, 0, TAU)
+        ctx.fill()
+
+        const ocean = ctx.createRadialGradient(cx - radius * 0.35, cy - radius * 0.42, radius * 0.05, cx, cy, radius)
+        ocean.addColorStop(0, "#123a52")
+        ocean.addColorStop(0.5, "#0a2033")
+        ocean.addColorStop(1, "#040b16")
+        ctx.beginPath()
+        ctx.arc(cx, cy, radius, 0, TAU)
+        ctx.fillStyle = ocean
+        ctx.fill()
+      }
 
       ctx.beginPath()
       path(graticule)
@@ -312,50 +343,61 @@ export function VisitorWorldMap({
         }
       }
 
-      ctx.save()
-      ctx.beginPath()
-      ctx.arc(cx, cy, radius, 0, TAU)
-      ctx.clip()
-      const sun = ctx.createRadialGradient(
-        cx - radius * 0.45,
-        cy - radius * 0.5,
-        radius * 0.05,
-        cx - radius * 0.45,
-        cy - radius * 0.5,
-        radius * 1.05,
-      )
-      sun.addColorStop(0, "rgba(186,230,253,0.16)")
-      sun.addColorStop(0.6, "rgba(186,230,253,0.03)")
-      sun.addColorStop(1, "rgba(186,230,253,0)")
-      ctx.fillStyle = sun
-      ctx.fillRect(0, 0, width, height)
-      const night = ctx.createRadialGradient(
-        cx + radius * 0.75,
-        cy + radius * 0.7,
-        radius * 0.1,
-        cx + radius * 0.75,
-        cy + radius * 0.7,
-        radius * 1.35,
-      )
-      night.addColorStop(0, "rgba(2,6,12,0.52)")
-      night.addColorStop(0.55, "rgba(2,6,12,0.26)")
-      night.addColorStop(1, "rgba(2,6,12,0)")
-      ctx.fillStyle = night
-      ctx.fillRect(0, 0, width, height)
-      ctx.restore()
+      if (isFlat) {
+        const mapWidth = Math.PI * 2 * flatScale
+        const mapHeight = Math.PI * flatScale
+        ctx.strokeStyle = "rgba(103,232,249,0.28)"
+        ctx.lineWidth = 1
+        ctx.strokeRect(cx - mapWidth / 2, cy - mapHeight / 2, mapWidth, mapHeight)
+      }
 
-      ctx.beginPath()
-      ctx.arc(cx, cy, radius, 0, TAU)
-      ctx.strokeStyle = "rgba(103,232,249,0.6)"
-      ctx.lineWidth = 1.4
-      ctx.shadowColor = GLOBE.accent
-      ctx.shadowBlur = 14
-      ctx.stroke()
-      ctx.shadowBlur = 0
+      if (!isFlat) {
+        ctx.save()
+        ctx.beginPath()
+        ctx.arc(cx, cy, radius, 0, TAU)
+        ctx.clip()
+        const sun = ctx.createRadialGradient(
+          cx - radius * 0.45,
+          cy - radius * 0.5,
+          radius * 0.05,
+          cx - radius * 0.45,
+          cy - radius * 0.5,
+          radius * 1.05,
+        )
+        sun.addColorStop(0, "rgba(186,230,253,0.16)")
+        sun.addColorStop(0.6, "rgba(186,230,253,0.03)")
+        sun.addColorStop(1, "rgba(186,230,253,0)")
+        ctx.fillStyle = sun
+        ctx.fillRect(0, 0, width, height)
+        const night = ctx.createRadialGradient(
+          cx + radius * 0.75,
+          cy + radius * 0.7,
+          radius * 0.1,
+          cx + radius * 0.75,
+          cy + radius * 0.7,
+          radius * 1.35,
+        )
+        night.addColorStop(0, "rgba(2,6,12,0.52)")
+        night.addColorStop(0.55, "rgba(2,6,12,0.26)")
+        night.addColorStop(1, "rgba(2,6,12,0)")
+        ctx.fillStyle = night
+        ctx.fillRect(0, 0, width, height)
+        ctx.restore()
 
-      // The markets with traffic are joined by lifted great-circle arcs. The
-      // brightness is the geometric mean of the two shares, so a busy pair
-      // stands out and a thin one stays quiet; a dot travels along each arc.
+        ctx.beginPath()
+        ctx.arc(cx, cy, radius, 0, TAU)
+        ctx.strokeStyle = "rgba(103,232,249,0.6)"
+        ctx.lineWidth = 1.4
+        ctx.shadowColor = GLOBE.accent
+        ctx.shadowBlur = 14
+        ctx.stroke()
+        ctx.shadowBlur = 0
+      }
+
+      // The markets with traffic are joined by lifted arcs: great-circle arcs
+      // on the globe, quadratic curves on the flat map. The brightness is the
+      // geometric mean of the two shares, so a busy pair stands out and a thin
+      // one stays quiet; a dot travels along each arc.
       const linkRows = rowsNow
         .filter((row) => row.numericId && centroidById.has(row.numericId))
         .slice(0, 6)
@@ -364,11 +406,44 @@ export function VisitorWorldMap({
           const from = centroidById.get(linkRows[i].numericId as string)
           const to = centroidById.get(linkRows[j].numericId as string)
           if (!from || !to) continue
-          if (!isFrontFacing(from, rotation.lambda, rotation.phi)) continue
-          if (!isFrontFacing(to, rotation.lambda, rotation.phi)) continue
           // Hovering or selecting a market brings its links forward.
           const linked = active === linkRows[i].code || active === linkRows[j].code
           const strength = linked ? 1 : arcStrength(linkRows[i].share, linkRows[j].share)
+
+          if (isFlat) {
+            const fromPoint = projection(from)
+            const toPoint = projection(to)
+            if (!fromPoint || !toPoint) continue
+            const [x1, y1] = fromPoint
+            const [x2, y2] = toPoint
+            const distance = Math.hypot(x2 - x1, y2 - y1)
+            const controlX = (x1 + x2) / 2
+            const controlY = (y1 + y2) / 2 - Math.min(48, distance * 0.18)
+            ctx.beginPath()
+            ctx.moveTo(x1, y1)
+            ctx.quadraticCurveTo(controlX, controlY, x2, y2)
+            ctx.strokeStyle = `rgba(125,240,255,${(0.1 + 0.32 * strength).toFixed(3)})`
+            ctx.lineWidth = 0.55 + 1.05 * strength
+            ctx.stroke()
+
+            if (!reducedRef.current) {
+              const phase = (now / 2600 + i * 0.21 + j * 0.13) % 1
+              const mt = 1 - phase
+              const x = mt * mt * x1 + 2 * mt * phase * controlX + phase * phase * x2
+              const y = mt * mt * y1 + 2 * mt * phase * controlY + phase * phase * y2
+              ctx.beginPath()
+              ctx.arc(x, y, 1.2 + 1.2 * strength, 0, TAU)
+              ctx.fillStyle = "rgba(224,242,254,0.92)"
+              ctx.shadowColor = GLOBE.accent
+              ctx.shadowBlur = 6
+              ctx.fill()
+              ctx.shadowBlur = 0
+            }
+            continue
+          }
+
+          if (!isFrontFacing(from, rotation.lambda, rotation.phi)) continue
+          if (!isFrontFacing(to, rotation.lambda, rotation.phi)) continue
           const interpolate = geoInterpolate(from, to)
           const samples = 26
           ctx.beginPath()
@@ -506,13 +581,20 @@ export function VisitorWorldMap({
       const velocity = velocityRef.current
       const draggingNow = dragRef.current.active
       const settled = Math.abs(velocity.lambda) < 1 && Math.abs(velocity.phi) < 1
+      const flatNow = viewRef.current === "flat"
 
-      if (!draggingNow && !settled) {
+      if (!flatNow && !draggingNow && !settled) {
         rotation.lambda = wrapLongitude(rotation.lambda + (velocity.lambda * dt) / 1000)
         rotation.phi = clampLatitude(rotation.phi + (velocity.phi * dt) / 1000)
         velocity.lambda = inertiaStep(velocity.lambda, dt)
         velocity.phi = inertiaStep(velocity.phi, dt)
-      } else if (!draggingNow && !hoverRef.current && !reducedRef.current && now - lastActiveRef.current > 900) {
+      } else if (
+        !flatNow &&
+        !draggingNow &&
+        !hoverRef.current &&
+        !reducedRef.current &&
+        now - lastActiveRef.current > 900
+      ) {
         rotation.lambda = wrapLongitude(rotation.lambda + (IDLE_DEGREES_PER_SECOND * dt) / 1000)
       }
 
@@ -533,6 +615,18 @@ export function VisitorWorldMap({
   }, [changeZoom])
 
   function handlePointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (viewRef.current === "flat") {
+      dragRef.current = {
+        active: false,
+        pointerId: -1,
+        x: event.clientX,
+        y: event.clientY,
+        last: performance.now(),
+        moved: 0,
+      }
+      lastActiveRef.current = performance.now()
+      return
+    }
     try {
       event.currentTarget.setPointerCapture(event.pointerId)
     } catch {
@@ -575,6 +669,14 @@ export function VisitorWorldMap({
       drag.moved += Math.abs(dx) + Math.abs(dy)
       lastActiveRef.current = now
       return
+    }
+
+    if (viewRef.current === "flat") {
+      // The flat map does not drag, but a scroll or swipe that starts on a
+      // marker must not count as a click when the pointer lifts.
+      drag.moved += Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y)
+      drag.x = event.clientX
+      drag.y = event.clientY
     }
 
     const code = nearestMarker(markersRef.current, x, y, 18)
@@ -631,7 +733,7 @@ export function VisitorWorldMap({
           aria-label="World map of visitors by country"
           className={cn(
             "block h-full w-full touch-pan-y select-none rounded-xl",
-            dragging ? "cursor-grabbing" : "cursor-grab",
+            view === "flat" ? "cursor-default" : dragging ? "cursor-grabbing" : "cursor-grab",
           )}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -685,7 +787,11 @@ export function VisitorWorldMap({
           />
           <span>More visitors</span>
         </span>
-        <span>Arcs link the markets with traffic · drag to spin · scroll to zoom</span>
+        <span>
+          {view === "flat"
+            ? "All markets at once · arcs link them · scroll to zoom"
+            : "Arcs link the markets with traffic · drag to spin · scroll to zoom"}
+        </span>
       </div>
     </div>
   )

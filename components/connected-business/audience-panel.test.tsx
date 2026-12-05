@@ -36,6 +36,10 @@ describe("AudiencePanel", () => {
     expect(html).toContain("20 located visitors")
     expect(html).toContain("3 countries")
     expect(html).toContain("last 30 days")
+    expect(html).toContain('aria-label="Map view"')
+    expect(html).toContain("Globe")
+    expect(html).toContain("Flat map")
+    expect(html).toContain('aria-pressed="true"')
   })
 
   it("draws each repeated path as a journey with its session count", () => {

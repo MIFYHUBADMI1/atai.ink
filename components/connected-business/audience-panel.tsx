@@ -38,6 +38,7 @@ export function AudiencePanel({
   const rows = useMemo(() => buildVisitorCountryRows(countries, visitors), [countries, visitors])
   const [selectedCode, setSelectedCode] = useState<string | null>(null)
   const [hoverCode, setHoverCode] = useState<string | null>(null)
+  const [mapView, setMapView] = useState<"globe" | "flat">("globe")
   const activeCode = hoverCode ?? selectedCode
 
   const locatedVisitors = rows.reduce((sum, row) => sum + row.visitors, 0)
@@ -57,9 +58,33 @@ export function AudiencePanel({
   return (
     <div className="flex flex-col gap-5">
       <div className="min-w-0">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Where they are</p>
-          <span className="text-[10px] text-muted-foreground">visitors by country</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[10px] text-muted-foreground">visitors by country</span>
+            <div
+              role="group"
+              aria-label="Map view"
+              className="inline-flex items-center rounded-full border border-border/70 bg-background/60 p-0.5"
+            >
+              {(["globe", "flat"] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setMapView(value)}
+                  aria-pressed={mapView === value}
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
+                    mapView === value
+                      ? "bg-primary/10 text-primary"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {value === "globe" ? "Globe" : "Flat map"}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
         {rows.length === 0 ? (
@@ -113,6 +138,7 @@ export function AudiencePanel({
                   selectedCode={selectedCode}
                   onHover={setHoverCode}
                   onSelect={select}
+                  view={mapView}
                 />
               </div>
             </div>
