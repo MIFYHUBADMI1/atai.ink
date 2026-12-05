@@ -4,6 +4,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
   Bot,
+  Compass,
   CreditCard,
   LifeBuoy,
   MessageSquare,
@@ -39,6 +40,7 @@ const GROUPS: NavGroup[] = [
     label: "Workspace",
     items: [
       { href: "/settings/appearance", label: "Appearance", description: "Theme and visual preferences", icon: Palette },
+      { href: "/settings/guidance", label: "Guidance & tours", description: "In-context prompts and the tour library", icon: Compass },
     ],
   },
   {

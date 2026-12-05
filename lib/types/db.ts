@@ -127,6 +127,11 @@ export interface UserDoc {
   featurePreferences?: FeaturePreferences
   /** Guided-tour progress, keyed by tour id. Written only by /api/settings/tours. */
   tourProgress?: Record<string, TourProgressRecord>
+  /** Founder-owned guidance preferences. A missing field means the default. */
+  tourPreferences?: {
+    /** Show the in-context "On this page" tour bar. Defaults to true. */
+    showPrompts?: boolean
+  }
   /** Feedback/diagnostics consent, mirrored from the settings page. */
   feedbackPrivacy?: {
     launcherEnabled?: boolean

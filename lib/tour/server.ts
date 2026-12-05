@@ -10,6 +10,7 @@ import {
   isStudioEnabledForUser,
 } from "@/lib/marketing/feature-flags"
 import { sanitizeProgress } from "./progress"
+import { readTourPreferences, type TourPreferences } from "./preferences"
 import type { TourContext } from "./registry"
 import type { TourProgress } from "./types"
 
@@ -45,4 +46,11 @@ export async function tourProgressForUser(userId: string): Promise<Record<string
   const col = await usersCol()
   const doc = await col.findOne({ id: userId }, { projection: { tourProgress: 1 } })
   return sanitizeProgress(doc?.tourProgress ?? {})
+}
+
+/** The founder's guidance preferences. A missing field reads as the default. */
+export async function tourPreferencesForUser(userId: string): Promise<TourPreferences> {
+  const col = await usersCol()
+  const doc = await col.findOne({ id: userId }, { projection: { tourPreferences: 1 } })
+  return readTourPreferences(doc)
 }

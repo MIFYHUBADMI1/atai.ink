@@ -185,10 +185,12 @@ function PortfolioOverview({
   totals,
   projectCount,
   analytics,
+  needsAttention,
 }: {
   totals: FinanceTotals | null
   projectCount: number
   analytics: PortfolioAnalyticsSummary | null
+  needsAttention: number
 }) {
   const revenue = totals?.earningsMinor
   const credits = totals?.creditsCharged ?? 0
@@ -196,11 +198,10 @@ function PortfolioOverview({
   const netProfit = revenue !== null && revenue !== undefined && providerCost !== null && providerCost !== undefined
     ? revenue / 100 - providerCost
     : null
-  const needsAttention = 0 // Will be computed from projects
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 lg:gap-2">
-      <div className="rounded-xl border border-border bg-card p-4 lg:p-3">
+    <div data-atai-tour="projects-summary" className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 lg:gap-2">
+      <div data-atai-tour="projects-total-businesses" className="rounded-xl border border-border bg-card p-4 lg:p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">Total businesses</p>
           <FolderOpen className="size-4 shrink-0 text-muted-foreground" />
@@ -211,7 +212,7 @@ function PortfolioOverview({
         </p>
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-4 lg:p-3">
+      <div data-atai-tour="projects-revenue" className="rounded-xl border border-border bg-card p-4 lg:p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">Revenue</p>
           <DollarSign className="size-4 shrink-0 text-muted-foreground" />
@@ -224,7 +225,7 @@ function PortfolioOverview({
         </p>
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-4 lg:p-3">
+      <div data-atai-tour="projects-net-profit" className="rounded-xl border border-border bg-card p-4 lg:p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">Net profit</p>
           {netProfit !== null && netProfit >= 0 ? (
@@ -243,7 +244,7 @@ function PortfolioOverview({
         </p>
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-4 lg:p-3">
+      <div data-atai-tour="projects-needs-attention" className="rounded-xl border border-border bg-card p-4 lg:p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">Needs attention</p>
           <AlertTriangle className="size-4 shrink-0 text-muted-foreground" />
@@ -254,7 +255,7 @@ function PortfolioOverview({
         </p>
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-4 lg:p-3">
+      <div data-atai-tour="projects-total-visits" className="rounded-xl border border-border bg-card p-4 lg:p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">Total visits</p>
           <Eye className="size-4 shrink-0 text-muted-foreground" />
@@ -271,7 +272,7 @@ function PortfolioOverview({
         </p>
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-4 lg:p-3">
+      <div data-atai-tour="projects-page-views" className="rounded-xl border border-border bg-card p-4 lg:p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">Page views</p>
           <FileText className="size-4 shrink-0 text-muted-foreground" />
@@ -623,7 +624,12 @@ export function ProjectsWorkspace({
 
       {/* ── Portfolio overview ── */}
       <div className="mb-8">
-        <PortfolioOverview totals={portfolioTotals} projectCount={items.length} analytics={analytics} />
+        <PortfolioOverview
+          totals={portfolioTotals}
+          projectCount={items.length}
+          analytics={analytics}
+          needsAttention={tabCounts["needs-attention"]}
+        />
       </div>
 
       {/* ── Business navigation ── */}

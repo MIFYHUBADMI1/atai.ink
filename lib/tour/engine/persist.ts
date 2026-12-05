@@ -1,6 +1,7 @@
 "use client"
 
 import { jsonFetcher, postJson } from "@/lib/client/api"
+import type { TourPreferences } from "../preferences"
 import type { TourContext } from "../registry"
 import type { TourProgress } from "../types"
 import { mergeProgress, sanitizeProgress } from "../progress"
@@ -16,6 +17,8 @@ export { mergeProgress, sanitizeProgress }
 export interface TourStatusResponse {
   progress: Record<string, TourProgress>
   context: TourContext
+  /** Optional so an older cached response still reads as "show prompts". */
+  preferences?: TourPreferences
 }
 
 const MIRROR_PREFIX = "atai:tour-progress:"

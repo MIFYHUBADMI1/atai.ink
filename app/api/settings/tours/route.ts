@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/auth/session"
 import { usersCol } from "@/lib/db/collections"
 import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import { getTour } from "@/lib/tour/registry"
-import { tourContextForUser, tourProgressForUser } from "@/lib/tour/server"
+import { tourContextForUser, tourPreferencesForUser, tourProgressForUser } from "@/lib/tour/server"
 import type { TourProgressRecord } from "@/lib/types/db"
 
 /**
@@ -34,8 +34,12 @@ async function readProgress(userId: string): Promise<Record<string, TourProgress
 export async function GET() {
   try {
     const user = await requireUser()
-    const [progress, context] = await Promise.all([readProgress(user.id), tourContextForUser(user.id)])
-    return ok({ progress, context })
+    const [progress, context, preferences] = await Promise.all([
+      readProgress(user.id),
+      tourContextForUser(user.id),
+      tourPreferencesForUser(user.id),
+    ])
+    return ok({ progress, context, preferences })
   } catch (e) {
     return handleRouteError("api.settings.tours.get", e)
   }

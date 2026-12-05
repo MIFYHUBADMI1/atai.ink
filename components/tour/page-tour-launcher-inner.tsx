@@ -6,6 +6,7 @@ import { Compass } from "lucide-react"
 import { requestTour } from "./tour-root"
 import { fetchTourStatus } from "@/lib/tour/engine/persist"
 import { useTourStore } from "@/lib/tour/engine/store"
+import { shouldShowTourPrompts } from "@/lib/tour/preferences"
 import { isTourAvailable, toursForRoute, visibleStepCount } from "@/lib/tour/registry"
 import { matchTourRoute } from "@/lib/tour/routes"
 
@@ -24,7 +25,9 @@ export function Inner({ pathname }: { pathname: string }) {
   })
 
   // While a tour is running the tooltip is the guidance; do not stack a second.
-  if (status !== "idle" || !data) return null
+  // A founder who switched prompts off gets no bar at all — the Tour Center
+  // remains the explicit way to start one.
+  if (status !== "idle" || !data || !shouldShowTourPrompts(data.preferences)) return null
 
   const projectId = pathname.match(/^\/project\/([^/?#]+)/)?.[1]
   const routeId = matchTourRoute(pathname, projectId)

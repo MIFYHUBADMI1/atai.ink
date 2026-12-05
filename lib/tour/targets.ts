@@ -62,6 +62,13 @@ export const TOUR_TARGETS = {
   "dashboard-journey": { label: "Business journey", shell: "workspace", risk: "none" },
   "dashboard-actions": { label: "Next actions", shell: "workspace", risk: "none" },
   "dashboard-connected-business": { label: "Your connected businesses", shell: "workspace", risk: "none" },
+  "projects-summary": { label: "Portfolio summary", shell: "workspace", risk: "none" },
+  "projects-total-businesses": { label: "Total businesses", shell: "workspace", risk: "none" },
+  "projects-revenue": { label: "Revenue", shell: "workspace", risk: "none" },
+  "projects-net-profit": { label: "Net profit", shell: "workspace", risk: "none" },
+  "projects-needs-attention": { label: "Needs attention", shell: "workspace", risk: "none" },
+  "projects-total-visits": { label: "Total visits", shell: "workspace", risk: "none" },
+  "projects-page-views": { label: "Page views", shell: "workspace", risk: "none" },
   "projects-list": { label: "Your businesses", shell: "workspace", risk: "none" },
   "projects-empty": { label: "Start your first business", shell: "workspace", risk: "none" },
 

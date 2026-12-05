@@ -6,7 +6,7 @@ import { getBalance } from "@/lib/credits/credits"
 import { readCofounderModelTier } from "@/lib/cofounder/model"
 import { getCofounderTier } from "@/lib/cofounder/model-catalog"
 import { AdminSelfCredit } from "@/components/admin-self-credit"
-import { CheckCircle2, CreditCard, Shield, Sparkles, UserRound } from "lucide-react"
+import { CheckCircle2, Compass, CreditCard, Shield, Sparkles, UserRound } from "lucide-react"
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -127,6 +127,27 @@ export default async function SettingsPage() {
                 {enabledFeatures} feature{enabledFeatures === 1 ? "" : "s"} on
               </Link>
             </div>
+          </div>
+        </section>
+
+        <section className="border border-border bg-card p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-4">
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <Compass className="size-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Guidance</p>
+                <h2 className="mt-2 text-lg font-medium">Guided tours &amp; in-context prompts</h2>
+                <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                  Atai can offer a short tour bar on pages that have one. Turn those prompts off here; the full tour
+                  library stays available whenever you want it.
+                </p>
+              </div>
+            </div>
+            <Link href="/settings/guidance" className="shrink-0 font-mono text-xs text-primary hover:underline">
+              Manage guidance →
+            </Link>
           </div>
         </section>
 

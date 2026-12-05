@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 import { TOUR_TARGETS, TOUR_TARGET_ATTR, isTourTargetId } from "./targets"
-import { referencedTargets } from "./registry"
+import { getTour, referencedTargets } from "./registry"
 
 /**
  * A registered target is a promise that a real control exists. This test keeps
@@ -122,5 +122,25 @@ describe("guided-tour target registry matches the real interface", () => {
     // and silently stops working the day the element moves.
     const orphans = [...annotated.keys()].filter((id) => !isTourTargetId(id))
     expect(orphans, `In markup but not registered: ${orphans.join(", ")}`).toEqual([])
+  })
+})
+
+describe("the portfolio page tour explains every summary card", () => {
+  it("has a stop for the row and each of the six cards", () => {
+    const tour = getTour("page-projects")
+    expect(tour).not.toBeNull()
+
+    const targets = tour!.steps.flatMap((step) => (step.target ? [step.target] : []))
+    for (const id of [
+      "projects-summary",
+      "projects-total-businesses",
+      "projects-revenue",
+      "projects-net-profit",
+      "projects-needs-attention",
+      "projects-total-visits",
+      "projects-page-views",
+    ]) {
+      expect(targets, `${id} is missing from page-projects`).toContain(id)
+    }
   })
 })

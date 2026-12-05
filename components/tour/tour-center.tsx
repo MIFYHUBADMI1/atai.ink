@@ -6,6 +6,7 @@ import { ArrowRight, Check, Clock, Play, RotateCcw, Search, SlidersHorizontal, X
 import { requestTour } from "./tour-root"
 import { useTourStore } from "@/lib/tour/engine/store"
 import { MAIN_TOURS, PAGE_TOURS, isTourAvailable, visibleStepCount, type TourContext } from "@/lib/tour/registry"
+import type { TourPreferences } from "@/lib/tour/preferences"
 import {
   DEFAULT_TOUR_FILTERS,
   TOUR_SORT_LABEL,
@@ -31,6 +32,7 @@ import type { TourCategory, TourProgress } from "@/lib/tour/types"
 interface Props {
   context: TourContext
   progress: Record<string, TourProgress>
+  preferences: TourPreferences
 }
 
 const FEATURE_LABEL: Record<string, string> = {
@@ -50,7 +52,7 @@ const CHIP_BASE =
 const CHIP_ON = "border-primary bg-primary/10 text-foreground"
 const CHIP_OFF = "border-border text-muted-foreground hover:bg-accent hover:text-foreground"
 
-export function TourCenter({ context, progress: stored }: Props) {
+export function TourCenter({ context, progress: stored, preferences }: Props) {
   const [filters, setFilters] = useState(DEFAULT_TOUR_FILTERS)
 
   // The engine keeps its own copy while a tour runs, so a finished tour
@@ -91,6 +93,19 @@ export function TourCenter({ context, progress: stored }: Props) {
         presses a button that costs credits, never publishes anything and never spends money — those you do
         yourself, with the price in front of you. Leave at any point; where you got to is kept on your account.
       </p>
+
+      {preferences.showPrompts ? null : (
+        <section className="mt-6 rounded-2xl border border-border bg-card p-4">
+          <p className="text-sm leading-6 text-muted-foreground">
+            In-context tour prompts are off, so Atai will not offer a tour bar while you work. Every tour below still
+            works — this page is the explicit place to start one.{" "}
+            <Link href="/settings/guidance" className="text-primary hover:underline">
+              Change guidance settings
+            </Link>
+            .
+          </p>
+        </section>
+      )}
 
       {context.projectCount === 0 ? (
         <section className="mt-8 rounded-2xl border border-border bg-card p-5">

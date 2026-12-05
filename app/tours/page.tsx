@@ -3,7 +3,7 @@ import { redirect } from "next/navigation"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
 import { TourCenter } from "@/components/tour/tour-center"
 import { getCurrentUser } from "@/lib/auth/session"
-import { tourContextForUser, tourProgressForUser } from "@/lib/tour/server"
+import { tourContextForUser, tourPreferencesForUser, tourProgressForUser } from "@/lib/tour/server"
 
 export const metadata: Metadata = {
   title: "Guided tours - Atai",
@@ -21,14 +21,15 @@ export default async function ToursPage() {
   if (!user) redirect("/login?next=/tours")
   if (!user.emailVerified) redirect("/verify-email-required?next=/tours")
 
-  const [context, progress] = await Promise.all([
+  const [context, progress, preferences] = await Promise.all([
     tourContextForUser(user.id),
     tourProgressForUser(user.id),
+    tourPreferencesForUser(user.id),
   ])
 
   return (
     <DashboardShell title="Guided tours">
-      <TourCenter context={context} progress={progress} />
+      <TourCenter context={context} progress={progress} preferences={preferences} />
     </DashboardShell>
   )
 }
