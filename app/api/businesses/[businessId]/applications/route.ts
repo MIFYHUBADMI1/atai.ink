@@ -4,6 +4,7 @@ import { handleRouteError, ok } from "@/lib/api/respond"
 import { requireUser } from "@/lib/auth/session"
 import { createApplication, listApplications } from "@/lib/business/applications"
 import { actorOf, requireWorkspace } from "@/lib/business/http"
+import { requireBusinessAccess } from "@/lib/business/access"
 import { verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
 import { isSharedHostingHost } from "@/lib/domain/host"
 import { APPLICATION_KINDS } from "@/lib/types/business"
@@ -37,6 +38,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ bus
     const parsed = CreateApplicationSchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) throw new AppError("VALIDATION", "Check the application's name and address.")
 
+    // Authorise before any feature check: an archived business must answer 403
+    // for every write, not a 422 about the address.
+    const actor = actorOf(user)
+    await requireBusinessAccess({ businessId, actor, permission: "apps.manage" })
+
     // A proved apex is what allows a sibling subdomain to be registered. With
     // no proof there is no domain to belong to, and a shared host has no
     // sibling subdomains that belong to this business.
@@ -53,7 +59,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ bus
 
     const application = await createApplication({
       businessId,
-      actor: actorOf(user),
+      actor,
       ...parsed.data,
       sameSiteAs: verifiedHost,
     })

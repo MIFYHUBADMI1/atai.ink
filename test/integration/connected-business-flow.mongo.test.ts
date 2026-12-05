@@ -72,6 +72,24 @@ function json(body: unknown): Request {
 
 const params = <T extends object>(value: T) => ({ params: Promise.resolve(value) })
 
+async function seedVerifiedDomain(businessId: string, hostname = "acme.example") {
+  const now = Date.now()
+  await (await businessDomainsCol()).insertOne({
+    id: `dom_${hostname}`,
+    projectId: `proj_${businessId}`,
+    userId: "user_new",
+    businessId,
+    hostname,
+    canonicalHostname: hostname,
+    registrableDomain: hostname,
+    submittedUrl: `https://${hostname}`,
+    status: "verified",
+    verifiedAt: now,
+    createdAt: now,
+    updatedAt: now,
+  })
+}
+
 async function body(response: Response) {
   return (await response.json()) as { ok: boolean; data?: Record<string, unknown>; error?: { code?: string } }
 }
@@ -139,6 +157,7 @@ describe.skipIf(!REPLICA_URI)("a new account walks the connected-business journe
     const created = await body(await createBusinessRoute(json({ name: "Acme Bakery" })))
     const businessId = (created.data!.business as { id: string }).id
     const route = params({ businessId })
+    await seedVerifiedDomain(businessId)
 
     const first = await createApplicationRoute(
       json({ name: "Shop", kind: "storefront", url: "https://acme.example/shop" }),

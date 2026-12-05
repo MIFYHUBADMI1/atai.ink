@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
   requireWorkspace: vi.fn(),
+  requireBusinessAccess: vi.fn(),
   createApplication: vi.fn(),
   listApplications: vi.fn(),
   verifiedHostnameForBusiness: vi.fn(),
@@ -16,6 +17,9 @@ vi.mock("@/lib/business/http", () => ({
 vi.mock("@/lib/business/applications", () => ({
   createApplication: mocks.createApplication,
   listApplications: mocks.listApplications,
+}))
+vi.mock("@/lib/business/access", () => ({
+  requireBusinessAccess: mocks.requireBusinessAccess,
 }))
 vi.mock("@/lib/connected-business/anchor", () => ({
   verifiedHostnameForBusiness: mocks.verifiedHostnameForBusiness,
@@ -36,6 +40,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.requireUser.mockResolvedValue({ id: "u1" })
   mocks.requireWorkspace.mockResolvedValue({})
+  mocks.requireBusinessAccess.mockResolvedValue({ business: { id: "biz_1" }, member: { role: "owner" } })
 })
 
 describe("business applications route", () => {
