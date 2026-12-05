@@ -62,14 +62,14 @@ export function CofounderLauncherButton({
 export function CofounderLauncherInline() {
   const { open } = useCofounderPanel()
   return (
-    <section className="flex flex-col justify-between gap-6 rounded-2xl border border-slate-200/80 bg-white/60 p-6 backdrop-blur-sm lg:flex-row lg:items-center">
+    <section className="flex flex-col justify-between gap-6 rounded-2xl border border-border/80 bg-card/60 p-6 backdrop-blur-sm lg:flex-row lg:items-center">
       <div className="flex min-w-0 items-start gap-3 lg:w-[65%]">
         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/15 text-primary">
           <Sparkles className="size-4" />
         </span>
         <div className="min-w-0">
-          <p className="font-semibold tracking-tight text-slate-900">Ask your co-founder</p>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="font-semibold tracking-tight text-foreground">Ask your co-founder</p>
+          <p className="mt-1 text-sm text-muted-foreground">
             Knows your projects, plans, and progress to help you move forward.
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -84,11 +84,11 @@ export function CofounderLauncherInline() {
         </div>
       </div>
 
-      <div className="hidden w-px self-stretch bg-slate-200/80 mx-2 lg:block" />
+      <div className="mx-2 hidden w-px self-stretch bg-border/80 lg:block" />
 
-      <div className="min-w-0 border-t border-slate-200/80 pt-5 lg:w-[35%] lg:shrink-0 lg:border-t-0 lg:pt-0">
-        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Shape Atai</p>
-        <p className="mt-1 text-sm text-slate-600">Got an idea? Request &amp; vote on features.</p>
+      <div className="min-w-0 border-t border-border/80 pt-5 lg:w-[35%] lg:shrink-0 lg:border-t-0 lg:pt-0">
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Shape Atai</p>
+        <p className="mt-1 text-sm text-muted-foreground">Got an idea? Request &amp; vote on features.</p>
         <Link
           href="/feature-requests"
           className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-4 rounded-full")}
