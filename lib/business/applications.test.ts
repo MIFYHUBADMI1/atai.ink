@@ -20,16 +20,19 @@ vi.mock("@/lib/db/collections", async () => {
       },
     ],
   })
+  const domains = fakeCollection()
   return {
     ensureIndexes: async () => {},
     businessesCol: async () => businesses,
     businessMembersCol: async () => members,
     connectedApplicationsCol: async () => applications,
-    __fakes: { businesses, members, applications },
+    businessDomainsCol: async () => domains,
+    __fakes: { businesses, members, applications, domains },
   }
 })
 
 import type { BusinessDoc, BusinessMemberDoc, ConnectedApplicationDoc } from "@/lib/types/business"
+import type { BusinessDomainDoc } from "@/lib/types/business-intake"
 import type { FakeCollection } from "./testing/fake-collections"
 import * as db from "@/lib/db/collections"
 import { applicationAddress, archiveApplication, createApplication, listApplications, restoreApplication } from "./applications"
@@ -39,6 +42,7 @@ interface Fakes {
   businesses: FakeCollection<BusinessDoc>
   members: FakeCollection<BusinessMemberDoc>
   applications: FakeCollection<ConnectedApplicationDoc>
+  domains: FakeCollection<BusinessDomainDoc>
 }
 
 const fakes = (db as unknown as { __fakes: Fakes }).__fakes
@@ -81,9 +85,28 @@ beforeEach(() => {
   fakes.businesses.docs.length = 0
   fakes.members.docs.length = 0
   fakes.applications.docs.length = 0
+  fakes.domains.docs.length = 0
   seedBusiness()
   seedMember()
 })
+
+function seedVerifiedDomain(overrides: Partial<BusinessDomainDoc> = {}): BusinessDomainDoc {
+  const doc: BusinessDomainDoc = {
+    id: `dom_${fakes.domains.docs.length}`,
+    projectId: "proj_1",
+    userId: "u_owner",
+    hostname: "example.com",
+    registrableDomain: "example.com",
+    submittedUrl: "https://example.com",
+    status: "verified",
+    verifiedAt: NOW,
+    createdAt: NOW,
+    updatedAt: NOW,
+    ...overrides,
+  }
+  fakes.domains.docs.push(doc)
+  return doc
+}
 
 describe("connected applications", () => {
   it("normalises the host and the path from one address", async () => {
@@ -412,5 +435,106 @@ describe("application creation and scope", () => {
     await expect(
       createApplication({ businessId: "biz_1", actor: OWNER, name: "Local", kind: "other", url: "localhost", now: NOW }),
     ).rejects.toThrow(/full website address/)
+  })
+})
+
+describe("same-domain subdomains and verification", () => {
+  it("rejects a new address on another domain", async () => {
+    await expect(
+      createApplication({
+        businessId: "biz_1",
+        actor: OWNER,
+        name: "Other",
+        kind: "other",
+        url: "evil.example.net",
+        sameSiteAs: "example.com",
+        now: NOW,
+      }),
+    ).rejects.toMatchObject({ code: "APPLICATION_DOMAIN_MISMATCH" })
+  })
+
+  it("allows a sibling subdomain when the apex is proved", async () => {
+    const app = await createApplication({
+      businessId: "biz_1",
+      actor: OWNER,
+      name: "Shop",
+      kind: "storefront",
+      url: "shop.example.com",
+      sameSiteAs: "example.com",
+      now: NOW,
+    })
+    expect(app.hostname).toBe("shop.example.com")
+    expect(app.hostVerified).toBe(false)
+  })
+
+  it("rejects a subdomain when the business runs on a shared host", async () => {
+    await expect(
+      createApplication({
+        businessId: "biz_1",
+        actor: OWNER,
+        name: "Shop",
+        kind: "storefront",
+        url: "shop.myapp.vercel.app",
+        sameSiteAs: "myapp.vercel.app",
+        now: NOW,
+      }),
+    ).rejects.toMatchObject({ code: "APPLICATION_DOMAIN_MISMATCH" })
+  })
+
+  it("marks an application verified when its host has a live claim", async () => {
+    seedVerifiedDomain({ hostname: "example.com" })
+    const app = await createApplication({
+      businessId: "biz_1",
+      actor: OWNER,
+      name: "Site",
+      kind: "marketing_site",
+      url: "example.com",
+      now: NOW,
+    })
+    expect(app.hostVerified).toBe(true)
+    const listed = await listApplications({ businessId: "biz_1", actor: OWNER })
+    expect(listed[0].hostVerified).toBe(true)
+  })
+
+  it("treats apex and www as one claim", async () => {
+    seedVerifiedDomain({ hostname: "example.com" })
+    const app = await createApplication({
+      businessId: "biz_1",
+      actor: OWNER,
+      name: "WWW",
+      kind: "marketing_site",
+      url: "www.example.com",
+      now: NOW,
+    })
+    expect(app.hostVerified).toBe(true)
+  })
+
+  it("keeps a sibling subdomain unverified when only the apex is proved", async () => {
+    seedVerifiedDomain({ hostname: "example.com" })
+    const app = await createApplication({
+      businessId: "biz_1",
+      actor: OWNER,
+      name: "Shop",
+      kind: "storefront",
+      url: "shop.example.com",
+      sameSiteAs: "example.com",
+      now: NOW,
+    })
+    expect(app.hostVerified).toBe(false)
+    const listed = await listApplications({ businessId: "biz_1", actor: OWNER })
+    expect(listed.find((row) => row.id === app.id)?.hostVerified).toBe(false)
+  })
+
+  it("does not count a released claim", async () => {
+    seedVerifiedDomain({ hostname: "example.com", releasedAt: NOW + 1 })
+    const app = await createApplication({
+      businessId: "biz_1",
+      actor: OWNER,
+      name: "Site",
+      kind: "marketing_site",
+      url: "example.com",
+      now: NOW,
+    })
+    expect(app.hostVerified).toBe(false)
   })
 })

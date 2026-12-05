@@ -26,6 +26,7 @@ import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { logger } from "@/lib/logging/logger"
 import { notifyBusinessSecurityEvent } from "@/lib/notifications/business-security"
 import { decryptDomainToken, encryptDomainToken } from "@/lib/domain/token-cipher"
+import { syncApplicationHostVerification } from "./application-verification"
 import {
   DomainInputError,
   assertSiteUrl,
@@ -880,6 +881,7 @@ export async function verifyDomainOwnership(input: {
     if (doc.needsAttention || doc.lastFailure) {
       await notifyOwner(input.projectId, `Ownership of ${doc.hostname} is confirmed again.`, "info")
     }
+    await syncApplications(doc.hostname, true)
     logger.info("domain.verify", "verified", { domainId: doc.id, hostname: doc.hostname, method })
     return { doc: next, view: toDomainView(next, { includeToken: true }) }
   }
@@ -916,6 +918,7 @@ export async function verifyDomainOwnership(input: {
         : `The verification tag or file on ${doc.hostname} was not found on a re-check. Ownership still stands for now — restore it and re-check from the business profile.`,
     )
     if (!giveUp) return { doc: next, view: toDomainView(next, { includeToken: true }) }
+    await syncApplications(doc.hostname, false)
     return finished(next, input, failureOutcome(outcome))
   }
 
@@ -932,6 +935,20 @@ export async function verifyDomainOwnership(input: {
     { $set: { status: "failed", lastFailure: next.lastFailure, lastCheckedAt: now, updatedAt: now }, $push: historyPush("failed", outcome.code ?? "FAILED") },
   )
   return finished(next, input, failureOutcome(outcome))
+}
+
+/** Keep the applications' verified badge in step with the claim. Best-effort:
+ * a mirror failure must never change the verification outcome. */
+async function syncApplications(hostname: string, verified: boolean) {
+  try {
+    await syncApplicationHostVerification(hostname, verified)
+  } catch (error) {
+    logger.warn("domain.sync", "application verification not synced", {
+      hostname,
+      verified,
+      message: error instanceof Error ? error.message : String(error),
+    })
+  }
 }
 
 /** Owner notification through the existing project activity feed. Best-effort:
@@ -998,6 +1015,7 @@ export async function releaseDomain(input: {
       $push: historyPush("revoked", input.reason ?? "released by owner"),
     },
   )
+  await syncApplications(doc.hostname, false)
   logger.info("domain.release", "claim released", { domainId: doc.id, hostname: doc.hostname })
   if (doc.businessId) {
     await notifyBusinessSecurityEvent({

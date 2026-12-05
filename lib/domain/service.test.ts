@@ -83,9 +83,11 @@ function makeCol() {
 }
 
 const col = makeCol()
+const apps = makeCol()
 
 vi.mock("@/lib/db/collections", () => ({
   businessDomainsCol: vi.fn(async () => col),
+  connectedApplicationsCol: vi.fn(async () => apps),
 }))
 vi.mock("@/lib/store/store", () => ({
   cryptoId: () => randomUUID(),
@@ -163,6 +165,7 @@ function metaPage(token: string) {
 
 beforeEach(() => {
   col.docs.length = 0
+  apps.docs.length = 0
   fetchMock.mockReset()
   rateMock.mockClear()
 })
@@ -383,6 +386,23 @@ describe("verifyDomainOwnership — meta tag", () => {
       expect.objectContaining({ acceptContentTypes: ["text/html"] }),
     )
     expect(rateMock).toHaveBeenCalledTimes(2)
+  })
+
+  it("marks the applications on the proved host as verified", async () => {
+    apps.docs.push({ id: "app_1", hostname: "example.com", hostVerified: false })
+    const doc = await register()
+    fetchMock.mockResolvedValue(metaPage(doc.token!))
+    await verifyDomainOwnership({ ...OWNER, domainId: doc.id })
+    expect(apps.docs[0].hostVerified).toBe(true)
+  })
+
+  it("clears the badge when the claim is released", async () => {
+    apps.docs.push({ id: "app_1", hostname: "example.com", hostVerified: true })
+    const doc = await register()
+    fetchMock.mockResolvedValue(metaPage(doc.token!))
+    await verifyDomainOwnership({ ...OWNER, domainId: doc.id })
+    await releaseDomain({ ...OWNER, domainId: doc.id })
+    expect(apps.docs[0].hostVerified).toBe(false)
   })
 
   it("reports META_MISSING when the homepage has no tag", async () => {

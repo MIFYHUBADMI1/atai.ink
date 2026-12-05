@@ -1,0 +1,88 @@
+import type { ComponentProps } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+
+import type { BusinessDoc, ConnectedApplicationDoc } from "@/lib/types/business"
+
+import { BusinessWorkspace } from "./business-workspace"
+
+const business: BusinessDoc = {
+  id: "biz_1",
+  ownerId: "u1",
+  name: "Study",
+  status: "active",
+  schemaVersion: 1,
+  createdAt: 1,
+  updatedAt: 1,
+}
+
+const application: ConnectedApplicationDoc = {
+  id: "app_1",
+  businessId: "biz_1",
+  name: "Shop",
+  kind: "storefront",
+  primaryUrl: "https://shop.example.com",
+  hostname: "shop.example.com",
+  basePath: "",
+  trustDomain: "shop.example.com",
+  hostVerified: false,
+  connection: {},
+  createdAt: 1,
+  updatedAt: 1,
+}
+
+function render(props: Partial<ComponentProps<typeof BusinessWorkspace>> = {}) {
+  return renderToStaticMarkup(
+    <BusinessWorkspace
+      business={business}
+      applications={[application]}
+      archivedApplications={[]}
+      members={[]}
+      initialTab="Applications"
+      showTabBar={false}
+      showHeader={false}
+      verifiedHost="example.com"
+      parentDomain="example.com"
+      {...props}
+    />,
+  )
+}
+
+describe("BusinessWorkspace applications", () => {
+  it("adds a subdomain under the proved domain and groups apps by hostname", () => {
+    const html = render()
+
+    expect(html).toContain("Add a subdomain")
+    expect(html).toContain(".example.com")
+    expect(html).toContain("shop.example.com")
+    expect(html).toContain("Unverified")
+    expect(html).toContain("Prove this address")
+  })
+
+  it("shows a verified group when the claim is live", () => {
+    const html = render({ applications: [{ ...application, hostVerified: true }] })
+
+    expect(html).toContain("Verified")
+    expect(html).not.toContain("Prove this address")
+  })
+
+  it("locks the form until the domain is proved", () => {
+    const html = render({ verifiedHost: null, parentDomain: null })
+
+    expect(html).toContain("Prove the business")
+    expect(html).toContain("Prove your domain")
+  })
+
+  it("explains a shared host instead of offering subdomains", () => {
+    const html = render({ sharedHost: true, parentDomain: null, verifiedHost: "myapp.vercel.app" })
+
+    expect(html).toContain("shared host")
+    expect(html).not.toContain("Add subdomain")
+  })
+
+  it("has an honest empty state", () => {
+    const html = render({ applications: [] })
+
+    expect(html).toContain("No subdomains yet")
+  })
+})

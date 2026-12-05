@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation"
-import { PlugZap } from "lucide-react"
+import { PlugZap, ShieldCheck } from "lucide-react"
 
 import { BusinessSummaryHeader } from "@/components/connected-business/business-summary-header"
 import { ConnectionDetailsPanel } from "@/components/connected-business/connection-details-panel"
 import { SectionCard } from "@/components/connected-business/page-ui"
 import { BusinessProfile } from "@/components/existing-business/business-profile"
+import { DomainVerification } from "@/components/existing-business/domain-verification"
 import { businessPageContext } from "@/lib/connected-business/page-context"
 import { businessBaseRef } from "@/lib/connected-business/surface"
 import { listProjectDomains } from "@/lib/domain/service"
@@ -22,10 +23,13 @@ export const dynamic = "force-dynamic"
  */
 export default async function BusinessConnectionPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ businessId: string }>
+  searchParams: Promise<{ address?: string }>
 }) {
   const { businessId } = await params
+  const query = await searchParams
   const { business, anchor, project } = await businessPageContext(businessId, "business.read")
 
   if (!anchor || !project) redirect(`/business/${business.id}`)
@@ -54,20 +58,38 @@ export default async function BusinessConnectionPage({
       />
 
       {setupComplete ? (
-        <SectionCard
-          icon={PlugZap}
-          title="Connection details"
-          description="Issue a key, run the handshake, and check the live signal. Reissuing a key revokes the previous one."
-        >
-          <ConnectionDetailsPanel
-            projectId={anchor.projectId}
-            apiBase={`/api/businesses/${business.id}`}
-            connection={view.connection}
-            domainVerified={view.domain.verified}
-            hostname={view.domain.hostname}
-            runtimeLink={{ href: `/business/${business.id}/settings`, label: "Keys & usage" }}
-          />
-        </SectionCard>
+        <>
+          <SectionCard
+            icon={PlugZap}
+            title="Connection details"
+            description="Issue a key, run the handshake, and check the live signal. Reissuing a key revokes the previous one."
+          >
+            <ConnectionDetailsPanel
+              projectId={anchor.projectId}
+              apiBase={`/api/businesses/${business.id}`}
+              connection={view.connection}
+              domainVerified={view.domain.verified}
+              hostname={view.domain.hostname}
+              runtimeLink={{ href: `/business/${business.id}/settings`, label: "Keys & usage" }}
+            />
+          </SectionCard>
+
+          <section id="addresses" className="scroll-mt-24">
+            <SectionCard
+              icon={ShieldCheck}
+              title="Addresses & proofs"
+              description="Every subdomain this business runs is verified on its own. Prove an address once and Atai marks every application on it as verified."
+            >
+              <DomainVerification
+                projectId={anchor.projectId}
+                apiBase={`/api/businesses/${business.id}`}
+                initialDomains={view.domain.records}
+                defaultUrl={view.website.url}
+                initialAddress={typeof query.address === "string" ? query.address : undefined}
+              />
+            </SectionCard>
+          </section>
+        </>
       ) : (
         <BusinessProfile
           projectId={anchor.projectId}

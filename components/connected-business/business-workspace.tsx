@@ -1,19 +1,22 @@
 "use client"
 
+import Link from "next/link"
 import { useState } from "react"
 import { Globe, Plus, RotateCcw, Trash2, Users } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { formatTimestamp } from "@/lib/client/format"
 import { sendJson } from "./api-client"
+import { Chip, EmptyPanel, SectionCard } from "./page-ui"
 import { useClientStore } from "@/lib/store/client-store"
 import {
   APPLICATION_KINDS,
   BUSINESS_ROLES,
+  type ApplicationKind,
   type BusinessDoc,
   type BusinessMemberDoc,
   type BusinessRole,
@@ -35,6 +38,15 @@ const ROLE_LABEL: Record<BusinessRole, string> = {
 const SELECT_CLASS =
   "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
 
+const KIND_LABEL: Record<ApplicationKind, string> = {
+  marketing_site: "Marketing site",
+  saas_app: "SaaS app",
+  customer_portal: "Customer portal",
+  storefront: "Storefront",
+  mobile_backend: "Mobile backend",
+  other: "Other",
+}
+
 export function BusinessWorkspace({
   business,
   applications: initialApplications,
@@ -44,6 +56,9 @@ export function BusinessWorkspace({
   showTabBar = true,
   showHeader = true,
   canManageMembers = true,
+  verifiedHost = null,
+  parentDomain = null,
+  sharedHost = false,
 }: {
   business: BusinessDoc
   applications: ConnectedApplicationDoc[]
@@ -56,6 +71,12 @@ export function BusinessWorkspace({
   showHeader?: boolean
   /** A viewer sees the people list but cannot add or remove anyone. */
   canManageMembers?: boolean
+  /** The business's proved host, if it has one. */
+  verifiedHost?: string | null
+  /** The registrable domain new subdomains are added under. */
+  parentDomain?: string | null
+  /** A shared host (vercel.app, etc.) has no sibling subdomains of its own. */
+  sharedHost?: boolean
 }) {
   const [tab, setTab] = useState<Tab>(initialTab)
   const [applications, setApplications] = useState(initialApplications)
@@ -139,6 +160,9 @@ export function BusinessWorkspace({
           businessId={business.id}
           applications={currentApplications}
           archived={currentArchived}
+          verifiedHost={verifiedHost}
+          parentDomain={parentDomain}
+          sharedHost={sharedHost}
           onCreated={(application) => {
             persistSections([...currentApplications, application], currentArchived)
             refresh()
@@ -244,10 +268,30 @@ function Row({ label, value }: { label: string; value: string }) {
   )
 }
 
+function groupApplicationsByHostname(
+  applications: ConnectedApplicationDoc[],
+): Array<{ hostname: string; applications: ConnectedApplicationDoc[] }> {
+  const groups = new Map<string, ConnectedApplicationDoc[]>()
+  for (const application of applications) {
+    const list = groups.get(application.hostname) ?? []
+    list.push(application)
+    groups.set(application.hostname, list)
+  }
+  return [...groups.entries()]
+    .map(([hostname, apps]) => ({
+      hostname,
+      applications: [...apps].sort((a, b) => a.basePath.localeCompare(b.basePath)),
+    }))
+    .sort((a, b) => a.hostname.localeCompare(b.hostname))
+}
+
 function Applications({
   businessId,
   applications,
   archived,
+  verifiedHost,
+  parentDomain,
+  sharedHost,
   onCreated,
   onArchived,
   onRestored,
@@ -255,36 +299,46 @@ function Applications({
   businessId: string
   applications: ConnectedApplicationDoc[]
   archived: ConnectedApplicationDoc[]
+  verifiedHost: string | null
+  parentDomain: string | null
+  sharedHost: boolean
   onCreated: (application: ConnectedApplicationDoc) => void
   onArchived: (application: ConnectedApplicationDoc) => void
   onRestored: (application: ConnectedApplicationDoc) => void
 }) {
   const [name, setName] = useState("")
-  const [kind, setKind] = useState<string>("marketing_site")
-  const [url, setUrl] = useState("")
-  const [basePath, setBasePath] = useState("")
+  const [kind, setKind] = useState<ApplicationKind>("marketing_site")
+  const [subdomain, setSubdomain] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState<string | null>(null)
 
+  const suffix = parentDomain ? `.${parentDomain}` : ""
+  const typed = subdomain.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "")
+  const showSuffix = Boolean(suffix) && !typed.includes(".")
+  const address = !typed ? "" : typed.includes(".") || !suffix ? typed : `${typed}${suffix}`
+
   async function submit(event: React.FormEvent) {
     event.preventDefault()
+    if (!address) {
+      setError("Enter the subdomain, like shop or blog.")
+      return
+    }
     setError(null)
     setBusy(true)
     const result = await sendJson<{ application: ConnectedApplicationDoc }>(
       `/api/businesses/${businessId}/applications`,
       "POST",
-      { name, kind, url, ...(basePath.trim() ? { basePath: basePath.trim() } : {}) },
+      { name, kind, url: address },
     )
     setBusy(false)
     if (!result.ok || !result.data) {
-      setError(result.message ?? "Could not add the application.")
+      setError(result.message ?? "Could not add the subdomain.")
       return
     }
     onCreated(result.data.application)
     setName("")
-    setUrl("")
-    setBasePath("")
+    setSubdomain("")
   }
 
   async function archive(application: ConnectedApplicationDoc) {
@@ -308,126 +362,214 @@ function Applications({
     else onRestored(result.data.application)
   }
 
+  const groups = groupApplicationsByHostname(applications)
+
   return (
     <div className="space-y-4">
-      {applications.length === 0 ? (
-        <Empty icon={<Globe className="h-6 w-6" />} text="No applications connected yet." />
-      ) : (
-        <ul className="space-y-2">
-          {applications.map((application) => (
-            <li key={application.id}>
-              <Card>
-                <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">{application.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">{application.primaryUrl}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant="secondary">{application.kind}</Badge>
-                    <Badge variant={application.hostVerified ? "default" : "outline"}>
-                      {application.hostVerified ? "verified" : "unverified"}
-                    </Badge>
-                    {confirming === application.id ? (
-                      <>
-                        <Button variant="destructive" size="sm" onClick={() => archive(application)}>
-                          Archive
-                        </Button>
-                        <Button variant="outline" size="sm" onClick={() => setConfirming(null)}>
-                          Cancel
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Archive ${application.name}`}
-                        onClick={() => setConfirming(application.id)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {archived.length > 0 ? (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium">Archived</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            <p className="text-xs text-muted-foreground">
-              Archived applications keep their record and their history. Restore one to use it again.
+      <SectionCard
+        icon={Plus}
+        title="Add a subdomain"
+        description={
+          parentDomain
+            ? `Add an address under ${parentDomain}. It must stay on this business's own domain.`
+            : "A proved domain is what lets Atai register the subdomains this business runs."
+        }
+      >
+        {!verifiedHost ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
+              Prove the business&apos;s domain first. Atai only manages addresses on a domain you have proved, so a
+              subdomain cannot be registered before then.
             </p>
-            <ul className="space-y-2">
-              {archived.map((application) => (
-                <li
-                  key={application.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed p-3"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{application.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">{application.primaryUrl}</p>
-                  </div>
-                  <Button variant="outline" size="sm" onClick={() => restore(application)}>
-                    <RotateCcw className="mr-2 h-3.5 w-3.5" />
-                    Restore
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-medium">Connect an application</CardTitle>
-        </CardHeader>
-        <CardContent>
+            <Link
+              href={`/business/${businessId}/connection`}
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              Prove your domain
+            </Link>
+          </div>
+        ) : sharedHost || !parentDomain ? (
+          <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
+            This business runs on a shared host{verifiedHost ? ` (${verifiedHost})` : ""}, so sibling subdomains are
+            not yours to add. Connect the business on its own domain to manage subdomains here.
+          </p>
+        ) : (
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="app-name">Name</Label>
-              <Input id="app-name" value={name} onChange={(event) => setName(event.target.value)} required />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="app-kind">Kind</Label>
-              <select id="app-kind" className={SELECT_CLASS} value={kind} onChange={(event) => setKind(event.target.value)}>
-                {APPLICATION_KINDS.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="app-url">Address</Label>
               <Input
-                id="app-url"
-                value={url}
-                onChange={(event) => setUrl(event.target.value)}
-                placeholder="https://example.com/shop"
+                id="app-name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="Shop"
                 required
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="app-path">Path (optional)</Label>
-              <Input id="app-path" value={basePath} onChange={(event) => setBasePath(event.target.value)} placeholder="/shop" />
+              <Label htmlFor="app-kind">Kind</Label>
+              <select
+                id="app-kind"
+                className={SELECT_CLASS}
+                value={kind}
+                onChange={(event) => setKind(event.target.value as ApplicationKind)}
+              >
+                {APPLICATION_KINDS.map((option) => (
+                  <option key={option} value={option}>
+                    {KIND_LABEL[option]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="app-subdomain">Subdomain</Label>
+              <div className="flex min-w-0 items-center gap-1">
+                <Input
+                  id="app-subdomain"
+                  value={subdomain}
+                  onChange={(event) => setSubdomain(event.target.value)}
+                  placeholder="shop"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="min-w-0"
+                  required
+                />
+                {showSuffix ? (
+                  <span className="shrink-0 font-mono text-sm text-muted-foreground">{suffix}</span>
+                ) : null}
+              </div>
+              <p className="text-xs leading-5 text-muted-foreground">
+                {address ? (
+                  <>
+                    Will add <span className="break-all font-mono">{address}</span>.
+                  </>
+                ) : (
+                  <>
+                    Only addresses on <span className="font-mono">{parentDomain}</span> are accepted.
+                  </>
+                )}
+              </p>
             </div>
             <div className="sm:col-span-2">
               <Button loading={busy} type="submit" disabled={busy}>
                 <Plus className="mr-2 h-4 w-4" />
-                Connect application
+                Add subdomain
               </Button>
             </div>
           </form>
-          {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
-        </CardContent>
-      </Card>
+        )}
+        {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
+      </SectionCard>
+
+      {groups.length === 0 ? (
+        <EmptyPanel
+          headingLevel="h2"
+          icon={Globe}
+          title="No subdomains yet"
+          description="Add the first address this business runs. Each one is tracked on its own, with its own verified badge."
+        />
+      ) : (
+        <div className="flex flex-col gap-4">
+          {groups.map((group) => {
+            const verified = group.applications.every((application) => application.hostVerified)
+            return (
+              <SectionCard
+                key={group.hostname}
+                icon={Globe}
+                title={<span className="break-all font-mono text-sm sm:text-base">{group.hostname}</span>}
+                description={
+                  group.applications.length > 1
+                    ? `${group.applications.length} applications on this address`
+                    : undefined
+                }
+                actions={
+                  <>
+                    <Chip tone={verified ? "success" : "warning"}>{verified ? "Verified" : "Unverified"}</Chip>
+                    {!verified ? (
+                      <Link
+                        href={`/business/${businessId}/connection?address=${encodeURIComponent(group.hostname)}#addresses`}
+                        className={buttonVariants({ variant: "outline", size: "sm" })}
+                      >
+                        Prove this address
+                      </Link>
+                    ) : null}
+                  </>
+                }
+              >
+                <ul className="divide-y divide-border/70">
+                  {group.applications.map((application) => (
+                    <li
+                      key={application.id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="truncate font-medium">{application.name}</p>
+                          <Badge variant="secondary">{KIND_LABEL[application.kind]}</Badge>
+                          {application.basePath ? (
+                            <span className="font-mono text-xs text-muted-foreground">{application.basePath}</span>
+                          ) : null}
+                        </div>
+                        <p className="truncate text-xs text-muted-foreground">{application.primaryUrl}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {application.connection?.lastSeenAt
+                            ? `Last call ${formatTimestamp(application.connection.lastSeenAt)}`
+                            : "No call from this address yet"}
+                        </p>
+                      </div>
+                      {confirming === application.id ? (
+                        <div className="flex items-center gap-2">
+                          <Button variant="destructive" size="sm" onClick={() => archive(application)}>
+                            Archive
+                          </Button>
+                          <Button variant="outline" size="sm" onClick={() => setConfirming(null)}>
+                            Cancel
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Archive ${application.name}`}
+                          onClick={() => setConfirming(application.id)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </SectionCard>
+            )
+          })}
+        </div>
+      )}
+
+      {archived.length > 0 ? (
+        <SectionCard
+          icon={RotateCcw}
+          title="Archived"
+          description="Archived subdomains keep their record and history. Restore one to use it again."
+        >
+          <ul className="divide-y divide-border/70">
+            {archived.map((application) => (
+              <li
+                key={application.id}
+                className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{application.name}</p>
+                  <p className="truncate text-xs text-muted-foreground">{application.primaryUrl}</p>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => restore(application)}>
+                  <RotateCcw className="mr-2 h-3.5 w-3.5" />
+                  Restore
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </SectionCard>
+      ) : null}
     </div>
   )
 }

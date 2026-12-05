@@ -163,8 +163,8 @@ describe("DomainVerification — the address Atai read is the one being verified
     expect(html).toContain("1 · The site your co-founder read")
     expect(html).toContain("Read by your co-founder")
     expect(html).toContain("Verify this address")
-    // The free-text input is behind the deliberate "different address" path.
-    expect(html).toContain("A different address?")
+    // The free-text input is behind the deliberate subdomain/other-address path.
+    expect(html).toContain("Add a subdomain or another address")
     expect(html).toContain("Verify this address instead")
     expect(html).not.toContain("Tell Atai which site")
   })
@@ -173,7 +173,7 @@ describe("DomainVerification — the address Atai read is the one being verified
     const html = render([])
     expect(html).toContain("1 · Tell Atai which site")
     expect(html).toContain("Start verification")
-    expect(html).not.toContain("A different address?")
+    expect(html).not.toContain("Add a subdomain or another address")
   })
 
   it("labels a claim that is not the site the co-founder read", () => {

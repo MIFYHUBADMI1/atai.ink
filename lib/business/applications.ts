@@ -1,8 +1,15 @@
 import "server-only"
 
 import { AppError } from "@/lib/errors"
-import { connectedApplicationsCol } from "@/lib/db/collections"
-import { DomainInputError, normalizeHostname } from "@/lib/domain/host"
+import { businessDomainsCol, connectedApplicationsCol } from "@/lib/db/collections"
+import {
+  DomainInputError,
+  canonicalBusinessHost,
+  isSameSiteHost,
+  isSharedHostingHost,
+  normalizeHostname,
+  registrableDomainOf,
+} from "@/lib/domain/host"
 import { cryptoId } from "@/lib/store/id"
 import {
   APPLICATION_KINDS,
@@ -40,8 +47,47 @@ export interface CreateApplicationInput {
   url: string
   /** Explicit path prefix. When omitted, the URL's own path is used. */
   basePath?: string
+  /**
+   * The business's proved host. When present, the new address must belong to
+   * that host's own site (its apex or a subdomain of it), never another domain.
+   * The customer route always supplies it; the initial connect app does not.
+   */
+  sameSiteAs?: string
   migration?: MigrationStamp
   now?: number
+}
+
+/**
+ * The canonical hosts that currently hold a live verified claim. A claim proves
+ * the business host family (apex and `www`), never a sibling subdomain, so an
+ * application is verified only when its own canonical host has a claim.
+ */
+async function verifiedCanonicalHosts(hostnames: string[]): Promise<Set<string>> {
+  const lookup = new Set<string>()
+  for (const hostname of hostnames) {
+    if (!hostname) continue
+    const canonical = canonicalBusinessHost(hostname)
+    lookup.add(hostname)
+    lookup.add(canonical)
+    lookup.add(`www.${canonical}`)
+  }
+  if (lookup.size === 0) return new Set()
+
+  const claims = await (await businessDomainsCol())
+    .find({
+      hostname: { $in: [...lookup] },
+      verifiedAt: { $exists: true },
+      releasedAt: { $exists: false },
+    })
+    .toArray()
+  return new Set(claims.map((claim) => canonicalBusinessHost(claim.hostname)))
+}
+
+function withVerifiedHost<T extends Pick<ConnectedApplicationDoc, "hostname" | "hostVerified">>(
+  row: T,
+  verified: Set<string>,
+): T {
+  return { ...row, hostVerified: verified.has(canonicalBusinessHost(row.hostname)) }
 }
 
 export async function createApplication(input: CreateApplicationInput): Promise<ConnectedApplicationDoc> {
@@ -67,6 +113,22 @@ export async function createApplication(input: CreateApplicationInput): Promise<
   if (!name) throw new AppError("VALIDATION", "Give the application a name.")
 
   const { hostname, basePath, primaryUrl } = splitAddress(input.url, input.basePath)
+
+  if (input.sameSiteAs) {
+    if (isSharedHostingHost(input.sameSiteAs)) {
+      throw new AppError(
+        "APPLICATION_DOMAIN_MISMATCH",
+        "This business runs on a shared host, so it has no subdomains of its own to add.",
+      )
+    }
+    if (!isSameSiteHost(hostname, input.sameSiteAs)) {
+      throw new AppError(
+        "APPLICATION_DOMAIN_MISMATCH",
+        `Add a subdomain of ${registrableDomainOf(input.sameSiteAs)} — this business only manages addresses on its own domain.`,
+      )
+    }
+  }
+
   const col = await connectedApplicationsCol()
 
   const existing = await col.findOne({
@@ -78,6 +140,7 @@ export async function createApplication(input: CreateApplicationInput): Promise<
   if (existing) throw duplicateOrigin()
 
   const now = input.now ?? Date.now()
+  const verified = await verifiedCanonicalHosts([hostname])
   const application: ConnectedApplicationDoc = {
     id: `app_${cryptoId()}`,
     businessId: input.businessId,
@@ -87,8 +150,9 @@ export async function createApplication(input: CreateApplicationInput): Promise<
     hostname,
     basePath,
     trustDomain: hostname,
-    // Set only by the verification workflow, never by caller input.
-    hostVerified: false,
+    // Never caller input: it follows the host's live claim. An address added
+    // after its claim was proved is verified from the first read.
+    hostVerified: verified.has(canonicalBusinessHost(hostname)),
     connection: {},
     createdAt: now,
     updatedAt: now,
@@ -130,7 +194,7 @@ export async function archiveApplication(input: {
   if (result.matchedCount === 0) throw new AppError("NOT_FOUND")
   const updated = await col.findOne({ id: input.applicationId, businessId: input.businessId })
   if (!updated) throw new AppError("NOT_FOUND")
-  return updated
+  return withVerifiedHost(updated, await verifiedCanonicalHosts([updated.hostname]))
 }
 
 /**
@@ -168,7 +232,7 @@ export async function restoreApplication(input: {
 
   const restored = await col.findOne({ id: input.applicationId, businessId: input.businessId })
   if (!restored) throw new AppError("NOT_FOUND")
-  return restored
+  return withVerifiedHost(restored, await verifiedCanonicalHosts([restored.hostname]))
 }
 
 export async function getApplication(input: {
@@ -182,11 +246,13 @@ export async function getApplication(input: {
     permission: "apps.read",
     applicationId: input.applicationId,
   })
-  return (await connectedApplicationsCol()).findOne({
+  const row = await (await connectedApplicationsCol()).findOne({
     id: input.applicationId,
     businessId: input.businessId,
     archivedAt: null,
   })
+  if (!row) return null
+  return withVerifiedHost(row, await verifiedCanonicalHosts([row.hostname]))
 }
 
 export async function listApplications(input: {
@@ -203,11 +269,13 @@ export async function listApplications(input: {
   const filter: Record<string, unknown> = { businessId: input.businessId }
   if (!input.includeArchived) filter.archivedAt = null
   const rows = await (await connectedApplicationsCol()).find(filter).toArray()
+  const verified = await verifiedCanonicalHosts(rows.map((row) => row.hostname))
 
   const scope = access.member?.scope
   const scoped = scope && scope.kind === "applications" ? new Set(scope.applicationIds) : null
   return rows
     .filter((row) => !scoped || scoped.has(row.id))
+    .map((row) => withVerifiedHost(row, verified))
     .sort((a, b) => a.createdAt - b.createdAt)
 }
 

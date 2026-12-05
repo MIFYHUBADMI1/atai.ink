@@ -67,18 +67,22 @@ export function DomainVerification({
   apiBase,
   initialDomains,
   defaultUrl,
+  initialAddress,
   onChanged,
 }: {
   projectId: string
   apiBase?: string
   initialDomains: DomainView[]
   defaultUrl?: string
+  /** A subdomain the founder came here to prove. It fills the "different
+   *  address" field without pretending the co-founder read that address. */
+  initialAddress?: string
   onChanged?: () => void
 }) {
   const [domains, setDomains] = useState<DomainView[]>(initialDomains)
   // The parent polls the authoritative view; adopt it whenever it changes.
   useEffect(() => setDomains(initialDomains), [initialDomains])
-  const [url, setUrl] = useState(defaultUrl ?? "")
+  const [url, setUrl] = useState(initialAddress ?? defaultUrl ?? "")
   const [method, setMethod] = useState<BusinessDomainMethod>("meta_tag")
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -245,25 +249,26 @@ export function DomainVerification({
                 Verify this address
               </Button>
             </div>
-            <details className="rounded-lg border border-border/60 bg-background/40 px-3 py-2">
+            <details open={initialAddress ? true : undefined} className="rounded-lg border border-border/60 bg-background/40 px-3 py-2">
               <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
-                A different address?
+                Add a subdomain or another address
               </summary>
               <div className="mt-2 flex flex-col gap-2">
                 <p className="text-xs leading-relaxed text-muted-foreground break-words">
-                  Atai read <span className="font-mono break-all">{readHostname}</span>. Another address is verified on
-                  its own: it proves you own that address, but your co-founder&apos;s first read does not describe it.
-                  You can ask for a new read afterwards.
+                  Atai read <span className="font-mono break-all">{readHostname}</span>. Add a subdomain such as{" "}
+                  <span className="font-mono">shop.{readHostname}</span> and prove it on its own — a proved address
+                  lets you register its sibling subdomains as applications. Another address is verified on its own,
+                  but your co-founder&apos;s first read does not describe it.
                 </p>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Input
                     id="dv-url"
                     value={url}
                     onChange={(e) => setUrl(e.target.value.slice(0, 500))}
-                    placeholder="another-site-you-own.com"
+                    placeholder={`shop.${readHostname}`}
                     inputMode="url"
                     maxLength={500}
-                    aria-label="A different website address to verify"
+                    aria-label="A subdomain or another website address to verify"
                     className="sm:flex-1"
                   />
                   <Button loading={busy === "register"} type="button" variant="outline" onClick={() => register()} disabled={busy === "register"}>
@@ -319,8 +324,8 @@ export function DomainVerification({
         ) : null}
         <p className="text-[11px] leading-relaxed text-muted-foreground break-words">
           Verification is per hostname: proving{" "}
-          <span className="font-mono break-all">{readHostname ?? "yourbusiness.com"}</span> does not prove a
-          subdomain of it or any other address. Add each hostname you want verified separately.
+          <span className="font-mono break-all">{readHostname ?? "yourbusiness.com"}</span> does not prove its
+          subdomains, but it does let you add them here. Each subdomain you want verified is proved separately.
         </p>
       </div>
 
