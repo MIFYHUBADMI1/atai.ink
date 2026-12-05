@@ -393,6 +393,16 @@ describe("engagement", () => {
     expect(second.alreadySubscribed).toBe(true)
   })
 
+  it("stores the subscriber name and fills it when it is missing", async () => {
+    await ensureNewsletterSubscription("ada@example.com", "account_signup", "Ada")
+    let row = await mongo.collection("blog_newsletter").findOne({ email: "ada@example.com" })
+    expect(row?.name).toBe("Ada")
+
+    await ensureNewsletterSubscription("ada@example.com", "account_signin", "Ada Lovelace")
+    row = await mongo.collection("blog_newsletter").findOne({ email: "ada@example.com" })
+    expect(row?.name).toBe("Ada")
+  })
+
   it("auto-subscribes once and never overrides an unsubscribe", async () => {
     const first = await ensureNewsletterSubscription("Reader@Example.com", "account_signup")
     const second = await ensureNewsletterSubscription("reader@example.com", "account_signin")

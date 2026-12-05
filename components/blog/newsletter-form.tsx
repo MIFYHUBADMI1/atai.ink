@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
 export function NewsletterForm({ source = "blog", compact = false }: { source?: string; compact?: boolean }) {
+  const [name, setName] = useState("")
   const [email, setEmail] = useState("")
   const [state, setState] = useState<"idle" | "saving" | "done" | "error">("idle")
   const [message, setMessage] = useState("")
@@ -19,7 +20,7 @@ export function NewsletterForm({ source = "blog", compact = false }: { source?: 
       const response = await fetch("/api/blog/newsletter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, source }),
+        body: JSON.stringify({ email, name, source }),
       })
       const payload = await response.json().catch(() => null)
       if (!response.ok) {
@@ -30,6 +31,7 @@ export function NewsletterForm({ source = "blog", compact = false }: { source?: 
       setState("done")
       setMessage(payload?.data?.alreadySubscribed ? "You're already on the list." : "You're on the list. Watch your inbox.")
       setEmail("")
+      setName("")
     } catch {
       setState("error")
       setMessage("Could not subscribe right now. Try again shortly.")
@@ -42,6 +44,19 @@ export function NewsletterForm({ source = "blog", compact = false }: { source?: 
 
   return (
     <form onSubmit={subscribe} className={compact ? "flex flex-col gap-2 sm:flex-row" : "flex flex-col gap-3 sm:flex-row"}>
+      <label className="sr-only" htmlFor={`newsletter-name-${source}`}>
+        First name (optional)
+      </label>
+      <Input
+        id={`newsletter-name-${source}`}
+        type="text"
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        placeholder="First name"
+        autoComplete="given-name"
+        maxLength={80}
+        className="h-11 w-full bg-background px-4 text-base sm:max-w-40 sm:text-sm"
+      />
       <label className="sr-only" htmlFor={`newsletter-${source}`}>
         Email address
       </label>

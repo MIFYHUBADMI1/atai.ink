@@ -7,7 +7,7 @@ import { isResendConfigured, sendResendEmail } from "@/lib/email/resend"
 import { getBlogSettings, listNewsletterAudience, recordCampaign, updateCampaign } from "@/lib/blog/store"
 import { buildAnnouncementEmail, buildAnnouncementSubject } from "@/lib/blog/newsletter-template"
 import { cryptoId } from "@/lib/store/id"
-import type { BlogArticleDoc, BlogCampaignDoc, BlogNewsletterDoc } from "@/lib/blog/types"
+import type { BlogArticleDoc, BlogNewsletterDoc } from "@/lib/blog/types"
 
 /**
  * Atai Insights announcements — the newsletter broadcast.
@@ -158,10 +158,15 @@ export async function announceArticle(
     const message = buildAnnouncementEmail({
       title: article.title,
       excerpt: article.excerpt || article.description,
+      metaDescription: article.description || article.excerpt,
       url: articleUrl(article.slug),
       unsubscribeUrl: unsubscribeUrl(recipient.id),
       category: article.category,
       readingMinutes: article.readingMinutes,
+      recipientName: recipient.name,
+      recipientEmail: recipient.email,
+      featuredImageUrl: article.featuredImage?.url || article.seo?.ogImage,
+      featuredImageAlt: article.featuredImage?.alt || article.title,
     })
     try {
       await sendResendEmail({

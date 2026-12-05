@@ -18,17 +18,22 @@ async function getStartingCredits(): Promise<number> {
  * never fail registration or sign-in. An explicit unsubscribe is never
  * overridden, and the link in every newsletter remains the way out.
  */
-async function ensureNewsletterSubscription(userId: string, email: string, source: string): Promise<void> {
+async function ensureNewsletterSubscription(
+  userId: string,
+  email: string,
+  source: string,
+  name?: string,
+): Promise<void> {
   try {
     const { ensureNewsletterSubscription: ensure } = await import("@/lib/blog/store")
-    await ensure(email, source)
+    await ensure(email, source, name)
   } catch (error) {
     logger.error("auth.users", "newsletter subscription failed", { userId, source, error })
   }
 }
 
-async function subscribeNewUserToNewsletter(userId: string, email: string): Promise<void> {
-  await ensureNewsletterSubscription(userId, email, "account_signup")
+async function subscribeNewUserToNewsletter(userId: string, email: string, name?: string): Promise<void> {
+  await ensureNewsletterSubscription(userId, email, "account_signup", name)
 }
 
 export interface PublicUser {
@@ -137,7 +142,7 @@ export async function createPasswordUser(params: {
     updatedAt: now,
   }
   await col.insertOne(doc)
-  await subscribeNewUserToNewsletter(doc.id, doc.email)
+  await subscribeNewUserToNewsletter(doc.id, doc.email, doc.name)
   return doc
 }
 
@@ -168,7 +173,7 @@ export async function createGoogleUser(params: {
     updatedAt: now,
   }
   await col.insertOne(doc)
-  await subscribeNewUserToNewsletter(userId, doc.email)
+  await subscribeNewUserToNewsletter(userId, doc.email, doc.name)
 
   // Grant welcome credits via credit-service
   await grantCredits({
@@ -290,7 +295,7 @@ export async function touchLastLogin(userId: string): Promise<void> {
   await col.updateOne({ id: userId }, { $set: { lastLoginAt: Date.now() } })
   // Existing accounts join the list on their next sign-in, but an explicit
   // unsubscribe is never overridden.
-  if (user?.email) await ensureNewsletterSubscription(user.id, user.email, "account_signin")
+  if (user?.email) await ensureNewsletterSubscription(user.id, user.email, "account_signin", user.name)
 }
 
 export async function setUserImage(userId: string, imageUrl: string, imageFileId: string): Promise<void> {
@@ -376,7 +381,7 @@ export async function createGitHubUser(params: {
     updatedAt: now,
   }
   await col.insertOne(doc)
-  await subscribeNewUserToNewsletter(userId, doc.email)
+  await subscribeNewUserToNewsletter(userId, doc.email, doc.name)
   await grantCredits({
     userId,
     creditType: "permanent",

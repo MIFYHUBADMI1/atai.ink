@@ -169,6 +169,27 @@ describe("announceArticle — sending", () => {
     expect(bodies[0].to).toBe("one@example.com")
   })
 
+  it("greets the reader by name and sends the article's real featured image", async () => {
+    await subscribeNewsletter("ada@example.com", "blog-index", "Ada")
+    const withImage = article({
+      featuredImage: { url: "https://atai.ink/images/validate.jpg", alt: "A founder validating an idea" },
+    })
+
+    await announceArticle(withImage, { trigger: "manual", adminId: ADMIN.id })
+
+    const body = JSON.parse(
+      (fetch as unknown as { mock: { calls: [string, { body: string }][] } }).mock.calls[0][1].body,
+    )
+    expect(body.subject).toBe("Good news, Ada: How to validate a business idea")
+    expect(body.html).toContain("Good news, Ada!")
+    expect(body.html).toContain('src="https://atai.ink/images/validate.jpg"')
+    expect(body.html).toContain("A founder validating an idea")
+    expect(body.html).toContain("Read More")
+    expect(body.html).toContain("Terms of Service")
+    expect(body.html).toContain("Privacy Policy")
+    expect(body.html).not.toContain("{{")
+  })
+
   it("gives every reader their own unsubscribe link", async () => {
     await subscribeNewsletter("one@example.com", "blog-index")
     await subscribeNewsletter("two@example.com", "blog-index")

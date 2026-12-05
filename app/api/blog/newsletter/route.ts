@@ -35,7 +35,11 @@ export async function POST(req: NextRequest) {
       limit: verified ? 5 : 60,
       windowMs: 60 * 60_000,
     })
-    const result = await subscribeNewsletter(parsed.data.email, normalizeNewsletterSource(parsed.data.source))
+    const result = await subscribeNewsletter(
+      parsed.data.email,
+      normalizeNewsletterSource(parsed.data.source),
+      parsed.data.name,
+    )
     return ok(result, { status: result.alreadySubscribed ? 200 : 201 })
   } catch (error) {
     if (error instanceof AppError && error.code === "VALIDATION") return fail(error.code, error.message, error.status)

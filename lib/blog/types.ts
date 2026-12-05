@@ -182,6 +182,8 @@ export interface BlogNewsletterDoc {
   _id?: ObjectId
   id: string
   email: string
+  /** Name captured at sign-up or from the account that subscribed. */
+  name?: string
   source: string
   createdAtMs: number
   /** Set when the reader unsubscribed. Unsubscribed addresses are never

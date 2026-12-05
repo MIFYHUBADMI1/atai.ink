@@ -30,6 +30,7 @@ beforeEach(() => {
   h.findOne.mockImplementation(async (filter: { id?: string }) => ({
     id: filter.id ?? "user_abc123",
     email: "new@example.com",
+    name: "New",
     credits: 500,
   }))
   h.updateOne.mockResolvedValue({})
@@ -40,12 +41,12 @@ beforeEach(() => {
 describe("new-account newsletter subscription", () => {
   it("subscribes a password account", async () => {
     await createPasswordUser({ email: "New@Example.com", name: "New", passwordHash: "hash" })
-    expect(h.ensureNewsletter).toHaveBeenCalledWith("new@example.com", "account_signup")
+    expect(h.ensureNewsletter).toHaveBeenCalledWith("new@example.com", "account_signup", "New")
   })
 
   it("subscribes a Google account", async () => {
     await createGoogleUser({ email: "new@example.com", name: "New", googleId: "g1" })
-    expect(h.ensureNewsletter).toHaveBeenCalledWith("new@example.com", "account_signup")
+    expect(h.ensureNewsletter).toHaveBeenCalledWith("new@example.com", "account_signup", "New")
   })
 
   it("subscribes a GitHub account", async () => {
@@ -56,12 +57,12 @@ describe("new-account newsletter subscription", () => {
       githubUsername: "new",
       githubAccessToken: "token",
     })
-    expect(h.ensureNewsletter).toHaveBeenCalledWith("new@example.com", "account_signup")
+    expect(h.ensureNewsletter).toHaveBeenCalledWith("new@example.com", "account_signup", "New")
   })
 
   it("subscribes an existing account on sign-in without overriding an unsubscribe", async () => {
     await touchLastLogin("user_abc123")
-    expect(h.ensureNewsletter).toHaveBeenCalledWith("new@example.com", "account_signin")
+    expect(h.ensureNewsletter).toHaveBeenCalledWith("new@example.com", "account_signin", "New")
   })
 
   it("never fails registration when the newsletter write fails", async () => {

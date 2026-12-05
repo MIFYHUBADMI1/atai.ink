@@ -61,6 +61,12 @@ describe("POST /api/blog/newsletter", () => {
     expect(mongo.collection("blog_newsletter").docs).toHaveLength(1)
   })
 
+  it("stores an optional first name for the announcement greeting", async () => {
+    const response = await POST(post({ email: "ada@example.com", name: "Ada", source: "blog-index" }))
+    expect(response.status).toBe(201)
+    expect(mongo.collection("blog_newsletter").docs[0].name).toBe("Ada")
+  })
+
   it("normalises the address so a repeat subscription is recognised", async () => {
     await POST(post({ email: "Reader@Example.com" }))
     const response = await POST(post({ email: "reader@example.com" }))

@@ -192,6 +192,8 @@ export const blogPublishInputSchema = z.object({
 
 export const blogNewsletterInputSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email address.").max(200),
+  /** Optional first name; the announcement greeting falls back to the address. */
+  name: optionalText(80),
   // The source names where the signup came from — `article:<slug>` is the
   // longest form, so the cap has to fit a full slug plus its prefix.
   source: optionalText(200),

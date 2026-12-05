@@ -306,20 +306,45 @@ export async function recordArticleView(slug: string): Promise<void> {
   article.views = (article.views ?? 0) + 1
 }
 
-export async function subscribeNewsletter(email: string, source: string): Promise<{ alreadySubscribed: boolean }> {
+function cleanSubscriberName(name?: string): string | undefined {
+  const cleaned = (name ?? "").trim().replace(/\s+/g, " ")
+  return cleaned ? cleaned.slice(0, 80) : undefined
+}
+
+export async function subscribeNewsletter(
+  email: string,
+  source: string,
+  name?: string,
+): Promise<{ alreadySubscribed: boolean }> {
   const col = await blogNewsletterCol()
   const normalized = email.trim().toLowerCase()
+  const cleanName = cleanSubscriberName(name)
   const existing = await col.findOne({ email: normalized })
   if (existing) {
     // A reader who comes back after unsubscribing is welcomed again, so the
     // address goes back on the list instead of being stuck as "left".
     if (existing.unsubscribedAt) {
-      await col.updateOne({ id: existing.id }, { $unset: { unsubscribedAt: "" } })
+      await col.updateOne(
+        { id: existing.id },
+        {
+          $unset: { unsubscribedAt: "" },
+          ...(cleanName && !existing.name ? { $set: { name: cleanName } } : {}),
+        },
+      )
       return { alreadySubscribed: false }
+    }
+    if (cleanName && !existing.name) {
+      await col.updateOne({ id: existing.id }, { $set: { name: cleanName } })
     }
     return { alreadySubscribed: true }
   }
-  const doc: BlogNewsletterDoc = { id: cryptoId(), email: normalized, source, createdAtMs: Date.now() }
+  const doc: BlogNewsletterDoc = {
+    id: cryptoId(),
+    email: normalized,
+    ...(cleanName ? { name: cleanName } : {}),
+    source,
+    createdAtMs: Date.now(),
+  }
   try {
     await col.insertOne(doc)
   } catch (error) {
@@ -341,13 +366,26 @@ export async function subscribeNewsletter(email: string, source: string): Promis
 export async function ensureNewsletterSubscription(
   email: string,
   source: string,
+  name?: string,
 ): Promise<{ alreadySubscribed: boolean }> {
   const col = await blogNewsletterCol()
   const normalized = email.trim().toLowerCase()
+  const cleanName = cleanSubscriberName(name)
   const existing = await col.findOne({ email: normalized })
-  if (existing) return { alreadySubscribed: true }
+  if (existing) {
+    if (cleanName && !existing.name) {
+      await col.updateOne({ id: existing.id }, { $set: { name: cleanName } })
+    }
+    return { alreadySubscribed: true }
+  }
 
-  const doc: BlogNewsletterDoc = { id: cryptoId(), email: normalized, source, createdAtMs: Date.now() }
+  const doc: BlogNewsletterDoc = {
+    id: cryptoId(),
+    email: normalized,
+    ...(cleanName ? { name: cleanName } : {}),
+    source,
+    createdAtMs: Date.now(),
+  }
   try {
     await col.insertOne(doc)
   } catch (error) {
