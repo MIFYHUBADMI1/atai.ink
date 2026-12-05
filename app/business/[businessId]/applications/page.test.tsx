@@ -50,8 +50,11 @@ describe("Business applications page", () => {
   it("adds subdomains under the registrable domain of the proved host", async () => {
     const html = await render()
 
-    expect(html).toContain("Subdomains &amp; branches")
+    expect(html).toContain(">Applications</h1>")
+    expect(html).toContain("study.example.com")
+    expect(html).toContain("0 subdomains")
     expect(html).toContain("Domain proved")
+    expect(html).toContain("Manage addresses")
     expect(html).toContain('data-verified="study.example.com"')
     expect(html).toContain('data-parent="example.com"')
     expect(html).toContain('data-shared="false"')

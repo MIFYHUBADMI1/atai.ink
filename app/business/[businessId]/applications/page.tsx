@@ -3,7 +3,7 @@ import { notFound } from "next/navigation"
 import { BadgeCheck, Globe, ShieldQuestion } from "lucide-react"
 
 import { BusinessWorkspace } from "@/components/connected-business/business-workspace"
-import { Chip, PageHero } from "@/components/connected-business/page-ui"
+import { Chip } from "@/components/connected-business/page-ui"
 import { buttonVariants } from "@/components/ui/button"
 import { verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
 import { businessPageContext } from "@/lib/connected-business/page-context"
@@ -40,19 +40,23 @@ export default async function BusinessApplicationsPage({
   const sharedHost = verifiedHost ? isSharedHostingHost(verifiedHost) : false
   const parentDomain = verifiedHost && !sharedHost ? registrableDomainOf(verifiedHost) : null
   const displayHost = verifiedHost ?? (project ? readHostnameOf(project) : undefined)
+  const applicationCount = sections.applications.length
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHero
-        eyebrow="Applications"
-        title="Subdomains & branches"
-        description="Add the subdomains this business runs — shop, blog, app — and Atai tracks each one. Every address must stay on this business's own domain."
-        meta={
-          <>
+    <div className="flex flex-col gap-5">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Applications</h1>
             {displayHost ? (
-              <Chip tone="primary">
-                <Globe className="size-3 shrink-0" /> <span className="break-all">{displayHost}</span>
-              </Chip>
+              <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 text-[11px] text-muted-foreground">
+                <Globe className="size-3 shrink-0" aria-hidden />
+                <span className="truncate">{displayHost}</span>
+                <span aria-hidden>·</span>
+                <span className="whitespace-nowrap">
+                  {`${applicationCount} subdomain${applicationCount === 1 ? "" : "s"}`}
+                </span>
+              </span>
             ) : null}
             {verifiedHost ? (
               <Chip tone="success">
@@ -63,16 +67,22 @@ export default async function BusinessApplicationsPage({
                 <ShieldQuestion className="size-3" /> Domain not proved
               </Chip>
             )}
-          </>
-        }
-        actions={
-          !verifiedHost ? (
-            <Link href={`/business/${business.id}/connection`} className={buttonVariants({ size: "sm" })}>
-              Prove your domain
-            </Link>
-          ) : null
-        }
-      />
+          </div>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
+            Add the subdomains this business runs — shop, blog, app — and Atai tracks each one. Every address must stay
+            on this business&apos;s own domain.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={`/business/${business.id}/connection`}
+            className={buttonVariants({ variant: verifiedHost ? "outline" : "default", size: "sm" })}
+          >
+            {verifiedHost ? "Manage addresses" : "Prove your domain"}
+          </Link>
+        </div>
+      </header>
       <BusinessWorkspace
         business={business}
         applications={sections.applications}
