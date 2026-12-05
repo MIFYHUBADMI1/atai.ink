@@ -295,7 +295,7 @@ export function BusinessShell({
                 <div className="min-w-0">
                   <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Atai</p>
                   <div className="flex min-w-0 items-center gap-2">
-                    <h1 className="truncate text-sm font-semibold tracking-tight sm:text-base">{title}</h1>
+                    <p className="truncate text-sm font-semibold tracking-tight sm:text-base">{title}</p>
                     <span
                       className={cn(
                         "hidden shrink-0 rounded-full px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] sm:inline-flex",

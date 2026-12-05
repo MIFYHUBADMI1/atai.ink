@@ -100,24 +100,19 @@ export default async function BusinessOverviewPage({
   return (
     <div className="flex flex-col gap-6">
       <BusinessSummaryHeader
-        title={business.name}
+        title="Overview"
         description={
           setupComplete
             ? "All three steps are done. Your co-founder can see this business now — ask it anything, or open the read behind its advice."
             : `${doneCount} of ${steps.length} steps done. Finish this one and the next opens on its own.`
         }
-        logoUrl={business.logoUrl}
         industry={business.industry}
         hostname={hostname}
         domainVerified={domainVerified}
         connected={view.connection.status === "verified"}
-        lastSeenAt={view.connection.lastSeenAt}
-        keyIssuedAt={view.connection.guideIssuedAt}
-        pagesRead={pagesRead}
         objectives={view.objectives.map((objective) => objective.label)}
         firstReadHref={view.assessment.result ? `/business/${business.id}/seo-conversion-audit` : undefined}
         connectionHref={setupComplete ? `/business/${business.id}/connection` : undefined}
-        askHref={`/cofounder?scope=business&scopeId=${encodeURIComponent(business.id)}`}
       />
 
       {setupComplete ? (

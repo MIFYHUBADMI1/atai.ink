@@ -34,30 +34,23 @@ export default async function BusinessConnectionPage({
   const view = buildIntakeView(project, domains)
   const { current } = businessSteps(view)
   const setupComplete = current === -1
-  const pagesRead = project.intake?.website?.reading?.pages.length ?? 0
   const hostname = view.domain.hostname ?? view.website.url?.replace(/^https?:\/\//, "").replace(/\/$/, "")
 
   return (
     <div className="flex flex-col gap-6">
       <BusinessSummaryHeader
-        eyebrow="Connection"
-        title={business.name}
+        title="Connection"
         description={
           setupComplete
             ? "The key, the handshake and the live signal that keeps your co-founder working from what actually happens in your business."
             : "Finish the three setup steps here. The key and the handshake unlock once the domain is proved and your application has called Atai."
         }
-        logoUrl={business.logoUrl}
         industry={business.industry}
         hostname={hostname}
         domainVerified={view.domain.verified}
         connected={view.connection.status === "verified"}
-        lastSeenAt={view.connection.lastSeenAt}
-        keyIssuedAt={view.connection.guideIssuedAt}
-        pagesRead={pagesRead}
         objectives={view.objectives.map((objective) => objective.label)}
         firstReadHref={view.assessment.result ? `/business/${business.id}/seo-conversion-audit` : undefined}
-        askHref={`/cofounder?scope=business&scopeId=${encodeURIComponent(business.id)}`}
       />
 
       {setupComplete ? (

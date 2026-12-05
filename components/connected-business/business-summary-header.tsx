@@ -1,93 +1,46 @@
 import Link from "next/link"
 import type { ReactNode } from "react"
-import { BadgeCheck, CheckCircle2, Globe, KeyRound, MessagesSquare, PlugZap, Sparkles, ShieldQuestion } from "lucide-react"
+import { BadgeCheck, CheckCircle2, Globe, PlugZap, Sparkles, ShieldQuestion } from "lucide-react"
 
-import { BusinessLogo } from "@/components/connected-business/business-logo"
 import { Chip } from "@/components/connected-business/page-ui"
 import { buttonVariants } from "@/components/ui/button"
-import { formatTimestamp } from "@/lib/client/format"
 
 /**
- * The one header a connected business gets.
+ * The page-level header for the connected-business workspace.
  *
- * It mirrors the analytics page header — an eyebrow, a title row with the
- * address and status pills, a support line, then a single muted facts line —
- * so the Overview and Connection pages share one compact, professional header
- * instead of a stack of loose badges.
+ * The shell already owns the business identity — its logo, name and status sit
+ * in the rail and the sticky top bar — so this header never repeats them. It
+ * follows the analytics page: an `h1` for the page, the address and status
+ * pills, one support line, a compact focus row, then the actions on the right.
  */
 export function BusinessSummaryHeader({
-  eyebrow = "Connected business",
   title,
   description,
-  logoUrl,
   industry,
   hostname,
   domainVerified,
   connected,
-  lastSeenAt,
-  keyIssuedAt,
-  pagesRead = 0,
   objectives = [],
   firstReadHref,
   connectionHref,
-  askHref,
 }: {
-  eyebrow?: string
   title: string
   description?: ReactNode
-  logoUrl?: string | null
   industry?: string | null
   hostname?: string | null
   domainVerified: boolean
   connected: boolean
-  lastSeenAt?: number | null
-  keyIssuedAt?: number | null
-  pagesRead?: number
   objectives?: string[]
   firstReadHref?: string
   connectionHref?: string
-  askHref?: string
 }) {
   const displayHost = hostname?.replace(/^https?:\/\//, "").replace(/\/$/, "")
 
-  const facts: ReactNode[] = []
-  if (pagesRead > 0) {
-    facts.push(
-      <span key="pages">
-        {pagesRead} page{pagesRead === 1 ? "" : "s"} read
-      </span>,
-    )
-  }
-  if (lastSeenAt) {
-    facts.push(<span key="last">Last call {formatTimestamp(lastSeenAt, { dateStyle: "medium" })}</span>)
-  }
-  if (keyIssuedAt) {
-    facts.push(
-      <span key="key" className="inline-flex items-center gap-1">
-        <KeyRound className="size-3" aria-hidden />
-        Key issued
-      </span>,
-    )
-  }
-  if (objectives.length > 0) {
-    facts.push(
-      <span key="focus" className="min-w-0">
-        Focus: {objectives.join(" · ")}
-      </span>,
-    )
-  }
-
   return (
-    <header className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0 flex-1">
+    <header className="flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <BusinessLogo name={title} logoUrl={logoUrl} className="size-10 rounded-2xl" />
-          <div className="min-w-0">
-            <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-primary">{eyebrow}</p>
-            <h1 className="mt-0.5 break-words text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
-          </div>
-
-          {industry ? <Chip tone="primary">{industry}</Chip> : null}
+          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
 
           {displayHost ? (
             <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 text-[11px] text-muted-foreground">
@@ -95,6 +48,8 @@ export function BusinessSummaryHeader({
               <span className="truncate">{displayHost}</span>
             </span>
           ) : null}
+
+          {industry ? <Chip tone="primary">{industry}</Chip> : null}
 
           {domainVerified ? (
             <Chip tone="success">
@@ -115,22 +70,25 @@ export function BusinessSummaryHeader({
         </div>
 
         {description ? (
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{description}</p>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">{description}</p>
         ) : null}
 
-        {facts.length > 0 ? (
-          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            {facts.map((fact, index) => (
-              <span key={index} className="inline-flex min-w-0 items-center gap-2">
-                {index > 0 ? <span className="size-1 rounded-full bg-border" aria-hidden /> : null}
-                {fact}
+        {objectives.length > 0 ? (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Focus</span>
+            {objectives.map((objective) => (
+              <span
+                key={objective}
+                className="rounded-full border border-border/70 bg-background px-2 py-0.5 text-[11px] text-muted-foreground"
+              >
+                {objective}
               </span>
             ))}
           </div>
         ) : null}
       </div>
 
-      {firstReadHref || connectionHref || askHref ? (
+      {firstReadHref || connectionHref ? (
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {firstReadHref ? (
             <Link href={firstReadHref} className={buttonVariants({ variant: "outline", size: "sm" })}>
@@ -142,12 +100,6 @@ export function BusinessSummaryHeader({
             <Link href={connectionHref} className={buttonVariants({ variant: "outline", size: "sm" })}>
               <PlugZap className="size-3.5" />
               Connection details
-            </Link>
-          ) : null}
-          {askHref ? (
-            <Link href={askHref} className={buttonVariants({ size: "sm" })}>
-              <MessagesSquare className="size-3.5" />
-              Ask your co-founder
             </Link>
           ) : null}
         </div>
