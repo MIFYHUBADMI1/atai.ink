@@ -199,11 +199,11 @@ function PortfolioOverview({
   const needsAttention = 0 // Will be computed from projects
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <div className="rounded-xl border border-border bg-card p-4">
+    <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 lg:gap-2">
+      <div className="rounded-xl border border-border bg-card p-4 lg:p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">Total businesses</p>
-          <FolderOpen className="size-4 text-muted-foreground" />
+          <FolderOpen className="size-4 shrink-0 text-muted-foreground" />
         </div>
         <p className="mt-2 text-2xl font-semibold tracking-tight">{projectCount}</p>
         <p className="mt-1 text-xs text-muted-foreground">
@@ -211,10 +211,10 @@ function PortfolioOverview({
         </p>
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-4">
+      <div className="rounded-xl border border-border bg-card p-4 lg:p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">Revenue</p>
-          <DollarSign className="size-4 text-muted-foreground" />
+          <DollarSign className="size-4 shrink-0 text-muted-foreground" />
         </div>
         <p className="mt-2 text-2xl font-semibold tracking-tight">
           {revenue !== null && revenue !== undefined ? formatMoney(revenue, totals?.currencies[0] ?? null) : "No data"}
@@ -224,15 +224,15 @@ function PortfolioOverview({
         </p>
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-4">
+      <div className="rounded-xl border border-border bg-card p-4 lg:p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">Net profit</p>
           {netProfit !== null && netProfit >= 0 ? (
-            <TrendingUp className="size-4 text-emerald-600 dark:text-emerald-400" />
+            <TrendingUp className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
           ) : netProfit !== null && netProfit < 0 ? (
-            <TrendingDown className="size-4 text-destructive" />
+            <TrendingDown className="size-4 shrink-0 text-destructive" />
           ) : (
-            <AlertCircle className="size-4 text-muted-foreground" />
+            <AlertCircle className="size-4 shrink-0 text-muted-foreground" />
           )}
         </div>
         <p className="mt-2 text-2xl font-semibold tracking-tight">
@@ -243,10 +243,10 @@ function PortfolioOverview({
         </p>
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-4">
+      <div className="rounded-xl border border-border bg-card p-4 lg:p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">Needs attention</p>
-          <AlertTriangle className="size-4 text-muted-foreground" />
+          <AlertTriangle className="size-4 shrink-0 text-muted-foreground" />
         </div>
         <p className="mt-2 text-2xl font-semibold tracking-tight">{needsAttention}</p>
         <p className="mt-1 text-xs text-muted-foreground">
@@ -254,10 +254,10 @@ function PortfolioOverview({
         </p>
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-4 sm:col-span-2">
+      <div className="rounded-xl border border-border bg-card p-4 lg:p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">Total visits</p>
-          <Eye className="size-4 text-muted-foreground" />
+          <Eye className="size-4 shrink-0 text-muted-foreground" />
         </div>
         <p className="mt-2 text-2xl font-semibold tracking-tight">
           {analytics ? analytics.sessions.toLocaleString("en-US") : "No data"}
@@ -265,16 +265,16 @@ function PortfolioOverview({
         <p className="mt-1 text-xs text-muted-foreground">
           {analytics
             ? analytics.projects > 0
-              ? `Across ${analytics.projects} application${analytics.projects === 1 ? "" : "s"} · last ${analytics.windowDays} days`
+              ? `Last ${analytics.windowDays} days · ${analytics.projects} application${analytics.projects === 1 ? "" : "s"}`
               : "No applications to measure yet"
             : "Analytics data not available yet"}
         </p>
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-4 sm:col-span-2">
+      <div className="rounded-xl border border-border bg-card p-4 lg:p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">Page views</p>
-          <FileText className="size-4 text-muted-foreground" />
+          <FileText className="size-4 shrink-0 text-muted-foreground" />
         </div>
         <p className="mt-2 text-2xl font-semibold tracking-tight">
           {analytics ? analytics.pageViews.toLocaleString("en-US") : "No data"}
@@ -282,7 +282,7 @@ function PortfolioOverview({
         <p className="mt-1 text-xs text-muted-foreground">
           {analytics
             ? analytics.projects > 0
-              ? "Views across your applications"
+              ? `Last ${analytics.windowDays} days · all applications`
               : "No applications to measure yet"
             : "Analytics data not available yet"}
         </p>

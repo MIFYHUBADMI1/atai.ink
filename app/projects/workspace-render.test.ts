@@ -58,7 +58,7 @@ describe("ProjectsWorkspace with a connected business", () => {
     expect(html).toContain("120")
     expect(html).toContain("Page views")
     expect(html).toContain("480")
-    expect(html).toContain("Across 1 application · last 30 days")
+    expect(html).toContain("Last 30 days · 1 application")
   })
 
   it("does not invent analytics when the summary is unavailable", () => {
