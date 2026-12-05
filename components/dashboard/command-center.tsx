@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
 import {
   ArrowRight,
@@ -91,6 +91,7 @@ export function DashboardCommandCenter() {
     projects.length === 0 &&
     Boolean(session?.user.onboarding?.dismissedAt) &&
     !session?.user.onboarding?.completedAt
+  const showStart = !projectsLoading && projects.length === 0 && !showEmpty
 
   if (!session) {
     return (
@@ -118,7 +119,7 @@ export function DashboardCommandCenter() {
 
         <CofounderLauncherInline />
 
-        <ConnectedBusinessesCard />
+        <ConnectedBusinessesCard start={showStart ? <DashboardStartPanel /> : undefined} />
 
         {sessionError || projectsError ? (
           <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
@@ -135,7 +136,6 @@ export function DashboardCommandCenter() {
 
         {showEmpty ? <ActivationEmpty /> : null}
 
-        {!projectsLoading && projects.length === 0 && !showEmpty ? <DashboardEmpty /> : null}
 
         {active ? (
           <ResumeHeroCard
@@ -176,13 +176,23 @@ const BUSINESS_STATUS_LABEL: Record<string, string> = {
 }
 
 /**
- * One click to the connected businesses. Rendered only when the rollout is open
- * for this account — a dashboard card leading to a 404 is worse than no card.
+ * Connected businesses, plus the start journey on an empty dashboard. The
+ * two-column shape mirrors `CofounderLauncherInline`, so the dashboard reads as
+ * one connected surface instead of a stack of unrelated empty cards.
  */
-export function ConnectedBusinessesCard() {
+export function ConnectedBusinessesCard({ start }: { start?: ReactNode } = {}) {
   const { enabled } = useBusinessAccess()
   const { businesses, isLoading, error, refresh } = useBusinesses()
-  if (!enabled) return null
+
+  // A closed rollout removes the connected-business surface, not the start
+  // journey. Keep the start half visible when the parent asked for it.
+  if (!enabled) {
+    return start ? (
+      <section data-atai-tour="dashboard-connected-business" className="rounded-2xl border border-border bg-card p-5">
+        <div className="max-w-2xl">{start}</div>
+      </section>
+    ) : null
+  }
 
   // "Open workspace" must open a workspace. With one business that is that
   // business; with several there is no single workspace, so the action is the
@@ -199,114 +209,136 @@ export function ConnectedBusinessesCard() {
       data-atai-tour="dashboard-connected-business"
       className="rounded-2xl border border-border bg-card p-5"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
-            Connected businesses
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            The businesses you already run. Atai reads them and connects their apps — nothing is rebuilt or moved.
-          </p>
+      <div className={cn("flex flex-col", start && "gap-5 lg:flex-row lg:items-stretch lg:gap-6")}>
+        <div className={cn("min-w-0", start ? "lg:w-[65%]" : "w-full")}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/15 text-primary">
+                <Building2 className="size-4" aria-hidden />
+              </span>
+              <div className="min-w-0">
+                <p className="font-semibold tracking-tight">Connected businesses</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  The businesses you already run. Atai reads them and connects their apps — nothing is rebuilt or
+                  moved.
+                </p>
+              </div>
+            </div>
+            {headerAction ? (
+              <Link
+                href={headerAction.href}
+                className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0 rounded-full")}
+              >
+                <Building2 className="size-3.5" />
+                {headerAction.label}
+              </Link>
+            ) : null}
+          </div>
+
+          {isLoading ? (
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
+              <Skeleton className="h-14 rounded-xl" />
+              <Skeleton className="h-14 rounded-xl" />
+            </div>
+          ) : error && businesses.length === 0 ? (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">We couldn't load your connected businesses.</p>
+                <p className="mt-0.5 truncate text-xs text-muted-foreground">{error.message}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void refresh()}
+                className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0 rounded-full")}
+              >
+                Try again
+              </button>
+            </div>
+          ) : businesses.length === 0 ? (
+            <div
+              className={cn(
+                "mt-4 flex flex-wrap items-center justify-between gap-3",
+                !start && "rounded-xl border border-dashed border-border px-4 py-3",
+              )}
+            >
+              <p className="text-sm text-muted-foreground">No connected businesses yet.</p>
+              <Link href="/new/existing" className={cn(buttonVariants({ size: "sm" }), "rounded-full")}>
+                <Sparkles className="size-3.5" />
+                Connect a business
+              </Link>
+            </div>
+          ) : (
+            <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+              {businesses.map((business) => (
+                <li key={business.id}>
+                  <Link
+                    href={`/business/${business.id}`}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-4 py-3 transition-colors hover:border-primary/30 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      {business.logoUrl ? (
+                        <BusinessLogo name={business.name} logoUrl={business.logoUrl} className="size-4 rounded-md" />
+                      ) : (
+                        <Building2 className="size-4 shrink-0 text-primary" />
+                      )}
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium">{business.name}</span>
+                        {business.description ? (
+                          <span className="block truncate text-xs text-muted-foreground">{business.description}</span>
+                        ) : null}
+                        <span className="block truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                          {BUSINESS_STATUS_LABEL[business.status] ?? business.status}
+                        </span>
+                      </span>
+                    </span>
+                    <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-        {headerAction ? (
-          <Link
-            href={headerAction.href}
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0")}
-          >
-            <Building2 className="size-3.5" />
-            {headerAction.label}
-          </Link>
+
+        {start ? <div className="mx-2 hidden w-px self-stretch bg-border/80 lg:block" /> : null}
+
+        {start ? (
+          <div className="min-w-0 border-t border-border/80 pt-5 lg:w-[35%] lg:shrink-0 lg:border-t-0 lg:pt-0">
+            {start}
+          </div>
         ) : null}
       </div>
-
-      {isLoading ? (
-        <div className="mt-4 grid gap-2 sm:grid-cols-2">
-          <Skeleton className="h-14 rounded-xl" />
-          <Skeleton className="h-14 rounded-xl" />
-        </div>
-      ) : error && businesses.length === 0 ? (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3">
-          <div className="min-w-0">
-            <p className="text-sm font-medium">We couldn't load your connected businesses.</p>
-            <p className="mt-0.5 truncate text-xs text-muted-foreground">{error.message}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => void refresh()}
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0")}
-          >
-            Try again
-          </button>
-        </div>
-      ) : businesses.length === 0 ? (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border px-4 py-3">
-          <p className="text-sm text-muted-foreground">No connected businesses yet.</p>
-          <Link href="/new/existing" className={cn(buttonVariants({ size: "sm" }))}>
-            <Sparkles className="size-3.5" />
-            Connect a business
-          </Link>
-        </div>
-      ) : (
-        <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-          {businesses.map((business) => (
-            <li key={business.id}>
-              <Link
-                href={`/business/${business.id}`}
-                className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-4 py-3 transition-colors hover:border-primary/30 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  {business.logoUrl ? (
-                    <BusinessLogo name={business.name} logoUrl={business.logoUrl} className="size-4 rounded-md" />
-                  ) : (
-                    <Building2 className="size-4 shrink-0 text-primary" />
-                  )}
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">{business.name}</span>
-                    {business.description ? (
-                      <span className="block truncate text-xs text-muted-foreground">{business.description}</span>
-                    ) : null}
-                    <span className="block truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                      {BUSINESS_STATUS_LABEL[business.status] ?? business.status}
-                    </span>
-                  </span>
-                </span>
-                <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
     </section>
   )
 }
 
-function DashboardEmpty() {
+/**
+ * The right half of the empty dashboard: the ways a founder starts that are
+ * not "connect a business I already run". The connect action stays with the
+ * Connected businesses half so the two journeys never compete for one button.
+ */
+export function DashboardStartPanel() {
   return (
-    <section className="rounded-2xl border border-border bg-card p-6 sm:p-8">
-      <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Start</p>
-      <h3 className="mt-2 text-2xl font-semibold tracking-tight">Let's build something real.</h3>
-      <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
+    <div className="min-w-0">
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Start</p>
+      <h3 className="mt-1 text-lg font-semibold tracking-tight">Let's build something real.</h3>
+      <p className="mt-1 text-sm leading-6 text-muted-foreground">
         Tell Atai what you're building. We'll help turn the idea into a plan and a working product.
       </p>
-      <div className="mt-5 flex flex-wrap gap-2">
-        <Link href="/new/idea" className={cn(buttonVariants())}>
-          <Lightbulb className="size-4" />
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Link href="/new/idea" className={cn(buttonVariants({ size: "sm" }), "rounded-full")}>
+          <Lightbulb className="size-3.5" />
           Start with an idea
         </Link>
-        <Link href="/new/website" className={cn(buttonVariants({ variant: "outline" }))}>
-          <Globe className="size-4" />
+        <Link href="/new/website" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "rounded-full")}>
+          <Globe className="size-3.5" />
           Use a website
         </Link>
-        <Link href="/new/github" className={cn(buttonVariants({ variant: "outline" }))}>
-          <GitHubIcon className="size-4" />
+        <Link href="/new/github" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "rounded-full")}>
+          <GitHubIcon className="size-3.5" />
           Continue from GitHub
         </Link>
-        <Link href="/new/existing" className={cn(buttonVariants({ variant: "outline" }))}>
-          <Building2 className="size-4" />
-          Connect an existing business
-        </Link>
       </div>
-    </section>
+    </div>
   )
 }
 

@@ -20,7 +20,7 @@ vi.mock("@/lib/client/api", async (importOriginal) => ({
   }),
 }))
 
-const { ConnectedBusinessesCard } = await import("./command-center")
+const { ConnectedBusinessesCard, DashboardStartPanel } = await import("./command-center")
 
 const business = (id: string, name: string, status = "active") => ({
   id,
@@ -52,6 +52,32 @@ describe("ConnectedBusinessesCard", () => {
     // There is no workspace to open yet, so the card must not promise one.
     expect(html).not.toContain("Open workspace")
     expect(html).not.toContain('href="/business"')
+  })
+
+  it("connects the start journey beside the connected-business empty state", () => {
+    state.enabled = true
+    state.isLoading = false
+    state.businesses = []
+    const html = renderToStaticMarkup(
+      createElement(ConnectedBusinessesCard, { start: createElement(DashboardStartPanel) }),
+    )
+    expect(html).toContain("No connected businesses yet")
+    expect(html).toContain("Let&#x27;s build something real.")
+    expect(html).toContain('href="/new/existing"')
+    expect(html).toContain('href="/new/idea"')
+    expect(html).toContain('href="/new/website"')
+    expect(html).toContain('href="/new/github"')
+  })
+
+  it("keeps the start journey when the connected-business rollout is closed", () => {
+    state.enabled = false
+    state.isLoading = false
+    state.businesses = []
+    const html = renderToStaticMarkup(
+      createElement(ConnectedBusinessesCard, { start: createElement(DashboardStartPanel) }),
+    )
+    expect(html).toContain("Let&#x27;s build something real.")
+    expect(html).not.toContain("Connected businesses")
   })
 
   it("shows an error instead of a false empty state", () => {
