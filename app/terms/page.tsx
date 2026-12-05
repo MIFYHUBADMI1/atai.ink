@@ -534,6 +534,7 @@ export default async function TermsPage() {
           <Section id="referrals" number="15" icon={Gift} title="Referral Program">
             <p>Atai&apos;s referral program lets you earn credits by bringing other founders onto the platform. Every person you bring along makes the Atai community stronger — and we reward that.</p>
             <ul className="list-disc list-inside space-y-1 ml-4">
+              <li>Each account can create one referral link, once. The link is permanent and cannot be changed in the app; contact support@atai.ink if you need help.</li>
               <li>
                 When someone registers with your referral code, they receive{" "}
                 <strong className="text-foreground">

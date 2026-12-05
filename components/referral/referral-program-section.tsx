@@ -34,7 +34,7 @@ export function ReferralProgramSection({
     {
       icon: UserPlus,
       title: "Share your link",
-      body: "Every account gets a personal referral link. Share it with founders who want to start or grow a business.",
+      body: "Each account can create one permanent personal referral link. Share it with founders who want to start or grow a business.",
     },
     {
       icon: Gift,

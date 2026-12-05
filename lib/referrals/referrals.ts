@@ -46,29 +46,6 @@ function generateReferralCode(): string {
   return `${REFERRAL_CODE_PREFIX}-${code}`
 }
 
-/**
- * Ensure the user has a referral code. Generates one if missing.
- * Safe to call repeatedly — idempotent.
- */
-export async function ensureReferralCode(userId: string): Promise<string> {
-  const col = await usersCol()
-  const user = await col.findOne({ id: userId, deletedAt: { $exists: false } })
-  if (!user) throw new Error("User not found")
-
-  if (user.referralCode) return user.referralCode
-
-  // Generate a unique code (retry on collision)
-  for (let attempt = 0; attempt < 10; attempt++) {
-    const code = generateReferralCode()
-    const existing = await col.findOne({ referralCode: code, deletedAt: { $exists: false } })
-    if (!existing) {
-      await col.updateOne({ id: userId }, { $set: { referralCode: code, updatedAt: Date.now() } })
-      return code
-    }
-  }
-  throw new Error("Failed to generate unique referral code after multiple attempts")
-}
-
 /** Normalize and validate a user-chosen referral code. Returns null when invalid. */
 export function normalizeCustomReferralCode(input: string): string | null {
   const code = input.trim().toUpperCase()
@@ -76,14 +53,39 @@ export function normalizeCustomReferralCode(input: string): string | null {
 }
 
 /**
- * Set a user's referral code. Pass a custom code string, or omit it to
- * auto-generate a fresh ATAI-XXXXXX code. Existing codes keep working —
- * referrals resolve by stored value, so old ATA-/MSA- codes are unaffected.
+ * A user can create one referral code, once. This is the refusal for every
+ * later attempt, including a retry from a second tab.
  */
-export async function setReferralCode(userId: string, customCode?: string): Promise<string> {
+export class ReferralCodeLockedError extends Error {
+  readonly code = "REFERRAL_CODE_LOCKED"
+  constructor() {
+    super(
+      "This account already has a referral link. Each account can create one link, once. Contact support@atai.ink if you need to change it.",
+    )
+    this.name = "ReferralCodeLockedError"
+  }
+}
+
+/** The account's permanent referral code, or null before it has been created. */
+export async function getReferralCode(userId: string): Promise<string | null> {
   const col = await usersCol()
   const user = await col.findOne({ id: userId, deletedAt: { $exists: false } })
   if (!user) throw new Error("User not found")
+  const code = typeof user.referralCode === "string" ? user.referralCode.trim() : ""
+  return code || null
+}
+
+/**
+ * Create the account's one referral code. Pass a custom code, or omit it to
+ * auto-generate one. The update is conditional on the account still having no
+ * code, so two concurrent creations cannot both win.
+ */
+export async function createReferralCodeOnce(userId: string, customCode?: string): Promise<string> {
+  const col = await usersCol()
+  const user = await col.findOne({ id: userId, deletedAt: { $exists: false } })
+  if (!user) throw new Error("User not found")
+  const existingCode = typeof user.referralCode === "string" ? user.referralCode.trim() : ""
+  if (existingCode) throw new ReferralCodeLockedError()
 
   let code = ""
   if (customCode !== undefined) {
@@ -106,8 +108,25 @@ export async function setReferralCode(userId: string, customCode?: string): Prom
     if (!code) throw new Error("Failed to generate unique referral code after multiple attempts")
   }
 
-  await col.updateOne({ id: userId }, { $set: { referralCode: code, updatedAt: Date.now() } })
-  return code
+  const created = await col.findOneAndUpdate(
+    {
+      id: userId,
+      deletedAt: { $exists: false },
+      $or: [
+        { referralCode: { $exists: false } },
+        { referralCode: "" },
+        { referralCode: { $type: "null" } },
+        { referralCode: { $regex: /^\s*$/ } },
+      ],
+    },
+    { $set: { referralCode: code, referralCodeCreatedAt: Date.now(), updatedAt: Date.now() } },
+    { returnDocument: "after" },
+  )
+  if (created) return code
+
+  // A concurrent request (or an old tab) already created it. Refuse with the
+  // same message so the browser can refresh into the permanent link.
+  throw new ReferralCodeLockedError()
 }
 
 /**
@@ -401,11 +420,6 @@ export async function runFraudChecks(referralId: string): Promise<string[]> {
 }
 
 // ─── Queries ────────────────────────────────────────────────────────────────
-
-/** Get a user's referral code (generating one if needed). */
-export async function getOrCreateReferralCode(userId: string): Promise<string> {
-  return ensureReferralCode(userId)
-}
 
 /** Get all referrals where the user is the referrer. */
 export async function getReferralsByReferrer(referrerUserId: string): Promise<ReferralDoc[]> {

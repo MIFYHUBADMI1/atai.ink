@@ -179,8 +179,10 @@ export interface UserDoc {
   deletedAt?: number
   /** User's preferred UI theme. Defaults to "system" if not set. */
   theme?: "system" | "dark" | "light" | "light-blue" | "glass"
-  /** Unique referral code for this user (e.g. ATAI-X7K29P). Generated on first access. */
+  /** The account's one permanent referral code (e.g. ATAI-X7K29P). */
   referralCode?: string
+  /** When the one-time referral code was created. Absent on legacy codes. */
+  referralCodeCreatedAt?: number
   /** User ID of the person who referred this user (set once at registration). */
   referredBy?: string
 }

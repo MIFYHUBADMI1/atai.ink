@@ -2,16 +2,29 @@
 
 import { useState } from "react"
 import useSWR from "swr"
-import { Copy, Check, Gift, Rocket, Users, Clock, CheckCircle2, ExternalLink, Shield } from "lucide-react"
+import { Check, Clock, Copy, Gift, Loader2, Lock, Rocket, Shield, Users } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { jsonFetcher, patchJson } from "@/lib/client/api"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { jsonFetcher, postJson, useSession } from "@/lib/client/api"
 import { toast } from "sonner"
 import type { PublicRewards } from "@/lib/billing/public-config-types"
 
 interface ReferralInfo {
-  referralCode: string
-  referralLink: string
+  referralCode: string | null
+  referralLink: string | null
   stats: {
     totalReferrals: number
     successfulReferrals: number
@@ -54,12 +67,22 @@ function formatDate(ts: number): string {
 
 export function ReferralDashboard() {
   const { data, error, isLoading, mutate } = useSWR<ReferralInfo>("/api/referrals", jsonFetcher)
+  const { session } = useSession()
   const [copied, setCopied] = useState(false)
+  const [dialogOpen, setDialogOpen] = useState(false)
   const [codeInput, setCodeInput] = useState("")
-  const [savingCode, setSavingCode] = useState(false)
+  const [emailInput, setEmailInput] = useState("")
+  const [confirmed, setConfirmed] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+
+  const accountEmail = session?.user.email ?? ""
+  const emailMatches =
+    accountEmail.length > 0 && emailInput.trim().toLowerCase() === accountEmail.toLowerCase()
+  const canCreate = !creating && emailMatches && confirmed
 
   async function copyLink() {
-    if (!data) return
+    if (!data?.referralLink) return
     try {
       await navigator.clipboard.writeText(data.referralLink)
       setCopied(true)
@@ -70,36 +93,34 @@ export function ReferralDashboard() {
     }
   }
 
-  async function saveCustomCode() {
-    const code = codeInput.trim().toUpperCase()
-    if (!code) {
-      toast.error("Enter a code starting with ATAI-")
-      return
-    }
-    setSavingCode(true)
-    try {
-      const res = await patchJson<{ referralCode: string; referralLink: string }>("/api/referrals", { code })
+  function handleDialogChange(open: boolean) {
+    if (creating) return
+    setDialogOpen(open)
+    if (open) {
       setCodeInput("")
-      await mutate()
-      toast.success(`Referral code updated to ${res.referralCode}`)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't update your referral code")
-    } finally {
-      setSavingCode(false)
+      setEmailInput("")
+      setConfirmed(false)
+      setCreateError(null)
     }
   }
 
-  async function generateAutoCode() {
-    setSavingCode(true)
+  async function createReferralLink() {
+    if (!canCreate) return
+    setCreating(true)
+    setCreateError(null)
     try {
-      const res = await patchJson<{ referralCode: string }>("/api/referrals", { auto: true })
-      setCodeInput("")
+      const res = await postJson<{ referralCode: string; referralLink: string }>("/api/referrals", {
+        email: emailInput.trim(),
+        confirm: true,
+        ...(codeInput.trim() ? { code: codeInput.trim() } : {}),
+      })
       await mutate()
-      toast.success(`New referral code: ${res.referralCode}`)
-    } catch {
-      toast.error("Couldn't generate a new referral code")
+      setDialogOpen(false)
+      toast.success(`Your referral link is ready: ${res.referralCode}`)
+    } catch (e) {
+      setCreateError(e instanceof Error ? e.message : "Couldn't create your referral link")
     } finally {
-      setSavingCode(false)
+      setCreating(false)
     }
   }
 
@@ -142,61 +163,46 @@ export function ReferralDashboard() {
       {/* Referral Link */}
       <Card>
         <CardContent className="py-6">
-          <p className="text-sm font-medium text-muted-foreground mb-3">Your Referral Link</p>
-          <div className="flex items-center gap-3">
-            <div className="flex-1 truncate rounded-lg border border-border bg-muted/50 px-4 py-3 font-mono text-sm">
-              {data.referralLink}
+          {data.referralCode && data.referralLink ? (
+            <>
+              <p className="mb-3 text-sm font-medium text-muted-foreground">Your Referral Link</p>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <div className="min-w-0 flex-1 truncate rounded-lg border border-border bg-muted/50 px-4 py-3 font-mono text-sm">
+                  {data.referralLink}
+                </div>
+                <Button onClick={() => void copyLink()} className="shrink-0" aria-label="Copy referral link">
+                  {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+                  {copied ? "Copied!" : "Copy Link"}
+                </Button>
+              </div>
+              <p className="mt-2 font-mono text-xs text-muted-foreground">
+                Your code: <span className="text-foreground">{data.referralCode}</span>
+              </p>
+              <div className="mt-4 flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-3 text-xs leading-5 text-muted-foreground">
+                <Lock className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+                <p>
+                  This is the only referral link for this account, and it is permanent. Every registration through
+                  it is attributed to you. Need to change it?{" "}
+                  <a href="mailto:support@atai.ink" className="font-medium text-primary hover:underline">
+                    Contact support@atai.ink
+                  </a>
+                  .
+                </p>
+              </div>
+            </>
+          ) : (
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">Your Referral Link</p>
+                <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                  You haven&apos;t created your referral link yet. Each account can create one link, once.
+                </p>
+              </div>
+              <Button onClick={() => setDialogOpen(true)} className="shrink-0">
+                Create referral link
+              </Button>
             </div>
-            <button
-              onClick={copyLink}
-              className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-              aria-label="Copy referral link"
-            >
-              {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-              {copied ? "Copied!" : "Copy Link"}
-            </button>
-          </div>
-          <p className="mt-2 font-mono text-xs text-muted-foreground">
-            Your code: <span className="text-foreground">{data.referralCode}</span>
-          </p>
-        </CardContent>
-      </Card>
-
-      {/* Customize code */}
-      <Card>
-        <CardContent className="py-6">
-          <p className="text-sm font-medium text-muted-foreground mb-3">Your Referral Code</p>
-          <p className="text-xs leading-5 text-muted-foreground mb-4">
-            Codes start with <span className="font-mono text-foreground">ATAI-</span>. Pick your own suffix or let Atai generate one.
-          </p>
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <input
-              type="text"
-              value={codeInput}
-              onChange={(event) => setCodeInput(event.target.value)}
-              placeholder="ATAI-YOUR-NAME"
-              maxLength={40}
-              className="h-11 flex-1 rounded-lg border border-border bg-muted/50 px-4 font-mono text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => void saveCustomCode()}
-                disabled={savingCode || !codeInput.trim()}
-                className="inline-flex h-11 items-center justify-center rounded-lg border border-border px-4 text-sm font-medium transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Save code
-              </button>
-              <button
-                type="button"
-                onClick={() => void generateAutoCode()}
-                disabled={savingCode}
-                className="inline-flex h-11 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Auto-generate
-              </button>
-            </div>
-          </div>
+          )}
         </CardContent>
       </Card>
 
@@ -395,7 +401,9 @@ export function ReferralDashboard() {
           <Users className="size-10 text-muted-foreground mx-auto mb-3" />
           <p className="text-lg font-medium">No referrals yet</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Share your referral link to start earning credits.
+            {data.referralCode
+              ? "Share your referral link to start earning credits."
+              : "Create your referral link above to start earning credits."}
           </p>
         </div>
       )}
@@ -414,6 +422,98 @@ export function ReferralDashboard() {
           </div>
         </div>
       </div>
+
+      <AlertDialog open={dialogOpen} onOpenChange={handleDialogChange}>
+        <AlertDialogContent className="max-h-[min(90vh,44rem)] overflow-y-auto">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Create your one referral link</AlertDialogTitle>
+            <AlertDialogDescription className="block space-y-2">
+              <span className="block">
+                Each Atai account can create one referral link, once. This link is permanent for this account, and
+                anyone who registers through it is attributed to you.
+              </span>
+              <span className="block">
+                If you need to change it later, contact{" "}
+                <a href="mailto:support@atai.ink" className="font-medium text-foreground underline underline-offset-2">
+                  support@atai.ink
+                </a>
+                . You will not be able to create another link from this page.
+              </span>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="referral-code">Referral code (optional)</Label>
+              <Input
+                id="referral-code"
+                value={codeInput}
+                onChange={(event) => setCodeInput(event.target.value)}
+                placeholder="ATAI-YOUR-NAME"
+                maxLength={40}
+                autoComplete="off"
+                disabled={creating}
+                className="font-mono"
+              />
+              <p className="text-xs leading-5 text-muted-foreground">
+                Leave blank and Atai will generate one. Codes start with{" "}
+                <span className="font-mono text-foreground">ATAI-</span> and use 3–30 letters, numbers, or dashes
+                after it.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="referral-email">Confirm your account email</Label>
+              <Input
+                id="referral-email"
+                type="email"
+                value={emailInput}
+                onChange={(event) => setEmailInput(event.target.value)}
+                placeholder={accountEmail || "you@example.com"}
+                autoComplete="email"
+                disabled={creating}
+                aria-invalid={Boolean(emailInput.trim()) && !emailMatches}
+              />
+              <p className="text-xs leading-5 text-muted-foreground">
+                {emailInput.trim() && !emailMatches
+                  ? "That email does not match the email on this account."
+                  : "Type the email address you use to sign in."}
+              </p>
+            </div>
+
+            <label
+              htmlFor="referral-confirm"
+              className="flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-3 text-sm leading-6"
+            >
+              <Checkbox
+                id="referral-confirm"
+                checked={confirmed}
+                onCheckedChange={(checked) => setConfirmed(checked === true)}
+                disabled={creating}
+                className="mt-0.5"
+              />
+              <span>
+                I understand I can create only one referral link for this account, and I cannot change it without
+                contacting support.
+              </span>
+            </label>
+
+            {createError ? (
+              <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+                {createError}
+              </p>
+            ) : null}
+          </div>
+
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={creating}>Cancel</AlertDialogCancel>
+            <Button onClick={() => void createReferralLink()} disabled={!canCreate}>
+              {creating ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
+              {creating ? "Creating…" : "Create referral link"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   )
 }
