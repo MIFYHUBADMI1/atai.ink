@@ -239,6 +239,32 @@ export function BuilderSummaryCard({
   )
 }
 
+function ConnectionFact({
+  label,
+  value,
+  tone = "muted",
+}: {
+  label: string
+  value: string
+  tone?: "muted" | "success" | "warning"
+}) {
+  return (
+    <div className="min-w-0 rounded-xl border border-border/80 bg-card px-3 py-2.5">
+      <dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">{label}</dt>
+      <dd
+        className={cn(
+          "mt-1 truncate text-sm font-semibold tabular-nums",
+          tone === "success" && "text-emerald-700 dark:text-emerald-400",
+          tone === "warning" && "text-amber-700 dark:text-amber-400",
+        )}
+        title={value}
+      >
+        {value}
+      </dd>
+    </div>
+  )
+}
+
 export function ConnectionSummaryCard({
   connection,
   domainVerified,
@@ -263,34 +289,33 @@ export function ConnectionSummaryCard({
         <div className="flex flex-wrap items-center gap-2">
           <Chip tone={connection.status === "verified" ? "success" : "warning"}>{connection.label}</Chip>
           {hasAssessment ? <Chip tone="primary">First read ready</Chip> : null}
+          {pagesRead > 0 ? (
+            <span className="text-xs text-muted-foreground">
+              {pagesRead} page{pagesRead === 1 ? "" : "s"} read
+            </span>
+          ) : null}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <StatTile
+        <dl className="grid grid-cols-2 gap-2 sm:gap-3">
+          <ConnectionFact
             label="Domain proof"
-            value={domainVerified ? "Verified" : "Not yet"}
+            value={domainVerified ? "Verified" : "Pending"}
             tone={domainVerified ? "success" : "warning"}
           />
-          <StatTile
+          <ConnectionFact
             label="First call"
             value={connection.firstSeenAt ? formatTimestamp(connection.firstSeenAt, { dateStyle: "medium" }) : "—"}
           />
-          <StatTile
+          <ConnectionFact
             label="Last call"
             value={connection.lastSeenAt ? formatTimestamp(connection.lastSeenAt, { dateStyle: "medium" }) : "—"}
           />
-          <StatTile
+          <ConnectionFact
             label="Key issued"
             value={connection.guideIssuedAt ? "Yes" : "No"}
             tone={connection.guideIssuedAt ? "success" : "muted"}
           />
-        </div>
-
-        {pagesRead > 0 ? (
-          <p className="text-xs text-muted-foreground">
-            {pagesRead} page{pagesRead === 1 ? "" : "s"} read.
-          </p>
-        ) : null}
+        </dl>
       </div>
     </SectionCard>
   )
