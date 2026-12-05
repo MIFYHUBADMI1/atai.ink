@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth/session"
 import { redirect } from "next/navigation"
 import { store } from "@/lib/store/store"
 import { getPlatformFinances } from "@/lib/finances/platform-finances"
+import { getPortfolioAnalyticsSummary } from "@/lib/analytics/product/service"
 import { resolveProjectThumbnail } from "@/lib/media/project-thumbnail"
 import type { ProjectSummary } from "@/lib/types/project"
 import { ensureBusinessForProject } from "@/lib/connected-business/anchor"
@@ -134,6 +135,17 @@ export default async function ProjectsPage() {
   // Portfolio totals for the overview section
   const portfolioTotals = platformFinances?.totals ?? null
 
+  // The analytics a business keeps live on its anchor project, so a connected
+  // business contributes through that project and a build project through its
+  // own id. One aggregate answers the whole portfolio.
+  const analyticsProjectIds = [
+    ...projects.map((project) => project.id),
+    ...owned
+      .map((business) => allProjects.find((project) => project.businessId === business.id)?.id ?? business.legacyProjectId)
+      .filter((id): id is string => Boolean(id)),
+  ]
+  const portfolioAnalytics = await getPortfolioAnalyticsSummary(analyticsProjectIds).catch(() => null)
+
   return (
     <DashboardShell title="All businesses">
       <div className="mx-auto w-full max-w-7xl px-6 py-10 lg:px-10">
@@ -141,6 +153,7 @@ export default async function ProjectsPage() {
           projects={enrichedProjects}
           businesses={businesses}
           portfolioTotals={portfolioTotals}
+          analytics={portfolioAnalytics}
         />
       </div>
     </DashboardShell>

@@ -43,4 +43,29 @@ describe("ProjectsWorkspace with a connected business", () => {
     const html = render(createElement(ProjectsWorkspace, { projects: [], businesses: [], portfolioTotals: null }))
     expect(html).toContain("Your next business starts here")
   })
+
+  it("shows total visits and page views beside the money cards", () => {
+    const html = render(
+      createElement(ProjectsWorkspace, {
+        projects: [],
+        businesses: [business],
+        portfolioTotals: null,
+        analytics: { sessions: 120, pageViews: 480, windowDays: 30, projects: 1 },
+      }),
+    )
+
+    expect(html).toContain("Total visits")
+    expect(html).toContain("120")
+    expect(html).toContain("Page views")
+    expect(html).toContain("480")
+    expect(html).toContain("Across 1 application · last 30 days")
+  })
+
+  it("does not invent analytics when the summary is unavailable", () => {
+    const html = render(
+      createElement(ProjectsWorkspace, { projects: [], businesses: [business], portfolioTotals: null }),
+    )
+
+    expect(html).toContain("Analytics data not available yet")
+  })
 })

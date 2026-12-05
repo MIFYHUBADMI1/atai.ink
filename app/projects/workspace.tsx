@@ -7,7 +7,7 @@ import {
   ArrowLeft, ArrowRight, Building2, Globe2, Lightbulb, GitBranch, Search, Trash2,
   Loader2, LayoutGrid, List, SlidersHorizontal, FolderOpen,
   Clock, CheckCircle2, AlertCircle, Zap, Plus, Rocket, Brain,
-  DollarSign, TrendingUp, TrendingDown, AlertTriangle,
+  DollarSign, TrendingUp, TrendingDown, AlertTriangle, Eye, FileText,
 } from "lucide-react"
 import { toast } from "sonner"
 import { StateBadge } from "@/components/state-badge"
@@ -33,6 +33,7 @@ import {
   type SortKey,
 } from "./portfolio"
 import type { FinanceTotals } from "@/lib/finances/project-finances"
+import type { PortfolioAnalyticsSummary } from "@/lib/analytics/product/portfolio-summary"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -183,9 +184,11 @@ function DeleteDialog({
 function PortfolioOverview({
   totals,
   projectCount,
+  analytics,
 }: {
   totals: FinanceTotals | null
   projectCount: number
+  analytics: PortfolioAnalyticsSummary | null
 }) {
   const revenue = totals?.earningsMinor
   const credits = totals?.creditsCharged ?? 0
@@ -248,6 +251,40 @@ function PortfolioOverview({
         <p className="mt-2 text-2xl font-semibold tracking-tight">{needsAttention}</p>
         <p className="mt-1 text-xs text-muted-foreground">
           Businesses requiring your action
+        </p>
+      </div>
+
+      <div className="rounded-xl border border-border bg-card p-4 sm:col-span-2">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">Total visits</p>
+          <Eye className="size-4 text-muted-foreground" />
+        </div>
+        <p className="mt-2 text-2xl font-semibold tracking-tight">
+          {analytics ? analytics.sessions.toLocaleString("en-US") : "No data"}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {analytics
+            ? analytics.projects > 0
+              ? `Across ${analytics.projects} application${analytics.projects === 1 ? "" : "s"} · last ${analytics.windowDays} days`
+              : "No applications to measure yet"
+            : "Analytics data not available yet"}
+        </p>
+      </div>
+
+      <div className="rounded-xl border border-border bg-card p-4 sm:col-span-2">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">Page views</p>
+          <FileText className="size-4 text-muted-foreground" />
+        </div>
+        <p className="mt-2 text-2xl font-semibold tracking-tight">
+          {analytics ? analytics.pageViews.toLocaleString("en-US") : "No data"}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {analytics
+            ? analytics.projects > 0
+              ? "Views across your applications"
+              : "No applications to measure yet"
+            : "Analytics data not available yet"}
         </p>
       </div>
     </div>
@@ -484,11 +521,14 @@ export function ProjectsWorkspace({
   projects,
   businesses = [],
   portfolioTotals,
+  analytics = null,
 }: {
   projects: EnrichedProject[]
   /** Connected businesses. The server decides what the caller may see. */
   businesses?: ConnectedBusinessItem[]
   portfolioTotals: FinanceTotals | null
+  /** Total visits and page views across the portfolio's measured applications. */
+  analytics?: PortfolioAnalyticsSummary | null
 }) {
   const [search, setSearch] = useState("")
   const [tab, setTab] = useState<BusinessTab>("all")
@@ -583,7 +623,7 @@ export function ProjectsWorkspace({
 
       {/* ── Portfolio overview ── */}
       <div className="mb-8">
-        <PortfolioOverview totals={portfolioTotals} projectCount={items.length} />
+        <PortfolioOverview totals={portfolioTotals} projectCount={items.length} analytics={analytics} />
       </div>
 
       {/* ── Business navigation ── */}

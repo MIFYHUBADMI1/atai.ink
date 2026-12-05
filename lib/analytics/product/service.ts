@@ -4,6 +4,7 @@ import { analyticsEventsCol } from "@/lib/db/collections"
 import type { AnalyticsEventDoc } from "@/lib/types/db"
 import { promotionBaselineRange } from "@/lib/types/promotions"
 import { summariseProduct, type ProductSummary } from "./summary"
+import type { PortfolioAnalyticsSummary } from "./portfolio-summary"
 import { buildPageDiagnostics, type ProductPageDiagnostic } from "./page-diagnostics"
 import {
   buildFunnel,
@@ -137,6 +138,84 @@ export async function getProductAnalytics(
 ): Promise<ProductSummary> {
   const read = await readProductEvents(projectId, { windowDays, now, filter })
   return summariseProduct(read.events, { windowDays: read.windowDays, since: read.since, sampled: read.sampled })
+}
+
+export type { PortfolioAnalyticsSummary } from "./portfolio-summary"
+
+/**
+ * The portfolio's total visits and page views in one aggregate.
+ *
+ * Reading each project's events to summarise them would load up to 20k rows per
+ * business into the server render; this groups in the database instead. The
+ * session key mirrors `sessionKeyOf` (session, then visitor, then anonymous)
+ * and a session is counted per project, so two businesses with the same
+ * session id are not merged into one visit.
+ */
+export async function getPortfolioAnalyticsSummary(
+  projectIds: string[],
+  windowDays: number = DEFAULT_WINDOW_DAYS,
+  now: number = Date.now(),
+): Promise<PortfolioAnalyticsSummary> {
+  const ids = [...new Set(projectIds.filter((id) => Boolean(id)))]
+  const days = clampWindow(windowDays)
+  if (ids.length === 0) return { sessions: 0, pageViews: 0, windowDays: days, projects: 0 }
+
+  const since = now - days * DAY_MS
+  const col = await analyticsEventsCol()
+  const [row] = await col
+    .aggregate<{ sessions: number; pageViews: number }>([
+      { $match: { projectId: { $in: ids }, timestamp: { $gte: since, $lte: now } } },
+      {
+        $project: {
+          projectId: 1,
+          sessionKey: {
+            $cond: [
+              { $gt: [{ $ifNull: ["$sessionId", ""] }, ""] },
+              "$sessionId",
+              {
+                $cond: [
+                  { $gt: [{ $ifNull: ["$visitorId", ""] }, ""] },
+                  "$visitorId",
+                  "anonymous",
+                ],
+              },
+            ],
+          },
+          isPageView: {
+            $and: [
+              {
+                $eq: [
+                  {
+                    $cond: [
+                      { $gt: [{ $ifNull: ["$kind", ""] }, ""] },
+                      "$kind",
+                      "$name",
+                    ],
+                  },
+                  "page_view",
+                ],
+              },
+              { $gt: [{ $ifNull: ["$path", ""] }, ""] },
+            ],
+          },
+        },
+      },
+      {
+        $group: {
+          _id: { projectId: "$projectId", sessionKey: "$sessionKey" },
+          pageViews: { $sum: { $cond: ["$isPageView", 1, 0] } },
+        },
+      },
+      { $group: { _id: null, sessions: { $sum: 1 }, pageViews: { $sum: "$pageViews" } } },
+    ])
+    .toArray()
+
+  return {
+    sessions: Number(row?.sessions ?? 0),
+    pageViews: Number(row?.pageViews ?? 0),
+    windowDays: days,
+    projects: ids.length,
+  }
 }
 
 export interface ProductAnalyticsReport {
