@@ -332,6 +332,33 @@ export async function subscribeNewsletter(email: string, source: string): Promis
   return { alreadySubscribed: false }
 }
 
+/**
+ * Put a new account on the newsletter list without overriding a previous
+ * unsubscribe. Used by account creation and sign-in, where the person did not
+ * open the blog's subscribe form and must not be re-subscribed against a
+ * choice they already made.
+ */
+export async function ensureNewsletterSubscription(
+  email: string,
+  source: string,
+): Promise<{ alreadySubscribed: boolean }> {
+  const col = await blogNewsletterCol()
+  const normalized = email.trim().toLowerCase()
+  const existing = await col.findOne({ email: normalized })
+  if (existing) return { alreadySubscribed: true }
+
+  const doc: BlogNewsletterDoc = { id: cryptoId(), email: normalized, source, createdAtMs: Date.now() }
+  try {
+    await col.insertOne(doc)
+  } catch (error) {
+    if (error instanceof Error && /E11000|duplicate key/i.test(error.message)) {
+      return { alreadySubscribed: true }
+    }
+    throw error
+  }
+  return { alreadySubscribed: false }
+}
+
 // ─── Admin reads ─────────────────────────────────────────────────────────────
 
 interface AdminArticleFilter {

@@ -52,7 +52,7 @@ const STEPS = [
   {
     icon: UserPlus,
     title: "Get your personal link",
-    body: "Open Refer & Earn from your account menu. Each account can create one permanent referral code and shareable link, once.",
+    body: "Open Refer & Earn from your account menu. Each account can have up to two referral links. A code can be edited for 30 days after creation; after that it is locked.",
   },
   {
     icon: Gift,
@@ -69,7 +69,7 @@ const STEPS = [
 function rulesFor(rewards: PublicRewards) {
   const max = rewards.referralVerificationReward + rewards.referralMilestoneReward
   return [
-    "Each account can create one referral link, once. It cannot be changed in the app; contact support@atai.ink if you need help.",
+    "Each account can have up to two active referral links. A code can be edited for 30 days after creation; after that it is locked. Delete a link to free a slot and create another.",
     "A referral counts once per person. One business owner belongs to one referrer.",
     "The referred person must be new to Atai; existing accounts cannot be claimed retroactively.",
     "Rewards are credited automatically — you do not need to claim them.",
@@ -95,7 +95,7 @@ function faqFor(rewards: PublicRewards) {
   },
   {
     q: "Can I change my referral code?",
-    a: "No. Each account can create one referral link, once, and it is permanent. If you need it changed, contact support@atai.ink.",
+    a: "Yes, within 30 days of creating the link. After 30 days the code is locked. You can still delete the link and create a new one in its slot.",
   },
   {
     q: "How many people can I refer?",

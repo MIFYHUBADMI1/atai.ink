@@ -1,5 +1,5 @@
 import { getDb } from "@/lib/db/mongodb"
-import type { UserDoc, SessionDoc, VerificationTokenDoc, RateLimitDoc, ProjectAssetDoc, ProjectAttachmentDoc, ProviderUsageDoc, TopUpDoc, PublishEventDoc, ReferralDoc, DocFeedbackDoc, WebhookEventDoc, PlanningRunDoc, ProjectLikeDoc, UserFollowDoc, ProjectForkDoc, ProjectGitHubDoc, SeoAuditDoc, ContentItemDoc, BrandProfileDoc, GrowthTaskDoc, GrowthTaskHistoryDoc, CampaignDoc, CampaignHistoryDoc, AnalyticsEventDoc, BillingResourceLockDoc, BillingResourceHoldDoc } from "@/lib/types/db"
+import type { UserDoc, SessionDoc, VerificationTokenDoc, RateLimitDoc, ProjectAssetDoc, ProjectAttachmentDoc, ProviderUsageDoc, TopUpDoc, PublishEventDoc, ReferralDoc, ReferralLinkDoc, DocFeedbackDoc, WebhookEventDoc, PlanningRunDoc, ProjectLikeDoc, UserFollowDoc, ProjectForkDoc, ProjectGitHubDoc, SeoAuditDoc, ContentItemDoc, BrandProfileDoc, GrowthTaskDoc, GrowthTaskHistoryDoc, CampaignDoc, CampaignHistoryDoc, AnalyticsEventDoc, BillingResourceLockDoc, BillingResourceHoldDoc } from "@/lib/types/db"
 import type {
   BusinessDoc,
   BusinessMemberDoc,
@@ -118,6 +118,9 @@ export async function publishEventsCol() {
 }
 export async function referralsCol() {
   return (await getDbCached()).collection<ReferralDoc & { _id?: unknown }>("referrals")
+}
+export async function referralLinksCol() {
+  return (await getDbCached()).collection<ReferralLinkDoc & { _id?: unknown }>("referral_links")
 }
 export async function docFeedbackCol() {
   return (await getDbCached()).collection<DocFeedbackDoc & { _id?: unknown }>("doc_feedback")
@@ -707,11 +710,25 @@ async function runEnsureIndexes(): Promise<void> {
 
   // Referral indexes
   const referrals = await referralsCol()
+  const referralLinks = await referralLinksCol()
   await batchedIndexCreation([
     referrals.createIndex({ id: 1 }, { unique: true, sparse: true, name: "referrals_id_unique" }),
     referrals.createIndex({ referrerUserId: 1, createdAt: -1 }),
     referrals.createIndex({ referredUserId: 1 }, { unique: true }),
     referrals.createIndex({ referralCode: 1 }),
+    referralLinks.createIndex({ id: 1 }, { unique: true, name: "referral_links_id_unique" }),
+    referralLinks.createIndex({ userId: 1, createdAt: 1 }),
+    // Two active links per account: a unique (userId, slot) pair, with
+    // deleted rows excluded so deleting frees the slot. `deletedAt: null`
+    // matches both null and missing, as MongoDB partial indexes require.
+    referralLinks.createIndex(
+      { userId: 1, slot: 1 },
+      { unique: true, partialFilterExpression: { deletedAt: null }, name: "referral_links_user_slot_unique" },
+    ),
+    referralLinks.createIndex(
+      { code: 1 },
+      { unique: true, partialFilterExpression: { deletedAt: null }, name: "referral_links_code_unique" },
+    ),
   ])
 
   // Doc feedback indexes

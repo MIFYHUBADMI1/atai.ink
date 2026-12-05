@@ -46,6 +46,7 @@ export const TOUR_TARGETS = {
   "nav-analytics": { label: "Portfolio analytics", shell: "workspace", risk: "none" },
   "nav-notifications": { label: "Notifications", shell: "workspace", risk: "none" },
   "nav-contributions": { label: "Contributions", shell: "workspace", risk: "none" },
+  "nav-referrals": { label: "Referrals", shell: "workspace", risk: "none" },
   "nav-new": { label: "New business", shell: "workspace", risk: "none" },
   "nav-explore": { label: "Explore", shell: "workspace", risk: "none" },
   "nav-feature-requests": { label: "Feature requests", shell: "workspace", risk: "none" },

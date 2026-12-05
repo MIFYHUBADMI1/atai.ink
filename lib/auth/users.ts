@@ -2,13 +2,33 @@ import { ObjectId, type ClientSession } from "mongodb"
 import { usersCol, ensureIndexes } from "@/lib/db/collections"
 import { buildUpdate } from "@/lib/db/update"
 import type { UserDoc } from "@/lib/types/db"
-import { cryptoId, store } from "@/lib/store/store"
+import { cryptoId } from "@/lib/store/store"
 import { grantCredits } from "@/lib/billing/credit-service"
 import { getRewardSettings } from "@/lib/billing/runtime-config"
+import { logger } from "@/lib/logging/logger"
 
 async function getStartingCredits(): Promise<number> {
   const { welcomeBonus } = await getRewardSettings()
   return welcomeBonus
+}
+
+/**
+ * Every new account joins the Atai blog/newsletter list, and existing accounts
+ * join on their next sign-in. This is best-effort: a newsletter write must
+ * never fail registration or sign-in. An explicit unsubscribe is never
+ * overridden, and the link in every newsletter remains the way out.
+ */
+async function ensureNewsletterSubscription(userId: string, email: string, source: string): Promise<void> {
+  try {
+    const { ensureNewsletterSubscription: ensure } = await import("@/lib/blog/store")
+    await ensure(email, source)
+  } catch (error) {
+    logger.error("auth.users", "newsletter subscription failed", { userId, source, error })
+  }
+}
+
+async function subscribeNewUserToNewsletter(userId: string, email: string): Promise<void> {
+  await ensureNewsletterSubscription(userId, email, "account_signup")
 }
 
 export interface PublicUser {
@@ -117,6 +137,7 @@ export async function createPasswordUser(params: {
     updatedAt: now,
   }
   await col.insertOne(doc)
+  await subscribeNewUserToNewsletter(doc.id, doc.email)
   return doc
 }
 
@@ -147,6 +168,7 @@ export async function createGoogleUser(params: {
     updatedAt: now,
   }
   await col.insertOne(doc)
+  await subscribeNewUserToNewsletter(userId, doc.email)
 
   // Grant welcome credits via credit-service
   await grantCredits({
@@ -264,7 +286,11 @@ export async function setPasswordHash(
 
 export async function touchLastLogin(userId: string): Promise<void> {
   const col = await usersCol()
+  const user = await col.findOne({ id: userId, deletedAt: { $exists: false } })
   await col.updateOne({ id: userId }, { $set: { lastLoginAt: Date.now() } })
+  // Existing accounts join the list on their next sign-in, but an explicit
+  // unsubscribe is never overridden.
+  if (user?.email) await ensureNewsletterSubscription(user.id, user.email, "account_signin")
 }
 
 export async function setUserImage(userId: string, imageUrl: string, imageFileId: string): Promise<void> {
@@ -350,6 +376,7 @@ export async function createGitHubUser(params: {
     updatedAt: now,
   }
   await col.insertOne(doc)
+  await subscribeNewUserToNewsletter(userId, doc.email)
   await grantCredits({
     userId,
     creditType: "permanent",

@@ -50,11 +50,13 @@ import {
   listRedirects,
   listRevisions,
   publicArticles,
+  ensureNewsletterSubscription,
   recordArticleView,
   resolvePublicSlug,
   restoreRevision,
   setArticleStatus,
   subscribeNewsletter,
+  unsubscribeNewsletter,
   updateArticle,
   upsertCategory,
   upsertRedirect,
@@ -389,6 +391,18 @@ describe("engagement", () => {
 
     expect(first.alreadySubscribed).toBe(false)
     expect(second.alreadySubscribed).toBe(true)
+  })
+
+  it("auto-subscribes once and never overrides an unsubscribe", async () => {
+    const first = await ensureNewsletterSubscription("Reader@Example.com", "account_signup")
+    const second = await ensureNewsletterSubscription("reader@example.com", "account_signin")
+    expect(first.alreadySubscribed).toBe(false)
+    expect(second.alreadySubscribed).toBe(true)
+
+    await unsubscribeNewsletter("reader@example.com")
+    await ensureNewsletterSubscription("reader@example.com", "account_signin")
+    const row = await mongo.collection("blog_newsletter").findOne({ email: "reader@example.com" })
+    expect(row?.unsubscribedAt).toBeTruthy()
   })
 })
 

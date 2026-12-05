@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import { getCurrentUser } from "@/lib/auth/session"
 import { ReferralDashboard } from "@/components/referral-dashboard"
-import { AppHeader } from "@/components/app-header"
+import { DashboardShell } from "@/components/dashboard/dashboard-shell"
 
 export const metadata: Metadata = {
   title: "Refer & Earn — Atai",
@@ -16,9 +16,8 @@ export default async function ReferralsPage() {
   if (!user.emailVerified) redirect("/verify-email-required?next=%2Freferrals")
 
   return (
-    <main className="min-h-svh bg-background text-foreground">
-      <AppHeader />
+    <DashboardShell title="Referrals">
       <ReferralDashboard />
-    </main>
+    </DashboardShell>
   )
 }

@@ -21,6 +21,7 @@ import {
   PanelLeftClose,
   Search,
   Settings,
+  Share2,
   Sparkles,
   Wallet,
   X,
@@ -51,6 +52,7 @@ const NAV = [
   { href: "/analytics", label: "Analytics", icon: BarChart3, tour: "nav-analytics", requires: "business" },
   { href: "/notifications", label: "Notifications", icon: Bell, tour: "nav-notifications" },
   { href: "/contributions", label: "Contributions", icon: Gift, tour: "nav-contributions" },
+  { href: "/referrals", label: "Referrals", icon: Share2, tour: "nav-referrals" },
   { href: "/new", label: "New business", icon: Sparkles, tour: "nav-new" },
   { href: "/tours", label: "Guided tours", icon: BookOpen, tour: "nav-tours" },
 ] as const

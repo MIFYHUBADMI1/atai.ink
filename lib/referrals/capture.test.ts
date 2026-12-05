@@ -65,6 +65,7 @@ vi.mock("@/lib/db/collections", () => ({
   ensureIndexes: async () => {},
   referralsCol: async () => h.referrals,
   usersCol: async () => h.users,
+  referralLinksCol: async () => ({ findOne: async () => null }),
   buildRunsCol: async () => ({ aggregate: () => ({ toArray: async () => [] }) }),
 }))
 vi.mock("@/lib/db/mongodb", () => ({ getMongoClient: async () => ({ startSession: () => h.session }) }))

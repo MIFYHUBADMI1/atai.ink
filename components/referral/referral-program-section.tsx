@@ -34,7 +34,7 @@ export function ReferralProgramSection({
     {
       icon: UserPlus,
       title: "Share your link",
-      body: "Each account can create one permanent personal referral link. Share it with founders who want to start or grow a business.",
+      body: "Each account can have up to two referral links. A code can be edited for 30 days after creation; after that it is locked. Share a link with founders who want to start or grow a business.",
     },
     {
       icon: Gift,

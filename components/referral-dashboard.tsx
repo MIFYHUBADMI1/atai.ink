@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import useSWR from "swr"
-import { Check, Clock, Copy, Gift, Loader2, Lock, Rocket, Shield, Users } from "lucide-react"
+import { Check, Clock, Copy, Gift, Loader2, Lock, Pencil, Rocket, Shield, Trash2, Users } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -18,13 +18,25 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { jsonFetcher, postJson, useSession } from "@/lib/client/api"
+import { deleteJson, jsonFetcher, patchJson, postJson, useSession } from "@/lib/client/api"
 import { toast } from "sonner"
 import type { PublicRewards } from "@/lib/billing/public-config-types"
 
+interface ReferralLinkInfo {
+  id: string
+  code: string
+  link: string
+  createdAt: number
+  updatedAt: number
+  canEdit: boolean
+  locked: boolean
+  editableUntil: number
+  legacy: boolean
+}
+
 interface ReferralInfo {
-  referralCode: string | null
-  referralLink: string | null
+  links: ReferralLinkInfo[]
+  limit: number
   stats: {
     totalReferrals: number
     successfulReferrals: number
@@ -68,34 +80,42 @@ function formatDate(ts: number): string {
 export function ReferralDashboard() {
   const { data, error, isLoading, mutate } = useSWR<ReferralInfo>("/api/referrals", jsonFetcher)
   const { session } = useSession()
-  const [copied, setCopied] = useState(false)
-  const [dialogOpen, setDialogOpen] = useState(false)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
   const [codeInput, setCodeInput] = useState("")
   const [emailInput, setEmailInput] = useState("")
   const [confirmed, setConfirmed] = useState(false)
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+  const [editingLink, setEditingLink] = useState<ReferralLinkInfo | null>(null)
+  const [editCode, setEditCode] = useState("")
+  const [savingEdit, setSavingEdit] = useState(false)
+  const [editError, setEditError] = useState<string | null>(null)
+  const [deletingLink, setDeletingLink] = useState<ReferralLinkInfo | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const accountEmail = session?.user.email ?? ""
   const emailMatches =
     accountEmail.length > 0 && emailInput.trim().toLowerCase() === accountEmail.toLowerCase()
-  const canCreate = !creating && emailMatches && confirmed
+  const linkCount = data?.links.length ?? 0
+  const limit = data?.limit ?? 2
+  const canCreate = !creating && linkCount < limit && emailMatches && confirmed
 
-  async function copyLink() {
-    if (!data?.referralLink) return
+  async function copyLink(link: ReferralLinkInfo) {
     try {
-      await navigator.clipboard.writeText(data.referralLink)
-      setCopied(true)
+      await navigator.clipboard.writeText(link.link)
+      setCopiedId(link.id)
       toast.success("Referral link copied!")
-      setTimeout(() => setCopied(false), 2000)
+      setTimeout(() => setCopiedId((current) => (current === link.id ? null : current)), 2000)
     } catch {
       toast.error("Failed to copy link")
     }
   }
 
-  function handleDialogChange(open: boolean) {
+  function handleCreateChange(open: boolean) {
     if (creating) return
-    setDialogOpen(open)
+    setCreateOpen(open)
     if (open) {
       setCodeInput("")
       setEmailInput("")
@@ -109,18 +129,61 @@ export function ReferralDashboard() {
     setCreating(true)
     setCreateError(null)
     try {
-      const res = await postJson<{ referralCode: string; referralLink: string }>("/api/referrals", {
+      const res = await postJson<{ link: ReferralLinkInfo }>("/api/referrals", {
         email: emailInput.trim(),
         confirm: true,
         ...(codeInput.trim() ? { code: codeInput.trim() } : {}),
       })
       await mutate()
-      setDialogOpen(false)
-      toast.success(`Your referral link is ready: ${res.referralCode}`)
+      setCreateOpen(false)
+      toast.success(`Referral link created: ${res.link.code}`)
     } catch (e) {
       setCreateError(e instanceof Error ? e.message : "Couldn't create your referral link")
     } finally {
       setCreating(false)
+    }
+  }
+
+  function openEdit(link: ReferralLinkInfo) {
+    setEditingLink(link)
+    setEditCode(link.code)
+    setEditError(null)
+  }
+
+  async function saveEdit() {
+    if (!editingLink || savingEdit || !editCode.trim()) return
+    setSavingEdit(true)
+    setEditError(null)
+    try {
+      await patchJson<{ link: ReferralLinkInfo }>(`/api/referrals/${editingLink.id}`, { code: editCode.trim() })
+      await mutate()
+      setEditingLink(null)
+      toast.success("Referral code updated")
+    } catch (e) {
+      setEditError(e instanceof Error ? e.message : "Couldn't update the referral code")
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
+  function openDelete(link: ReferralLinkInfo) {
+    setDeletingLink(link)
+    setDeleteError(null)
+  }
+
+  async function confirmDelete() {
+    if (!deletingLink || deleting) return
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await deleteJson(`/api/referrals/${deletingLink.id}`)
+      await mutate()
+      setDeletingLink(null)
+      toast.success("Referral link deleted")
+    } catch (e) {
+      setDeleteError(e instanceof Error ? e.message : "Couldn't delete the referral link")
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -160,47 +223,97 @@ export function ReferralDashboard() {
         </p>
       </div>
 
-      {/* Referral Link */}
+      {/* Referral Links */}
       <Card>
         <CardContent className="py-6">
-          {data.referralCode && data.referralLink ? (
-            <>
-              <p className="mb-3 text-sm font-medium text-muted-foreground">Your Referral Link</p>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <div className="min-w-0 flex-1 truncate rounded-lg border border-border bg-muted/50 px-4 py-3 font-mono text-sm">
-                  {data.referralLink}
-                </div>
-                <Button onClick={() => void copyLink()} className="shrink-0" aria-label="Copy referral link">
-                  {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-                  {copied ? "Copied!" : "Copy Link"}
-                </Button>
-              </div>
-              <p className="mt-2 font-mono text-xs text-muted-foreground">
-                Your code: <span className="text-foreground">{data.referralCode}</span>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Your Referral Links</p>
+              <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                {linkCount} of {limit} used. Each account can have up to two links. A code can be edited for 30
+                days after creation; after that it is locked, but you can delete the link and create another.
               </p>
-              <div className="mt-4 flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-3 text-xs leading-5 text-muted-foreground">
-                <Lock className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-                <p>
-                  This is the only referral link for this account, and it is permanent. Every registration through
-                  it is attributed to you. Need to change it?{" "}
-                  <a href="mailto:support@atai.ink" className="font-medium text-primary hover:underline">
-                    Contact support@atai.ink
-                  </a>
-                  .
-                </p>
-              </div>
-            </>
-          ) : (
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <p className="text-sm font-medium">Your Referral Link</p>
-                <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                  You haven&apos;t created your referral link yet. Each account can create one link, once.
-                </p>
-              </div>
-              <Button onClick={() => setDialogOpen(true)} className="shrink-0">
+            </div>
+            {linkCount < limit ? (
+              <Button onClick={() => setCreateOpen(true)} className="shrink-0">
                 Create referral link
               </Button>
+            ) : (
+              <p className="shrink-0 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                Both links are in use. Delete one to create another.
+              </p>
+            )}
+          </div>
+
+          {linkCount === 0 ? (
+            <div className="mt-5 rounded-xl border border-dashed border-border p-6 text-center">
+              <p className="text-sm font-medium">No referral links yet</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Create one to start sharing. You can add a second later.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-5 space-y-3">
+              {data.links.map((link) => (
+                <div key={link.id} className="rounded-xl border border-border bg-background p-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate rounded-lg border border-border bg-muted/50 px-3 py-2 font-mono text-sm">
+                        {link.link}
+                      </div>
+                      <p className="mt-2 font-mono text-[11px] text-muted-foreground">
+                        Code {link.code} · Created {formatDate(link.createdAt)}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void copyLink(link)}
+                        aria-label={`Copy referral link ${link.code}`}
+                      >
+                        {copiedId === link.id ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                        {copiedId === link.id ? "Copied" : "Copy"}
+                      </Button>
+                      {link.canEdit ? (
+                        <Button variant="outline" size="sm" onClick={() => openEdit(link)}>
+                          <Pencil className="size-3.5" />
+                          Edit
+                        </Button>
+                      ) : null}
+                      <Button variant="outline" size="sm" onClick={() => openDelete(link)}>
+                        <Trash2 className="size-3.5" />
+                        Delete
+                      </Button>
+                    </div>
+                  </div>
+                  <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-muted-foreground">
+                    {link.locked ? (
+                      <>
+                        <Lock className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />
+                        <span>
+                          Code locked after 30 days. Delete this link and create a new one if you need a different
+                          code.
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Clock className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />
+                        <span>
+                          Editable until {formatDate(link.editableUntil)}. After that the code is locked; deleting
+                          the link still frees the slot.
+                        </span>
+                      </>
+                    )}
+                  </p>
+                  {link.legacy ? (
+                    <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs leading-5 text-amber-700 dark:text-amber-300">
+                      This link came from the old automatic setup. Delete it if you want to create your own link
+                      in its slot.
+                    </p>
+                  ) : null}
+                </div>
+              ))}
             </div>
           )}
         </CardContent>
@@ -401,9 +514,9 @@ export function ReferralDashboard() {
           <Users className="size-10 text-muted-foreground mx-auto mb-3" />
           <p className="text-lg font-medium">No referrals yet</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            {data.referralCode
-              ? "Share your referral link to start earning credits."
-              : "Create your referral link above to start earning credits."}
+            {data.links.length > 0
+              ? "Share a referral link to start earning credits."
+              : "Create a referral link above to start earning credits."}
           </p>
         </div>
       )}
@@ -423,21 +536,18 @@ export function ReferralDashboard() {
         </div>
       </div>
 
-      <AlertDialog open={dialogOpen} onOpenChange={handleDialogChange}>
+      <AlertDialog open={createOpen} onOpenChange={handleCreateChange}>
         <AlertDialogContent className="max-h-[min(90vh,44rem)] overflow-y-auto">
           <AlertDialogHeader>
-            <AlertDialogTitle>Create your one referral link</AlertDialogTitle>
+            <AlertDialogTitle>Create a referral link</AlertDialogTitle>
             <AlertDialogDescription className="block space-y-2">
               <span className="block">
-                Each Atai account can create one referral link, once. This link is permanent for this account, and
-                anyone who registers through it is attributed to you.
+                Each Atai account can have up to two referral links. You can edit a link&apos;s code for 30 days
+                after creating it. After that the code is locked, but you can delete the link and create another.
               </span>
               <span className="block">
-                If you need to change it later, contact{" "}
-                <a href="mailto:support@atai.ink" className="font-medium text-foreground underline underline-offset-2">
-                  support@atai.ink
-                </a>
-                . You will not be able to create another link from this page.
+                Anyone who registers through this link is attributed to you. You have used {linkCount} of {limit}{" "}
+                links.
               </span>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -493,8 +603,8 @@ export function ReferralDashboard() {
                 className="mt-0.5"
               />
               <span>
-                I understand I can create only one referral link for this account, and I cannot change it without
-                contacting support.
+                I understand I can have up to two referral links, and a code can only be edited for 30 days after
+                the link is created.
               </span>
             </label>
 
@@ -510,6 +620,89 @@ export function ReferralDashboard() {
             <Button onClick={() => void createReferralLink()} disabled={!canCreate}>
               {creating ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
               {creating ? "Creating…" : "Create referral link"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={Boolean(editingLink)}
+        onOpenChange={(open) => {
+          if (!open && !savingEdit) setEditingLink(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Edit referral code</AlertDialogTitle>
+            <AlertDialogDescription>
+              {editingLink
+                ? `You can change this code until ${formatDate(editingLink.editableUntil)}. After that it is locked. The old link stops working when you save.`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <div className="space-y-2">
+            <Label htmlFor="edit-referral-code">Referral code</Label>
+            <Input
+              id="edit-referral-code"
+              value={editCode}
+              onChange={(event) => setEditCode(event.target.value)}
+              placeholder="ATAI-YOUR-NAME"
+              maxLength={40}
+              autoComplete="off"
+              disabled={savingEdit}
+              className="font-mono"
+            />
+            <p className="text-xs leading-5 text-muted-foreground">
+              Codes start with <span className="font-mono text-foreground">ATAI-</span> and use 3–30 letters,
+              numbers, or dashes after it.
+            </p>
+            {editError ? (
+              <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+                {editError}
+              </p>
+            ) : null}
+          </div>
+
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={savingEdit}>Cancel</AlertDialogCancel>
+            <Button onClick={() => void saveEdit()} disabled={savingEdit || !editCode.trim()}>
+              {savingEdit ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
+              {savingEdit ? "Saving…" : "Save code"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={Boolean(deletingLink)}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeletingLink(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this referral link?</AlertDialogTitle>
+            <AlertDialogDescription className="block space-y-2">
+              <span className="block">
+                {deletingLink ? deletingLink.link : ""} will stop working. Anyone using it will no longer be
+                attributed to you, and the slot is freed so you can create another link.
+              </span>
+              <span className="block">Referrals already recorded stay in your history. This cannot be undone.</span>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          {deleteError ? (
+            <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+              {deleteError}
+            </p>
+          ) : null}
+
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <Button variant="destructive" onClick={() => void confirmDelete()} disabled={deleting}>
+              {deleting ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
+              {deleting ? "Deleting…" : "Delete link"}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

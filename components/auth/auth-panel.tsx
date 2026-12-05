@@ -362,6 +362,9 @@ export function AuthPanel({
           <button type="submit" className={cn(buttonVariants({ size: "lg" }), "h-11 w-full")} disabled={submitting}>
             {submitting ? "Creating account..." : "Create account"}
           </button>
+          <p className="text-center text-xs leading-5 text-muted-foreground">
+            New accounts join the Atai blog and newsletter. You can unsubscribe at any time.
+          </p>
           <AuthSwitch
             prompt="Already have an account?"
             action="Sign in"

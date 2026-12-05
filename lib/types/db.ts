@@ -196,6 +196,24 @@ export type ReferralStatus =
   | "milestone_reached"
   | "blocked"
 
+/**
+ * One of an account's referral links. An account may hold at most two active
+ * links (slots 1 and 2); deleting a link frees its slot. `deletedAt: null` is
+ * the active marker used by the partial unique indexes.
+ */
+export interface ReferralLinkDoc {
+  _id?: ObjectId
+  id: string
+  userId: string
+  code: string
+  slot: 1 | 2
+  /** True when this row was migrated from the old automatic user.referralCode. */
+  legacy?: boolean
+  createdAt: number
+  updatedAt: number
+  deletedAt: number | null
+}
+
 export interface ReferralDoc {
   _id: ObjectId
   id: string

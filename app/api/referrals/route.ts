@@ -1,28 +1,31 @@
 import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import { requireUser } from "@/lib/auth/session"
 import {
-  createReferralCodeOnce,
-  getReferralCode,
-  getReferralsByReferrer,
-  getReferralStats,
+  createReferralLink,
+  listReferralLinks,
   normalizeCustomReferralCode,
-  ReferralCodeLockedError,
-} from "@/lib/referrals/referrals"
+  REFERRAL_LINK_LIMIT,
+  ReferralCodeTakenError,
+  ReferralLinkLimitError,
+  toReferralLinkView,
+} from "@/lib/referrals/links"
+import { getReferralsByReferrer, getReferralStats } from "@/lib/referrals/referrals"
 import { getPublicBaseUrl } from "@/lib/env"
 import { getRewardSettings } from "@/lib/billing/runtime-config"
 
 /**
  * GET /api/referrals
- * Returns the current user's referral code, link, stats, and referral list.
- * The code is not created here: an account gets one only through the explicit
+ * Returns the account's up to two referral links, stats, and referral list.
+ * Codes are not created here: an account creates one through the explicit
  * confirmation flow below.
  */
 export async function GET() {
   try {
     const user = await requireUser()
 
-    const [referralCode, rewards] = await Promise.all([getReferralCode(user.id), getRewardSettings()])
-    const referralLink = referralCode ? `${getPublicBaseUrl()}/register?ref=${referralCode}` : null
+    const [links, rewards] = await Promise.all([listReferralLinks(user.id), getRewardSettings()])
+    const base = getPublicBaseUrl()
+    const referralLinks = links.map((link) => ({ ...link, link: `${base}/register?ref=${link.code}` }))
     const stats = await getReferralStats(user.id)
 
     // Get referrals with limited info (privacy-safe)
@@ -37,8 +40,11 @@ export async function GET() {
     }))
 
     return ok({
-      referralCode,
-      referralLink,
+      links: referralLinks,
+      limit: REFERRAL_LINK_LIMIT,
+      // Kept for older clients: the first active link.
+      referralCode: referralLinks[0]?.code ?? null,
+      referralLink: referralLinks[0]?.link ?? null,
       stats,
       referrals: referralList,
       rewards,
@@ -49,17 +55,15 @@ export async function GET() {
 }
 
 /**
- * POST /api/referrals (and the deprecated PATCH alias)
- * Create the caller's one permanent referral code. The body must carry the
- * account email and `confirm: true`; the code is optional. A second attempt is
- * refused with 409 rather than replacing the first code.
+ * POST /api/referrals (and the compatibility PATCH alias)
+ * Create one of the account's two referral links. The body must carry the
+ * account email and `confirm: true`; the code is optional.
  */
 async function createReferral(req: Request) {
   try {
     const user = await requireUser()
     const body = (await req.json().catch(() => ({}))) as {
       code?: unknown
-      auto?: unknown
       email?: unknown
       confirm?: unknown
     }
@@ -67,7 +71,7 @@ async function createReferral(req: Request) {
     if (body.confirm !== true) {
       return fail(
         "VALIDATION",
-        "Confirm that you understand this is the only referral link you can create for this account.",
+        "Confirm that you understand the two-link limit and the 30-day edit window.",
         422,
       )
     }
@@ -93,11 +97,15 @@ async function createReferral(req: Request) {
     }
 
     try {
-      const code = await createReferralCodeOnce(user.id, customCode)
-      return ok({ referralCode: code, referralLink: `${getPublicBaseUrl()}/register?ref=${code}` })
+      const link = await createReferralLink(user.id, customCode)
+      const view = { ...toReferralLinkView(link), link: `${getPublicBaseUrl()}/register?ref=${link.code}` }
+      return ok({ link: view })
     } catch (e) {
-      if (e instanceof ReferralCodeLockedError) {
-        return fail("REFERRAL_CODE_LOCKED", e.message, 409)
+      if (e instanceof ReferralLinkLimitError) {
+        return fail("REFERRAL_LINK_LIMIT", e.message, 409)
+      }
+      if (e instanceof ReferralCodeTakenError) {
+        return fail("REFERRAL_CODE_TAKEN", e.message, 422)
       }
       return fail("VALIDATION", e instanceof Error ? e.message : "That referral code is not available.", 422)
     }
@@ -110,7 +118,7 @@ export async function POST(req: Request) {
   return createReferral(req)
 }
 
-/** Kept as a compatibility alias; it never updates an existing code. */
+/** Kept as a compatibility alias; it creates a link, never updates one. */
 export async function PATCH(req: Request) {
   return createReferral(req)
 }
