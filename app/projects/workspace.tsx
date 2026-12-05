@@ -635,7 +635,7 @@ export function ProjectsWorkspace({
       {/* ── Business navigation ── */}
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         {/* Tabs */}
-        <div className="flex gap-1 rounded-xl border border-border bg-card p-1">
+        <div data-atai-tour="projects-tabs" className="flex gap-1 rounded-xl border border-border bg-card p-1">
           {BUSINESS_TABS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}

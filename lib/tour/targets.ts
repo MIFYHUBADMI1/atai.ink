@@ -69,6 +69,7 @@ export const TOUR_TARGETS = {
   "projects-needs-attention": { label: "Needs attention", shell: "workspace", risk: "none" },
   "projects-total-visits": { label: "Total visits", shell: "workspace", risk: "none" },
   "projects-page-views": { label: "Page views", shell: "workspace", risk: "none" },
+  "projects-tabs": { label: "Portfolio tabs", shell: "workspace", risk: "none" },
   "projects-list": { label: "Your businesses", shell: "workspace", risk: "none" },
   "projects-empty": { label: "Start your first business", shell: "workspace", risk: "none" },
 

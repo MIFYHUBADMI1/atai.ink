@@ -139,6 +139,7 @@ describe("the portfolio page tour explains every summary card", () => {
       "projects-needs-attention",
       "projects-total-visits",
       "projects-page-views",
+      "projects-tabs",
     ]) {
       expect(targets, `${id} is missing from page-projects`).toContain(id)
     }

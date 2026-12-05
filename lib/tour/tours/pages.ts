@@ -95,6 +95,15 @@ export const PAGE_TOURS: TourDefinition[] = [
         target: "projects-page-views",
       },
       {
+        id: "tabs",
+        kind: "info",
+        title: "Filter the portfolio without losing it",
+        text: "These tabs answer different questions: All shows everything, In progress is work Atai is still planning or building, Live is what customers can reach, Needs attention is the same work queue as the card above, and Archived is what you have put away. The number on a tab is a live count, so a tab with no badge is genuinely empty. Search and sort narrow the same list; the grid and list buttons only change how the cards are drawn.",
+        why: "The summary tells you the shape of the portfolio; the tabs let you act on one slice of it without scrolling through everything.",
+        target: "projects-tabs",
+        instruction: "Switch to Needs attention and back — the tab count and the card above are the same number.",
+      },
+      {
         id: "list",
         kind: "info",
         title: "The list behind the numbers",
