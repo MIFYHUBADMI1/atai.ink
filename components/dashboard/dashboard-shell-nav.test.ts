@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { shellNavigation } from "./dashboard-shell"
+import { navItemLocked, shellNavigation } from "./dashboard-shell"
 
 describe("shellNavigation", () => {
   it("calls the portfolio link All businesses", () => {
@@ -18,5 +18,15 @@ describe("shellNavigation", () => {
     const hrefs = shellNavigation().map((item) => item.href)
     expect(hrefs).not.toContain("/business")
     expect(new Set(hrefs).size).toBe(hrefs.length)
+  })
+
+  it("does not show a lock before the project list has answered", () => {
+    expect(navItemLocked("business", { built: false, business: true, known: false })).toBe(false)
+    expect(navItemLocked("business", { built: false, business: true, known: true })).toBe(true)
+  })
+
+  it("unlocks analytics as soon as a real business is known", () => {
+    expect(navItemLocked("business", { built: false, business: false, known: true })).toBe(false)
+    expect(navItemLocked("business", { built: false, business: false, known: false })).toBe(false)
   })
 })

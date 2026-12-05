@@ -335,7 +335,10 @@ export const useClientStore = create<ClientStore>((set, get) => ({
   fetchProjects: async () => {
     if (get().projectsLoading) return
     if (!get().session) {
-      set({ projectsLoading: false, projectsFetchedAt: Date.now() })
+      // A missing session means "not asked yet", not "no projects". Marking the
+      // list fetched here used to leave the sidebar locked forever on a cold
+      // load that raced the session request.
+      set({ projectsLoading: false })
       return
     }
     const generation = ++projectsFetchGeneration

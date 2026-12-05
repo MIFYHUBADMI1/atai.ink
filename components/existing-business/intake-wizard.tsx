@@ -22,7 +22,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
-import { jsonFetcher, postJson } from "@/lib/client/api"
+import { jsonFetcher, postJson, useProjects } from "@/lib/client/api"
 import { formatNumber } from "@/lib/client/format"
 import { INTAKE_SOURCE_ERROR, parseIntakeWebsite } from "@/lib/existing-business/source-rule"
 import { BUSINESS_ALREADY_CONNECTED_MESSAGE, BUSINESS_CLAIM_SUPPORT_HREF } from "@/lib/domain/claim-copy"
@@ -83,6 +83,7 @@ function FieldLabel({
 
 export function ExistingBusinessWizard({ objectives }: { objectives: WizardObjective[] }) {
   const router = useRouter()
+  const { refresh: refreshProjects } = useProjects()
   const [step, setStep] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -224,6 +225,9 @@ export function ExistingBusinessWizard({ objectives }: { objectives: WizardObjec
         },
       })
       trackConnectSubmitted({ surface: "wizard" })
+      // The dashboard sidebar reads the cached project list; clear it now so
+      // the new business is not shown as locked while the refresh runs.
+      void refreshProjects().catch(() => undefined)
       void recordOnboardingActivation({
         businessDescription: description.trim() || displayName.trim() || reviewName,
         path: "connect",

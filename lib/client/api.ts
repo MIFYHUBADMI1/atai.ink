@@ -352,6 +352,7 @@ export function useAccountTheme() {
 // Invalidate explicitly after project create/delete/rename.
 
 export function useProjects() {
+  const session = useClientStore((s) => s.session)
   const projects = useClientStore((s) => s.projects)
   const projectsLoading = useClientStore((s) => s.projectsLoading)
   const projectsError = useClientStore((s) => s.projectsError)
@@ -360,10 +361,11 @@ export function useProjects() {
   const projectsFetchedAt = useClientStore((s) => s.projectsFetchedAt)
 
   useEffect(() => {
-    if (projects.length === 0 && !projectsLoading && !projectsFetchedAt) {
+    if (!session || projectsError) return
+    if (!projectsLoading && !projectsFetchedAt) {
       void fetchProjects()
     }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [session, projectsLoading, projectsError, projectsFetchedAt, fetchProjects])
 
   return {
     projects,

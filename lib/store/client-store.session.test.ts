@@ -75,6 +75,17 @@ describe("client store session isolation", () => {
     expect(useClientStore.getState().session).toBeNull()
   })
 
+  it("does not mark projects as fetched before the session is known", async () => {
+    useClientStore.setState({ session: null, projects: [], projectsFetchedAt: null, projectsLoading: false })
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+
+    await useClientStore.getState().fetchProjects()
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(useClientStore.getState().projectsFetchedAt).toBeNull()
+  })
+
   it("ignores a projects response that lands after logout", async () => {
     useClientStore.setState({ session: session("account_a") })
     let resolve!: (response: Response) => void

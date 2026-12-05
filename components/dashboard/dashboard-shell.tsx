@@ -66,6 +66,23 @@ export function shellNavigation(): ShellNavItem[] {
   return [...NAV]
 }
 
+export interface SidebarLockState {
+  built: boolean
+  business: boolean
+  /** False until the project list has answered; an unknown list is not empty. */
+  known?: boolean
+}
+
+export function navItemLocked(
+  requires: "built" | "business" | undefined,
+  locked: SidebarLockState,
+): boolean {
+  if (locked.known === false) return false
+  if (requires === "built") return locked.built
+  if (requires === "business") return locked.business
+  return false
+}
+
 const DISCOVER_NAV = [
   { href: "/explore", label: "Explore", icon: Compass, tour: "nav-explore" },
   { href: "/feature-requests", label: "Feature requests", icon: Lightbulb, tour: "nav-feature-requests" },
@@ -81,7 +98,7 @@ export function DashboardShell({
   projectId?: string
 }) {
   const pathname = usePathname()
-  const { projects } = useProjects()
+  const { projects, hasLoaded: projectsLoaded, error: projectsError } = useProjects()
   const resolvedProjectId = projectId ?? pathname.match(/^\/project\/([^/]+)/)?.[1]
   const [collapsed, setCollapsed] = useState(false)
   const [hidden, setHidden] = useState(false)
@@ -94,6 +111,10 @@ export function DashboardShell({
   const hasBuilt = projects.some((p) => projectIsBuilt(p.state))
   // A connected business is a real business even though Atai did not build it.
   const hasRealBusiness = projects.some((p) => projectIsBuilt(p.state) || isConnectedBusiness(p))
+  // A list that has not answered is not an empty list. Locking before the
+  // project list loads made Analytics look closed on a cold dashboard even
+  // though the server-rendered page had data.
+  const accessKnown = projectsLoaded && !projectsError
 
   useEffect(() => {
     setMobileOpen(false)
@@ -140,6 +161,7 @@ export function DashboardShell({
             workspaceName={title}
             hasBuilt={hasBuilt}
             hasRealBusiness={hasRealBusiness}
+            accessKnown={accessKnown}
             nav={nav}
           />
           <div className={cn("flex items-center gap-1 border-t border-border p-2", collapsed && "flex-col")}>
@@ -194,7 +216,7 @@ export function DashboardShell({
                   <X className="size-4" />
                 </button>
               </div>
-              <SidebarBody collapsed={false} pathname={pathname} active={active} askHref={askHref} projectId={resolvedProjectId} workspaceName={title} hasBuilt={hasBuilt} hasRealBusiness={hasRealBusiness} nav={nav} />
+              <SidebarBody collapsed={false} pathname={pathname} active={active} askHref={askHref} projectId={resolvedProjectId} workspaceName={title} hasBuilt={hasBuilt} hasRealBusiness={hasRealBusiness} accessKnown={accessKnown} nav={nav} />
             </aside>
           </div>
         ) : null}
@@ -277,14 +299,13 @@ function SidebarLink({
   item: Pick<AtaiNavItem, "href" | "label" | "icon" | "match" | "requires" | "tour">
   pathname: string
   collapsed: boolean
-  locked?: { built: boolean; business: boolean }
+  locked?: SidebarLockState
 }) {
   const activeNav = item.match
     ? item.match(pathname)
     : pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href))
   const Icon = item.icon
-  const showLock =
-    item.requires === "built" ? locked.built : item.requires === "business" ? locked.business : false
+  const showLock = navItemLocked(item.requires, locked)
   return (
     <Link
       href={item.href}
@@ -324,6 +345,7 @@ function SidebarBody({
   workspaceName,
   hasBuilt,
   hasRealBusiness,
+  accessKnown,
   nav,
 }: {
   collapsed: boolean
@@ -334,8 +356,10 @@ function SidebarBody({
   workspaceName?: string
   hasBuilt: boolean
   hasRealBusiness: boolean
+  accessKnown: boolean
   nav: readonly ShellNavItem[]
 }) {
+  const locked = { built: !hasBuilt, business: !hasRealBusiness, known: accessKnown }
   if (projectId) {
     const tools = workspaceProjectNav(projectId)
     const intelligence = workspaceIntelligenceNav(projectId)
@@ -353,15 +377,15 @@ function SidebarBody({
         ) : null}
         <nav className="flex flex-col gap-1" aria-label="Workspace">
           <SidebarLink item={{ href: "/dashboard", label: "Dashboard", icon: Home, tour: "nav-dashboard", match: (p) => p === "/dashboard" }} pathname={pathname} collapsed={collapsed} />
-          <SidebarLink item={{ href: "/finances", label: "All business finances", icon: Wallet, match: (p) => p === "/finances", requires: "built" }} pathname={pathname} collapsed={collapsed} locked={{ built: !hasBuilt, business: !hasRealBusiness }} />
-          <SidebarLink item={{ href: "/analytics", label: "All analytics", icon: BarChart3, match: (p) => p === "/analytics", requires: "business" }} pathname={pathname} collapsed={collapsed} locked={{ built: !hasBuilt, business: !hasRealBusiness }} />
+          <SidebarLink item={{ href: "/finances", label: "All business finances", icon: Wallet, match: (p) => p === "/finances", requires: "built" }} pathname={pathname} collapsed={collapsed} locked={locked} />
+          <SidebarLink item={{ href: "/analytics", label: "All analytics", icon: BarChart3, match: (p) => p === "/analytics", requires: "business" }} pathname={pathname} collapsed={collapsed} locked={locked} />
         </nav>
         <nav className="flex flex-col gap-1" aria-label="Project tools">
           {!collapsed ? (
             <p className="px-2 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Project tools</p>
           ) : null}
           {tools.map((item) => (
-            <SidebarLink key={item.href} item={item} pathname={pathname} collapsed={collapsed} locked={{ built: !hasBuilt, business: !hasRealBusiness }} />
+            <SidebarLink key={item.href} item={item} pathname={pathname} collapsed={collapsed} locked={locked} />
           ))}
         </nav>
         <nav className="flex flex-col gap-1" aria-label="Application intelligence">
@@ -369,7 +393,7 @@ function SidebarBody({
             <p className="px-2 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Application intelligence</p>
           ) : null}
           {intelligence.map((item) => (
-            <SidebarLink key={item.href} item={item} pathname={pathname} collapsed={collapsed} locked={{ built: !hasBuilt, business: !hasRealBusiness }} />
+            <SidebarLink key={item.href} item={item} pathname={pathname} collapsed={collapsed} locked={locked} />
           ))}
         </nav>
         <nav className="flex flex-col gap-1" aria-label="Grow your business">
@@ -379,8 +403,7 @@ function SidebarBody({
           {grow.map((item) => {
             const Icon = item.icon
             const activeNav = pathname === item.href || pathname.startsWith(`${item.href}/`)
-            const showLock =
-            item.requires === "built" ? !hasBuilt : item.requires === "business" ? !hasRealBusiness : false
+            const showLock = navItemLocked(item.requires, locked)
             return (
               <Link
                 key={item.href}
@@ -441,7 +464,7 @@ function SidebarBody({
 
       <nav className="flex flex-col gap-1" aria-label="Primary">
         {nav.map((item) => (
-          <SidebarLink key={item.href} item={item} pathname={pathname} collapsed={collapsed} locked={{ built: !hasBuilt, business: !hasRealBusiness }} />
+          <SidebarLink key={item.href} item={item} pathname={pathname} collapsed={collapsed} locked={locked} />
         ))}
       </nav>
 
