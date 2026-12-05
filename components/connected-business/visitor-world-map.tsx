@@ -98,6 +98,7 @@ export function VisitorWorldMap({
   onHover,
   onSelect,
   view = "globe",
+  heightClassName = "h-[300px] sm:h-[360px] lg:h-[420px]",
 }: {
   rows: VisitorCountryRow[]
   activeCode?: string | null
@@ -106,6 +107,8 @@ export function VisitorWorldMap({
   onSelect?: (code: string) => void
   /** "flat" shows every market at once; "globe" is the default draggable sphere. */
   view?: VisitorMapView
+  /** A shorter map for summary surfaces; the full analytics page keeps the default. */
+  heightClassName?: string
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -726,7 +729,7 @@ export function VisitorWorldMap({
 
   return (
     <div className="relative w-full">
-      <div ref={containerRef} className="relative h-[300px] sm:h-[360px] lg:h-[420px]">
+      <div ref={containerRef} className={cn("relative", heightClassName)}>
         <canvas
           ref={canvasRef}
           role="img"
