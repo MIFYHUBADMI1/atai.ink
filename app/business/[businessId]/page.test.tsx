@@ -141,6 +141,26 @@ describe("Business overview page", () => {
     expect(html).not.toContain('data-testid="stepper"')
   })
 
+  it("puts onboarding and coding agents first, then SEO, connection and analytics", async () => {
+    const html = await render()
+
+    // Onboarding and the coding agents share the first row; the remaining
+    // surfaces follow in the order a founder works through them, with the
+    // measured analytics last.
+    expect(html).toContain("grid items-start gap-4 lg:grid-cols-2")
+
+    const order = [
+      ">Onboard your application or business</h2>",
+      ">Coding agents</h2>",
+      ">SEO &amp; conversion</h2>",
+      ">Connection</h2>",
+      ">Analytics</h2>",
+    ]
+    const indices = order.map((marker) => html.indexOf(marker))
+    expect(indices.every((index) => index >= 0)).toBe(true)
+    expect([...indices].sort((a, b) => a - b)).toEqual(indices)
+  })
+
   it("keeps the setup stepper while setup is unfinished", async () => {
     mocks.businessSteps.mockReturnValue({ steps: [{ done: true }, { done: false }, { done: false }], current: 1 })
 

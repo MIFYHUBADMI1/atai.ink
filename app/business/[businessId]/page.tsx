@@ -116,16 +116,22 @@ export default async function BusinessOverviewPage({
       />
 
       {setupComplete ? (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {canReadGrowth ? (
-            <div className="min-w-0 lg:col-span-2">
-              <AnalyticsSummaryCard
-                summary={analyticsSummary}
-                comparison={analyticsComparison}
-                href={`/business/${business.id}/analytics`}
-              />
-            </div>
-          ) : null}
+        <>
+          <div className={cn("grid items-start gap-4", builderEligible ? "lg:grid-cols-2" : undefined)}>
+            <SectionCard
+              icon={Rocket}
+              title="Onboard your application or business"
+              description="A guided path that takes Atai from connected to genuinely useful — analytics, a site audit, your first campaign and more. Your progress is saved as you go."
+              actions={
+                <Link href={`/business/${business.id}/onboarding`} className={buttonVariants({ size: "sm" })}>
+                  Start onboarding
+                </Link>
+              }
+            />
+            {builderEligible ? (
+              <BuilderSummaryCard dashboard={builder} href={`/business/${business.id}/builder`} />
+            ) : null}
+          </div>
 
           {canReadGrowth ? (
             <SeoSummaryCard
@@ -138,35 +144,22 @@ export default async function BusinessOverviewPage({
             />
           ) : null}
 
-          <div className={cn("min-w-0", canReadGrowth ? undefined : "lg:col-span-2")}>
-            <ConnectionSummaryCard
-              connection={view.connection}
-              domainVerified={domainVerified}
-              pagesRead={pagesRead}
-              hasAssessment={hasAssessment}
-              href={`/business/${business.id}/connection`}
+          <ConnectionSummaryCard
+            connection={view.connection}
+            domainVerified={domainVerified}
+            pagesRead={pagesRead}
+            hasAssessment={hasAssessment}
+            href={`/business/${business.id}/connection`}
+          />
+
+          {canReadGrowth ? (
+            <AnalyticsSummaryCard
+              summary={analyticsSummary}
+              comparison={analyticsComparison}
+              href={`/business/${business.id}/analytics`}
             />
-          </div>
-
-          {builderEligible ? (
-            <div className="min-w-0 lg:col-span-2">
-              <BuilderSummaryCard dashboard={builder} href={`/business/${business.id}/builder`} />
-            </div>
           ) : null}
-        </div>
-      ) : null}
-
-      {setupComplete ? (
-        <SectionCard
-          icon={Rocket}
-          title="Onboard your application or business"
-          description="A guided path that takes Atai from connected to genuinely useful — analytics, a site audit, your first campaign and more. Your progress is saved as you go."
-          actions={
-            <Link href={`/business/${business.id}/onboarding`} className={buttonVariants()}>
-              Start onboarding
-            </Link>
-          }
-        />
+        </>
       ) : null}
 
       {setupComplete ? null : (
