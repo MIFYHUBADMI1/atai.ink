@@ -43,6 +43,7 @@ export const TOUR_TARGETS = {
   "nav-business-settings": { label: "Business settings", shell: "workspace", risk: "none" },
   "nav-business-connection": { label: "Business connection", shell: "workspace", risk: "none" },
   "nav-finances": { label: "All business finances", shell: "workspace", risk: "none" },
+  "nav-analytics": { label: "Portfolio analytics", shell: "workspace", risk: "none" },
   "nav-notifications": { label: "Notifications", shell: "workspace", risk: "none" },
   "nav-contributions": { label: "Contributions", shell: "workspace", risk: "none" },
   "nav-new": { label: "New business", shell: "workspace", risk: "none" },

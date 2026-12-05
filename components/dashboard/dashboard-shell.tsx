@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
+  BarChart3,
   Bell,
   BookOpen,
   Building2,
@@ -47,6 +48,7 @@ const NAV = [
   { href: "/cofounder", label: "Co-founder", icon: Sparkles, tour: "nav-cofounder" },
   { href: "/projects", label: "All businesses", icon: Building2, tour: "nav-businesses" },
   { href: "/finances", label: "Finances", icon: Wallet, tour: "nav-finances", requires: "built" },
+  { href: "/analytics", label: "Analytics", icon: BarChart3, tour: "nav-analytics", requires: "business" },
   { href: "/notifications", label: "Notifications", icon: Bell, tour: "nav-notifications" },
   { href: "/contributions", label: "Contributions", icon: Gift, tour: "nav-contributions" },
   { href: "/new", label: "New business", icon: Sparkles, tour: "nav-new" },
@@ -287,7 +289,7 @@ function SidebarLink({
     <Link
       href={item.href}
       data-atai-tour={item.tour}
-      title={showLock ? `${item.label} — unlocks once you have a built application` : item.label}
+      title={showLock ? `${item.label} — ${item.requires === "business" ? "unlocks once you have a business" : "unlocks once you have a built application"}` : item.label}
       className={cn(
         "inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         collapsed && "justify-center px-0",
@@ -352,6 +354,7 @@ function SidebarBody({
         <nav className="flex flex-col gap-1" aria-label="Workspace">
           <SidebarLink item={{ href: "/dashboard", label: "Dashboard", icon: Home, tour: "nav-dashboard", match: (p) => p === "/dashboard" }} pathname={pathname} collapsed={collapsed} />
           <SidebarLink item={{ href: "/finances", label: "All business finances", icon: Wallet, match: (p) => p === "/finances", requires: "built" }} pathname={pathname} collapsed={collapsed} locked={{ built: !hasBuilt, business: !hasRealBusiness }} />
+          <SidebarLink item={{ href: "/analytics", label: "All analytics", icon: BarChart3, match: (p) => p === "/analytics", requires: "business" }} pathname={pathname} collapsed={collapsed} locked={{ built: !hasBuilt, business: !hasRealBusiness }} />
         </nav>
         <nav className="flex flex-col gap-1" aria-label="Project tools">
           {!collapsed ? (
@@ -383,7 +386,7 @@ function SidebarBody({
                 key={item.href}
                 href={item.href}
                 data-atai-tour={item.tour}
-                title={showLock ? `${item.label} — unlocks once you have a built application` : item.label}
+                title={showLock ? `${item.label} — ${item.requires === "business" ? "unlocks once you have a business" : "unlocks once you have a built application"}` : item.label}
                 className={cn(
                   "inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   collapsed && "justify-center px-0",
