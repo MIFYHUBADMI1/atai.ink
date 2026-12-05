@@ -1,11 +1,14 @@
 "use client"
 
-import { useEffect, useRef } from "react"
+import { useEffect } from "react"
 import useSWR from "swr"
 import { useClientStore } from "@/lib/store/client-store"
-import type { Project, ProjectSummary } from "@/lib/types/project"
+import type { Project } from "@/lib/types/project"
 import type { ProjectAccessView } from "@/lib/billing/entitlements/types"
 import type { BusinessStatus } from "@/lib/types/business"
+import type { ProductComparison } from "@/lib/analytics/product/insights"
+import type { PortfolioApplication, PortfolioProjectAnalytics } from "@/lib/analytics/product/portfolio-types"
+import type { ProductSummary } from "@/lib/analytics/product/summary"
 
 export interface SessionUser {
   id: string
@@ -574,6 +577,41 @@ export function usePortfolioOverview(days: PortfolioRange = 30, enabled = true) 
     },
   )
   return { overview: data ?? null, error, isLoading, refresh: mutate }
+}
+
+// ─── usePortfolioAnalytics ───────────────────────────────────────────────────
+//
+// The dashboard summary reuses the same portfolio read as /analytics. It does
+// not ask for a previous window: the dashboard shows the current shape, and
+// the full page owns comparisons. Five minutes is plenty for a traffic
+// summary; a live poll belongs on the analytics page.
+
+export type AnalyticsRange = 7 | 30 | 90
+
+export interface PortfolioAnalyticsSummary {
+  summary: ProductSummary
+  comparison: ProductComparison | null
+  byProject: PortfolioProjectAnalytics[]
+  applications: PortfolioApplication[]
+  truncated: boolean
+  sampled: boolean
+  windowDays: number
+  projectsWithData: number
+}
+
+export function usePortfolioAnalytics(days: AnalyticsRange = 30) {
+  const { data, error, isLoading, isValidating, mutate } = useSWR<PortfolioAnalyticsSummary>(
+    `/api/analytics/portfolio?windowDays=${days}&timeline=1`,
+    jsonFetcher,
+    {
+      refreshInterval: 300_000,
+      dedupingInterval: 60_000,
+      keepPreviousData: true,
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+    },
+  )
+  return { analytics: data ?? null, error, isLoading, isValidating, refresh: mutate }
 }
 
 // ─── Connected business ───────────────────────────────────────────────────────

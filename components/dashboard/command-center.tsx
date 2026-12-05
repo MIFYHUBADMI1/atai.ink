@@ -21,6 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { buttonVariants } from "@/components/ui/button"
 import { CofounderLauncherInline } from "@/components/cofounder/cofounder-launcher"
 import { PortfolioPanel } from "@/components/dashboard/portfolio-panel"
+import { AnalyticsSummaryPanel } from "@/components/dashboard/analytics-summary-panel"
 import { relativeTime } from "@/lib/client/format"
 import {
   useBusinessAccess,
@@ -151,6 +152,8 @@ export function DashboardCommandCenter() {
             <AiTeamCard project={active} />
           </div>
         ) : null}
+
+        {projects.length > 0 ? <AnalyticsSummaryPanel /> : null}
 
         <PortfolioPanel onUsageLoaded={handleUsageLoaded} />
 
