@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+vi.mock("@/lib/billing/entitlements/require", () => ({
+  authorizeBI: vi.fn(async () => null),
+  entitlementDenial: (check: unknown) => check ?? null,
+}))
+
+
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
   listAnalyticsApplications: vi.fn(),

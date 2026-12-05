@@ -220,19 +220,20 @@ Admins can:
 
 ## Subscription Plans (Current Pricing)
 
-Billing provider is **Dodo Payments** (not Stripe). The customer-facing commercial catalog lives in `lib/billing/entitlements/catalog.ts` (`PLAN_PRICING`, `PROVISIONAL_MONTHLY_CREDITS`, `PLAN_BASE`) and is rendered by `lib/billing/entitlements/commercial-plans.ts`. It is the **only** catalog that is displayed or sold — there is no feature flag and no legacy fallback offering. The legacy six-plan rows in `lib/billing/config.ts` (`LEGACY_SUBSCRIPTION_PLANS`) remain solely as renewal-attribution plumbing for pre-existing Dodo subscriptions; they are never shown to a customer and cannot be bought.
+Billing provider is **Dodo Payments** (not Stripe). The single source of plan prices, monthly credit grants, caps and customer-facing copy is `lib/billing/catalog/plans.ts` (`PLAN_DEFINITIONS`, `PLAN_ORDER`). `lib/billing/entitlements/catalog.ts` derives `PLAN_PRICING`, `PROVISIONAL_MONTHLY_CREDITS` and `PLAN_BASE` from it, and `lib/billing/entitlements/commercial-plans.ts` renders the customer-facing projection. It is the **only** catalog that is displayed or sold — there is no feature flag and no legacy fallback offering. The legacy six-plan rows in `lib/billing/config.ts` (`LEGACY_SUBSCRIPTION_PLANS`) remain solely as renewal-attribution plumbing for pre-existing Dodo subscriptions; they are never shown to a customer and cannot be bought.
 
 **Commercial catalog (live):**
 
-| Plan | Monthly | Annual | Monthly Credits\* | Businesses | Production apps | Custom domains |
-|------|---------|--------|------------------|-----------|----------------|----------------|
+| Plan | Monthly | Annual | Monthly Credits | Businesses | Production apps | Custom domains |
+|------|---------|--------|-----------------|-----------|----------------|----------------|
 | Explorer | Free | — | 500 one-time (planning, on verification) | 1 (planning only) | 0 | 0 |
-| Starter | $89.99 | $989.89 | ~150,000 | 1 | 1 | 0 |
-| Growth | $199.99 | $2,199.89 | ~400,000 | up to 4 | up to 4 | 1 |
-| Scale | $499.99 | $5,499.89 | ~1,200,000 | unlimited | unlimited | up to 4 |
-| Enterprise | Custom | Custom | negotiated | unlimited | unlimited | custom |
+| Starter | $20.00 | $220.00 | 24,000 | 1 | 1 | 0 |
+| Premium Starter | $89.99 | $989.89 | 117,000 | 1 | 1 | 0 |
+| Growth | $199.99 | $2,199.89 | 360,000 | up to 4 | up to 4 | 1 |
+| Scale | $499.99 | $5,499.89 | 1,000,000 | unlimited | unlimited | up to 4 |
+| Enterprise | Custom | Custom | Negotiated | unlimited | unlimited | up to 99 |
 
-\* **Provisional** — `PROVISIONAL_MONTHLY_CREDITS` are placeholders pending the Phase 4 contribution-margin ratification; admin-overridable per plan. Do not treat as final.
+The exported name `PROVISIONAL_MONTHLY_CREDITS` is retained for import compatibility; its values are final and derived from `PLAN_DEFINITIONS`.
 
 **Explorer is planning-only:** one business may be planned with the co-founder, but production builds and deploys are refused server-side (`EXPLORER_PLANNING_ONLY`).
 
@@ -250,11 +251,11 @@ Defined in `PERMANENT_CREDIT_PACKS` (`lib/billing/config.ts`):
 
 | Pack | Credits | Price | Per Credit |
 |------|---------|-------|-----------|
-| perm_200k | 200,000 | $59 | $0.000295 |
-| perm_500k *(popular)* | 500,000 | $119 | $0.000238 |
-| perm_1m | 1,000,000 | $219 | $0.000219 |
-| perm_5m | 5,000,000 | $859 | $0.0001718 |
-| perm_15m | 15,000,000 | $2,499 | $0.0001666 |
+| perm_100k | 100,000 | $99 | $0.000990 |
+| perm_250k | 250,000 | $219 | $0.000876 |
+| perm_500k_v2 *(popular)* | 500,000 | $389 | $0.000778 |
+| perm_1m_v2 | 1,000,000 | $699 | $0.000699 |
+| perm_5m_v2 | 5,000,000 | $3,199 | $0.000640 |
 
 Larger packs = better rate. All credits are permanent (never expire).
 

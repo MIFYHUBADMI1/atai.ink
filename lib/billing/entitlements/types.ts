@@ -11,7 +11,7 @@
 
 import type { InfrastructurePlanId } from "@/lib/infrastructure/plans"
 
-export type CommercialPlanId = "explorer" | "starter" | "growth" | "scale" | "enterprise"
+export type CommercialPlanId = "explorer" | "starter" | "premium_starter" | "growth" | "scale" | "enterprise"
 
 export type EntitlementOp =
   | "createProject"

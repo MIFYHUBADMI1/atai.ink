@@ -73,11 +73,11 @@ const ENV = {
   DODO_PRODUCT_BUSINESS: "dodo_legacy_business",
   DODO_PRODUCT_PROFESSIONAL: "dodo_legacy_professional",
   DODO_PRODUCT_ENTERPRISE: "dodo_legacy_enterprise",
-  DODO_PRODUCT_PERM_200K: "dodo_perm_200k",
-  DODO_PRODUCT_PERM_500K: "dodo_perm_500k",
-  DODO_PRODUCT_PERM_1M: "dodo_perm_1m",
-  DODO_PRODUCT_PERM_5M: "dodo_perm_5m",
-  DODO_PRODUCT_PERM_15M: "dodo_perm_15m",
+  DODO_PRODUCT_PERM_100K: "dodo_perm_100k",
+  DODO_PRODUCT_PERM_250K: "dodo_perm_250k",
+  DODO_PRODUCT_PERM_500K_V2: "dodo_perm_500k_v2",
+  DODO_PRODUCT_PERM_1M_V2: "dodo_perm_1m_v2",
+  DODO_PRODUCT_PERM_5M_V2: "dodo_perm_5m_v2",
 } as NodeJS.ProcessEnv
 const ENV_KEYS = [...Object.keys(ENV), "CATALOG_SOURCE", "CATALOG_DB_PUBLIC_READS"]
 
@@ -147,8 +147,8 @@ async function activeStore() {
     version: "CATALOG_ACTIVE_V1",
     status: "active",
     productVersionIds: [...ids].sort(),
-    priceBookVersion: "PRICE_BOOK_V1",
-    entitlementVersion: "ENT_V1",
+    priceBookVersion: "PRICE_BOOK_V2",
+    entitlementVersion: "ENT_V2",
     publisher: "test",
     publishedAt: BASE,
     checksum: "",
@@ -195,7 +195,7 @@ describe("subscription.renewed — active database catalog", () => {
 
     expect(outcome).toEqual({ status: "processed" })
     expect(grantSubscriptionCredits).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: "u1", amount: 400_000, planId: "growth" }),
+      expect.objectContaining({ userId: "u1", amount: 360_000, planId: "growth" }),
     )
   })
 

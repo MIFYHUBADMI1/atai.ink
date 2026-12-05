@@ -1,10 +1,12 @@
 import Link from "next/link"
 import { ShieldCheck } from "lucide-react"
 
+import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { BuilderBreadcrumb } from "@/components/connected-business/builder-sections"
 import { BuilderWorkspace } from "@/components/connected-business/builder-workspace"
 import { EmptyPanel } from "@/components/connected-business/page-ui"
 import { buttonVariants } from "@/components/ui/button"
+import { authorizeSpecialistTeam, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { builderDashboard } from "@/lib/connected-business/builders/service"
 import { businessPageContext } from "@/lib/connected-business/page-context"
 import { requireBusinessAccess } from "@/lib/business/access"
@@ -60,6 +62,17 @@ export default async function BusinessBuilderPage({ params }: { params: Promise<
       />
     )
   }
+  const planDenied = entitlementDenial(await authorizeSpecialistTeam(business.ownerId))
+  if (planDenied) {
+    return (
+      <PlanFeatureGate
+        title="Coding agents are not included on this plan"
+        description={planDenied.message}
+        requiredPlan="Premium Starter"
+      />
+    )
+  }
+
   const dashboard = await builderDashboard({
     businessId: business.id,
     actor: userActor(user.id),

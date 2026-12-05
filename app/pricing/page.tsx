@@ -14,6 +14,7 @@ import {
   type SubscriptionPlan,
 } from "@/lib/billing/config"
 import { resolvePublicCommercialCatalog } from "@/lib/billing/catalog/published-resolver"
+import { PLAN_BASE } from "@/lib/billing/entitlements/catalog"
 import { getPublicBillingConfig } from "@/lib/billing/public-config"
 import { PricingPlanGrid } from "@/components/billing/pricing-plan-grid"
 import { CheckoutButton } from "@/components/billing/checkout-button"
@@ -28,8 +29,19 @@ import { AuthTrigger } from "@/components/auth/auth-trigger"
  * top-up prices are fixed in config; only the framing lives here.
  */
 
+const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+
+function businessCount(max: number | "unlimited"): string {
+  if (max === "unlimited") return "Unlimited businesses"
+  if (max === 1) return "One business"
+  return `Up to ${NUMBER_WORDS[max] ?? max} businesses`
+}
+
 /** Per plan: what a founder can actually do with it this month. */
 function planGuidanceFor(welcomeBonus: number): Record<string, { bestFor: string; outcomes: string[] }> {
+  const starterBusinesses = businessCount(PLAN_BASE.starter.businesses).toLowerCase()
+  const growthBusinesses = businessCount(PLAN_BASE.growth.businesses).toLowerCase()
+  const scaleBusinesses = businessCount(PLAN_BASE.scale.businesses)
   return {
   explorer: {
     bestFor: "Map it out first",
@@ -42,15 +54,23 @@ function planGuidanceFor(welcomeBonus: number): Record<string, { bestFor: string
   starter: {
     bestFor: "Your first live business",
     outcomes: [
-      "Launch one business and take real customers",
+      `Launch ${starterBusinesses} and take real customers`,
       "A production app on your Atai subdomain, with sign-in and records",
-      "SEO and content marketing so people can find you",
+      "Basic hosting and standard support",
+    ],
+  },
+  premium_starter: {
+    bestFor: "Launch with the full toolkit",
+    outcomes: [
+      "Everything in Starter, with a bigger monthly credit grant",
+      "Specialist teams and SEO & content marketing",
+      "Business intelligence basics and 1 GB hosting",
     ],
   },
   growth: {
     bestFor: "Running several businesses",
     outcomes: [
-      "Launch up to four businesses in the same month",
+      `Launch ${growthBusinesses} in the same month`,
       "Your own domain, ads, and competition monitoring",
       "Direct support when you need a person",
     ],
@@ -58,7 +78,7 @@ function planGuidanceFor(welcomeBonus: number): Record<string, { bestFor: string
   scale: {
     bestFor: "Operating at full tilt",
     outcomes: [
-      "Unlimited businesses and production apps",
+      `${scaleBusinesses} and production apps`,
       "Premium AI co-founder, full BI suite and priority compute",
       "Premium support",
     ],
@@ -513,7 +533,7 @@ export default async function PricingPage() {
               >
                 {pack.popular && (
                   <div className="mb-3 inline-block rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-                    Best Value
+                    Most popular
                   </div>
                 )}
                 <p className="text-2xl font-bold">{pack.credits.toLocaleString()}</p>

@@ -146,7 +146,8 @@ atai.ink/
 | `lib/billing/credit-reconciliation.ts` | Detect and repair bucket/aggregate drift |
 | `lib/billing/runtime-config.ts` | Admin-editable runtime costs |
 | `lib/billing/public-config.ts` | One source for customer-facing numbers |
-| `lib/billing/entitlements/catalog.ts` | Plan prices, base limits, provisional monthly grants |
+| `lib/billing/catalog/plans.ts` | The single source: plan prices, grants, caps and copy |
+| `lib/billing/entitlements/catalog.ts` | Entitlement projection derived from the plan catalog |
 | `lib/infrastructure/*` | Fixed-duration, credit-funded infrastructure plans |
 
 ### Domains and runtime
@@ -193,8 +194,9 @@ code constants. Customer-facing copy must read config, not these numbers.
 | Builder prompt / task | 10 / 25 |
 | Fork (simple / medium / complex) | 15,000 / 45,000 / 50,000 |
 
-Plans (USD/month): Explorer 0 · Starter 89.99 · Growth 199.99 · Scale 499.99 ·
-Enterprise contact. Monthly grants are **provisional**.
+Plans (USD/month): Explorer 0 · Starter 20 · Premium Starter 89.99 ·
+Growth 199.99 · Scale 499.99 · Enterprise contact. Monthly grants are final and
+defined in `lib/billing/catalog/plans.ts`.
 
 Explorer is planning-only: 0 production apps, 0 subdomains.
 

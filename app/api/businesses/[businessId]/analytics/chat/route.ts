@@ -14,6 +14,7 @@ import {
 import { getProductAnalytics } from "@/lib/analytics/product/service"
 import { requireUser } from "@/lib/auth/session"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
+import { authorizeBI, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { getAvailableCredits } from "@/lib/billing/credit-service"
 import { actorOf, requireWorkspace } from "@/lib/business/http"
 import { getBusiness } from "@/lib/business/service"
@@ -183,6 +184,8 @@ async function post(req: NextRequest, context: { params: Promise<{ businessId: s
   try {
     const user = await requireUser()
     await requireWorkspace(user.id, "write")
+    const planDenied = entitlementDenial(await authorizeBI(user.id))
+    if (planDenied) return fail("PLAN_LIMIT", planDenied.message, 402)
     await checkRateLimit({
       action: "analytics_team_message",
       identifier: user.id,

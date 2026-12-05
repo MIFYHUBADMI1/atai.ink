@@ -18,6 +18,7 @@ import { checkoutSessionLocks, checkoutRateLimiter } from "@/lib/cache/locks"
 import { detectCountryFromRequest, resolveBillingCurrency } from "@/lib/billing/currency"
 import { checkoutReturnUrl } from "@/lib/billing/checkout-return"
 import { resolvePromotionalOffer } from "@/lib/billing/offers"
+import { permanentPackProductName } from "@/lib/billing/config"
 import { getPromotionalOffers } from "@/lib/billing/runtime-config"
 
 /**
@@ -126,14 +127,14 @@ export async function POST(req: Request) {
 
     try {
       if (body.type === "subscription") {
-        // The commercial five-plan catalog is the only sellable catalog. The
+        // The commercial plan catalog is the only sellable catalog. The
         // legacy plan ids are not purchasable any more — existing
         // subscriptions keep renewing on their original Dodo product, but no
         // new checkout may be created against a legacy plan or price.
         const plan = catalog.plans.find((candidate) => candidate.id === body.productId)
         if (!plan) {
           return NextResponse.json(
-            { ok: false, error: { code: "PLAN_UNAVAILABLE", message: "That plan is no longer available. Choose Explorer, Starter, Growth or Scale." } },
+            { ok: false, error: { code: "PLAN_UNAVAILABLE", message: "That plan is no longer available. Choose a current plan on the pricing page." } },
             { status: 400 },
           )
         }
@@ -241,7 +242,7 @@ export async function POST(req: Request) {
         // Auto-provision the product if not configured
         const product = await getOrCreatePermanentProduct(
           pack.id,
-          `Atai — ${pack.label}`,
+          permanentPackProductName(pack),
           `${pack.credits.toLocaleString()} permanent Atai Credits. Never expire.`,
           pack.priceUSD,
           pack.credits,

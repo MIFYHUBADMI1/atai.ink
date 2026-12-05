@@ -15,9 +15,9 @@ const { PLAN, PACK } = vi.hoisted(() => ({
     annualPurchaseState: "soon",
   },
   PACK: {
-    id: "perm_200k",
+    id: "perm_100k",
     label: "SENTINEL_PACK",
-    credits: 200_000,
+    credits: 100_000,
     priceUSD: 20,
   },
 }))
@@ -98,7 +98,7 @@ describe("/pricing catalog source", () => {
     const html = renderToStaticMarkup(await PricingPage())
 
     expect(html).toContain("SENTINEL_PLAN")
-    expect(html).toContain("perm_200k")
+    expect(html).toContain("perm_100k")
     expect(resolvePublicCommercialCatalog).toHaveBeenCalledTimes(1)
   })
 })

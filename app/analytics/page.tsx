@@ -3,6 +3,7 @@ import Link from "next/link"
 import { redirect } from "next/navigation"
 import { BarChart3, Download, Layers } from "lucide-react"
 
+import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { PortfolioAnalyticsLive } from "@/components/analytics/portfolio-analytics-live"
 import { Chip, SectionCard } from "@/components/connected-business/page-ui"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
@@ -12,6 +13,7 @@ import { getPortfolioAnalyticsBundle } from "@/lib/analytics/product/service"
 import { parseFunnelSteps } from "@/lib/analytics/product/http"
 import { defaultFunnel, parseAnalyticsWindow, parseRetention } from "@/lib/analytics/product/page-params"
 import { getCurrentUser } from "@/lib/auth/session"
+import { authorizeBI, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { userHasRealBusiness } from "@/lib/dashboard/business-access"
 
 export const metadata: Metadata = {
@@ -62,6 +64,19 @@ export default async function AnalyticsPage({
             </div>
           </SectionCard>
         </div>
+      </DashboardShell>
+    )
+  }
+
+  const planDenied = entitlementDenial(await authorizeBI(user.id))
+  if (planDenied) {
+    return (
+      <DashboardShell title="Analytics">
+        <PlanFeatureGate
+          title="Analytics is not included on this plan"
+          description={planDenied.message}
+          requiredPlan="Premium Starter"
+        />
       </DashboardShell>
     )
   }

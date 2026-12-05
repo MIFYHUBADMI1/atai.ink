@@ -283,6 +283,41 @@ export async function authorizeCompetitionIntel(userId: string): Promise<Entitle
   return checkOperation(userId, "useCompetitionIntel")
 }
 
+/**
+ * Feature gates for the paid surfaces that used to be credit-only.
+ *
+ * A feature is allowed only when the plan unlocks it. The credit charge (when
+ * one exists) remains a separate check: a Starter customer with no credits is
+ * still refused, and an Explorer customer with credits is refused by the plan.
+ */
+export async function authorizeSeo(userId: string): Promise<EntitlementCheck | null> {
+  return checkOperation(userId, "useSEO")
+}
+
+export async function authorizeAds(userId: string): Promise<EntitlementCheck | null> {
+  return checkOperation(userId, "accessAds")
+}
+
+export async function authorizeBI(userId: string): Promise<EntitlementCheck | null> {
+  return checkOperation(userId, "accessBI")
+}
+
+export async function authorizeLearningPath(userId: string): Promise<EntitlementCheck | null> {
+  return checkOperation(userId, "accessLearningPath")
+}
+
+export async function authorizeKnowledgeBase(userId: string): Promise<EntitlementCheck | null> {
+  return checkOperation(userId, "useKnowledgeBase")
+}
+
+export async function authorizeSocialPublish(userId: string): Promise<EntitlementCheck | null> {
+  return checkOperation(userId, "publishSocial")
+}
+
+export async function authorizeMarketingAutomation(userId: string): Promise<EntitlementCheck | null> {
+  return checkOperation(userId, "useMarketingAutomation")
+}
+
 /** Shared machine-readable refusal shape for every entitlement-gated route. */
 export function entitlementDenial(
   check: EntitlementCheck | null,

@@ -10,6 +10,7 @@ import {
   getCommercialPlanById,
   getCommercialPlans,
 } from "@/lib/billing/entitlements/commercial-plans"
+import { PLAN_ORDER } from "@/lib/billing/catalog/plans"
 import {
   ALL_PLAN_ORDER,
   INFRASTRUCTURE_PLANS,
@@ -120,7 +121,7 @@ export interface ResolveCatalogOptions {
   audience?: PublishedCatalogAudience
 }
 
-const PLAN_ORDER = ["explorer", "starter", "growth", "scale", "enterprise"]
+const COMMERCIAL_PLAN_ORDER: readonly string[] = PLAN_ORDER
 let publicGateNoticeLogged = false
 
 function catalogFailure(
@@ -412,9 +413,9 @@ export function resolvePublicationCatalog(input: {
     .filter((entry) => entry.product.type === "subscription")
     .map((entry) => toSubscriptionPlan(entry.product, entry.version))
     .sort((a, b) => {
-      const ai = PLAN_ORDER.indexOf(a.id)
-      const bi = PLAN_ORDER.indexOf(b.id)
-      if (ai !== bi) return (ai === -1 ? PLAN_ORDER.length : ai) - (bi === -1 ? PLAN_ORDER.length : bi)
+      const ai = COMMERCIAL_PLAN_ORDER.indexOf(a.id)
+      const bi = COMMERCIAL_PLAN_ORDER.indexOf(b.id)
+      if (ai !== bi) return (ai === -1 ? COMMERCIAL_PLAN_ORDER.length : ai) - (bi === -1 ? COMMERCIAL_PLAN_ORDER.length : bi)
       return a.id.localeCompare(b.id)
     })
 

@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+vi.mock("@/lib/billing/entitlements/require", () => ({
+  authorizeSeo: vi.fn(async () => null),
+  entitlementDenial: (check: unknown) => check ?? null,
+}))
+
+
 /**
  * End-to-end money path for the connected-business SEO audit.
  *
@@ -113,7 +119,7 @@ describe("business SEO audit — the founder's money path", () => {
     vi.clearAllMocks()
     mocks.requireUser.mockResolvedValue({ id: "member-1", featurePreferences: {} })
     mocks.requireWorkspace.mockResolvedValue({ enabled: true })
-    mocks.resolveBusinessAnchor.mockResolvedValue({ projectId: PROJECT_ID })
+    mocks.resolveBusinessAnchor.mockResolvedValue({ projectId: PROJECT_ID, business: { ownerId: "owner-1" } })
     mocks.getProject.mockResolvedValue({ id: PROJECT_ID, name: "Shop", userId: "owner-1" })
     mocks.auditableSiteUrl.mockResolvedValue({ url: PROVED_URL })
     mocks.isFirecrawlConfigured.mockReturnValue(true)

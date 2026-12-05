@@ -6,7 +6,7 @@ this would risk breaking live billing or advertising capabilities that do not
 exist yet (hard rules #1 and #3).
 
 **Current status:** the Phase 3 *machinery* is built, type-clean, and tested.  
-The commercial five-plan catalog is **live and the only offering** (no flag, no
+The commercial plan catalog is **live and the only offering** (no flag, no
 legacy fallback). Enforcement defaults to **ON**; several items below are
 genuine product-owner decisions, not code tasks.
 
@@ -23,19 +23,18 @@ genuine product-owner decisions, not code tasks.
 - [ ] Run `POST /api/admin/billing/entitlements/migrate` with `{ "mode": "apply" }`.
 - [ ] Re-run dry-run: `changed` should now be 0 (idempotent).
 
-## 2. Final credit/quota numbers (Phase 4 financial model) — BLOCKER
+## 2. Final credit/quota numbers — done
 
-- [ ] Phase 4 contribution-margin model ratified the real monthly credit  
-  allocations. Replace `PROVISIONAL_MONTHLY_CREDITS` in  
-  `lib/billing/entitlements/catalog.ts` with ratified values (or confirm the  
-  admin override path locks them). Hard rule #1: do **not** ship provisional  
-  numbers as final.
-- [ ] Hosting/DB/storage quotas, custom-domain inclusions, and infra ceilings  
-  (`infraMax`) finalized.
+- [x] Monthly credit allocations are final and defined once in
+  `lib/billing/catalog/plans.ts` (`PLAN_DEFINITIONS`). The historical
+  `PROVISIONAL_MONTHLY_CREDITS` export now derives from it and is no longer a
+  placeholder.
+- [x] Hosting/DB/storage quotas, custom-domain inclusions, and infra ceilings
+  (`infraMax`) are defined alongside each plan in the same catalog.
 
 ## 3. Pricing page reconciliation — commercial catalog is LIVE
 
-**Status: shipped.** The commercial five-plan catalog is the only catalog that
+**Status: shipped.** The commercial plan catalog is the only catalog that
 is displayed or sold. There is no feature flag and no legacy fallback: the
 legacy six-plan rows survive only as renewal-attribution plumbing for
 pre-existing Dodo subscriptions (ADR-2), and a legacy plan id is refused by
@@ -43,17 +42,16 @@ checkout.
 
 **What is built:**
 
-- Commercial display/checkout catalog in  
-  `lib/billing/entitlements/commercial-plans.ts`, derived from the entitlement  
-  `catalog.ts` (`PLAN_PRICING`, `PROVISIONAL_MONTHLY_CREDITS`, `PLAN_BASE`,  
-  `availability`). It renders Explorer / Starter $89.99 / Growth $199.99 /  
-  Scale $499.99 / Enterprise (custom) — matching what the entitlement service  
-  enforces.
-- `PlanCard` (`components/billing/plan-card.tsx`) honours `availability`  
-  (defensively filters unlaunched Scale features — Agent Start/Scout/Optimize,  
-  marketing automation, knowledge base — hard rule #3), `purchaseState`,  
-  `provisionalCredits` (visible "provisional" note — hard rule #1), and annual  
-  pricing.
+- Commercial display/checkout catalog in
+  `lib/billing/entitlements/commercial-plans.ts`, derived from the single plan
+  catalog in `lib/billing/catalog/plans.ts` (`PLAN_DEFINITIONS`, `PLAN_ORDER`)
+  through `lib/billing/entitlements/catalog.ts`. It renders Explorer / Starter
+  $20 / Premium Starter $89.99 / Growth $199.99 / Scale $499.99 / Enterprise
+  (custom) — matching what the entitlement service enforces.
+- `PlanCard` (`components/billing/plan-card.tsx`) honours `availability`
+  (defensively filters unlaunched Scale features — Agent Start/Scout/Optimize,
+  marketing automation, knowledge base — hard rule #3), `purchaseState`, and
+  annual pricing.
 - `app/pricing/page.tsx` renders the commercial catalog with commercial  
   `PLAN_GUIDANCE` and structured data.
 - `app/api/billing/checkout/route.ts` bills the commercial catalog only. A
@@ -78,11 +76,12 @@ checkout.
   signup; Enterprise is custom. Legacy Dodo products are left intact for
   existing subscribers' renewals (ADR-2: never rename the Dodo `planId`).
 - [ ] Set the per-plan env vars (optional — checkout provisions on demand
-  otherwise):  
-  `DODO_COMMERCIAL_PRODUCT_STARTER`, `DODO_COMMERCIAL_PRODUCT_GROWTH`,  
-  `DODO_COMMERCIAL_PRODUCT_SCALE` and the matching `_ANNUAL` variants.
-- [ ] Ratify Phase 4 credit numbers (item 2) so `PROVISIONAL_MONTHLY_CREDITS` is
-  replaced; the page already shows the "provisional" disclaimer until then.
+  otherwise):
+  `DODO_COMMERCIAL_PRODUCT_STARTER`, `DODO_COMMERCIAL_PRODUCT_PREMIUM_STARTER`,
+  `DODO_COMMERCIAL_PRODUCT_GROWTH`, `DODO_COMMERCIAL_PRODUCT_SCALE` and the
+  matching `_ANNUAL` variants.
+- [x] Credit numbers are final in `lib/billing/catalog/plans.ts`; customer copy
+  no longer shows a provisional disclaimer.
 - [x] Coherence (done): the in-app billing page (`app/settings/billing/page.tsx`)
   reads the active catalog from `/api/billing/overview` (`plans` +
   `activeCommercialPlanId`), so it renders the commercial catalog and matches

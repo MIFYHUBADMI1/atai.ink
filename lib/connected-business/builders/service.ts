@@ -14,6 +14,7 @@ import type { Actor } from "@/lib/business/permissions"
 import { cryptoId } from "@/lib/store/id"
 import { getRepo, listUserRepos } from "@/lib/integrations/github/client"
 import { consumeCredits, reverseCredits } from "@/lib/billing/credit-service"
+import { authorizeSpecialistTeam, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { getBuilderCosts } from "@/lib/billing/runtime-config"
 import {
   BUILDER_PROVIDERS,
@@ -222,11 +223,14 @@ export async function builderDashboard(input: {
     actor: input.actor,
     permission: "business.read",
   })
-  const { project } = await resolveBusinessAnchorProject({
+  const { project, ownerId } = await resolveBusinessAnchorProject({
     businessId: input.businessId,
     actor: input.actor,
     permission: "business.read",
   })
+  // Coding agents are a specialist-team capability (Starter+).
+  const denied = entitlementDenial(await authorizeSpecialistTeam(ownerId))
+  if (denied) throw new AppError("PLAN_LIMIT", denied.message, 402)
   const githubAccount = input.actor.kind === "user"
     ? await githubAccountForBusiness(input.businessId, input.actor.id)
     : null
@@ -314,6 +318,14 @@ export async function connectBuilder(input: ConnectBuilderInput): Promise<Builde
     permission: "integrations.manage",
   })
   if (input.actor.kind !== "user") throw new AppError("BUSINESS_FORBIDDEN")
+
+  const { ownerId } = await resolveBusinessAnchorProject({
+    businessId: input.businessId,
+    actor: input.actor,
+    permission: "integrations.manage",
+  })
+  const denied = entitlementDenial(await authorizeSpecialistTeam(ownerId))
+  if (denied) throw new AppError("PLAN_LIMIT", denied.message, 402)
 
   const now = Date.now()
   const githubAccount = await githubAccountForBusiness(input.businessId, input.actor.id)
@@ -576,11 +588,13 @@ export async function createImplementationTask(input: {
     permission: "integrations.manage",
   })
   if (input.actor.kind !== "user") throw new AppError("BUSINESS_FORBIDDEN")
-  const { project } = await resolveBusinessAnchorProject({
+  const { project, ownerId } = await resolveBusinessAnchorProject({
     businessId: input.businessId,
     actor: input.actor,
     permission: "integrations.manage",
   })
+  const denied = entitlementDenial(await authorizeSpecialistTeam(ownerId))
+  if (denied) throw new AppError("PLAN_LIMIT", denied.message, 402)
   const connection = await (await builderConnectionsCol()).findOne({
     id: input.connectionId,
     businessId: input.businessId,

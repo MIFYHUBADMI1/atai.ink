@@ -11,6 +11,7 @@ import {
 import type { UsageAlerts } from "@/lib/billing/entitlements"
 import { resolvePublicCommercialCatalog } from "@/lib/billing/catalog/published-resolver"
 import { getRewardSettings } from "@/lib/billing/runtime-config"
+import { LEGACY_SUBSCRIPTION_PLANS } from "@/lib/billing/config"
 
 /**
  * GET /api/billing/overview
@@ -42,6 +43,7 @@ export async function GET() {
     // Only surface subscriptions that still grant/retain access. Terminated
     // statuses fall through to null so the page renders the Free plan state.
     const ACTIVE_STATUSES = new Set(["trialing", "active", "past_due", "paused", "payment_failed"])
+    const legacyPlan = sub ? LEGACY_SUBSCRIPTION_PLANS.find((plan) => plan.id === sub.planId) : undefined
     const subscription =
       sub && ACTIVE_STATUSES.has(sub.status)
         ? {
@@ -50,13 +52,20 @@ export async function GET() {
             status: sub.status,
             currentPeriodEnd: sub.currentPeriodEnd ?? null,
             cancelAtPeriodEnd: Boolean(sub.cancelAtPeriodEnd),
+            // The price and grant the subscriber actually holds, which may be
+            // pinned to legacy terms rather than today's catalog figure. Rows
+            // written before those fields existed fall back to the legacy plan
+            // they were sold on, never to the new plan's catalog price.
+            priceUSD: typeof sub.priceUSD === "number" ? sub.priceUSD : (legacyPlan?.priceUSD ?? null),
+            monthlyCredits:
+              typeof sub.mirrorCredits === "number" ? sub.mirrorCredits : (legacyPlan?.mirrorCredits ?? null),
           }
         : null
 
     // ── Usage alerts (advisory) ──────────────────────────────────────────────
     // Only for active subscribers, and fully fail-open: a resolution error must
     // never break the billing overview. Uses the subscription record's actual
-    // granted amount (not the provisional commercial figure) as the period total,
+    // granted amount (not the catalog figure) as the period total,
     // so legacy subscribers get accurate warnings before migration.
     let usageAlerts: UsageAlerts | null = null
     let businessCount = 0
@@ -78,13 +87,22 @@ export async function GET() {
 
         // When the commercial catalog is live, expose which commercial plan the
         // user's (possibly legacy) subscription maps to, so the in-app billing
-        // page highlights the right card in the new five-plan list.
+        // page highlights the right card in the new commercial plan list.
         activeCommercialPlanId =
           (sub?.commercialPlanId as string | undefined) ??
           resolveCommercialPlan(sub?.planId as string, { hasProjects: count > 0 }).commercialPlanId
       } catch {
         usageAlerts = null
       }
+    }
+
+    // A failed entitlement read must not make the page highlight Explorer for a
+    // paid subscriber. Resolve the commercial id from the stored plan as a
+    // last resort; it is a pure mapping and cannot fail.
+    if (subscription && !activeCommercialPlanId) {
+      activeCommercialPlanId = resolveCommercialPlan(sub?.planId as string, {
+        hasProjects: businessCount > 0,
+      }).commercialPlanId
     }
 
     // The active plan and top-up catalogs come from the one published resolver,

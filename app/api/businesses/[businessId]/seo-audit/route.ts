@@ -12,6 +12,7 @@ import { actorOf, requireWorkspace } from "@/lib/business/http"
 import { resolveBusinessAnchor } from "@/lib/connected-business/anchor"
 import { auditableSiteUrl } from "@/lib/connected-business/site-url"
 import { isFirecrawlConfigured } from "@/lib/integrations/firecrawl/client"
+import { authorizeSeo, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { isSeoAuditEnabledForUser } from "@/lib/marketing/feature-flags"
 import { runSeoAuditRequest, runSeoReportRequest } from "@/lib/marketing/seo/request"
 import { getLatestSeoAudit } from "@/lib/marketing/seo/service"
@@ -146,6 +147,10 @@ async function post(req: Request, context: { params: Promise<{ businessId: strin
 
     const project = await store.getProject(anchor.projectId)
     if (!project) return fail("UNAUTHORIZED_BUSINESS_ACCESS", "We couldn't find this business.", 404)
+
+    // The business plan gates the feature; credits are charged separately.
+    const seoDenied = entitlementDenial(await authorizeSeo(anchor.business.ownerId))
+    if (seoDenied) return fail(seoDenied.code, seoDenied.message, 402)
 
     const parsed = BodySchema.safeParse(await req.json().catch(() => ({})))
     if (!parsed.success) return fail("VALIDATION", "Invalid request.", 422)

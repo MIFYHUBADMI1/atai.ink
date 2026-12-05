@@ -3,6 +3,7 @@ import "server-only"
 import { requireBusinessAccess } from "@/lib/business/access"
 import { userActor, type Actor } from "@/lib/business/permissions"
 import { resolveBusinessAnchorProject } from "@/lib/connected-business/anchor"
+import { authorizeAds, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { auditableSiteUrl } from "@/lib/connected-business/site-url"
 import { adCampaignRequestsCol } from "@/lib/db/ads-collections"
 import { AppError } from "@/lib/errors"
@@ -238,6 +239,10 @@ export async function purchaseAdPackage(input: {
       "Only the business owner can buy an advertising package. Ask the owner to buy it, or manage members from Settings.",
     )
   }
+
+  // Advertising is a Growth+ feature. Credits remain a separate check below.
+  const denied = entitlementDenial(await authorizeAds(ownerId))
+  if (denied) throw new AppError("PLAN_LIMIT", denied.message, 402)
 
   const pkg = await getPricingPackage(input.packageId)
   if (!pkg || !pkg.active) throw new AppError("NOT_FOUND", "That package is not available.", 404)

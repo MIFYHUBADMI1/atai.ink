@@ -8,6 +8,7 @@ import { notifyAdRequestSubmitted } from "@/lib/marketing/ads/request-notificati
 import { keepAlive } from "@/lib/server/keep-alive"
 import { AD_REQUEST_BOUNDS } from "@/lib/marketing/ads/request-shared"
 import { AD_REQUEST_CREATION_MODES } from "@/lib/types/ads"
+import { authorizeAds, entitlementDenial } from "@/lib/billing/entitlements/require"
 
 /**
  * POST /api/projects/[id]/ads/requests — submit a "Promote My Business"
@@ -129,6 +130,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const ownership = await checkProjectOwnership(user.id, id)
     if (!ownership.ok) return fail("UNAUTHORIZED_PROJECT_ACCESS", "We couldn't find this project.", 404)
+
+    const adsDenied = entitlementDenial(await authorizeAds(user.id))
+    if (adsDenied) return fail(adsDenied.code, adsDenied.message, 402)
 
     const parsed = PostSchema.safeParse(await req.json().catch(() => ({})))
     if (!parsed.success) {

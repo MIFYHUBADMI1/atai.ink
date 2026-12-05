@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils"
 
 type Overview = {
   subscription: { planId: string; currentPeriodEnd: number | null; cancelAtPeriodEnd: boolean } | null
+  activeCommercialPlanId?: string | null
   plans?: SubscriptionPlan[]
 }
 
@@ -28,7 +29,7 @@ export function OnboardingPlanStep({
 }) {
   const { data, error } = useSWR<Overview>("/api/billing/overview", jsonFetcher)
   const plans = selectablePlans(data?.plans ?? [])
-  const activePlanId = data?.subscription?.planId ?? "explorer"
+  const activePlanId = data?.activeCommercialPlanId ?? data?.subscription?.planId ?? "explorer"
   const [changeTo, setChangeTo] = useState<string | null>(null)
   const [checkoutPending, setCheckoutPending] = useState(false)
   const current = plans.find((p) => p.id === activePlanId)

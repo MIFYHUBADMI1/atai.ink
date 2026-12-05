@@ -120,8 +120,8 @@ describe("activatePaidSubscription — active database catalog", () => {
 
   it("does not use the database catalog for a non-subscription product", async () => {
     resolveRuntimeCatalogProduct.mockResolvedValue({
-      productId: "prod_pack_perm_500k",
-      versionId: "prod_pack_perm_500k_v1",
+      productId: "prod_pack_perm_500k_v2",
+      versionId: "prod_pack_perm_500k_v2_v1",
       planId: "perm_500k",
       planName: "500,000 Credits",
       productType: "credit_pack",
@@ -131,8 +131,8 @@ describe("activatePaidSubscription — active database catalog", () => {
       oneTimeCredits: 500_000,
       dodoProductId: "pdt_perm_500k",
       entitlementSnapshot: null,
-      entitlementVersion: "ENT_V1",
-      pricingVersion: "PRICE_BOOK_V1",
+      entitlementVersion: "ENT_V2",
+      pricingVersion: "PRICE_BOOK_V2",
     })
 
     const result = await activatePaidSubscription({

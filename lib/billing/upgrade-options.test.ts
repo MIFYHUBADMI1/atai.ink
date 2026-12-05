@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { PERMANENT_CREDIT_PACKS } from "./config"
+import { PERMANENT_CREDIT_PACKS, permanentPackProductName } from "./config"
 import { getCommercialPlans } from "./entitlements/commercial-plans"
 import { adviseUpgrade, parseRequiredCredits } from "./upgrade-options"
 
-// The catalog the route actually serves: the commercial five-plan set.
+// The catalog the route actually serves: the commercial six-plan set.
 const catalog = { plans: getCommercialPlans(), packs: PERMANENT_CREDIT_PACKS }
 
 describe("parseRequiredCredits", () => {
@@ -37,7 +37,7 @@ describe("adviseUpgrade", () => {
   it("offers the smallest pack that covers the gap", () => {
     const advice = adviseUpgrade({ ...catalog, required: 100_000, available: 0 })
     const pack = advice.options.find((option) => option.kind === "pack")
-    expect(pack?.productId).toBe("perm_200k")
+    expect(pack?.productId).toBe("perm_100k")
     expect(pack?.credits).toBeGreaterThanOrEqual(100_000)
     expect(pack?.cadence).toBe("one-time")
   })
@@ -45,7 +45,7 @@ describe("adviseUpgrade", () => {
   it("offers the cheapest plan whose monthly grant covers the gap", () => {
     const advice = adviseUpgrade({ ...catalog, required: 100_000, available: 0 })
     const plan = advice.options.find((option) => option.kind === "plan")
-    expect(plan?.productId).toBe("starter")
+    expect(plan?.productId).toBe("premium_starter")
     expect(plan?.credits).toBeGreaterThanOrEqual(100_000)
     expect(plan?.cadence).toBe("monthly")
   })
@@ -90,5 +90,31 @@ describe("adviseUpgrade", () => {
     for (const option of advice.options) {
       expect(option.creditsPerDollar).toBeLessThanOrEqual(option.credits / option.priceUSD)
     }
+  })
+})
+
+describe("permanent credit packs", () => {
+  it("pins the published price and credit table", () => {
+    expect(
+      PERMANENT_CREDIT_PACKS.map(({ id, credits, priceUSD }) => ({ id, credits, priceUSD })),
+    ).toEqual([
+      { id: "perm_100k", credits: 100_000, priceUSD: 99 },
+      { id: "perm_250k", credits: 250_000, priceUSD: 219 },
+      { id: "perm_500k_v2", credits: 500_000, priceUSD: 389 },
+      { id: "perm_1m_v2", credits: 1_000_000, priceUSD: 699 },
+      { id: "perm_5m_v2", credits: 5_000_000, priceUSD: 3_199 },
+    ])
+    expect(PERMANENT_CREDIT_PACKS.filter((pack) => pack.popular).map((pack) => pack.id)).toEqual([
+      "perm_500k_v2",
+    ])
+  })
+
+  it("puts the price in the Dodo product name so a repricing cannot reuse the old product", () => {
+    expect(permanentPackProductName({ label: "500,000 Credits", priceUSD: 389 })).toBe(
+      "Atai — 500,000 Credits ($389)",
+    )
+    expect(permanentPackProductName({ label: "100,000 Credits", priceUSD: 99 })).toBe(
+      "Atai — 100,000 Credits ($99)",
+    )
   })
 })

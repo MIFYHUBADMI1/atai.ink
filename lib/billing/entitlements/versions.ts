@@ -23,12 +23,13 @@ import {
   PRICE_BOOK_VERSION,
 } from "./price-book"
 import { LEGACY_SUBSCRIPTION_PLANS } from "@/lib/billing/config"
+import { PLAN_ORDER } from "@/lib/billing/catalog/plans"
 import { logger } from "@/lib/logging/logger"
 import type { CommercialPlanId, EntitlementSet } from "./types"
 import type { BillingInterval, PlanCatalogVersionRecord } from "@/lib/billing/billing-types"
 
 const ZERO_COUNTS = { businesses: 0, productionApps: 0, subdomains: 0, customDomainsConsumed: 0 }
-const COMMERCIAL_IDS: CommercialPlanId[] = ["explorer", "starter", "growth", "scale", "enterprise"]
+const COMMERCIAL_IDS: readonly CommercialPlanId[] = PLAN_ORDER
 
 function entitlementPlanTemplates(): Record<string, EntitlementSet> {
   const plans: Record<string, EntitlementSet> = {}

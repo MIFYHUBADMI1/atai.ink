@@ -38,11 +38,11 @@ const ENV = {
   DODO_PRODUCT_BUSINESS: "dodo_legacy_business",
   DODO_PRODUCT_PROFESSIONAL: "dodo_legacy_professional",
   DODO_PRODUCT_ENTERPRISE: "dodo_legacy_enterprise",
-  DODO_PRODUCT_PERM_200K: "dodo_perm_200k",
-  DODO_PRODUCT_PERM_500K: "dodo_perm_500k",
-  DODO_PRODUCT_PERM_1M: "dodo_perm_1m",
-  DODO_PRODUCT_PERM_5M: "dodo_perm_5m",
-  DODO_PRODUCT_PERM_15M: "dodo_perm_15m",
+  DODO_PRODUCT_PERM_100K: "dodo_perm_100k",
+  DODO_PRODUCT_PERM_250K: "dodo_perm_250k",
+  DODO_PRODUCT_PERM_500K_V2: "dodo_perm_500k_v2",
+  DODO_PRODUCT_PERM_1M_V2: "dodo_perm_1m_v2",
+  DODO_PRODUCT_PERM_5M_V2: "dodo_perm_5m_v2",
 } as NodeJS.ProcessEnv
 
 const DB_ENV = { ...ENV, CATALOG_SOURCE: "db" } as NodeJS.ProcessEnv
@@ -132,8 +132,8 @@ async function activate(
     version: "CATALOG_ACTIVE_V1",
     status: "active",
     productVersionIds: ids,
-    priceBookVersion: seeded?.priceBookVersion ?? "PRICE_BOOK_V1",
-    entitlementVersion: seeded?.entitlementVersion ?? "ENT_V1",
+    priceBookVersion: seeded?.priceBookVersion ?? "PRICE_BOOK_V2",
+    entitlementVersion: seeded?.entitlementVersion ?? "ENT_V2",
     publisher: "test",
     publishedAt: BASE,
     checksum: "",
@@ -202,6 +202,7 @@ describe("A7.1 published catalog resolver", () => {
     expect(resolved.plans.map((plan) => plan.id)).toEqual([
       "explorer",
       "starter",
+      "premium_starter",
       "growth",
       "scale",
       "enterprise",
@@ -239,6 +240,7 @@ describe("A7.1 published catalog resolver", () => {
     expect(resolved.plans.map((plan) => plan.id)).toEqual([
       "explorer",
       "starter",
+      "premium_starter",
       "growth",
       "scale",
       "enterprise",
@@ -268,8 +270,8 @@ describe("A7.1 published catalog resolver", () => {
       productVersionIds: products
         .filter((product) => product.status === "published" && product.currentVersionId)
         .map((product) => product.currentVersionId as string),
-      priceBookVersion: seeded?.priceBookVersion ?? "PRICE_BOOK_V1",
-      entitlementVersion: seeded?.entitlementVersion ?? "ENT_V1",
+      priceBookVersion: seeded?.priceBookVersion ?? "PRICE_BOOK_V2",
+      entitlementVersion: seeded?.entitlementVersion ?? "ENT_V2",
       publisher: "test",
       publishedAt: BASE,
       checksum: "",
@@ -289,8 +291,8 @@ describe("A7.1 published catalog resolver", () => {
       version: "CATALOG_ACTIVE_V2",
       status: "active",
       productVersionIds: (await store.getCatalogVersion("CATALOG_ACTIVE_V1"))?.productVersionIds ?? [],
-      priceBookVersion: "PRICE_BOOK_V1",
-      entitlementVersion: "ENT_V1",
+      priceBookVersion: "PRICE_BOOK_V2",
+      entitlementVersion: "ENT_V2",
       publisher: "test",
       publishedAt: BASE,
       checksum: "",
@@ -333,6 +335,7 @@ describe("A7.1 published catalog resolver", () => {
     expect(resolved.plans.map((plan) => plan.id)).toEqual([
       "explorer",
       "starter",
+      "premium_starter",
       "growth",
       "scale",
       "enterprise",
@@ -552,7 +555,7 @@ describe("A7.1 published catalog resolver", () => {
 
   it("refuses a credit pack that is not self-serve", async () => {
     const store = await activeStore()
-    const version = getVersion(store, "prod_pack_perm_500k_v1")
+    const version = getVersion(store, "prod_pack_perm_500k_v2_v1")
     version.saleMode = "contact"
     refreshVersion(store, version)
 

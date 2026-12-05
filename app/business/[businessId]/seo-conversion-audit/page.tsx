@@ -1,10 +1,12 @@
 import { BadgeCheck, Globe, ShieldAlert } from "lucide-react"
 
+import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { NotConnected } from "@/components/connected-business/not-connected"
 import { SeoAuditHeroActions } from "@/components/connected-business/seo-audit-hero-actions"
 import { SeoConversionJourney } from "@/components/connected-business/seo-journey"
 import { SeoSpecialistProvider } from "@/components/connected-business/seo-specialist-panel"
 import type { SeoPanelState } from "@/components/marketing/seo-audit-panel"
+import { authorizeSeo, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { formatTimestamp } from "@/lib/client/format"
 import { cn } from "@/lib/utils"
 import type { SeoBriefInput } from "@/lib/connected-business/seo-fix-brief"
@@ -49,6 +51,17 @@ export default async function BusinessSeoConversionAuditPage({
   const { user, business, project } = await businessPageContext(businessId, "growth.read")
 
   if (!project) return <NotConnected businessId={business.id} what="the first read and SEO audit" />
+
+  const planDenied = entitlementDenial(await authorizeSeo(business.ownerId))
+  if (planDenied) {
+    return (
+      <PlanFeatureGate
+        title="SEO & conversion is not included on this plan"
+        description={planDenied.message}
+        requiredPlan="Premium Starter"
+      />
+    )
+  }
 
   const seoEnabled = isSeoAuditEnabledForUser(user.id, user.featurePreferences)
 

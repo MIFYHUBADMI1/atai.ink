@@ -4,6 +4,7 @@ import { fail, handleRouteError, ok } from "@/lib/api/respond"
 import { requireUser } from "@/lib/auth/session"
 import { actorOf, requireWorkspace } from "@/lib/business/http"
 import { resolveBusinessAnchorProject } from "@/lib/connected-business/anchor"
+import { authorizeBI, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { toPromotionImpactView } from "@/lib/connected-business/promotion-view"
 import { promotionOverviewForBusiness } from "@/lib/connected-business/promotions"
 import { getPromotionBaselineComparison } from "@/lib/analytics/product/service"
@@ -34,11 +35,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ busi
     const user = await requireUser()
     await requireWorkspace(user.id, "read")
     const { businessId } = await params
-    const { project } = await resolveBusinessAnchorProject({
+    const { project, ownerId } = await resolveBusinessAnchorProject({
       businessId,
       actor: actorOf(user),
       permission: "growth.read",
     })
+
+    // Analytics is a business-intelligence feature (Starter+).
+    const denied = entitlementDenial(await authorizeBI(ownerId))
+    if (denied) return fail(denied.code, denied.message, 402)
 
     const url = new URL(request.url)
     if (url.searchParams.get("format") === "csv") {

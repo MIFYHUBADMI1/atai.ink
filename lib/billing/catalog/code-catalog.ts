@@ -44,7 +44,7 @@ import type {
   DodoProductMappingDoc,
 } from "./types"
 
-export const CATALOG_VERSION = "CATALOG_V1"
+export const CATALOG_VERSION = "CATALOG_V2"
 export const CATALOG_SEED_ACTOR = "system:catalog-seed"
 
 const ZERO_COUNTS = {

@@ -2,6 +2,7 @@ import { getDb } from "@/lib/db/mongodb"
 import { z } from "zod"
 import { logger } from "@/lib/logging/logger"
 import { BUILD_TIERS, type ForkTier } from "@/lib/billing/config"
+import { INFRASTRUCTURE_PLANS } from "@/lib/infrastructure/plans"
 import {
   DEFAULT_PROMOTIONAL_OFFERS,
   PromotionalOfferSchema,
@@ -174,10 +175,10 @@ const InfrastructurePricesSchema = z.object({
 export type InfrastructurePrices = z.infer<typeof InfrastructurePricesSchema>
 
 export const DEFAULT_INFRASTRUCTURE_PRICES: InfrastructurePrices = {
-  basicPrice: 5_000,
-  starterPrice: 15_000,
-  proPrice: 35_000,
-  businessPrice: 95_000,
+  basicPrice: INFRASTRUCTURE_PLANS.basic.AtaiPrice,
+  starterPrice: INFRASTRUCTURE_PLANS.starter.AtaiPrice,
+  proPrice: INFRASTRUCTURE_PLANS.pro.AtaiPrice,
+  businessPrice: INFRASTRUCTURE_PLANS.business.AtaiPrice,
 }
 
 const VisualPricingSchema = z.object({

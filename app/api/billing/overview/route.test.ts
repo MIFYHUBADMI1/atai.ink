@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest"
-const { PLAN, PACK } = vi.hoisted(() => ({
+import { beforeEach, describe, expect, it, vi } from "vitest"
+const { PLAN, PACK, state } = vi.hoisted(() => ({
   PLAN: {
     id: "starter",
     name: "SENTINEL_PLAN",
@@ -11,10 +11,14 @@ const { PLAN, PACK } = vi.hoisted(() => ({
     features: ["Resolved feature"],
   },
   PACK: {
-    id: "perm_200k",
+    id: "perm_100k",
     label: "SENTINEL_PACK",
-    credits: 200_000,
+    credits: 100_000,
     priceUSD: 20,
+  },
+  state: {
+    subRows: [] as Array<Record<string, unknown>>,
+    entitlementsFail: false,
   },
 }))
 
@@ -32,7 +36,7 @@ vi.mock("@/lib/db/collections", () => ({
     find: () => ({
       sort: () => ({
         limit: () => ({
-          toArray: async () => [],
+          toArray: async () => state.subRows,
         }),
       }),
     }),
@@ -40,10 +44,13 @@ vi.mock("@/lib/db/collections", () => ({
 }))
 
 vi.mock("@/lib/billing/entitlements", () => ({
-  resolveEntitlements: vi.fn(async () => ({ credits: { monthlyGrant: 100 } })),
+  resolveEntitlements: vi.fn(async () => {
+    if (state.entitlementsFail) throw new Error("entitlements unavailable")
+    return { credits: { monthlyGrant: 100 } }
+  }),
   getBusinessCount: vi.fn(async () => 0),
   computeUsageAlerts: vi.fn(() => null),
-  resolveCommercialPlan: vi.fn(() => ({ commercialPlanId: "starter" })),
+  resolveCommercialPlan: vi.fn(() => ({ commercialPlanId: "premium_starter" })),
 }))
 
 vi.mock("@/lib/billing/catalog/published-resolver", () => ({
@@ -57,6 +64,11 @@ vi.mock("@/lib/billing/catalog/published-resolver", () => ({
 import { GET } from "./route"
 import { resolvePublicCommercialCatalog } from "@/lib/billing/catalog/published-resolver"
 
+beforeEach(() => {
+  state.subRows = []
+  state.entitlementsFail = false
+})
+
 describe("GET /api/billing/overview catalog source", () => {
   it("returns the published resolver plans and packs", async () => {
     const response = await GET()
@@ -66,5 +78,49 @@ describe("GET /api/billing/overview catalog source", () => {
     expect(body.data.plans).toEqual([PLAN])
     expect(body.data.packs).toEqual([PACK])
     expect(resolvePublicCommercialCatalog).toHaveBeenCalledTimes(1)
+  })
+
+  it("reports the grant the legacy subscriber actually holds", async () => {
+    state.subRows = [
+      {
+        planId: "starter",
+        planName: "Starter",
+        status: "active",
+        currentPeriodEnd: 1_800_000_000_000,
+        cancelAtPeriodEnd: false,
+        priceUSD: 79,
+        mirrorCredits: 150_000,
+      },
+    ]
+
+    const response = await GET()
+    const body = await response.json()
+
+    expect(body.data.subscription).toMatchObject({
+      planId: "starter",
+      priceUSD: 79,
+      monthlyCredits: 150_000,
+    })
+    expect(body.data.activeCommercialPlanId).toBe("premium_starter")
+  })
+
+  it("still resolves the commercial plan when entitlements fail", async () => {
+    state.subRows = [
+      {
+        planId: "starter",
+        planName: "Starter",
+        status: "active",
+        currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
+        mirrorCredits: 150_000,
+      },
+    ]
+    state.entitlementsFail = true
+
+    const response = await GET()
+    const body = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(body.data.activeCommercialPlanId).toBe("premium_starter")
   })
 })

@@ -9,7 +9,10 @@ describe("plan catalog", () => {
   it("exposes approved prices and flags Growth as popular", () => {
     expect(PLAN_PRICING.growth.monthly).toBe(199.99)
     expect(PLAN_PRICING.growth.annual).toBe(2199.89)
-    expect(PLAN_PRICING.starter.monthly).toBe(89.99)
+    expect(PLAN_PRICING.starter.monthly).toBe(20)
+    expect(PLAN_PRICING.starter.annual).toBe(220)
+    expect(PLAN_PRICING.premium_starter.monthly).toBe(89.99)
+    expect(PLAN_PRICING.premium_starter.annual).toBe(989.89)
     expect(PLAN_PRICING.scale.monthly).toBe(499.99)
     expect(PLAN_PRICING.explorer.monthly).toBe(0)
     expect(POPULAR_PLAN).toBe("growth")
@@ -21,7 +24,7 @@ describe("legacy → commercial migration", () => {
     const expected: Record<string, CommercialPlanId> = {
       free: "explorer",
       explorer: "starter",
-      starter: "starter",
+      starter: "premium_starter",
       business: "growth",
       professional: "scale",
       enterprise: "enterprise",
@@ -188,7 +191,8 @@ describe("M-22 operation matrix", () => {
 
   it("specialist teams follow the purchased team tier", () => {
     expect(checkEntitlement(buildEntitlementSet("explorer", zero), "useSpecialistTeam").allowed).toBe(false)
-    expect(checkEntitlement(buildEntitlementSet("starter", zero), "useSpecialistTeam").allowed).toBe(true)
+    expect(checkEntitlement(buildEntitlementSet("starter", zero), "useSpecialistTeam").allowed).toBe(false)
+    expect(checkEntitlement(buildEntitlementSet("premium_starter", zero), "useSpecialistTeam").allowed).toBe(true)
     expect(checkEntitlement(buildEntitlementSet("growth", zero), "useSpecialistTeam").allowed).toBe(true)
   })
 
@@ -203,5 +207,38 @@ describe("M-22 operation matrix", () => {
       expect(check.allowed).toBe(false)
       expect(check.code).toBe("AGENT_NOT_LAUNCHED")
     }
+  })
+})
+
+describe("feature ladder", () => {
+  it("Explorer cannot use SEO, ads or BI", () => {
+    const set = buildEntitlementSet("explorer", zero)
+    expect(checkEntitlement(set, "useSEO").allowed).toBe(false)
+    expect(checkEntitlement(set, "accessAds").allowed).toBe(false)
+    expect(checkEntitlement(set, "accessBI").allowed).toBe(false)
+  })
+
+  it("Starter launches but does not unlock SEO, BI or specialist teams", () => {
+    const set = buildEntitlementSet("starter", zero)
+    expect(checkEntitlement(set, "buildProduction").allowed).toBe(true)
+    expect(checkEntitlement(set, "useSEO").allowed).toBe(false)
+    expect(checkEntitlement(set, "accessBI").allowed).toBe(false)
+    expect(checkEntitlement(set, "useSpecialistTeam").allowed).toBe(false)
+    expect(checkEntitlement(set, "accessAds").allowed).toBe(false)
+  })
+
+  it("Premium Starter unlocks SEO, BI and specialist teams but not ads", () => {
+    const set = buildEntitlementSet("premium_starter", zero)
+    expect(checkEntitlement(set, "useSEO").allowed).toBe(true)
+    expect(checkEntitlement(set, "accessBI").allowed).toBe(true)
+    expect(checkEntitlement(set, "useSpecialistTeam").allowed).toBe(true)
+    expect(checkEntitlement(set, "accessAds").allowed).toBe(false)
+    expect(checkEntitlement(set, "useCompetitionIntel").allowed).toBe(false)
+  })
+
+  it("Growth unlocks ads and competition monitoring", () => {
+    const set = buildEntitlementSet("growth", zero)
+    expect(checkEntitlement(set, "accessAds").allowed).toBe(true)
+    expect(checkEntitlement(set, "useCompetitionIntel").allowed).toBe(true)
   })
 })

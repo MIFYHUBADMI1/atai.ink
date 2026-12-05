@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+vi.mock("@/lib/billing/entitlements/require", () => ({
+  authorizeAds: vi.fn(async () => null),
+  entitlementDenial: (check: unknown) => check ?? null,
+}))
+
+
 /**
  * Advertising packages inside a connected business.
  *

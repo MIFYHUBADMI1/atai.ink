@@ -1,39 +1,24 @@
 /**
- * Atai — Commercial display + checkout catalog (Phase 3 → pricing page).
+ * Atai — Commercial display + checkout catalog.
  *
- * This is the CUSTOMER-FACING view of the new five-plan commercial model. It is
- * derived from the entitlement source of truth in `catalog.ts` (PLAN_PRICING,
- * PROVISIONAL_MONTHLY_CREDITS, PLAN_BASE, availability) so the page shows
- * exactly what the entitlement engine enforces.
+ * This is the CUSTOMER-FACING projection of the single plan catalog in
+ * `lib/billing/catalog/plans.ts`. Names, taglines, features, availability and
+ * prices are derived from there — never redefined here.
  *
  * It deliberately does NOT replace `lib/billing/config.ts`'s
- * `LEGACY_SUBSCRIPTION_PLANS` (legacy billing plumbing, Dodo products, ledger
- * types). The legacy catalog is left 100% intact to honour hard rule #4
- * (don't break existing billing) and is used only to attribute renewals for
- * pre-existing subscriptions.
- *
- * ── Hard rules honoured here ────────────────────────────────────────────────
- * #1 No invented credit quantities: monthly credits are pulled from
- *     PROVISIONAL_MONTHLY_CREDITS and flagged `provisionalCredits: true` so the
- *     UI says so. Phase 4 ratifies the final numbers.
- * #3 Don't advertise unfinished features: Scale's agents / marketing automation
- *     / knowledge base are `availability:false` in catalog.ts, so they are
- *     filtered out of `features` and the `filterUnlaunchedFeatures` helper is
- *     applied defensively in the card.
- * #4 Don't break existing billing: commercial plans reference NEW Dodo products
- *     via per-plan env vars (DODO_COMMERCIAL_PRODUCT_*). When the owner has not
- *     provisioned one, checkout creates it on demand at the catalog price, so a
- *     paid plan is never unbuyable and never reuses a legacy product.
- *
- * This catalog is the ONLY offering. The legacy six-plan rows in
- * `lib/billing/config.ts` survive solely to attribute renewals of pre-existing
- * Dodo subscriptions (ADR-2); they are never displayed or sold.
+ * `LEGACY_SUBSCRIPTION_PLANS` (renewal attribution for pre-existing Dodo
+ * subscriptions). New purchases only ever use this commercial catalog.
  *
  * @module lib/billing/entitlements/commercial-plans
  */
 
 import type { CommercialPlanId } from "./types"
-import { PLAN_PRICING, POPULAR_PLAN, PROVISIONAL_MONTHLY_CREDITS } from "./catalog"
+import { POPULAR_PLAN, PROVISIONAL_MONTHLY_CREDITS } from "./catalog"
+import {
+  PLAN_DEFINITIONS,
+  PLAN_ORDER,
+  type PlanDefinition,
+} from "@/lib/billing/catalog/plans"
 import type { PlanAvailability, PurchaseState, SubscriptionPlan } from "@/lib/billing/config"
 
 export interface CommercialPlan extends SubscriptionPlan {
@@ -84,8 +69,8 @@ export function resolveCommercialProduct(
  *
  * The price is part of the name on purpose: it stops the commercial product
  * from ever being name-matched against a legacy product of the same plan
- * name (the legacy set owns "Atai — Starter"), and it makes a price change
- * create a new product instead of silently reusing a stale-priced one.
+ * name, and a price change creates a new product instead of silently reusing
+ * a stale-priced one.
  */
 export function commercialProductName(
   plan: Pick<SubscriptionPlan, "name" | "priceUSD" | "annualPriceUSD">,
@@ -107,117 +92,29 @@ export function commercialProductDescription(
     : `${credits} Atai Credits per month. ${plan.name} plan.`
 }
 
-/** Feature copy written in the buyer's words, keyed by commercial plan id. */
-const COMMERCIAL_FEATURES: Record<CommercialPlanId, { features: string[]; notIncluded?: string[] }> = {
-  explorer: {
-    features: [
-      "Plan your business with the AI co-founder",
-      "Planning credits on email verification",
-      "Research markets & competitors",
-      "Explore what Atai can build for you",
-      "Community support",
-    ],
-    notIncluded: [
-      "Launch & host production businesses",
-      "Monthly credit grants",
-      "Custom domains",
-      "Specialist teams",
-      "Priority builds",
-      "Direct support",
-    ],
-  },
-  starter: {
-    features: [
-      "Monthly Atai Credits included (provisional)",
-      "Launch 1 business",
-      "1 production app on your Atai subdomain",
-      "AI co-founder (core)",
-      "Specialist teams",
-      "SEO & content marketing",
-      "Business intelligence basics",
-      "Learning paths",
-      "Standard support",
-    ],
-    notIncluded: [
-      "Custom domains",
-      "Ads & competition monitoring",
-      "Priority builds",
-      "Direct support",
-    ],
-  },
-  growth: {
-    features: [
-      "Monthly Atai Credits included (provisional)",
-      "Launch up to 4 businesses",
-      "4 production apps",
-      "1 custom domain",
-      "Advanced AI co-founder",
-      "Expanded teams",
-      "Ads & competition monitoring",
-      "Direct support",
-    ],
-    notIncluded: [
-      "Priority compute",
-      "Premium support",
-    ],
-  },
-  scale: {
-    features: [
-      "Monthly Atai Credits included (provisional)",
-      "Unlimited businesses",
-      "Unlimited production apps",
-      "4 custom domains",
-      "Premium AI co-founder",
-      "Premium specialist teams + customization",
-      "Full BI suite (financial, analytics, competition, multi-business, customer insights)",
-      "Priority compute",
-      "Premium support",
-    ],
-    notIncluded: [
-      "Custom volume & dedicated infrastructure (Enterprise)",
-    ],
-  },
-  enterprise: {
-    features: [
-      "Everything in Scale, tailored to your operation",
-      "Custom credit volume",
-      "Dedicated infrastructure",
-      "SLA-backed uptime",
-      "White-glove onboarding",
-      "Dedicated account manager",
-    ],
-    notIncluded: [
-      "Fixed public pricing (negotiated per contract)",
-    ],
-  },
-}
+/** Plan display names, derived from the single catalog. */
+export const PLAN_NAMES: Record<CommercialPlanId, string> = Object.fromEntries(
+  PLAN_ORDER.map((id) => [id, PLAN_DEFINITIONS[id].name]),
+) as Record<CommercialPlanId, string>
 
-/** Availability (hard rule #3) — mirrored from catalog.ts PLAN_BASE. */
-const COMMERCIAL_AVAILABILITY: Record<CommercialPlanId, PlanAvailability> = {
-  explorer: { agents: false, marketingAutomation: false, knowledgeBase: false },
-  starter: { agents: false, marketingAutomation: false, knowledgeBase: false },
-  growth: { agents: false, marketingAutomation: false, knowledgeBase: false },
-  scale: { agents: false, marketingAutomation: false, knowledgeBase: false },
-  enterprise: { agents: false, marketingAutomation: false, knowledgeBase: false },
-}
+/** Plan taglines, derived from the single catalog. */
+export const PLAN_TAGLINES: Record<CommercialPlanId, string> = Object.fromEntries(
+  PLAN_ORDER.map((id) => [id, PLAN_DEFINITIONS[id].tagline]),
+) as Record<CommercialPlanId, string>
 
-const PLAN_ORDER: CommercialPlanId[] = ["explorer", "starter", "growth", "scale", "enterprise"]
+/** Feature copy, derived from the single catalog. */
+const COMMERCIAL_FEATURES: Record<CommercialPlanId, Pick<PlanDefinition, "features" | "notIncluded">> =
+  Object.fromEntries(
+    PLAN_ORDER.map((id) => [
+      id,
+      { features: PLAN_DEFINITIONS[id].features, notIncluded: PLAN_DEFINITIONS[id].notIncluded },
+    ]),
+  ) as Record<CommercialPlanId, Pick<PlanDefinition, "features" | "notIncluded">>
 
-export const PLAN_NAMES: Record<CommercialPlanId, string> = {
-  explorer: "Explorer",
-  starter: "Starter",
-  growth: "Growth",
-  scale: "Scale",
-  enterprise: "Enterprise",
-}
-
-export const PLAN_TAGLINES: Record<CommercialPlanId, string> = {
-  explorer: "Map out your business, free. No card, no launch yet.",
-  starter: "Launch your first real business and start selling.",
-  growth: "Run several businesses and grow them with ads.",
-  scale: "Operate at scale across unlimited businesses.",
-  enterprise: "Custom volume, dedicated infrastructure, and white-glove support.",
-}
+/** Availability flags, derived from the plan base. */
+const COMMERCIAL_AVAILABILITY: Record<CommercialPlanId, PlanAvailability> = Object.fromEntries(
+  PLAN_ORDER.map((id) => [id, PLAN_DEFINITIONS[id].base.availability]),
+) as Record<CommercialPlanId, PlanAvailability>
 
 function annualSavingsPct(monthly: number, annual: number | null): number | null {
   if (!annual || monthly <= 0) return null
@@ -230,13 +127,13 @@ function buildCommercialPlan(
   id: CommercialPlanId,
   env: NodeJS.ProcessEnv = process.env,
 ): CommercialPlan {
-  const pricing = PLAN_PRICING[id]
-  const monthly = pricing.monthly
-  const annual = pricing.annual
+  const definition = PLAN_DEFINITIONS[id]
+  const monthly = definition.pricing.monthly
+  const annual = definition.pricing.annual
   const credits = PROVISIONAL_MONTHLY_CREDITS[id]
   const dodoProductId = getCommercialDodoProductId(id, "monthly", env)
   const annualDodoProductId = getCommercialDodoProductId(id, "annual", env)
-  const isCustom = id === "enterprise"
+  const isCustom = definition.custom === true
   const isFree = id === "explorer"
 
   let purchaseState: PurchaseState
@@ -267,13 +164,13 @@ function buildCommercialPlan(
     interval: "monthly",
     active: true,
     custom: isCustom || undefined,
-    popular: id === POPULAR_PLAN || undefined,
+    popular: definition.popular || id === POPULAR_PLAN || undefined,
     features: copy.features,
     notIncluded: copy.notIncluded,
     dodoProductId,
     purchaseState,
     availability: COMMERCIAL_AVAILABILITY[id],
-    provisionalCredits: credits !== null,
+    provisionalCredits: false,
     annualPriceUSD: annual,
     annualDodoProductId,
     annualPurchaseState,
@@ -286,7 +183,7 @@ function buildCommercialPlan(
  *
  * Rebuilt on every call: the plan objects embed the Dodo product ids read from
  * the environment, and a cached copy would keep serving a stale product id for
- * the life of the process. Building five small objects is not worth that.
+ * the life of the process.
  */
 export function getCommercialPlans(env: NodeJS.ProcessEnv = process.env): CommercialPlan[] {
   return PLAN_ORDER.map((id) => buildCommercialPlan(id, env))
@@ -301,9 +198,7 @@ export function getCommercialPlanById(
 
 /**
  * Resolve a Dodo product id back to a commercial plan (for webhook attribution).
- * Matches both the monthly and the annual variant. Returns undefined when no
- * commercial plan maps to the product — so the legacy catalog remains the
- * authority for every pre-existing subscription.
+ * Matches both the monthly and the annual variant.
  */
 export function resolveCommercialPlanByDodoProductId(
   productId: string,
@@ -314,8 +209,7 @@ export function resolveCommercialPlanByDodoProductId(
 
 /**
  * Defensive hard-rule-#3 guard. Drops any feature line that names a capability
- * the plan's `availability` marks as not yet launched. Applied by the card so a
- * copy slip never advertises an unfinished feature.
+ * the plan's `availability` marks as not yet launched.
  */
 export function filterUnlaunchedFeatures(features: string[], availability: PlanAvailability): string[] {
   const checks: Array<[boolean, RegExp]> = [

@@ -89,8 +89,15 @@ vi.mock("@/lib/db/collections", () => ({
 }))
 
 import {
+  authorizeAds,
+  authorizeBI,
   authorizeCustomDomain,
+  authorizeKnowledgeBase,
+  authorizeLearningPath,
+  authorizeMarketingAutomation,
   authorizeProductionWork,
+  authorizeSeo,
+  authorizeSocialPublish,
   authorizeStorage,
   authorizeSubdomain,
   entitlementDenial,
@@ -256,5 +263,30 @@ describe("single-operation guards", () => {
       code: "PLAN_LIMIT",
       message: "PLAN_LIMIT reason",
     })
+  })
+})
+
+describe("feature guards", () => {
+  it("maps each paid feature to its plan operation", async () => {
+    const cases = [
+      [authorizeSeo, "useSEO"],
+      [authorizeAds, "accessAds"],
+      [authorizeBI, "accessBI"],
+      [authorizeLearningPath, "accessLearningPath"],
+      [authorizeKnowledgeBase, "useKnowledgeBase"],
+      [authorizeSocialPublish, "publishSocial"],
+      [authorizeMarketingAutomation, "useMarketingAutomation"],
+    ] as const
+
+    for (const [guard, op] of cases) {
+      h.operations.mockResolvedValueOnce([allow])
+      await expect(guard("u1")).resolves.toBeNull()
+      expect(h.operations).toHaveBeenLastCalledWith("u1", [{ op }], { fresh: true })
+    }
+  })
+
+  it("returns a plan denial unchanged", async () => {
+    h.operations.mockResolvedValueOnce([deny("SEO_NOT_INCLUDED")])
+    await expect(authorizeSeo("u1")).resolves.toMatchObject({ code: "SEO_NOT_INCLUDED" })
   })
 })

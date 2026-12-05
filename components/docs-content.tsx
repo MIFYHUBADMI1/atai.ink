@@ -982,7 +982,7 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
             <div className="space-y-6 text-muted-foreground leading-7">
               <p>
                 Atai uses a credit system. Credits are spent when Atai analyzes websites, generates plans, and builds applications.
-                Paid plans (Explorer, Starter, Growth, Scale, Enterprise) include a monthly credit allowance and can be billed monthly or annually; you can also buy permanent credit packs that never expire.
+                Explorer is free. Starter, Premium Starter, Growth, Scale and Enterprise include a monthly credit allowance and can be billed monthly or annually; you can also buy permanent credit packs that never expire.
                 The amounts below are standard defaults — the <Link href="/pricing" className="font-medium text-primary underline-offset-2 hover:underline">Pricing page</Link> and your build confirmation dialog always show the current numbers.
               </p>
 

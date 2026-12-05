@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { AdsBench } from "@/components/marketing/ads-bench"
 import { AdRequestPanel } from "@/components/marketing/ad-request-panel"
 import { AdsRequestsView, type RequestCardView } from "@/components/marketing/ads-requests-view"
@@ -14,6 +15,7 @@ import {
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
 import { ProjectComingSoon } from "@/components/workspace/project-coming-soon"
 import { getCurrentUser } from "@/lib/auth/session"
+import { authorizeAds, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { readMarketPositioningText } from "@/lib/analysis/plan-sections"
 import { isCampaignsEnabledForUser, isMarketStudioEnabled } from "@/lib/marketing/feature-flags"
 import { getAdsBenchData } from "@/lib/marketing/ads-bench-data"
@@ -77,6 +79,19 @@ export default async function ProjectAdsPage({
         title={`Growth Center for ${project.name}`}
         description="This is where you plan how the business grows: your strategy, ad drafts and campaign plans in one place. The experience is not available yet."
       />
+    )
+  }
+
+  const planDenied = entitlementDenial(await authorizeAds(project.userId ?? user.id))
+  if (planDenied) {
+    return (
+      <DashboardShell title={project.name} projectId={project.id}>
+        <PlanFeatureGate
+          title="Advertising is not included on this plan"
+          description={planDenied.message}
+          requiredPlan="Growth"
+        />
+      </DashboardShell>
     )
   }
 

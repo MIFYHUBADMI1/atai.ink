@@ -79,11 +79,12 @@ Atai sits at the intersection of several large markets:
 
 ### Pricing Strategy
 
-> The live catalog is the commercial five-plan set enforced by
+> The live catalog is the commercial plan set defined in
+> `lib/billing/catalog/plans.ts`, enforced by
 > `lib/billing/entitlements/catalog.ts` and sold through
 > `lib/billing/entitlements/commercial-plans.ts`. `/pricing` is the source of
-> truth for what a customer sees; monthly credit allowances are provisional
-> until the Phase 4 contribution-margin model ratifies them.
+> truth for what a customer sees; monthly credit allowances are final and
+> derived from the same catalog.
 
 #### Free Tier — Explorer
 - **500 planning credits** on email verification
@@ -92,29 +93,35 @@ Atai sits at the intersection of several large markets:
 - **Goal**: Let owners try before buying
 
 #### Credit Packs (Pay-as-you-go, permanent — never expire)
-- **200,000 credits**: $59
-- **500,000 credits**: $119 (best value per credit)
-- **1,000,000 credits**: $219
-- **5,000,000 credits**: $859
-- **15,000,000 credits**: $2,499
+- **100,000 credits**: $99
+- **250,000 credits**: $219
+- **500,000 credits**: $389 (most popular)
+- **1,000,000 credits**: $699
+- **5,000,000 credits**: $3,199
 - **Goal**: Flexible pricing for occasional users
 
 #### Subscription Plans
 
-**Starter** - $89.99/month · $989.89/year
-- **~150,000 credits/month** (expire at period end)
+**Starter** - $20/month · $220/year
+- **24,000 credits/month** (expire at period end)
 - **1 business**, 1 production app on an Atai subdomain
-- AI co-founder, specialist teams, SEO & content marketing, standard support
-- **Target**: Owners launching their first real business
+- Core AI co-founder, basic hosting, standard support
+- **Target**: Owners launching one simple business
+
+**Premium Starter** - $89.99/month · $989.89/year
+- **117,000 credits/month**
+- **1 business**, 1 production app on an Atai subdomain
+- Specialist teams, SEO & content marketing, business-intelligence basics, 1 GB hosting, standard support
+- **Target**: Owners launching their first real business with the full toolkit
 
 **Growth** - $199.99/month · $2,199.89/year *(most popular)*
-- **~400,000 credits/month**
+- **360,000 credits/month**
 - **Up to 4 businesses**, 4 production apps
 - **1 custom domain**, advanced AI co-founder, ads & competition monitoring, direct support
 - **Target**: Owners running and growing several businesses
 
 **Scale** - $499.99/month · $5,499.89/year
-- **~1,200,000 credits/month**
+- **1,000,000 credits/month**
 - **Unlimited businesses** and production apps, **up to 4 custom domains**
 - Premium AI co-founder, full business-intelligence suite, priority compute, premium support
 - **Target**: Operators at scale

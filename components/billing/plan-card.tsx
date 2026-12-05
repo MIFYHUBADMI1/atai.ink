@@ -10,6 +10,7 @@ import { translateFeature } from "@/lib/billing/feature-copy"
 import type { PlanAvailability, SubscriptionPlan } from "@/lib/billing/config"
 import { planCustomerInitiatedDowngrade } from "@/lib/billing/entitlements/downgrade"
 import type { CommercialPlanId } from "@/lib/billing/entitlements/types"
+import { PLAN_ORDER } from "@/lib/billing/catalog/plans"
 
 import { AuthTrigger } from "@/components/auth/auth-trigger"
 import { toast } from "sonner"
@@ -38,12 +39,16 @@ interface PlanCardProps {
   billingCycle?: "monthly" | "annual"
   /** Welcome credits shown on the free plan; resolved from billing settings. */
   welcomeBonusCredits?: number
+  /** The price the subscriber actually pays, which may be pinned to legacy terms. */
+  activePriceUSD?: number | null
+  /** The grant the subscriber actually holds, which may be pinned to a legacy amount. */
+  activeMonthlyCredits?: number | null
   /** Where checkout should return; keeps an in-page purchase on the page that
    *  opened it instead of dropping the founder on billing. */
   returnPath?: string
 }
 
-const COMMERCIAL_PLAN_IDS = new Set<string>(["explorer", "starter", "growth", "scale", "enterprise"])
+const COMMERCIAL_PLAN_IDS = new Set<string>(PLAN_ORDER)
 
 /**
  * Hard-rule-#3 guard (defensive): drop any feature line that names a capability
@@ -78,6 +83,8 @@ export function PlanCard({
   currentBusinesses,
   billingCycle = "monthly",
   welcomeBonusCredits,
+  activePriceUSD,
+  activeMonthlyCredits,
   returnPath,
 }: PlanCardProps) {
   const [selected, setSelected] = useState(false)
@@ -92,6 +99,10 @@ export function PlanCard({
   const visibleNotIncluded = filterUnlaunchedFeatures(plan.notIncluded ?? [], plan.availability)
 
   const isActive = activePlanId === plan.id
+  const displayedPriceUSD =
+    isActive && activePriceUSD != null ? activePriceUSD : plan.priceUSD
+  const displayedCredits =
+    isActive && activeMonthlyCredits != null ? activeMonthlyCredits : plan.mirrorCredits
   const planSource = allPlans
   const activePlan = planSource.find((p) => p.id === activePlanId) ?? null
   // A free account (legacy "free" or the commercial "explorer") is not an
@@ -246,7 +257,7 @@ export function PlanCard({
           </>
         ) : (
           <>
-            <span className="text-3xl font-bold">{formatUSD(plan.priceUSD)}</span>
+            <span className="text-3xl font-bold">{formatUSD(displayedPriceUSD)}</span>
             <span className="ml-1 text-sm text-muted-foreground">/month</span>
             {annualAvailable && plan.annualPriceUSD ? (
               <span className="ml-2 text-xs text-muted-foreground">
@@ -264,18 +275,12 @@ export function PlanCard({
           </p>
         ) : null}
         <p className="mt-1 text-xs text-muted-foreground font-mono">
-          {plan.mirrorCredits > 0
-            ? `${plan.mirrorCredits.toLocaleString()} ${CREDIT_UNIT_NAME}`
+          {displayedCredits > 0
+            ? `${displayedCredits.toLocaleString()} ${CREDIT_UNIT_NAME}`
             : welcomeBonusCredits
               ? `${welcomeBonusCredits.toLocaleString()} credits on verification`
               : "Free credits on verification"}
-          {plan.provisionalCredits ? " (provisional)" : ""}
         </p>
-        {plan.provisionalCredits ? (
-          <p className="mt-1 text-[11px] leading-snug text-muted-foreground/70">
-            Final credit amount confirmed at launch.
-          </p>
-        ) : null}
       </div>
 
       {outcomes && (

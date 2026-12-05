@@ -470,16 +470,17 @@ Free guides, playbooks, tutorials, templates, and structured lessons to build yo
 
 Atai uses **credits** for actions like analyzing a website, generating a plan, building, and publishing. A subscription gives you a monthly credit allowance and unlocks the capabilities of your plan; you can also buy permanent credits that never expire. It keeps things simple and predictable.
 
-### The five plans
+### The six plans
 
-Atai has five plans. You can start free and upgrade when you're ready to launch. **The [Pricing page](/pricing) always shows the current prices and credit allowances** — the numbers below are a guide, and monthly credit allowances are provisional and may be adjusted.
+Atai has six plans. You can start free and upgrade when you're ready to launch. **The [Pricing page](/pricing) always shows the current prices and credit allowances.**
 
 | Plan | Price | Best for | What you get |
 |---|---|---|---|
 | **Explorer** | Free | Mapping out your idea | Plan with the AI co-founder, research markets and competitors, **500 planning credits** on email verification, community support. **Planning only** — you can't launch or host a production business on Explorer. |
-| **Starter** | $89.99/mo · $989.89/yr | Launching your first real business | **1 business** (1 production app on your Atai subdomain), ~150,000 credits/mo, AI co-founder, specialist teams, SEO & content marketing, business-intelligence basics, standard support. |
-| **Growth** ⭐ | $199.99/mo · $2,199.89/yr | Running and growing several businesses | **Up to 4 businesses**, **1 custom domain**, ~400,000 credits/mo, advanced AI co-founder, expanded teams, ads & competition monitoring, full learning paths, direct support. **Most popular.** |
-| **Scale** | $499.99/mo · $5,499.89/yr | Operating at scale | **Unlimited businesses**, **up to 4 custom domains**, ~1,200,000 credits/mo, premium AI co-founder, premium specialist teams, the full business-intelligence suite, priority compute, premium support. |
+| **Starter** | $20/mo · $220/yr | Launching one simple business | **1 business** (1 production app on your Atai subdomain), **24,000 credits/mo**, core AI co-founder, basic hosting, standard support. |
+| **Premium Starter** | $89.99/mo · $989.89/yr | Launching your first real business with the full toolkit | **1 business** (1 production app on your Atai subdomain), **117,000 credits/mo**, core AI co-founder, specialist teams, SEO & content marketing, business-intelligence basics, 1 GB hosting, standard support. |
+| **Growth** ⭐ | $199.99/mo · $2,199.89/yr | Running and growing several businesses | **Up to 4 businesses**, **1 custom domain**, **360,000 credits/mo**, advanced AI co-founder, expanded teams, ads & competition monitoring, full learning paths, direct support. **Most popular.** |
+| **Scale** | $499.99/mo · $5,499.89/yr | Operating at scale | **Unlimited businesses**, **up to 4 custom domains**, **1,000,000 credits/mo**, premium AI co-founder, premium specialist teams, the full business-intelligence suite, priority compute, premium support. |
 | **Enterprise** | Custom | Large or regulated operations | Everything in Scale, tailored: custom credit volume, dedicated infrastructure, SLA-backed uptime, white-glove onboarding, a dedicated account manager. Contact support@atai.ink. |
 
 > **Custom domains:** a custom domain (like `yourbusiness.com`) is included with Growth (1) and Scale (up to 4). Additional domains can be purchased separately. Every paid plan also includes a free Atai subdomain.
@@ -502,11 +503,11 @@ Buy these any time in **Settings → Billing**, on top of any plan:
 
 | Credits | Price |
 |---|---|
-| 200,000 | $59 |
-| 500,000 *(popular)* | $119 |
-| 1,000,000 | $219 |
-| 5,000,000 | $859 |
-| 15,000,000 | $2,499 |
+| 100,000 | $99 |
+| 250,000 | $219 |
+| 500,000 *(popular)* | $389 |
+| 1,000,000 | $699 |
+| 5,000,000 | $3,199 |
 
 ### Managing your billing
 
@@ -842,25 +843,26 @@ Reach it four ways:
 
 Currency is **USD**. Billing provider is **Dodo Payments**. Annual billing is **12 months for the price of 11** (about **8% saved**); you're charged once for the year and **credits are issued monthly** even on annual plans.
 
-| Plan | Monthly | Annual | Monthly credits\* | Businesses | Custom domains |
+| Plan | Monthly | Annual | Monthly credits | Businesses | Custom domains |
 |---|---|---|---|---|---|
 | **Explorer** | Free | — | 500 one-time planning credits (on verification) | 1 — planning only | 0 |
-| **Starter** | $89.99 | $989.89 | ~150,000 | 1 | 0 |
-| **Growth** *(most popular)* | $199.99 | $2,199.89 | ~400,000 | up to 4 | 1 |
-| **Scale** | $499.99 | $5,499.89 | ~1,200,000 | unlimited | up to 4 |
+| **Starter** | $20 | $220 | 24,000 | 1 | 0 |
+| **Premium Starter** | $89.99 | $989.89 | 117,000 | 1 | 0 |
+| **Growth** *(most popular)* | $199.99 | $2,199.89 | 360,000 | up to 4 | 1 |
+| **Scale** | $499.99 | $5,499.89 | 1,000,000 | unlimited | up to 4 |
 | **Enterprise** | Custom | Custom | negotiated | unlimited | custom |
 
-\* **Monthly credit allowances are provisional and admin-configurable.** The [Pricing page](https://atai.ink/pricing) is the source of truth for current amounts. Explorer is a planning-only environment: you can plan one business with the co-founder, but it cannot generate, deploy, or host production businesses. Every paid plan includes a free Atai subdomain; additional custom domains can be purchased separately. Cancelling or downgrading never deletes your data.
+The [Pricing page](https://atai.ink/pricing) is the source of truth for current amounts. Explorer is a planning-only environment: you can plan one business with the co-founder, but it cannot generate, deploy, or host production businesses. Every paid plan includes a free Atai subdomain; custom domains are included from Growth and can be purchased separately on higher plans. Cancelling or downgrading never deletes your data.
 
 ### A.3 Permanent credit packs (never expire)
 
 | Credits | Price |
 |---|---|
-| 200,000 | $59 |
-| 500,000 *(popular)* | $119 |
-| 1,000,000 | $219 |
-| 5,000,000 | $859 |
-| 15,000,000 | $2,499 |
+| 100,000 | $99 |
+| 250,000 | $219 |
+| 500,000 *(popular)* | $389 |
+| 1,000,000 | $699 |
+| 5,000,000 | $3,199 |
 
 ### A.4 How credits actually work
 

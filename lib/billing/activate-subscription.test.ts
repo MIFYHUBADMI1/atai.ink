@@ -50,6 +50,8 @@ vi.mock("@/lib/logging/logger", () => ({
 const ENV_KEYS = [
   "DODO_COMMERCIAL_PRODUCT_STARTER",
   "DODO_COMMERCIAL_PRODUCT_STARTER_ANNUAL",
+  "DODO_COMMERCIAL_PRODUCT_PREMIUM_STARTER",
+  "DODO_COMMERCIAL_PRODUCT_PREMIUM_STARTER_ANNUAL",
   "DODO_COMMERCIAL_PRODUCT_GROWTH",
   "DODO_COMMERCIAL_PRODUCT_GROWTH_ANNUAL",
   "DODO_COMMERCIAL_PRODUCT_SCALE",
@@ -67,6 +69,8 @@ describe("activatePaidSubscription — commercial attribution", () => {
     for (const k of ENV_KEYS) delete process.env[k]
     process.env.DODO_COMMERCIAL_PRODUCT_STARTER = "pdt_starter_m"
     process.env.DODO_COMMERCIAL_PRODUCT_STARTER_ANNUAL = "pdt_starter_y"
+    process.env.DODO_COMMERCIAL_PRODUCT_PREMIUM_STARTER = "pdt_premium_starter_m"
+    process.env.DODO_COMMERCIAL_PRODUCT_PREMIUM_STARTER_ANNUAL = "pdt_premium_starter_y"
     process.env.DODO_COMMERCIAL_PRODUCT_GROWTH = "pdt_growth_m"
     process.env.DODO_COMMERCIAL_PRODUCT_GROWTH_ANNUAL = "pdt_growth_y"
     process.env.DODO_COMMERCIAL_PRODUCT_SCALE = "pdt_scale_m"
@@ -99,7 +103,7 @@ describe("activatePaidSubscription — commercial attribution", () => {
     expect(grantSubscriptionCredits).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: "u1",
-        amount: 425_000,
+        amount: 385_000,
         metadata: expect.objectContaining({
           offerId: "offer_launch",
           offerBonusCredits: 25_000,
@@ -114,12 +118,12 @@ describe("activatePaidSubscription — commercial attribution", () => {
     const result = await activate({
       subscriptionId: "dodo_sub_1",
       productId: "pdt_growth_m",
-      metadata: { userId: "u1", planId: "growth", billingCycle: "monthly", credits: "400000" },
+      metadata: { userId: "u1", planId: "growth", billingCycle: "monthly", credits: "360000" },
       nextBillingDate: nextBilling,
     })
     expect(result).toEqual({ ok: true, planId: "growth" })
     expect(grantSubscriptionCredits).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: "u1", amount: 400_000, planId: "growth" }),
+      expect.objectContaining({ userId: "u1", amount: 360_000, planId: "growth" }),
     )
     const record = subInsertOne.mock.calls[0][0]
     expect(record).toMatchObject({
@@ -127,7 +131,7 @@ describe("activatePaidSubscription — commercial attribution", () => {
       commercialPlanId: "growth",
       billingCycle: "monthly",
       priceUSD: 199.99,
-      mirrorCredits: 400_000,
+      mirrorCredits: 360_000,
     })
   })
 
@@ -154,11 +158,29 @@ describe("activatePaidSubscription — commercial attribution", () => {
     })
     expect(result).toEqual({ ok: true, planId: "starter" })
     const record = subInsertOne.mock.calls[0][0]
-    expect(record.priceUSD).toBe(89.99)
-    expect(record.mirrorCredits).toBe(150_000)
+    expect(record.priceUSD).toBe(20)
+    expect(record.mirrorCredits).toBe(24_000)
     expect(record.commercialPlanId).toBe("starter")
     expect(grantSubscriptionCredits).toHaveBeenCalledWith(
-      expect.objectContaining({ amount: 150_000 }),
+      expect.objectContaining({ amount: 24_000 }),
+    )
+  })
+
+  it("attributes Premium Starter to the $89.99 tier, not the $20 Starter", async () => {
+    const activate = await loadActivate()
+    const result = await activate({
+      subscriptionId: "dodo_sub_premium",
+      productId: "pdt_premium_starter_m",
+      metadata: { userId: "u1", planId: "premium_starter", billingCycle: "monthly" },
+      nextBillingDate: new Date(Date.now() + 30 * DAY_MS).toISOString(),
+    })
+    expect(result).toEqual({ ok: true, planId: "premium_starter" })
+    const record = subInsertOne.mock.calls[0][0]
+    expect(record.priceUSD).toBe(89.99)
+    expect(record.mirrorCredits).toBe(117_000)
+    expect(record.commercialPlanId).toBe("premium_starter")
+    expect(grantSubscriptionCredits).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 117_000 }),
     )
   })
 
@@ -168,14 +190,14 @@ describe("activatePaidSubscription — commercial attribution", () => {
     const nextBilling = new Date(now + 365 * DAY_MS).toISOString()
     const result = await activate({
       subscriptionId: "dodo_sub_3",
-      productId: "pdt_starter_y",
-      metadata: { userId: "u1", planId: "starter", billingCycle: "annual" },
+      productId: "pdt_premium_starter_y",
+      metadata: { userId: "u1", planId: "premium_starter", billingCycle: "annual" },
       nextBillingDate: nextBilling,
     })
     expect(result.ok).toBe(true)
 
     const grant = grantSubscriptionCredits.mock.calls[0][0]
-    expect(grant.amount).toBe(150_000)
+    expect(grant.amount).toBe(117_000)
     // Month-0 window ends ~1 month out, NOT at the yearly period end — the
     // sweep's month-0 grant uses the same window and must dedupe.
     expect(grant.periodEnd).toBeLessThan(now + 32 * DAY_MS)

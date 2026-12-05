@@ -6,6 +6,7 @@ import { withAiProtection } from "@/lib/api/ai-protection"
 import { fail, failInsufficientCredits, handleRouteError, ok } from "@/lib/api/respond"
 import { requireUser } from "@/lib/auth/session"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
+import { authorizeSeo, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { getAvailableCredits } from "@/lib/billing/credit-service"
 import { actorOf, requireWorkspace } from "@/lib/business/http"
 import { resolveBusinessAnchor } from "@/lib/connected-business/anchor"
@@ -47,6 +48,8 @@ async function post(req: Request, context: { params: Promise<{ businessId: strin
   try {
     const user = await requireUser()
     await requireWorkspace(user.id, "write")
+    const planDenied = entitlementDenial(await authorizeSeo(user.id))
+    if (planDenied) return fail("PLAN_LIMIT", planDenied.message, 402)
     await checkRateLimit({
       action: "seo_suggestion_run",
       identifier: user.id,

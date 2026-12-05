@@ -37,7 +37,7 @@ describe("promotional offers", () => {
 
   it("matches its target and optional product list", () => {
     expect(offerAppliesToProduct(offer(), "subscription", "growth")).toBe(true)
-    expect(offerAppliesToProduct(offer({ target: "subscription" }), "credit_pack", "perm_200k")).toBe(false)
+    expect(offerAppliesToProduct(offer({ target: "subscription" }), "credit_pack", "perm_100k")).toBe(false)
     expect(offerAppliesToProduct(offer({ productIds: ["growth"] }), "subscription", "growth")).toBe(true)
     expect(offerAppliesToProduct(offer({ productIds: ["growth"] }), "subscription", "starter")).toBe(false)
   })

@@ -1,9 +1,11 @@
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { Megaphone } from "lucide-react"
+import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
 import { ComingSoonPage } from "@/components/workspace/coming-soon"
 import { getCurrentUser } from "@/lib/auth/session"
+import { authorizeAds, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { isMarketStudioEnabled } from "@/lib/marketing/feature-flags"
 import { store } from "@/lib/store/store"
 import { STATE_LABELS } from "@/lib/types/project"
@@ -25,6 +27,21 @@ export default async function AdsPage() {
         description="Ads & Marketing will help you bring customers to the business you are building — when you are ready to acquire, not while you are still shaping the product."
       />
     )
+  }
+
+  if (user) {
+    const planDenied = entitlementDenial(await authorizeAds(user.id))
+    if (planDenied) {
+      return (
+        <DashboardShell title="Ads & growth">
+          <PlanFeatureGate
+            title="Advertising is not included on this plan"
+            description={planDenied.message}
+            requiredPlan="Growth"
+          />
+        </DashboardShell>
+      )
+    }
   }
 
   const projects = user ? await store.listProjects(user.id, 50) : []

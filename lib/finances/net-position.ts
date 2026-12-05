@@ -3,7 +3,7 @@
  *
  * Attributed earnings arrive as money in whatever currency the buyer paid;
  * runtime spend is recorded in credits. Credits have no one cash value (packs
- * sell 200k for $59 and 500k for $119), so subtracting them from earnings
+ * sell 100k for $99 and 500k for $389), so subtracting them from earnings
  * produces a number in no unit at all. The only defensible net is money minus
  * money: earnings less what the model providers charged, and only when both
  * sides are denominated the same way.

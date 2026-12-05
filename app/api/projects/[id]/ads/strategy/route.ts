@@ -17,6 +17,7 @@ import {
   upsertAdStrategy,
 } from "@/lib/marketing/ads/strategy"
 import { generateMarketContent } from "@/lib/marketing/studio/market-service"
+import { authorizeAds, entitlementDenial } from "@/lib/billing/entitlements/require"
 
 /**
  * GET  /api/projects/[id]/ads/strategy — the founder's saved strategy (free).
@@ -65,6 +66,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const ownership = await checkProjectOwnership(user.id, id)
     if (!ownership.ok) return fail("UNAUTHORIZED_PROJECT_ACCESS", "We couldn't find this project.", 404)
 
+    const adsDenied = entitlementDenial(await authorizeAds(user.id))
+    if (adsDenied) return fail(adsDenied.code, adsDenied.message, 402)
+
     const parsed = StrategySchema.safeParse(await req.json().catch(() => ({})))
     if (!parsed.success) return fail("VALIDATION", "Check the strategy fields — something is out of bounds.", 422)
 
@@ -91,6 +95,9 @@ async function post(req: Request, { params }: { params: Promise<{ id: string }> 
 
     const ownership = await checkProjectOwnership(user.id, id)
     if (!ownership.ok) return fail("UNAUTHORIZED_PROJECT_ACCESS", "We couldn't find this project.", 404)
+
+    const adsDenied = entitlementDenial(await authorizeAds(user.id))
+    if (adsDenied) return fail(adsDenied.code, adsDenied.message, 402)
 
     if (!isMarketStudioEnabled()) {
       return fail("FEATURE_DISABLED", "The AI studio isn't available right now.", 403)

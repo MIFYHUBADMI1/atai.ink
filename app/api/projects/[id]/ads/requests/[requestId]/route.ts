@@ -19,6 +19,7 @@ import {
   publicRequestView,
 } from "@/lib/marketing/ads/views"
 import { getAvailableCredits } from "@/lib/billing/credit-service"
+import { authorizeAds, entitlementDenial } from "@/lib/billing/entitlements/require"
 
 const ActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("message"), body: z.string().min(1).max(4000) }).strict(),
@@ -104,6 +105,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     } else if (action === "decline_proposal") {
       request = await declineProposal({ requestId, userId: user.id, reason: parsed.data.reason })
     } else {
+      const adsDenied = entitlementDenial(await authorizeAds(user.id))
+      if (adsDenied) return fail(adsDenied.code, adsDenied.message, 402)
       request = await chargeAdRequest({
         requestId,
         userId: user.id,

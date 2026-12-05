@@ -15,30 +15,28 @@
  */
 
 import type { CommercialPlanId } from "./types"
+import { PLAN_ORDER } from "@/lib/billing/catalog/plans"
 
 /** Legacy ids as they appear in subscriptionRecords.planId today. */
 export const LEGACY_TO_COMMERCIAL: Record<string, CommercialPlanId> = {
   free: "explorer",
-  explorer: "starter", // paid $12 builder ≈ new Starter capability
-  starter: "starter",
+  explorer: "starter", // paid $12 builder ≈ new $20 Starter capability
+  // The legacy $79 starter had SEO, specialist teams and BI. The $20 Starter
+  // does not, so renewals must keep the Premium Starter capability they bought.
+  starter: "premium_starter",
   business: "growth",
   professional: "scale",
   enterprise: "enterprise",
-  // Identity entries: "growth"/"scale" were never legacy ids, but a record
-  // written by the new commercial flow stores the commercial id in planId.
-  // Without these, such a record would fall through to "explorer" (free).
+  // Identity entries: these were never legacy ids, but a record written by the
+  // new commercial flow stores the commercial id in planId. Without these, such
+  // a record would fall through to "explorer" (free).
+  premium_starter: "premium_starter",
   growth: "growth",
   scale: "scale",
 }
 
-/** The canonical commercial plan ids. */
-export const COMMERCIAL_PLAN_IDS: readonly CommercialPlanId[] = [
-  "explorer",
-  "starter",
-  "growth",
-  "scale",
-  "enterprise",
-]
+/** The canonical commercial plan ids, derived from the catalog order. */
+export const COMMERCIAL_PLAN_IDS: readonly CommercialPlanId[] = PLAN_ORDER
 
 export function isCommercialPlanId(value: unknown): value is CommercialPlanId {
   return typeof value === "string" && (COMMERCIAL_PLAN_IDS as readonly string[]).includes(value)

@@ -1,10 +1,12 @@
 /**
  * Atai — Plan catalog & entitlement computation (Phase 3).
  *
- * This is the NEW five-plan commercial catalog. It is the single source of
- * entitlement truth consumed by the entitlement service. It deliberately does
- * NOT replace lib/billing/config.ts's billing plumbing (Dodo products, ledger
- * types, credit valuation) — it layers entitlements on top.
+ * This is the entitlement projection of the single plan catalog in
+ * `lib/billing/catalog/plans.ts`. It is the source of entitlement truth
+ * consumed by the entitlement service, while prices, grants and caps are
+ * written once in the plan catalog. It deliberately does NOT replace
+ * lib/billing/config.ts's billing plumbing (Dodo products, ledger types,
+ * credit valuation) — it layers entitlements on top.
  *
  * @module lib/billing/entitlements/catalog
  */
@@ -14,171 +16,41 @@ import type {
   EntitlementSet,
   EntitlementOp,
   EntitlementCheck,
-  AICofounderTier,
-  TeamTier,
-  SupportTier,
 } from "./types"
-import type { InfrastructurePlanId } from "@/lib/infrastructure/plans"
+import {
+  PLAN_DEFINITIONS,
+  PLAN_ORDER,
+  type PlanBase,
+} from "@/lib/billing/catalog/plans"
 
-export const ENTITLEMENT_VERSION = "ENT_V1"
-
-/** Approved commercial prices (USD). Mirrors the master spec §2 / §3. */
-export const PLAN_PRICING = {
-  explorer: { monthly: 0, annual: 0 },
-  starter: { monthly: 89.99, annual: 989.89 },
-  growth: { monthly: 199.99, annual: 2199.89 },
-  scale: { monthly: 499.99, annual: 5499.89 },
-  enterprise: { monthly: null, annual: null },
-} as const
-
-export const POPULAR_PLAN: CommercialPlanId = "growth"
+export const ENTITLEMENT_VERSION = "ENT_V2"
 
 /**
- * ⚠️ PROVISIONAL — DO NOT TREAT AS FINAL (hard rule #1).
- *
- * These monthly credit allocations are placeholders. The Phase 4 contribution-
- * margin model MUST ratify the real numbers before launch. They are overridable
- * per-plan via admin app_settings (setPlanCreditAllocation) and the entitlement
- * service falls back to legacy mirrorCredits for migrated subscribers.
+ * Approved commercial prices (USD), derived from the single plan catalog.
+ * Kept as a named export for the admin/pricing surfaces that read it.
  */
-export const PROVISIONAL_MONTHLY_CREDITS: Record<CommercialPlanId, number | null> = {
-  explorer: 500, // planning-only, scope-restricted
-  starter: 150_000,
-  growth: 400_000,
-  scale: 1_200_000,
-  enterprise: null, // negotiated
-}
+export const PLAN_PRICING: Record<
+  CommercialPlanId,
+  { monthly: number | null; annual: number | null }
+> = Object.fromEntries(
+  PLAN_ORDER.map((id) => [id, PLAN_DEFINITIONS[id].pricing]),
+) as Record<CommercialPlanId, { monthly: number | null; annual: number | null }>
 
-interface PlanBase {
-  businesses: number | "unlimited"
-  productionApps: number | "unlimited"
-  subdomains: number
-  customDomains: number
-  infraDefault: InfrastructurePlanId | null
-  infraMax: InfrastructurePlanId | null
-  computePriority: boolean
-  cofounderTier: AICofounderTier
-  teams: TeamTier
-  teamCustomization: boolean
-  agents: { start: boolean; scout: boolean; optimize: boolean }
-  marketing: {
-    seo: boolean
-    content: boolean
-    ads: boolean
-    automation: boolean
-    socialPublish: boolean
-    knowledgeBase: boolean
-  }
-  bi: {
-    financial: boolean
-    analytics: boolean
-    competitionMonitoring: boolean
-    multiBusiness: boolean
-    customerInsights: boolean
-    knowledgeBase: boolean
-  }
-  education: { paths: boolean; lessons: "selected" | "full"; playbooks: boolean }
-  support: SupportTier
-  availability: { agents: boolean; marketingAutomation: boolean; knowledgeBase: boolean }
-}
+export const POPULAR_PLAN: CommercialPlanId =
+  PLAN_ORDER.find((id) => PLAN_DEFINITIONS[id].popular) ?? "growth"
 
-const PLAN_BASE: Record<CommercialPlanId, PlanBase> = {
-  explorer: {
-    // One planning business. The spec table says "0 production businesses" —
-    // that is the *production* cap (productionApps below), not the number of
-    // workspaces a founder may plan in. Without one workspace the free funnel
-    // dies at its first step (the co-founder plan lives on the project), so
-    // Explorer gets exactly one business and production stays at zero.
-    businesses: 1,
-    productionApps: 0,
-    subdomains: 0,
-    customDomains: 0,
-    infraDefault: null,
-    infraMax: null,
-    computePriority: false,
-    cofounderTier: "limited",
-    teams: "none",
-    teamCustomization: false,
-    agents: { start: false, scout: false, optimize: false },
-    marketing: { seo: false, content: false, ads: false, automation: false, socialPublish: false, knowledgeBase: false },
-    bi: { financial: false, analytics: false, competitionMonitoring: false, multiBusiness: false, customerInsights: false, knowledgeBase: false },
-    education: { paths: false, lessons: "selected", playbooks: false },
-    support: "community",
-    availability: { agents: false, marketingAutomation: false, knowledgeBase: false },
-  },
-  starter: {
-    businesses: 1,
-    productionApps: 1,
-    subdomains: 1,
-    customDomains: 0,
-    infraDefault: "starter",
-    infraMax: "starter",
-    computePriority: false,
-    cofounderTier: "core",
-    teams: "core",
-    teamCustomization: false,
-    agents: { start: false, scout: false, optimize: false },
-    marketing: { seo: true, content: true, ads: false, automation: false, socialPublish: false, knowledgeBase: false },
-    bi: { financial: true, analytics: true, competitionMonitoring: false, multiBusiness: false, customerInsights: false, knowledgeBase: false },
-    education: { paths: false, lessons: "selected", playbooks: false },
-    support: "standard",
-    availability: { agents: false, marketingAutomation: false, knowledgeBase: false },
-  },
-  growth: {
-    businesses: 4,
-    productionApps: 4,
-    subdomains: 1,
-    customDomains: 1,
-    infraDefault: "business",
-    infraMax: "business",
-    computePriority: false,
-    cofounderTier: "advanced",
-    teams: "expanded",
-    teamCustomization: false,
-    agents: { start: false, scout: false, optimize: false },
-    marketing: { seo: true, content: true, ads: true, automation: false, socialPublish: false, knowledgeBase: false },
-    bi: { financial: true, analytics: true, competitionMonitoring: true, multiBusiness: false, customerInsights: false, knowledgeBase: false },
-    education: { paths: true, lessons: "full", playbooks: true },
-    support: "direct",
-    availability: { agents: false, marketingAutomation: false, knowledgeBase: false },
-  },
-  scale: {
-    businesses: "unlimited",
-    productionApps: "unlimited",
-    subdomains: 1,
-    customDomains: 4,
-    infraDefault: "enterprise",
-    infraMax: "enterprise",
-    computePriority: true,
-    cofounderTier: "premium",
-    teams: "premium",
-    teamCustomization: true,
-    agents: { start: true, scout: true, optimize: true }, // capability slot; gated by availability
-    marketing: { seo: true, content: true, ads: true, automation: true, socialPublish: true, knowledgeBase: false },
-    bi: { financial: true, analytics: true, competitionMonitoring: true, multiBusiness: true, customerInsights: true, knowledgeBase: true },
-    education: { paths: true, lessons: "full", playbooks: true },
-    support: "premium",
-    availability: { agents: false, marketingAutomation: false, knowledgeBase: false }, // NOT YET LAUNCHED
-  },
-  enterprise: {
-    businesses: "unlimited",
-    productionApps: "unlimited",
-    subdomains: 99,
-    customDomains: 99,
-    infraDefault: "enterprise",
-    infraMax: "enterprise",
-    computePriority: true,
-    cofounderTier: "premium",
-    teams: "premium",
-    teamCustomization: true,
-    agents: { start: true, scout: true, optimize: true },
-    marketing: { seo: true, content: true, ads: true, automation: true, socialPublish: true, knowledgeBase: true },
-    bi: { financial: true, analytics: true, competitionMonitoring: true, multiBusiness: true, customerInsights: true, knowledgeBase: true },
-    education: { paths: true, lessons: "full", playbooks: true },
-    support: "premium",
-    availability: { agents: false, marketingAutomation: false, knowledgeBase: false }, // tuned per contract
-  },
-}
+/**
+ * Monthly credit allocations, derived from the single plan catalog. The
+ * historical name is kept for import compatibility; the amounts are final.
+ */
+export const PROVISIONAL_MONTHLY_CREDITS: Record<CommercialPlanId, number | null> =
+  Object.fromEntries(
+    PLAN_ORDER.map((id) => [id, PLAN_DEFINITIONS[id].monthlyCredits]),
+  ) as Record<CommercialPlanId, number | null>
+
+export const PLAN_BASE: Record<CommercialPlanId, PlanBase> = Object.fromEntries(
+  PLAN_ORDER.map((id) => [id, PLAN_DEFINITIONS[id].base]),
+) as Record<CommercialPlanId, PlanBase>
 
 export interface BuildCounts {
   businesses: number
@@ -191,7 +63,7 @@ export interface BuildOpts {
   grandfathered?: boolean
   preserveLegacyBehavior?: boolean
   legacyPlanId?: string
-  /** Override the provisional monthly grant (admin-configured). */
+  /** Override the monthly grant (admin-configured). */
   monthlyGrantOverride?: number | null
 }
 
@@ -232,7 +104,7 @@ export function buildEntitlementSet(
     credits: {
       monthlyGrant:
         opts.monthlyGrantOverride !== undefined ? opts.monthlyGrantOverride : PROVISIONAL_MONTHLY_CREDITS[planId],
-      planningOnlyAmount: isExplorer ? 500 : null,
+      planningOnlyAmount: isExplorer ? PROVISIONAL_MONTHLY_CREDITS.explorer : null,
       consumptionOrder: ["subscription", "permanent"],
     },
     ai: {
@@ -319,7 +191,7 @@ export function checkEntitlement(
       // A review-pending or grandfathered account keeps its legacy capability
       // until an operator settles the purchased terms.
       if (set.ai.teams === "none" && !set.preserveLegacyBehavior) {
-        return deny("NO_TEAMS", "Specialist teams are not available on this plan.")
+        return deny("NO_TEAMS", "Specialist teams require Premium Starter or higher.")
       }
       return allow()
     }
@@ -346,18 +218,18 @@ export function checkEntitlement(
       return allow()
     }
     case "useSEO":
-      return set.marketing.seo ? allow() : deny("SEO_UNAVAILABLE", "SEO is not available on this plan.")
+      return set.marketing.seo ? allow() : deny("SEO_UNAVAILABLE", "SEO requires Premium Starter or higher.")
     case "useKnowledgeBase": {
-      if (!set.bi.knowledgeBase) return deny("KNOWLEDGE_BASE_UNAVAILABLE", "Knowledge base is not available on this plan.")
+      if (!set.bi.knowledgeBase) return deny("KNOWLEDGE_BASE_UNAVAILABLE", "Knowledge base requires Scale or higher.")
       if (!set.availability.knowledgeBase) return deny("KNOWLEDGE_BASE_NOT_LAUNCHED", "Knowledge base is not yet available.")
       return allow()
     }
     case "accessLearningPath":
-      return set.education.paths ? allow() : deny("LEARNING_PATHS_UNAVAILABLE", "Learning paths are not available on this plan.")
+      return set.education.paths ? allow() : deny("LEARNING_PATHS_UNAVAILABLE", "Learning paths require Growth or higher.")
     case "accessBI":
-      return set.bi.financial ? allow() : deny("BI_UNAVAILABLE", "Business intelligence is not available on this plan.")
+      return set.bi.financial ? allow() : deny("BI_UNAVAILABLE", "Business intelligence requires Premium Starter or higher.")
     case "accessAds":
-      return set.marketing.ads ? allow() : deny("ADS_UNAVAILABLE", "Advertising is not available on this plan.")
+      return set.marketing.ads ? allow() : deny("ADS_UNAVAILABLE", "Advertising requires Growth or higher.")
     default:
       return deny("UNKNOWN_OPERATION", "Unknown entitlement operation.")
   }

@@ -244,16 +244,16 @@ The build surface and the connected-business surface are intentionally isolated:
 
 ## Current prices and costs (code defaults)
 
-Plan prices (`PLAN_PRICING`, USD/month): Explorer 0, Starter 89.99, Growth 199.99,
-Scale 499.99, Enterprise contact.
+Plan prices (USD/month): Explorer 0, Starter 20, Premium Starter 89.99,
+Growth 199.99, Scale 499.99, Enterprise contact. The single source is
+`lib/billing/catalog/plans.ts`.
 
-Monthly credit grants (`PROVISIONAL_MONTHLY_CREDITS`): Explorer 500,
-Starter 150,000, Growth 400,000, Scale 1,200,000, Enterprise negotiated.
-These are provisional and must be ratified before launch.
+Monthly credit grants: Explorer 500, Starter 24,000, Premium Starter 117,000,
+Growth 360,000, Scale 1,000,000, Enterprise negotiated. These are final.
 
 Welcome bonus: 500 credits on verification (admin-editable).
 
-Permanent packs: 200k / $59, 500k / $119, 1M / $219, 5M / $859, 15M / $2,499.
+Permanent packs: 100k / $99, 250k / $219, 500k / $389, 1M / $699, 5M / $3,199.
 
 Action costs (defaults, admin-editable in `lib/billing/runtime-config.ts`):
 

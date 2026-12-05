@@ -13,6 +13,8 @@ import "server-only"
 
 import type { Actor } from "@/lib/business/permissions"
 import { resolveBusinessAnchorProject } from "@/lib/connected-business/anchor"
+import { authorizeSeo, entitlementDenial } from "@/lib/billing/entitlements/require"
+import { AppError } from "@/lib/errors"
 import { activeGrowthPackage, listGrowthPackages } from "@/lib/growth-packages/catalog"
 import { listPaidAdPackageRequestsForBusiness } from "@/lib/marketing/ads/requests"
 import { logger } from "@/lib/logging/logger"
@@ -107,11 +109,16 @@ export async function purchasePackageForBusiness(input: {
   packageId: string
   idempotencyKey: string
 }) {
-  const { project } = await resolveBusinessAnchorProject({
+  const { project, ownerId } = await resolveBusinessAnchorProject({
     businessId: input.businessId,
     actor: input.actor,
     permission: "growth.publish",
   })
+
+  // Growth packages are an SEO/content feature: the business plan must unlock
+  // it. Credits remain a separate check inside the purchase.
+  const denied = entitlementDenial(await authorizeSeo(ownerId))
+  if (denied) throw new AppError("PLAN_LIMIT", denied.message, 402)
 
   const purchase = await purchaseGrowthPackage({
     businessId: input.businessId,

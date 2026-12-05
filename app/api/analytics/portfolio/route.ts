@@ -1,5 +1,6 @@
 import { requireUser } from "@/lib/auth/session"
-import { handleRouteError, ok } from "@/lib/api/respond"
+import { fail, handleRouteError, ok } from "@/lib/api/respond"
+import { authorizeBI, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { listAnalyticsApplications } from "@/lib/analytics/product/portfolio-applications"
 import { portfolioAnalyticsCsv } from "@/lib/analytics/product/portfolio-csv"
 import { parseAnalyticsWindow, parseRetention } from "@/lib/analytics/product/page-params"
@@ -21,6 +22,9 @@ export const dynamic = "force-dynamic"
 export async function GET(req: Request) {
   try {
     const user = await requireUser()
+    // Analytics is a business-intelligence feature (Starter+).
+    const denied = entitlementDenial(await authorizeBI(user.id))
+    if (denied) return fail(denied.code, denied.message, 402)
     const url = new URL(req.url)
     const windowDays = parseAnalyticsWindow(url.searchParams.get("windowDays"))
     const applications = await listAnalyticsApplications(user.id)

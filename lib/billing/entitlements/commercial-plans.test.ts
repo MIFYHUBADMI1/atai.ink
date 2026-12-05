@@ -5,10 +5,12 @@ describe("commercial-plans catalog", () => {
   const ENV_KEYS = [
     "DODO_COMMERCIAL_PRODUCT_EXPLORER",
     "DODO_COMMERCIAL_PRODUCT_STARTER",
+    "DODO_COMMERCIAL_PRODUCT_PREMIUM_STARTER",
     "DODO_COMMERCIAL_PRODUCT_GROWTH",
     "DODO_COMMERCIAL_PRODUCT_SCALE",
     "DODO_COMMERCIAL_PRODUCT_ENTERPRISE",
     "DODO_COMMERCIAL_PRODUCT_STARTER_ANNUAL",
+    "DODO_COMMERCIAL_PRODUCT_PREMIUM_STARTER_ANNUAL",
     "DODO_COMMERCIAL_PRODUCT_GROWTH_ANNUAL",
     "DODO_COMMERCIAL_PRODUCT_SCALE_ANNUAL",
   ]
@@ -21,10 +23,10 @@ describe("commercial-plans catalog", () => {
     vi.resetModules()
   })
 
-  it("returns the five commercial plans in display order", async () => {
+  it("returns the six commercial plans in display order", async () => {
     const { getCommercialPlans } = await import("./commercial-plans")
     const ids = getCommercialPlans().map((p) => p.id)
-    expect(ids).toEqual(["explorer", "starter", "growth", "scale", "enterprise"])
+    expect(ids).toEqual(["explorer", "starter", "premium_starter", "growth", "scale", "enterprise"])
   })
 
   it("marks Explorer as free/available and Enterprise as custom/contact", async () => {
@@ -32,7 +34,8 @@ describe("commercial-plans catalog", () => {
     const explorer = getCommercialPlanById("explorer")!
     expect(explorer.priceUSD).toBe(0)
     expect(explorer.purchaseState).toBe("available")
-    expect(explorer.provisionalCredits).toBe(true)
+    // Credit grants are final; customer copy never says "provisional".
+    expect(explorer.provisionalCredits).toBe(false)
 
     const enterprise = getCommercialPlanById("enterprise")!
     expect(enterprise.custom).toBe(true)
@@ -41,11 +44,35 @@ describe("commercial-plans catalog", () => {
 
   it("defaults paid plans to 'available' — checkout provisions the product on demand", async () => {
     const { getCommercialPlanById } = await import("./commercial-plans")
-    for (const id of ["starter", "growth", "scale"]) {
+    for (const id of ["starter", "premium_starter", "growth", "scale"]) {
       const plan = getCommercialPlanById(id)!
       expect(plan.purchaseState).toBe("available")
       expect(plan.dodoProductId).toBeUndefined()
     }
+  })
+
+  it("prices every tier at the published rate and monthly grant", async () => {
+    const { getCommercialPlanById } = await import("./commercial-plans")
+    expect(getCommercialPlanById("starter")).toMatchObject({
+      priceUSD: 20,
+      annualPriceUSD: 220,
+      mirrorCredits: 24_000,
+    })
+    expect(getCommercialPlanById("premium_starter")).toMatchObject({
+      priceUSD: 89.99,
+      annualPriceUSD: 989.89,
+      mirrorCredits: 117_000,
+    })
+    expect(getCommercialPlanById("growth")).toMatchObject({
+      priceUSD: 199.99,
+      annualPriceUSD: 2199.89,
+      mirrorCredits: 360_000,
+    })
+    expect(getCommercialPlanById("scale")).toMatchObject({
+      priceUSD: 499.99,
+      annualPriceUSD: 5499.89,
+      mirrorCredits: 1_000_000,
+    })
   })
 
   it("flags Growth as the popular plan", async () => {

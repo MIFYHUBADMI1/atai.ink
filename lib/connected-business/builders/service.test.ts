@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+vi.mock("@/lib/billing/entitlements/require", () => ({
+  authorizeSpecialistTeam: vi.fn(async () => null),
+  entitlementDenial: (check: unknown) => check ?? null,
+}))
+
+
 const state = vi.hoisted(() => ({
   connections: new Map(),
   tasks: new Map(),

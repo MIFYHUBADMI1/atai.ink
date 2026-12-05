@@ -110,6 +110,7 @@ describe("project access view", () => {
   })
 
   it("exposes database, team, competition and unlaunched agent decisions", async () => {
+    h.set.mockResolvedValue(buildEntitlementSet("premium_starter", zero))
     const view = await buildProjectAccessView("u1", project())
     expect(view.database.allowed).toBe(true)
     expect(view.specialistTeam.allowed).toBe(true)

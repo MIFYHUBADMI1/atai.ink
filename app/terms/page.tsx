@@ -215,7 +215,7 @@ const faqItems = [
   },
   {
     q: "Can I use my own domain?",
-    a: "Yes. Atai supports custom domain connections on paid plans. You manage domain, SSL, and SEO directly from your workspace.",
+    a: "Yes. Atai supports custom domain connections on plans that include a custom domain (Growth and above). You manage domain, SSL, and SEO directly from your workspace.",
   },
 ]
 

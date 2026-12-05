@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { SettingsShell } from "@/components/settings/settings-shell"
 import { ArrowRight, Calendar, Check, AlertTriangle } from "lucide-react"
 import { useSession, jsonFetcher } from "@/lib/client/api"
-import { CREDIT_UNIT_NAME, formatUSD } from "@/lib/billing/config"
+import { CREDIT_UNIT_NAME, LEGACY_SUBSCRIPTION_PLANS, formatUSD } from "@/lib/billing/config"
 import type { PermanentCreditPack, SubscriptionPlan } from "@/lib/billing/config"
 import { cn } from "@/lib/utils"
 import { CheckoutButton } from "@/components/billing/checkout-button"
@@ -17,7 +17,13 @@ import useSWR from "swr"
 type BillingOverview = {
   balance: { total: number; subscription: number; permanent: number }
   history: Array<{ id: string; reason: string; creditType: string; createdAt: number; amount: number }>
-  subscription: { planId: string; currentPeriodEnd: number | null; cancelAtPeriodEnd: boolean } | null
+  subscription: {
+    planId: string
+    currentPeriodEnd: number | null
+    cancelAtPeriodEnd: boolean
+    priceUSD?: number | null
+    monthlyCredits?: number | null
+  } | null
   usageAlerts?: {
     creditsNearLimit: boolean
     creditsAtLimit: boolean
@@ -100,6 +106,13 @@ export default function BillingSettingsPage() {
     : freePlan
   const currentPeriodEnd: number | null = activeSubscription?.currentPeriodEnd ?? null
   const currentBusinesses = billingData?.businessCount ?? 0
+  // Older subscription rows can predate the stored price/grant. Fall back to
+  // the legacy plan they were sold on, never to the new plan's catalog price.
+  const legacyPlan = LEGACY_SUBSCRIPTION_PLANS.find((plan) => plan.id === activeSubscription?.planId)
+  const activePriceUSD =
+    activeSubscription?.priceUSD ?? legacyPlan?.priceUSD ?? activePlan?.priceUSD ?? 0
+  const activeMonthlyCredits =
+    activeSubscription?.monthlyCredits ?? legacyPlan?.mirrorCredits ?? activePlan?.mirrorCredits ?? 0
 
   return (
     <SettingsShell title="Billing">
@@ -235,8 +248,8 @@ export default function BillingSettingsPage() {
                 </p>
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  {formatUSD(activePlan.priceUSD)}/month
-                  {" · "}{activePlan.mirrorCredits.toLocaleString()} {CREDIT_UNIT_NAME}/month
+                  {formatUSD(activePriceUSD)}/month
+                  {" · "}{activeMonthlyCredits.toLocaleString()} {CREDIT_UNIT_NAME}/month
                 </p>
               )}
               {currentPeriodEnd && (
@@ -254,8 +267,8 @@ export default function BillingSettingsPage() {
                       <CancelSubscriptionButton
                         planName={activePlan.name}
                         periodEnd={currentPeriodEnd}
-                        monthlyCredits={activePlan.mirrorCredits}
-                        priceUSD={activePlan.priceUSD}
+                        monthlyCredits={activeMonthlyCredits}
+                        priceUSD={activePriceUSD}
                         currentPlanId={activePlanId}
                         plans={plans}
                       />
@@ -324,6 +337,8 @@ export default function BillingSettingsPage() {
                   allPlans={plans}
                   currentBusinesses={currentBusinesses}
                   welcomeBonusCredits={billingData?.welcomeBonusCredits}
+                  activePriceUSD={activePriceUSD}
+                  activeMonthlyCredits={activeMonthlyCredits}
                 />
               ))}
             </div>

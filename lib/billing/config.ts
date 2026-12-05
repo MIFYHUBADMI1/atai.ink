@@ -128,7 +128,7 @@ export interface SubscriptionPlan {
 /**
  * ⚠️ LEGACY PLAN CATALOG — renewal attribution only. Not an offering.
  *
- * These are the six plans Atai sold before the commercial five-plan catalog
+ * These are the six plans Atai sold before the commercial catalog
  * (Explorer / Starter / Growth / Scale / Enterprise). They are kept because a
  * pre-existing Dodo subscription is renewed against its ORIGINAL product id
  * and plan id — renaming or deleting these rows would break that renewal and
@@ -248,13 +248,27 @@ export function getLegacySubscriptionPlans(
   }))
 }
 
+/**
+ * Permanent credit packs. The `_v2` ids retire the old $59/$119/$219/$859/$2,499
+ * packs so a stale Dodo product or environment id can never be reused at the
+ * old price. The price is also part of the Dodo product name for the same
+ * reason.
+ */
 export const PERMANENT_CREDIT_PACKS: PermanentCreditPack[] = [
-  { id: "perm_200k", credits: 200_000, priceUSD: 59, label: "200,000 Credits", dodoProductId: process.env.DODO_PRODUCT_PERM_200K },
-  { id: "perm_500k", credits: 500_000, priceUSD: 119, label: "500,000 Credits", popular: true, dodoProductId: process.env.DODO_PRODUCT_PERM_500K },
-  { id: "perm_1m", credits: 1_000_000, priceUSD: 219, label: "1,000,000 Credits", dodoProductId: process.env.DODO_PRODUCT_PERM_1M },
-  { id: "perm_5m", credits: 5_000_000, priceUSD: 859, label: "5,000,000 Credits", dodoProductId: process.env.DODO_PRODUCT_PERM_5M },
-  { id: "perm_15m", credits: 15_000_000, priceUSD: 2_499, label: "15,000,000 Credits", dodoProductId: process.env.DODO_PRODUCT_PERM_15M },
+  { id: "perm_100k", credits: 100_000, priceUSD: 99, label: "100,000 Credits" },
+  { id: "perm_250k", credits: 250_000, priceUSD: 219, label: "250,000 Credits" },
+  { id: "perm_500k_v2", credits: 500_000, priceUSD: 389, label: "500,000 Credits", popular: true },
+  { id: "perm_1m_v2", credits: 1_000_000, priceUSD: 699, label: "1,000,000 Credits" },
+  { id: "perm_5m_v2", credits: 5_000_000, priceUSD: 3_199, label: "5,000,000 Credits" },
 ]
+
+/** Dodo product name for a pack. The price is part of the name so a repricing
+ * creates a new product instead of finding the old one by label. */
+export function permanentPackProductName(
+  pack: Pick<PermanentCreditPack, "label" | "priceUSD">,
+): string {
+  return `Atai — ${pack.label} ($${pack.priceUSD.toLocaleString("en-US")})`
+}
 
 export function getPermanentCreditPacks(
   env: NodeJS.ProcessEnv = process.env,

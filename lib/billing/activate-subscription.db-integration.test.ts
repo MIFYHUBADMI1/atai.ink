@@ -130,8 +130,8 @@ async function activeStore() {
     version: "CATALOG_ACTIVE_V1",
     status: "active",
     productVersionIds: [...ids].sort(),
-    priceBookVersion: "PRICE_BOOK_V1",
-    entitlementVersion: "ENT_V1",
+    priceBookVersion: "PRICE_BOOK_V2",
+    entitlementVersion: "ENT_V2",
     publisher: "test",
     publishedAt: BASE,
     checksum: "",
@@ -178,7 +178,7 @@ describe("activatePaidSubscription — real active database catalog", () => {
       planName: "Growth",
       commercialPlanId: "growth",
       priceUSD: 199.99,
-      mirrorCredits: 400_000,
+      mirrorCredits: 360_000,
       billingCycle: "monthly",
     })
     expect(record.purchasedTerms.entitlementSnapshot.commercialPlanId).toBe("growth")

@@ -314,7 +314,7 @@ function termsFor(over: Partial<PurchasedTerms> = {}): PurchasedTerms {
       subdomains: 0,
       customDomainsConsumed: 0,
     }),
-    entitlementVersion: "ENT_V1",
+    entitlementVersion: "ENT_V2",
     entitlementEvidence: "purchase",
     pricingVersion: PRICE_BOOK_VERSION,
     activatedAt: 1,
@@ -377,15 +377,15 @@ describe("activation pins commercial terms", () => {
       planId: "starter",
       commercialPlanId: "starter",
       billingInterval: "monthly",
-      priceMinor: 8_999,
+      priceMinor: 2_000,
       currency: "USD",
-      monthlyCredits: 150_000,
+      monthlyCredits: 24_000,
       pricingVersion: PRICE_BOOK_VERSION,
       source: "activation",
     })
     expect(record.purchasedTerms.entitlementSnapshot.commercialPlanId).toBe("starter")
     expect(record.entitlementSnapshot).toBeTruthy()
-    expect(record.entitlementVersion).toBe("ENT_V1")
+    expect(record.entitlementVersion).toBe("ENT_V2")
   })
 
   it("pins an existing pre-pinning record from its own stored evidence (M-08)", async () => {
@@ -818,11 +818,11 @@ describe("commercial terms builder", () => {
       plan,
       "annual",
     )
-    expect(terms.priceMinor).toBe(98_989)
-    expect(terms.monthlyCredits).toBe(150_000)
-    expect(terms.annual?.totalCredits).toBe(1_800_000)
+    expect(terms.priceMinor).toBe(22_000)
+    expect(terms.monthlyCredits).toBe(24_000)
+    expect(terms.annual?.totalCredits).toBe(288_000)
     expect(terms.pricingVersion).toBe(PRICE_BOOK_VERSION)
-    expect(terms.entitlementSnapshot.entitlementVersion).toBe("ENT_V1")
+    expect(terms.entitlementSnapshot.entitlementVersion).toBe("ENT_V2")
     expect(terms.entitlementEvidence).toBe("purchase")
   })
 })
@@ -1091,7 +1091,7 @@ describe("plan change re-pinning", () => {
     )
 
     expect(h.state.subs[0].purchasedTerms.commercialPlanId).toBe("growth")
-    expect(h.state.subs[0].purchasedTerms.monthlyCredits).toBe(400_000)
+    expect(h.state.subs[0].purchasedTerms.monthlyCredits).toBe(360_000)
     expect(h.state.subs[0].purchasedTerms.priceMinor).toBe(19_999)
   })
 
@@ -1109,8 +1109,8 @@ describe("plan change re-pinning", () => {
     )
 
     expect(h.state.subs[0].purchasedTerms.billingInterval).toBe("annual")
-    expect(h.state.subs[0].purchasedTerms.priceMinor).toBe(98_989)
-    expect(h.state.subs[0].purchasedTerms.annual?.totalCredits).toBe(1_800_000)
+    expect(h.state.subs[0].purchasedTerms.priceMinor).toBe(22_000)
+    expect(h.state.subs[0].purchasedTerms.annual?.totalCredits).toBe(288_000)
   })
 
   it("does nothing when no subscription record exists to re-pin", async () => {

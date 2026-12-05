@@ -13,7 +13,9 @@ const ENV = {
   DODO_COMMERCIAL_PRODUCT_STARTER: "dodo_starter_m",
   DODO_COMMERCIAL_PRODUCT_STARTER_ANNUAL: "dodo_starter_y",
   DODO_PRODUCT_STARTER: "dodo_legacy_starter",
-  DODO_PRODUCT_PERM_500K: "dodo_perm_500k",
+  DODO_PRODUCT_PERM_100K: "dodo_perm_100k",
+  DODO_PRODUCT_PERM_250K: "dodo_perm_250k",
+  DODO_PRODUCT_PERM_500K_V2: "dodo_perm_500k_v2",
 } as NodeJS.ProcessEnv
 
 class MemoryStore implements CatalogSeedStore {
@@ -77,7 +79,7 @@ async function seeded() {
 describe("A7.0 read-only catalog service", () => {
   it("lists every product grouped by type and marks legacy plans", async () => {
     const products = await listCatalogProducts(await seeded())
-    expect(products).toHaveLength(22)
+    expect(products).toHaveLength(23)
     expect(products.filter((product) => product.type === "credit_pack")).toHaveLength(5)
     expect(products.filter((product) => product.type === "infrastructure")).toHaveLength(6)
 
@@ -96,7 +98,7 @@ describe("A7.0 read-only catalog service", () => {
     const detail = await getCatalogProduct("prod_subscription_starter", store)
     expect(detail?.name).toBe("Starter")
     expect(detail?.versions).toHaveLength(1)
-    expect(detail?.versions[0].priceMinor).toBe(8_999)
+    expect(detail?.versions[0].priceMinor).toBe(2_000)
     expect(detail?.mappings.map((mapping) => mapping.cycle).sort()).toEqual(["annual", "monthly"])
     expect(detail?.currentVersion?.billingIntervals).toEqual(["monthly", "annual"])
   })

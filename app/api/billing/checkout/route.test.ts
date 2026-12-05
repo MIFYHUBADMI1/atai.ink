@@ -4,7 +4,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest"
  * Checkout route — commercial catalog + billing cycle.
  *
  * Invariants under test:
- *  - The commercial five-plan catalog is the ONLY sellable catalog: a legacy
+ *  - The commercial plan catalog is the ONLY sellable catalog: a legacy
  *    plan id is refused, never converted into a purchase.
  *  - Annual checkout uses the plan's ANNUAL Dodo product and stamps
  *    metadata.billingCycle so webhook attribution can persist the cycle.
@@ -119,7 +119,7 @@ describe("POST /api/billing/checkout — commercial cycles", () => {
     expect(session.product_cart).toEqual([{ product_id: "pdt_growth_y", quantity: 1 }])
     expect(session.metadata).toMatchObject({ planId: "growth", billingCycle: "annual" })
     // Credits metadata stays the MONTHLY grant even on annual billing.
-    expect(session.metadata.credits).toBe("400000")
+    expect(session.metadata.credits).toBe("360000")
   })
 
   it("creates the annual product on demand at the catalog price when it is not provisioned", async () => {

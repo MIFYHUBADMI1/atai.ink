@@ -113,10 +113,10 @@ describe("GET /api/admin/billing/configuration", () => {
         notIncluded: [],
       }],
       packs: [{
-        id: "perm_200k",
-        credits: 200_000,
-        priceUSD: 59,
-        label: "200,000 Credits",
+        id: "perm_100k",
+        credits: 100_000,
+        priceUSD: 99,
+        label: "100,000 Credits",
         saleMode: "self_serve",
         dodoProductId: "dodo_pack",
       }],
@@ -141,7 +141,7 @@ describe("GET /api/admin/billing/configuration", () => {
       purchaseState: "available",
     })
     expect(body.data.permanentCreditPacks[0]).toMatchObject({
-      id: "perm_200k",
+      id: "perm_100k",
       saleMode: "self_serve",
       dodoProductId: "dodo_pack",
     })

@@ -28,11 +28,11 @@ const ENV = {
   DODO_PRODUCT_BUSINESS: "dodo_legacy_business",
   DODO_PRODUCT_PROFESSIONAL: "dodo_legacy_professional",
   DODO_PRODUCT_ENTERPRISE: "dodo_legacy_enterprise",
-  DODO_PRODUCT_PERM_200K: "dodo_perm_200k",
-  DODO_PRODUCT_PERM_500K: "dodo_perm_500k",
-  DODO_PRODUCT_PERM_1M: "dodo_perm_1m",
-  DODO_PRODUCT_PERM_5M: "dodo_perm_5m",
-  DODO_PRODUCT_PERM_15M: "dodo_perm_15m",
+  DODO_PRODUCT_PERM_100K: "dodo_perm_100k",
+  DODO_PRODUCT_PERM_250K: "dodo_perm_250k",
+  DODO_PRODUCT_PERM_500K_V2: "dodo_perm_500k_v2",
+  DODO_PRODUCT_PERM_1M_V2: "dodo_perm_1m_v2",
+  DODO_PRODUCT_PERM_5M_V2: "dodo_perm_5m_v2",
 } as NodeJS.ProcessEnv
 
 function clone<T>(value: T): T {
@@ -107,22 +107,22 @@ describe("A7.0 catalog seed", () => {
   it("seeds the complete catalog once and verifies exactly", async () => {
     const { store, report } = await seededStore()
     expect(report.mode).toBe("apply")
-    expect(report.products).toEqual({ planned: 22, created: 22, existing: 0 })
-    expect(report.versions).toEqual({ planned: 22, created: 22, existing: 0 })
+    expect(report.products).toEqual({ planned: 23, created: 23, existing: 0 })
+    expect(report.versions).toEqual({ planned: 23, created: 23, existing: 0 })
     expect(report.mappings).toEqual({ planned: 16, created: 16, existing: 0 })
     expect(report.catalogVersionRecord).toBe("created")
 
     const verification = await verifyCommercialCatalogSeed({ store, env: ENV })
     expect(verification.ok).toBe(true)
     expect(verification.mismatches).toEqual([])
-    expect(verification.actual).toEqual({ products: 22, versions: 22, mappings: 16 })
+    expect(verification.actual).toEqual({ products: 23, versions: 23, mappings: 16 })
   })
 
   it("is idempotent and never rewrites an existing version", async () => {
     const { store } = await seededStore()
     const second = await seedCommercialCatalog({ store, env: ENV, now: 1_800_000_000_000 })
-    expect(second.products).toEqual({ planned: 22, created: 0, existing: 22 })
-    expect(second.versions).toEqual({ planned: 22, created: 0, existing: 22 })
+    expect(second.products).toEqual({ planned: 23, created: 0, existing: 23 })
+    expect(second.versions).toEqual({ planned: 23, created: 0, existing: 23 })
     expect(second.mappings).toEqual({ planned: 16, created: 0, existing: 16 })
     expect(second.catalogVersionRecord).toBe("existing")
 
@@ -139,7 +139,7 @@ describe("A7.0 catalog seed", () => {
   it("dry-run performs no writes", async () => {
     const store = new MemoryCatalogStore()
     const report = await seedCommercialCatalog({ store, mode: "dry-run", env: ENV })
-    expect(report.products).toEqual({ planned: 22, created: 0, existing: 0 })
+    expect(report.products).toEqual({ planned: 23, created: 0, existing: 0 })
     expect(report.catalogVersionRecord).toBe("planned")
     expect(store.writes).toBe(0)
   })
@@ -148,8 +148,8 @@ describe("A7.0 catalog seed", () => {
     const store = new MemoryCatalogStore()
     const report = await ensureCommercialCatalogSeeded(store, ENV)
     expect(report.mode).toBe("apply")
-    expect(report.products.created).toBe(22)
-    expect(store.catalogVersions.has("CATALOG_V1")).toBe(true)
+    expect(report.products.created).toBe(23)
+    expect(store.catalogVersions.has("CATALOG_V2")).toBe(true)
   })
 
   it("skips the bootstrap when the catalog marker exists", async () => {

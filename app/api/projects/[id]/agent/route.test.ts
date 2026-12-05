@@ -44,7 +44,7 @@ describe("POST /api/projects/[id]/agent — specialist team entitlement", () => 
     h.authorizeTeam.mockResolvedValueOnce({
       allowed: false,
       code: "NO_TEAMS",
-      reason: "Specialist teams are not available on this plan.",
+      reason: "Specialist teams require Premium Starter or higher.",
     })
 
     const res = await POST(request(), context)

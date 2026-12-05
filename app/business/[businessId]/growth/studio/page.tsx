@@ -2,9 +2,11 @@ import Link from "next/link"
 
 import { FileText, PenLine } from "lucide-react"
 
+import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { MarketStudio } from "@/components/marketing/market-studio"
 import { PageHero, SectionCard } from "@/components/connected-business/page-ui"
 import { buttonVariants } from "@/components/ui/button"
+import { authorizeSeo, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { businessPageContext } from "@/lib/connected-business/page-context"
 import { NotConnected } from "@/components/connected-business/not-connected"
 import { isStudioWorkspaceEnabled } from "@/lib/marketing/feature-flags"
@@ -20,6 +22,17 @@ export default async function BusinessStudioPage({
   const { user, business, anchor } = await businessPageContext(businessId, "growth.publish")
 
   if (!anchor) return <NotConnected businessId={business.id} what="the Studio" />
+
+  const planDenied = entitlementDenial(await authorizeSeo(business.ownerId))
+  if (planDenied) {
+    return (
+      <PlanFeatureGate
+        title="The Studio is not included on this plan"
+        description={planDenied.message}
+        requiredPlan="Premium Starter"
+      />
+    )
+  }
 
   return (
     <div className="flex flex-col gap-6">

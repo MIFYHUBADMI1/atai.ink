@@ -3,6 +3,7 @@ import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { fail, handleRouteError, ok } from "@/lib/api/respond"
 import { store } from "@/lib/store/store"
 import { checkProjectOwnership } from "@/lib/runtime/ownership"
+import { authorizeSeo, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { isSeoAuditEnabledForUser } from "@/lib/marketing/feature-flags"
 import { isFirecrawlConfigured } from "@/lib/integrations/firecrawl/client"
 import { getLatestSeoAudit } from "@/lib/marketing/seo/service"
@@ -94,6 +95,10 @@ async function post(req: Request, { params }: { params: Promise<{ id: string }> 
 
     const project = await store.getProject(id)
     if (!project) return fail("UNAUTHORIZED_PROJECT_ACCESS", "We couldn't find this project.", 404)
+
+    // The plan gates the feature; the audit charge is checked separately.
+    const seoDenied = entitlementDenial(await authorizeSeo(user.id))
+    if (seoDenied) return fail(seoDenied.code, seoDenied.message, 402)
 
     const parsed = BodySchema.safeParse(await req.json().catch(() => ({})))
     if (!parsed.success) return fail("VALIDATION", "Invalid request.", 422)

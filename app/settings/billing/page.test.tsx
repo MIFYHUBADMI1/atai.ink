@@ -23,9 +23,9 @@ const { FREE_PLAN, PLAN, PACK } = vi.hoisted(() => ({
     features: ["Resolved feature"],
   },
   PACK: {
-    id: "perm_200k",
+    id: "perm_100k",
     label: "SENTINEL_PACK",
-    credits: 200_000,
+    credits: 100_000,
     priceUSD: 20,
   },
 }))

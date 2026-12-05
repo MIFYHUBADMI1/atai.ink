@@ -1,8 +1,10 @@
 import Link from "next/link"
+import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
 import { SeoWorkspace, type SeoAuditView } from "@/components/marketing/seo-workspace"
 import { ProjectComingSoon } from "@/components/workspace/project-coming-soon"
 import { getCurrentUser } from "@/lib/auth/session"
+import { authorizeSeo, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { isSeoAuditEnabledForUser } from "@/lib/marketing/feature-flags"
 import { getSeoAuditAffordability } from "@/lib/marketing/seo/credits"
 import { getLatestSeoAudit, listSeoAudits } from "@/lib/marketing/seo/service"
@@ -33,6 +35,17 @@ export default async function ProjectSeoVisibilityPage({ params }: { params: Pro
         title={`Visibility for ${project.name}`}
         description="This view will show what Atai can observe about your site's on-page search readiness. It is not available yet."
         action={{ href: "/settings/features", label: "Turn on SEO visibility audits" }}
+      />
+    )
+  }
+
+  const planDenied = entitlementDenial(await authorizeSeo(user.id))
+  if (planDenied) {
+    return (
+      <PlanFeatureGate
+        title="SEO & visibility is not included on this plan"
+        description={planDenied.message}
+        requiredPlan="Premium Starter"
       />
     )
   }

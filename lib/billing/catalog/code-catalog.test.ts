@@ -15,11 +15,11 @@ const ENV = {
   DODO_PRODUCT_BUSINESS: "dodo_legacy_business",
   DODO_PRODUCT_PROFESSIONAL: "dodo_legacy_professional",
   DODO_PRODUCT_ENTERPRISE: "dodo_legacy_enterprise",
-  DODO_PRODUCT_PERM_200K: "dodo_perm_200k",
-  DODO_PRODUCT_PERM_500K: "dodo_perm_500k",
-  DODO_PRODUCT_PERM_1M: "dodo_perm_1m",
-  DODO_PRODUCT_PERM_5M: "dodo_perm_5m",
-  DODO_PRODUCT_PERM_15M: "dodo_perm_15m",
+  DODO_PRODUCT_PERM_100K: "dodo_perm_100k",
+  DODO_PRODUCT_PERM_250K: "dodo_perm_250k",
+  DODO_PRODUCT_PERM_500K_V2: "dodo_perm_500k_v2",
+  DODO_PRODUCT_PERM_1M_V2: "dodo_perm_1m_v2",
+  DODO_PRODUCT_PERM_5M_V2: "dodo_perm_5m_v2",
 } as NodeJS.ProcessEnv
 
 function snapshot() {
@@ -29,10 +29,10 @@ function snapshot() {
 describe("A7.0 code catalog snapshot", () => {
   it("contains every current sellable product plus archived legacy plans", () => {
     const { products, versions, mappings, catalogVersion } = snapshot()
-    expect(products).toHaveLength(22)
-    expect(versions).toHaveLength(22)
+    expect(products).toHaveLength(23)
+    expect(versions).toHaveLength(23)
     expect(mappings).toHaveLength(16)
-    expect(catalogVersion.version).toBe("CATALOG_V1")
+    expect(catalogVersion.version).toBe("CATALOG_V2")
     expect(catalogVersion.status).toBe("seeded")
 
     const commercial = products.filter((product) => product.type === "subscription" && product.status === "published")
@@ -41,6 +41,7 @@ describe("A7.0 code catalog snapshot", () => {
       "prod_subscription_enterprise",
       "prod_subscription_explorer",
       "prod_subscription_growth",
+      "prod_subscription_premium_starter",
       "prod_subscription_scale",
       "prod_subscription_starter",
     ])
@@ -60,23 +61,23 @@ describe("A7.0 code catalog snapshot", () => {
     const { versions } = snapshot()
     const starter = versions.find((version) => version.productId === "prod_subscription_starter")
     expect(starter).toBeDefined()
-    expect(starter!.priceMinor).toBe(8_999)
-    expect(starter!.annualPriceMinor).toBe(98_989)
+    expect(starter!.priceMinor).toBe(2_000)
+    expect(starter!.annualPriceMinor).toBe(22_000)
     expect(starter!.currency).toBe("USD")
     expect(starter!.billingIntervals).toEqual(["monthly", "annual"])
     expect(starter!.saleMode).toBe("self_serve")
     expect(starter!.credits).toEqual({
       creditType: "subscription",
-      monthlyGrant: 150_000,
+      monthlyGrant: 24_000,
       oneTimeGrant: null,
-      annualTotalCredits: 1_800_000,
+      annualTotalCredits: 288_000,
       annualMonths: 12,
       annualIssuance: "monthly",
       expiresAfterDays: null,
       bonusCredits: null,
     })
     expect(starter!.entitlement?.snapshot.commercialPlanId).toBe("starter")
-    expect(starter!.entitlement?.snapshot.credits.monthlyGrant).toBe(150_000)
+    expect(starter!.entitlement?.snapshot.credits.monthlyGrant).toBe(24_000)
     expect(starter!.dodo?.monthlyProductId).toBe("dodo_starter_m")
     expect(starter!.dodo?.annualProductId).toBe("dodo_starter_y")
 
@@ -111,11 +112,11 @@ describe("A7.0 code catalog snapshot", () => {
 
   it("preserves permanent pack and infrastructure definitions", () => {
     const { versions } = snapshot()
-    const pack = versions.find((version) => version.productId === "prod_pack_perm_500k")
-    expect(pack!.priceMinor).toBe(11_900)
+    const pack = versions.find((version) => version.productId === "prod_pack_perm_500k_v2")
+    expect(pack!.priceMinor).toBe(38_900)
     expect(pack!.credits?.creditType).toBe("permanent")
     expect(pack!.credits?.oneTimeGrant).toBe(500_000)
-    expect(pack!.dodo?.oneTimeProductId).toBe("dodo_perm_500k")
+    expect(pack!.dodo?.oneTimeProductId).toBe("dodo_perm_500k_v2")
 
     const infra = versions.find((version) => version.productId === "prod_infra_business")
     expect(infra!.priceMinor).toBe(0)

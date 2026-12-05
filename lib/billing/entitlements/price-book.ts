@@ -2,10 +2,9 @@
  * Atai — Published price book (Phase A1).
  *
  * Monetary values are stored and compared in INTEGER MINOR UNITS (USD cents).
- * The catalog's display values (`PLAN_PRICING`, `LEGACY_SUBSCRIPTION_PLANS`)
- * remain the customer-facing source; this table freezes the same amounts as
- * integers so a subscription can pin the price it actually paid without a
- * floating-point calculation at activation or renewal time.
+ * The amounts are DERIVED from the single plan catalog
+ * (`lib/billing/catalog/plans.ts`) and the legacy renewal catalog
+ * (`lib/billing/config.ts`) so a price is written once.
  *
  * A price change publishes a NEW `PRICE_BOOK_VERSION`; existing subscriptions
  * keep the version they purchased.
@@ -14,8 +13,10 @@
  */
 
 import type { BillingInterval } from "@/lib/billing/billing-types"
+import { LEGACY_SUBSCRIPTION_PLANS } from "@/lib/billing/config"
+import { PLAN_DEFINITIONS, PLAN_ORDER } from "@/lib/billing/catalog/plans"
 
-export const PRICE_BOOK_VERSION = "PRICE_BOOK_V1"
+export const PRICE_BOOK_VERSION = "PRICE_BOOK_V2"
 /**
  * Marker for a price reconstructed from a pre-versioning subscription record.
  * It is a real published version (seeded by `versions.ts`) whose entries are
@@ -25,35 +26,35 @@ export const PRICE_BOOK_VERSION = "PRICE_BOOK_V1"
 export const PRICE_BOOK_PRE_VERSIONING = "PRICE_BOOK_PRE_VERSIONING"
 export const PRICE_BOOK_CURRENCY = "USD"
 
-/** Commercial five-plan catalog, integer cents. Mirrors PLAN_PRICING. */
-export const COMMERCIAL_PRICE_BOOK_MINOR: Record<string, Record<BillingInterval, number | null>> = {
-  explorer: { monthly: 0, annual: 0 },
-  starter: { monthly: 8_999, annual: 98_989 },
-  growth: { monthly: 19_999, annual: 219_989 },
-  scale: { monthly: 49_999, annual: 549_989 },
-  enterprise: { monthly: null, annual: null },
-}
-
-/** Legacy six-plan catalog, integer cents. Mirrors LEGACY_SUBSCRIPTION_PLANS. */
-export const LEGACY_PRICE_BOOK_MINOR: Record<string, number> = {
-  free: 0,
-  explorer: 1_200,
-  starter: 7_900,
-  business: 13_900,
-  professional: 21_900,
-  enterprise: 49_900,
-}
-
 /**
- * Boundary conversion for a legacy USD value stored before the price book
- * existed. Decimal-string formatting (not float arithmetic) keeps the result
- * exact for the values this catalog contains.
+ * Boundary conversion for a USD value. Decimal-string formatting (not float
+ * arithmetic) keeps the result exact for the values these catalogs contain.
  */
 export function legacyUsdToMinorUnits(value: number): number {
   if (!Number.isFinite(value) || value < 0) return 0
   const [whole, fraction = ""] = value.toFixed(2).split(".")
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0").slice(0, 2))
 }
+
+/** Commercial plan catalog, integer cents. Derived from the plan catalog. */
+export const COMMERCIAL_PRICE_BOOK_MINOR: Record<string, Record<BillingInterval, number | null>> =
+  Object.fromEntries(
+    PLAN_ORDER.map((id) => {
+      const pricing = PLAN_DEFINITIONS[id].pricing
+      return [
+        id,
+        {
+          monthly: pricing.monthly === null ? null : legacyUsdToMinorUnits(pricing.monthly),
+          annual: pricing.annual === null ? null : legacyUsdToMinorUnits(pricing.annual),
+        },
+      ]
+    }),
+  )
+
+/** Legacy six-plan catalog, integer cents. Derived from the renewal catalog. */
+export const LEGACY_PRICE_BOOK_MINOR: Record<string, number> = Object.fromEntries(
+  LEGACY_SUBSCRIPTION_PLANS.map((plan) => [plan.id, legacyUsdToMinorUnits(plan.priceUSD)]),
+)
 
 /** Price for a commercial plan + interval, or undefined when not published. */
 export function commercialPriceMinor(

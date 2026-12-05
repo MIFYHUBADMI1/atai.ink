@@ -610,7 +610,7 @@ export function mergeEarningsIntoDaily(
  *
  * Units stay separate on purpose: runtime spend is credits, earnings are money
  * in whatever currency arrived. Credits have no single purchase price (packs
- * sell 200k for $59 and 500k for $119), so no cross-unit "net" is produced.
+ * sell 100k for $99 and 500k for $389), so no cross-unit "net" is produced.
  *
  * Bounds and honesty states match getPlatformFinances: at most
  * MAX_EARNINGS_PROJECTS projects are swept, `earningsSweepComplete` says when

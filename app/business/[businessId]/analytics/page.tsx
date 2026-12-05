@@ -1,10 +1,12 @@
 import Link from "next/link"
 import { Download, Globe2, KeyRound } from "lucide-react"
 
+import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { BusinessAnalyticsLive } from "@/components/connected-business/business-analytics-live"
 import { NotConnected } from "@/components/connected-business/not-connected"
 import { Chip } from "@/components/connected-business/page-ui"
 import { buttonVariants } from "@/components/ui/button"
+import { authorizeBI, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
 import { auditableSiteUrl, previewSiteUrl } from "@/lib/connected-business/site-url"
 import { businessPageContext } from "@/lib/connected-business/page-context"
@@ -70,6 +72,17 @@ export default async function BusinessAnalyticsPage({
   const { business, project } = await businessPageContext(businessId, "growth.read")
 
   if (!project) return <NotConnected businessId={business.id} what="analytics" />
+
+  const planDenied = entitlementDenial(await authorizeBI(business.ownerId))
+  if (planDenied) {
+    return (
+      <PlanFeatureGate
+        title="Analytics is not included on this plan"
+        description={planDenied.message}
+        requiredPlan="Premium Starter"
+      />
+    )
+  }
 
   const windowDays = parseWindow(query.windowDays)
   const comparison = await getProductComparison(project.id, windowDays).catch(() => null)

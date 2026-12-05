@@ -1,6 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+vi.mock("@/lib/billing/entitlements/require", () => ({
+  authorizeSeo: vi.fn(async () => null),
+  entitlementDenial: (check: unknown) => check ?? null,
+}))
+
+
 const mocks = vi.hoisted(() => ({
   businessPageContext: vi.fn(),
   listProjectDomains: vi.fn(),
