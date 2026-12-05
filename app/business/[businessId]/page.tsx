@@ -1,19 +1,31 @@
 import Link from "next/link"
-import { Code2, Globe, Rocket, ShieldQuestion } from "lucide-react"
+import { Globe, Rocket, ShieldQuestion } from "lucide-react"
 
 import { BusinessSummaryHeader } from "@/components/connected-business/business-summary-header"
+import {
+  AnalyticsSummaryCard,
+  BuilderSummaryCard,
+  ConnectionSummaryCard,
+  SeoSummaryCard,
+} from "@/components/connected-business/overview-dashboard"
 import { EmptyPanel, SectionCard } from "@/components/connected-business/page-ui"
 import { BusinessProfile } from "@/components/existing-business/business-profile"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { builderDashboard } from "@/lib/connected-business/builders/service"
-import { businessPageContext } from "@/lib/connected-business/page-context"
-import { businessBaseRef } from "@/lib/connected-business/surface"
+import { getProductComparison } from "@/lib/analytics/product/service"
+import type { ProductComparison } from "@/lib/analytics/product/insights"
+import { emptyProductSummary, type ProductSummary } from "@/lib/analytics/product/summary"
 import { requireBusinessAccess } from "@/lib/business/access"
 import { userActor } from "@/lib/business/permissions"
+import { builderDashboard, type BuilderDashboard } from "@/lib/connected-business/builders/service"
+import { businessPageContext } from "@/lib/connected-business/page-context"
+import { businessBaseRef } from "@/lib/connected-business/surface"
 import { listProjectDomains } from "@/lib/domain/service"
 import { businessSteps } from "@/lib/existing-business/steps"
 import { buildIntakeView } from "@/lib/existing-business/view"
-import { store } from "@/lib/store/store"
+import { isSeoAuditEnabledForUser } from "@/lib/marketing/feature-flags"
+import { getLatestSeoAudit } from "@/lib/marketing/seo/service"
+import type { SeoAuditDoc } from "@/lib/types/db"
+import { cn } from "@/lib/utils"
 
 export const dynamic = "force-dynamic"
 
@@ -22,9 +34,10 @@ export const dynamic = "force-dynamic"
  *
  * While setup is unfinished it is the existing onboarding stepper — assessment,
  * domain proof, connection — rendered inside the business workspace. Once all
- * three steps are done the stepper moves to `/connection` and this page keeps
- * only one summary header plus a compact coding-agent card, so the overview
- * stays focused on the business itself.
+ * three steps are done the stepper moves to `/connection` and this page becomes
+ * a dashboard: the four surfaces a founder checks daily (analytics, the SEO
+ * audit, the coding agents and the connection), each summarised in its own
+ * page's language with a link into the full read.
  */
 export default async function BusinessOverviewPage({
   params,
@@ -32,12 +45,9 @@ export default async function BusinessOverviewPage({
   params: Promise<{ businessId: string }>
 }) {
   const { businessId } = await params
-  const { user, business, anchor } = await businessPageContext(businessId, "business.read")
+  const { user, business, anchor, project } = await businessPageContext(businessId, "business.read")
 
-  if (!anchor) return <NoAnchorYet businessId={business.id} />
-
-  const project = await store.getProject(anchor.projectId)
-  if (!project) return <NoAnchorYet businessId={business.id} />
+  if (!anchor || !project) return <NoAnchorYet businessId={business.id} />
 
   const domains = await listProjectDomains(anchor.projectId)
   const view = buildIntakeView(project, domains)
@@ -46,17 +56,46 @@ export default async function BusinessOverviewPage({
   const doneCount = steps.filter((step) => step.done).length
   const pagesRead = project.intake?.website?.reading?.pages.length ?? 0
   const hostname = view.domain.hostname ?? view.website.url?.replace(/^https?:\/\//, "").replace(/\/$/, "")
-  const canManageBuilders = await requireBusinessAccess({
+  const domainVerified = view.domain.verified
+  const hasAssessment = Boolean(view.assessment.result)
+
+  const canReadGrowth = await requireBusinessAccess({
+    businessId: business.id,
+    actor: userActor(user.id),
+    permission: "growth.read",
+  })
+    .then(() => true)
+    .catch(() => false)
+  const canManageIntegrations = await requireBusinessAccess({
     businessId: business.id,
     actor: userActor(user.id),
     permission: "integrations.manage",
   })
     .then(() => true)
     .catch(() => false)
-  const builderEligible = view.domain.verified && canManageBuilders
-  const builder = builderEligible
-    ? await builderDashboard({ businessId: business.id, actor: userActor(user.id) }).catch(() => null)
-    : null
+  const seoEnabled = isSeoAuditEnabledForUser(user.id, user.featurePreferences)
+  const builderEligible = domainVerified && canManageIntegrations
+
+  // A summary is only fetched for a member allowed to read it, and only once the
+  // setup stepper is gone. Each read fails soft so one slow surface never takes
+  // the whole dashboard down.
+  let analyticsSummary: ProductSummary = emptyProductSummary(30)
+  let analyticsComparison: ProductComparison | null = null
+  let seoAudit: SeoAuditDoc | null = null
+  let builder: BuilderDashboard | null = null
+  if (setupComplete) {
+    const [analyticsResult, seoResult, builderResult] = await Promise.all([
+      canReadGrowth ? getProductComparison(project.id, 30).catch(() => null) : Promise.resolve(null),
+      canReadGrowth && seoEnabled ? getLatestSeoAudit(project.id).catch(() => null) : Promise.resolve(null),
+      builderEligible
+        ? builderDashboard({ businessId: business.id, actor: userActor(user.id) }).catch(() => null)
+        : Promise.resolve(null),
+    ])
+    analyticsSummary = analyticsResult?.current ?? emptyProductSummary(30)
+    analyticsComparison = analyticsResult?.comparison ?? null
+    seoAudit = seoResult
+    builder = builderResult
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -70,7 +109,7 @@ export default async function BusinessOverviewPage({
         logoUrl={business.logoUrl}
         industry={business.industry}
         hostname={hostname}
-        domainVerified={view.domain.verified}
+        domainVerified={domainVerified}
         connected={view.connection.status === "verified"}
         lastSeenAt={view.connection.lastSeenAt}
         keyIssuedAt={view.connection.guideIssuedAt}
@@ -80,6 +119,47 @@ export default async function BusinessOverviewPage({
         connectionHref={setupComplete ? `/business/${business.id}/connection` : undefined}
         askHref={`/cofounder?scope=business&scopeId=${encodeURIComponent(business.id)}`}
       />
+
+      {setupComplete ? (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {canReadGrowth ? (
+            <div className="min-w-0 lg:col-span-2">
+              <AnalyticsSummaryCard
+                summary={analyticsSummary}
+                comparison={analyticsComparison}
+                href={`/business/${business.id}/analytics`}
+              />
+            </div>
+          ) : null}
+
+          {canReadGrowth ? (
+            <SeoSummaryCard
+              audit={seoAudit}
+              summary={analyticsSummary}
+              enabled={seoEnabled}
+              pagesRead={pagesRead}
+              assessedAt={view.assessment.generatedAt ?? null}
+              href={`/business/${business.id}/seo-conversion-audit`}
+            />
+          ) : null}
+
+          <div className={cn("min-w-0", canReadGrowth ? undefined : "lg:col-span-2")}>
+            <ConnectionSummaryCard
+              connection={view.connection}
+              domainVerified={domainVerified}
+              pagesRead={pagesRead}
+              hasAssessment={hasAssessment}
+              href={`/business/${business.id}/connection`}
+            />
+          </div>
+
+          {builderEligible ? (
+            <div className="min-w-0 lg:col-span-2">
+              <BuilderSummaryCard dashboard={builder} href={`/business/${business.id}/builder`} />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {setupComplete ? (
         <SectionCard
@@ -106,24 +186,7 @@ export default async function BusinessOverviewPage({
         />
       )}
 
-      {builderEligible ? (
-        <SectionCard
-          icon={Code2}
-          title={builder && builder.connections.length > 0 ? "Your coding agent" : "Connect your coding agent"}
-          description={
-            builder
-              ? `${builder.connections.length} builder${builder.connections.length === 1 ? "" : "s"} connected · ${builder.tasks.length} implementation task${builder.tasks.length === 1 ? "" : "s"} · Approval-first.`
-              : "Builder status could not be loaded. Open the builder page to connect an agent or try again."
-          }
-          actions={
-            <Link href={`/business/${business.id}/builder`} className={buttonVariants({ size: "sm" })}>
-              {builder && builder.connections.length > 0 ? "Open builder" : "Connect builder"}
-            </Link>
-          }
-        />
-      ) : null}
-
-      {canManageBuilders && !view.domain.verified ? (
+      {canManageIntegrations && !domainVerified ? (
         <SectionCard
           icon={ShieldQuestion}
           title="Connect your coding agent"

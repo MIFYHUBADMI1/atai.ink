@@ -38,40 +38,17 @@ import type {
   BuilderDashboard,
   ImplementationTaskView,
 } from "@/lib/connected-business/builders/service"
-import { CAPABILITY_LABEL, PROVIDER_META } from "@/lib/connected-business/builders/provider-meta"
-import type { BuilderProvider, ImplementationTaskStatus, ProviderCapability } from "@/lib/types/builder"
+import {
+  CAPABILITY_LABEL,
+  IMPLEMENTATION_STATUS_LABEL,
+  IMPLEMENTATION_STATUS_TONE,
+  PROVIDER_META,
+} from "@/lib/connected-business/builders/provider-meta"
+import type { BuilderProvider, ProviderCapability } from "@/lib/types/builder"
 import { BuilderHero } from "./builder-hero"
 import { BuilderInfoBanner, BuilderProCard, HowItWorks } from "./builder-sections"
 import { Chip, SectionCard } from "./page-ui"
 import { ProviderLogo } from "./provider-logo"
-
-const STATUS_LABEL: Record<ImplementationTaskStatus, string> = {
-  draft: "Draft",
-  awaiting_review: "Awaiting your review",
-  approved: "Approved",
-  dispatching: "Dispatching",
-  dispatched: "Dispatched",
-  agent_working: "Agent working",
-  awaiting_input: "Needs your input",
-  awaiting_change_review: "Changes ready for review",
-  completed: "Completed",
-  failed: "Failed",
-  cancelled: "Cancelled",
-}
-
-const STATUS_TONE: Record<ImplementationTaskStatus, "muted" | "primary" | "success" | "warning" | "danger"> = {
-  draft: "muted",
-  awaiting_review: "warning",
-  approved: "primary",
-  dispatching: "warning",
-  dispatched: "primary",
-  agent_working: "primary",
-  awaiting_input: "warning",
-  awaiting_change_review: "success",
-  completed: "success",
-  failed: "danger",
-  cancelled: "muted",
-}
 
 const MODE_COPY = {
   direct: { label: "Direct dispatch", detail: "Atai sends the brief to the provider and can read execution status." },
@@ -1266,7 +1243,7 @@ const TaskRow = memo(function TaskRow({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <Chip tone={STATUS_TONE[task.status]}>{STATUS_LABEL[task.status]}</Chip>
+            <Chip tone={IMPLEMENTATION_STATUS_TONE[task.status]}>{IMPLEMENTATION_STATUS_LABEL[task.status]}</Chip>
             <span className="text-xs text-muted-foreground">{meta.label}</span>
           </div>
           <p className="mt-2 break-words font-medium">{task.title}</p>

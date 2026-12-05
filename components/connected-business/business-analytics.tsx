@@ -404,18 +404,18 @@ function PromotionImpactCard({ impact }: { impact: PromotionImpactView }) {
   )
 }
 
-function AtAGlance({
-  comparison,
+/**
+ * The KPI grid the At-a-glance card and the Overview summary share. Exported
+ * so the dashboard shows the same numbers, trend badges and "What this means"
+ * signals as the analytics page, not a second interpretation of them.
+ */
+export function AnalyticsKpiGrid({
   summary,
-  exportHref,
-  briefAction,
+  comparison,
   promotion = null,
 }: {
-  comparison: ProductComparison | null
   summary: ProductSummary
-  exportHref: string
-  briefAction?: ReactNode
-  /** Set when the page is showing the promotion baseline comparison. */
+  comparison: ProductComparison | null
   promotion?: PromotionImpactView | null
 }) {
   const dailySessions = dailySpark(summary, (day) => day.sessions)
@@ -428,33 +428,7 @@ function AtAGlance({
       : "—"
 
   return (
-    <SectionCard
-      icon={TrendingUp}
-      title="At a glance"
-      description={
-        promotion
-          ? `Compared with ${formatPromotionDate(promotion.purchasedAt)}, the day you bought your first package. The baseline stays fixed after the package ends.`
-          : comparison
-            ? `This window compared with the ${comparison.previousWindowDays} days before it.`
-            : `The last ${summary.windowDays} days, measured from the snippet or the SDK.`
-      }
-      actions={
-        <>
-          {briefAction}
-          <Chip tone={summary.sampled ? "warning" : promotion ? "primary" : "muted"}>
-            {summary.sampled
-              ? "sampled"
-              : promotion
-                ? `baseline ${formatPromotionDate(promotion.purchasedAt)}`
-                : `last ${summary.windowDays} days`}
-          </Chip>
-          <Link href={exportHref} className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline">
-            <Download className="size-3.5" aria-hidden />
-            Export CSV
-          </Link>
-        </>
-      }
-    >
+    <>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           previousLabel={previousLabel}
@@ -581,6 +555,53 @@ function AtAGlance({
           </ul>
         </div>
       ) : null}
+    </>
+  )
+}
+
+function AtAGlance({
+  comparison,
+  summary,
+  exportHref,
+  briefAction,
+  promotion = null,
+}: {
+  comparison: ProductComparison | null
+  summary: ProductSummary
+  exportHref: string
+  briefAction?: ReactNode
+  /** Set when the page is showing the promotion baseline comparison. */
+  promotion?: PromotionImpactView | null
+}) {
+  return (
+    <SectionCard
+      icon={TrendingUp}
+      title="At a glance"
+      description={
+        promotion
+          ? `Compared with ${formatPromotionDate(promotion.purchasedAt)}, the day you bought your first package. The baseline stays fixed after the package ends.`
+          : comparison
+            ? `This window compared with the ${comparison.previousWindowDays} days before it.`
+            : `The last ${summary.windowDays} days, measured from the snippet or the SDK.`
+      }
+      actions={
+        <>
+          {briefAction}
+          <Chip tone={summary.sampled ? "warning" : promotion ? "primary" : "muted"}>
+            {summary.sampled
+              ? "sampled"
+              : promotion
+                ? `baseline ${formatPromotionDate(promotion.purchasedAt)}`
+                : `last ${summary.windowDays} days`}
+          </Chip>
+          <Link href={exportHref} className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline">
+            <Download className="size-3.5" aria-hidden />
+            Export CSV
+          </Link>
+        </>
+      }
+    >
+      <AnalyticsKpiGrid summary={summary} comparison={comparison} promotion={promotion} />
     </SectionCard>
   )
 }

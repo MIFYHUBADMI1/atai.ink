@@ -1,4 +1,4 @@
-import type { BuilderProvider, ProviderCapability } from "@/lib/types/builder"
+import type { BuilderProvider, ImplementationTaskStatus, ProviderCapability } from "@/lib/types/builder"
 
 /**
  * Brand assets are intentionally not faked. Until official provider marks are
@@ -64,6 +64,41 @@ export const PROVIDER_META: Record<
     blurb: "Use the connected GitHub repository as the handoff surface.",
     mode: "handoff",
   },
+}
+
+/**
+ * One label and tone per task state, shared by the builder workspace and the
+ * Overview summary so the same state is never called two different things.
+ */
+export const IMPLEMENTATION_STATUS_LABEL: Record<ImplementationTaskStatus, string> = {
+  draft: "Draft",
+  awaiting_review: "Awaiting your review",
+  approved: "Approved",
+  dispatching: "Dispatching",
+  dispatched: "Dispatched",
+  agent_working: "Agent working",
+  awaiting_input: "Needs your input",
+  awaiting_change_review: "Changes ready for review",
+  completed: "Completed",
+  failed: "Failed",
+  cancelled: "Cancelled",
+}
+
+export const IMPLEMENTATION_STATUS_TONE: Record<
+  ImplementationTaskStatus,
+  "muted" | "primary" | "success" | "warning" | "danger"
+> = {
+  draft: "muted",
+  awaiting_review: "warning",
+  approved: "primary",
+  dispatching: "warning",
+  dispatched: "primary",
+  agent_working: "primary",
+  awaiting_input: "warning",
+  awaiting_change_review: "success",
+  completed: "success",
+  failed: "danger",
+  cancelled: "muted",
 }
 
 export const CAPABILITY_LABEL: Record<ProviderCapability, string> = {
