@@ -195,11 +195,11 @@ describe("POST /api/billing/checkout — real active database resolver", () => {
     expect(session.product_cart).toEqual([{ product_id: "dodo_perm_500k_v2", quantity: 1 }])
   })
 
-  it("fails closed when the active publication drifts from checkout", async () => {
+  it("uses the published Dodo product id instead of the code environment", async () => {
     process.env.DODO_COMMERCIAL_PRODUCT_GROWTH = "dodo_growth_changed"
     const response = await POST(post({ type: "subscription", productId: "growth" }))
-    expect(response.status).toBe(503)
-    expect((await response.json()).error.code).toBe("CATALOG_UNAVAILABLE")
-    expect(createSession).not.toHaveBeenCalled()
+    expect(response.status).toBe(200)
+    const session = createSession.mock.calls[0][0]
+    expect(session.product_cart).toEqual([{ product_id: "dodo_growth_m", quantity: 1 }])
   })
 })

@@ -1,10 +1,12 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import useSWR from "swr"
+import { useRouter } from "next/navigation"
+import useSWR, { useSWRConfig } from "swr"
 import {
   AlertTriangle,
   Archive,
+  Ban,
   Check,
   Plus,
   RefreshCw,
@@ -15,6 +17,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { CatalogRetireDialog } from "@/components/admin/catalog-retire-dialog"
 import { jsonFetcher } from "@/lib/client/api"
 import type {
   CatalogProductDetail,
@@ -26,7 +29,7 @@ import { cn } from "@/lib/utils"
 
 type ListResponse = { products: CatalogProductView[] }
 type DetailResponse = { product: CatalogProductDetail }
-type StatusFilter = "all" | "draft" | "published" | "archived"
+type StatusFilter = "all" | "draft" | "published" | "retired" | "archived"
 
 type FormState = {
   type: CatalogProductType
@@ -171,6 +174,7 @@ function creditsLabel(product: CatalogProductView): string {
 
 function StatusBadge({ product }: { product: CatalogProductView }) {
   if (product.status === "archived") return <Badge variant="outline">Archived</Badge>
+  if (product.status === "retired") return <Badge variant="destructive">Retired</Badge>
   if (product.status === "draft") return <Badge variant="secondary">Draft</Badge>
   return (
     <span className="flex flex-wrap items-center gap-1">
@@ -632,6 +636,7 @@ function DetailPanel({
   onEdit,
   onPublish,
   onArchive,
+  onRetire,
   busy,
 }: {
   product: CatalogProductDetail | null
@@ -639,10 +644,13 @@ function DetailPanel({
   onEdit: () => void
   onPublish: () => void
   onArchive: () => void
+  onRetire: () => void
   busy: boolean
 }) {
   if (loading) return <p className="text-sm text-muted-foreground">Loading product detail…</p>
   if (!product) return <p className="text-sm text-muted-foreground">Select a product to inspect it.</p>
+
+  const mutable = product.status === "published" || product.status === "draft"
 
   return (
     <div className="rounded-2xl border border-border bg-card p-5">
@@ -657,7 +665,7 @@ function DetailPanel({
           </p>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{product.description}</p>
         </div>
-        {product.status !== "archived" ? (
+        {mutable ? (
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" onClick={onEdit} className="gap-1">
               {product.draftVersion ? "Edit draft" : "Create draft"}
@@ -665,6 +673,11 @@ function DetailPanel({
             {product.draftVersion ? (
               <Button type="button" size="sm" onClick={onPublish} disabled={busy} className="gap-1">
                 <Send className="size-4" /> Publish draft
+              </Button>
+            ) : null}
+            {product.status === "published" ? (
+              <Button type="button" variant="outline" size="sm" onClick={onRetire} disabled={busy} className="gap-1">
+                <Ban className="size-4" /> Retire
               </Button>
             ) : null}
             <Button type="button" variant="outline" size="sm" onClick={onArchive} disabled={busy} className="gap-1">
@@ -703,6 +716,12 @@ function DetailPanel({
           Archived products cannot be edited or published. Historical versions and Dodo mappings remain.
         </p>
       ) : null}
+      {product.status === "retired" ? (
+        <p className="mt-4 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+          Retired products are withdrawn from sale and cannot be edited or published. Existing
+          subscribers keep their terms, and the audit trail records the reason.
+        </p>
+      ) : null}
 
       <VersionHistory product={product} />
 
@@ -723,6 +742,8 @@ function DetailPanel({
 }
 
 export function CatalogManager({ initialProducts }: { initialProducts: CatalogProductView[] }) {
+  const router = useRouter()
+  const { mutate } = useSWRConfig()
   const list = useSWR<ListResponse>("/api/admin/billing/catalog", jsonFetcher, {
     fallbackData: { products: initialProducts },
   })
@@ -732,6 +753,7 @@ export function CatalogManager({ initialProducts }: { initialProducts: CatalogPr
     jsonFetcher,
   )
   const [editor, setEditor] = useState<{ product: CatalogProductView | null } | null>(null)
+  const [retireTarget, setRetireTarget] = useState<CatalogProductView | null>(null)
   const [filter, setFilter] = useState<StatusFilter>("all")
   const [flash, setFlash] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -744,6 +766,7 @@ export function CatalogManager({ initialProducts }: { initialProducts: CatalogPr
       all: products.length,
       draft: products.filter((product) => product.status === "draft" || product.draftVersion).length,
       published: products.filter((product) => product.status === "published").length,
+      retired: products.filter((product) => product.status === "retired").length,
       archived: products.filter((product) => product.status === "archived").length,
     }),
     [products],
@@ -762,7 +785,16 @@ export function CatalogManager({ initialProducts }: { initialProducts: CatalogPr
     if (message) setFlash(message)
     setActionError(null)
     if (productId) setSelectedId(productId)
-    await Promise.all([list.mutate(), productId ? detail.mutate() : Promise.resolve()])
+    await Promise.all([
+      list.mutate().catch(() => undefined),
+      productId ? detail.mutate().catch(() => undefined) : Promise.resolve(),
+    ])
+    // The candidate/publication preview is a sibling SWR consumer; a catalog
+    // write must refresh it too, not only the product list.
+    await mutate((key) =>
+      typeof key === "string" && key.startsWith("/api/admin/billing/catalog/publications"),
+    ).catch(() => undefined)
+    router.refresh()
   }
 
   async function publish(product: CatalogProductView) {
@@ -800,6 +832,25 @@ export function CatalogManager({ initialProducts }: { initialProducts: CatalogPr
     }
   }
 
+  async function retire(reason: string) {
+    const product = retireTarget
+    if (!product) return
+    setBusyId(product.id)
+    setActionError(null)
+    try {
+      await requestJson(`/api/admin/billing/catalog/${encodeURIComponent(product.id)}/retire`, {
+        method: "POST",
+        body: JSON.stringify({ expectedUpdatedAt: product.updatedAt, reason }),
+      })
+      setRetireTarget(null)
+      await refresh("Product retired. It is withdrawn from sale; subscribers keep their terms.", product.id)
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Could not retire the product.")
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   return (
     <div className="mt-6 space-y-6">
       {flash ? (
@@ -816,7 +867,7 @@ export function CatalogManager({ initialProducts }: { initialProducts: CatalogPr
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1">
-          {(["all", "draft", "published", "archived"] as const).map((value) => (
+          {(["all", "draft", "published", "retired", "archived"] as const).map((value) => (
             <button
               key={value}
               type="button"
@@ -903,7 +954,7 @@ export function CatalogManager({ initialProducts }: { initialProducts: CatalogPr
                         <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedId(product.id)}>
                           Open
                         </Button>
-                        {product.status !== "archived" ? (
+                        {product.status === "published" || product.status === "draft" ? (
                           <Button
                             type="button"
                             variant="outline"
@@ -913,7 +964,8 @@ export function CatalogManager({ initialProducts }: { initialProducts: CatalogPr
                             {product.draftVersion ? "Edit draft" : "Draft"}
                           </Button>
                         ) : null}
-                        {product.draftVersion && product.status !== "archived" ? (
+                        {product.draftVersion &&
+                        (product.status === "published" || product.status === "draft") ? (
                           <Button
                             type="button"
                             size="sm"
@@ -923,7 +975,24 @@ export function CatalogManager({ initialProducts }: { initialProducts: CatalogPr
                             Publish
                           </Button>
                         ) : null}
-                        {product.status !== "archived" ? (
+                        {product.status === "published" ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setActionError(null)
+                              setRetireTarget(product)
+                            }}
+                            disabled={busyId === product.id}
+                            className="text-destructive"
+                            title="Retire from sale"
+                            aria-label={`Retire ${product.name} from sale`}
+                          >
+                            <Ban className="size-4" />
+                          </Button>
+                        ) : null}
+                        {product.status === "published" || product.status === "draft" ? (
                           <Button
                             type="button"
                             variant="ghost"
@@ -931,6 +1000,8 @@ export function CatalogManager({ initialProducts }: { initialProducts: CatalogPr
                             onClick={() => void archive(product)}
                             disabled={busyId === product.id}
                             className="text-destructive"
+                            title="Archive product"
+                            aria-label={`Archive ${product.name}`}
                           >
                             <Archive className="size-4" />
                           </Button>
@@ -966,9 +1037,26 @@ export function CatalogManager({ initialProducts }: { initialProducts: CatalogPr
           onArchive={() => {
             if (selected) void archive(selected)
           }}
+          onRetire={() => {
+            if (selected) {
+              setActionError(null)
+              setRetireTarget(selected as CatalogProductView)
+            }
+          }}
           busy={Boolean(selected && busyId === selected.id)}
         />
       </section>
+
+      <CatalogRetireDialog
+        product={retireTarget}
+        open={Boolean(retireTarget)}
+        busy={Boolean(retireTarget && busyId === retireTarget.id)}
+        error={retireTarget ? actionError : null}
+        onOpenChange={(open) => {
+          if (!open && !busyId) setRetireTarget(null)
+        }}
+        onConfirm={retire}
+      />
     </div>
   )
 }

@@ -10,6 +10,7 @@ import {
   resolveCommercialCatalog,
   resolveHistoricalCatalogEntry,
   resolvePublicCommercialCatalog,
+  resolvePublicationCatalog,
 } from "./published-resolver"
 import {
   seedCommercialCatalog,
@@ -210,7 +211,7 @@ describe("A7.1 published catalog resolver", () => {
     expect(resolved.packs).toHaveLength(5)
   })
 
-  it("gates db source away from public traffic until explicitly enabled", async () => {
+  it("serves the database catalog to public traffic by default", async () => {
     const store = await activeStore()
 
     const resolved = await resolvePublicCommercialCatalog({
@@ -219,11 +220,11 @@ describe("A7.1 published catalog resolver", () => {
       now: BASE,
     })
 
-    expect(resolved.source).toBe("code")
+    expect(resolved.source).toBe("db")
     expect(resolved.requestedSource).toBe("db")
-    expect(resolved.publicReadsEnabled).toBe(false)
-    expect(resolved.gated).toBe(true)
-    expect(resolved.publication).toBeNull()
+    expect(resolved.publicReadsEnabled).toBe(true)
+    expect(resolved.gated).toBe(false)
+    expect(resolved.publication?.version).toBe("CATALOG_ACTIVE_V1")
   })
 
   it("returns only products in the active published publication", async () => {
@@ -251,15 +252,39 @@ describe("A7.1 published catalog resolver", () => {
     expect(resolved.entries.some((entry) => entry.product.id.startsWith("prod_subscription_"))).toBe(true)
   })
 
-  it("rejects a database catalog with no active publication", async () => {
+  it("serves the seeded publication before the first activation", async () => {
     const store = await seededStore()
 
-    await expect(
-      resolveCommercialCatalog({ env: DB_ENV, store, now: BASE }),
-    ).rejects.toMatchObject({ reason: "NO_ACTIVE_PUBLICATION" })
+    const resolved = await resolveCommercialCatalog({ env: DB_ENV, store, now: BASE })
+    expect(resolved.source).toBe("db")
+    expect(resolved.publication?.version).toBe(CATALOG_VERSION)
+    expect(resolved.publication?.status).toBe("seeded")
   })
 
-  it("does not treat an A7.2 candidate publication as active", async () => {
+  it("ignores archived history listed in a legacy seeded publication", async () => {
+    const store = await seededStore()
+    const seeded = store.catalogVersions.get(CATALOG_VERSION)
+    if (!seeded) throw new Error("missing seeded publication")
+    const current = [...store.versions.values()].find((version) => version.status === "published")
+    if (!current) throw new Error("missing published version")
+    const historical: CommercialProductVersionDoc = {
+      ...structuredClone(current),
+      id: "v_archived_history",
+      version: 0,
+      status: "archived",
+    }
+    historical.checksum = versionChecksum(historical)
+    store.versions.set(`${historical.productId}:${historical.version}`, historical)
+    seeded.productVersionIds = [...seeded.productVersionIds, historical.id].sort()
+    seeded.checksum = publicationChecksum(seeded)
+
+    const resolved = await resolveCommercialCatalog({ env: PUBLIC_DB_ENV, store, now: BASE })
+
+    expect(resolved.entries.some((entry) => entry.version.id === historical.id)).toBe(false)
+    expect(resolved.entries.length).toBeGreaterThan(0)
+  })
+
+  it("does not treat an A7.2 candidate publication as live", async () => {
     const store = await seededStore()
     const seeded = await store.getCatalogVersion(CATALOG_VERSION)
     const products = await store.listProducts()
@@ -279,9 +304,9 @@ describe("A7.1 published catalog resolver", () => {
     candidate.checksum = publicationChecksum(candidate)
     await store.upsertCatalogVersion(candidate)
 
-    await expect(
-      resolveCommercialCatalog({ env: DB_ENV, store, now: BASE }),
-    ).rejects.toMatchObject({ reason: "NO_ACTIVE_PUBLICATION" })
+    const resolved = await resolveCommercialCatalog({ env: DB_ENV, store, now: BASE })
+    expect(resolved.source).toBe("db")
+    expect(resolved.publication?.version).toBe(CATALOG_VERSION)
   })
 
   it("rejects multiple active publications", async () => {
@@ -318,20 +343,20 @@ describe("A7.1 published catalog resolver", () => {
   })
 
 
-  it("does not touch the database for a gated public read", async () => {
+  it("uses the code catalog only for an explicit authority opt-out", async () => {
     const store = new MemoryStore()
     store.listProducts = async () => {
-      throw new Error("gated public reads must not touch the database")
+      throw new Error("code authority must not touch the database")
     }
 
     const resolved = await resolvePublicCommercialCatalog({
-      env: DB_ENV,
+      env: { ...DB_ENV, CATALOG_AUTHORITY: "code" },
       store,
       now: BASE,
     })
 
     expect(resolved.source).toBe("code")
-    expect(resolved.gated).toBe(true)
+    expect(resolved.gated).toBe(false)
     expect(resolved.plans.map((plan) => plan.id)).toEqual([
       "explorer",
       "starter",
@@ -355,13 +380,14 @@ describe("A7.1 published catalog resolver", () => {
     ).rejects.toMatchObject({ reason: "VERSION_MISSING" })
   })
 
-  it("rejects an archived product included in the publication", async () => {
+  it("keeps an archived subscription resolvable but not sellable", async () => {
     const store = await activeStore()
     getProduct(store, "prod_subscription_starter").status = "archived"
 
-    await expect(
-      resolveCommercialCatalog({ env: DB_ENV, store, now: BASE }),
-    ).rejects.toMatchObject({ reason: "PRODUCT_NOT_PUBLISHED" })
+    const resolved = await resolveCommercialCatalog({ env: DB_ENV, store, now: BASE })
+    const starter = resolved.plans.find((plan) => plan.id === "starter")
+    expect(starter?.sellable).toBe(false)
+    expect(resolved.source).toBe("db")
   })
 
   it("rejects a product-version checksum mismatch", async () => {
@@ -383,13 +409,87 @@ describe("A7.1 published catalog resolver", () => {
     ).rejects.toMatchObject({ reason: "PRODUCT_NOT_PUBLISHED" })
   })
 
-  it("rejects a product whose current version is not the published version", async () => {
+  it("serves the active publication's version while a newer draft waits for activation", async () => {
     const store = await activeStore()
+    const current = getVersion(store, "prod_subscription_starter_v1")
+    const next = {
+      ...current,
+      id: "prod_subscription_starter_v2",
+      version: 2,
+      checksum: versionChecksum({ ...current, id: "prod_subscription_starter_v2", version: 2 }),
+    }
+    store.versions.set(`${next.productId}:${next.version}`, next)
+    getProduct(store, "prod_subscription_starter").currentVersionId = next.id
+
+    const resolved = await resolveCommercialCatalog({ env: DB_ENV, store, now: BASE })
+
+    const starter = resolved.entries.find(
+      (entry) => entry.product.id === "prod_subscription_starter",
+    )
+    expect(starter?.version.id).toBe("prod_subscription_starter_v1")
+  })
+
+  it("rejects a candidate whose product version is not current", async () => {
+    const store = await activeStore()
+    const publication = await store.getCatalogVersion("CATALOG_ACTIVE_V1")
+    if (!publication) throw new Error("missing publication")
+    publication.status = "candidate"
     getProduct(store, "prod_subscription_starter").currentVersionId = "prod_subscription_growth_v1"
 
-    await expect(
-      resolveCommercialCatalog({ env: DB_ENV, store, now: BASE }),
-    ).rejects.toMatchObject({ reason: "PRODUCT_VERSION_MISMATCH" })
+    let failure: unknown
+    try {
+      resolvePublicationCatalog({
+        publication,
+        products: await store.listProducts(),
+        versions: await store.listVersions(),
+        now: BASE,
+        requestedSource: "db",
+        publicReadsEnabled: true,
+      })
+    } catch (error) {
+      failure = error
+    }
+    expect(failure).toMatchObject({ reason: "PRODUCT_VERSION_MISMATCH" })
+  })
+
+  it("allows a withdrawn subscription's published version when its current pointer is a draft", async () => {
+    const store = await activeStore()
+    const publication = await store.getCatalogVersion("CATALOG_ACTIVE_V1")
+    if (!publication) throw new Error("missing publication")
+    publication.status = "candidate"
+
+    const product = getProduct(store, "prod_subscription_starter")
+    product.status = "retired"
+    product.retiredAt = BASE
+    const current = getVersion(store, "prod_subscription_starter_v1")
+    const draft = {
+      ...current,
+      id: "prod_subscription_starter_v2",
+      version: 2,
+      status: "draft" as const,
+      checksum: versionChecksum({
+        ...current,
+        id: "prod_subscription_starter_v2",
+        version: 2,
+        status: "draft" as const,
+      }),
+    }
+    store.versions.set(`${draft.productId}:${draft.version}`, draft)
+    product.currentVersionId = draft.id
+
+    const resolved = resolvePublicationCatalog({
+      publication,
+      products: await store.listProducts(),
+      versions: await store.listVersions(),
+      now: BASE,
+      requestedSource: "db",
+      publicReadsEnabled: true,
+    })
+    const entry = resolved.entries.find(
+      (candidate) => candidate.product.id === "prod_subscription_starter",
+    )
+    expect(entry?.version.id).toBe(current.id)
+    expect(entry?.sellable).toBe(false)
   })
 
   it("rejects duplicate product membership in the publication", async () => {
@@ -477,26 +577,22 @@ describe("A7.1 published catalog resolver", () => {
     )
   })
 
-  it("refuses to advertise a database price that checkout would not charge", async () => {
+  it("advertises the database price and reports code drift", async () => {
     const store = await activeStore()
     const version = getVersion(store, "prod_subscription_starter_v1")
     version.priceMinor = 100
     refreshVersion(store, version)
 
-    await expect(
-      resolvePublicCommercialCatalog({ env: PUBLIC_DB_ENV, store, now: BASE }),
-    ).rejects.toMatchObject({ reason: "CHECKOUT_INCOMPATIBLE" })
-
-    const internal = await resolveCommercialCatalog({ env: DB_ENV, store, now: BASE })
-    expect(internal.plans.find((plan) => plan.id === "starter")?.priceUSD).toBe(1)
-    expect(internal.shadow.differences).toEqual(
+    const resolved = await resolvePublicCommercialCatalog({ env: PUBLIC_DB_ENV, store, now: BASE })
+    expect(resolved.plans.find((plan) => plan.id === "starter")?.priceUSD).toBe(1)
+    expect(resolved.shadow.differences).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ path: "plans.starter.priceMinor" }),
       ]),
     )
   })
 
-  it("refuses to advertise a database-only product", async () => {
+  it("advertises a database-only product", async () => {
     const store = await activeStore()
     const product: CommercialProductDoc = {
       id: "prod_subscription_extra",
@@ -547,36 +643,33 @@ describe("A7.1 published catalog resolver", () => {
     store.catalogVersions.set(publication.version, publication)
     refreshPublication(store, publication)
 
-    await expect(
-      resolvePublicCommercialCatalog({ env: PUBLIC_DB_ENV, store, now: BASE }),
-    ).rejects.toMatchObject({ reason: "CHECKOUT_INCOMPATIBLE" })
+    const resolved = await resolvePublicCommercialCatalog({ env: PUBLIC_DB_ENV, store, now: BASE })
+    expect(resolved.plans.some((plan) => plan.id === "extra")).toBe(true)
   })
 
 
-  it("refuses a credit pack that is not self-serve", async () => {
+  it("publishes a credit pack sale mode so checkout can refuse it", async () => {
     const store = await activeStore()
     const version = getVersion(store, "prod_pack_perm_500k_v2_v1")
     version.saleMode = "contact"
     refreshVersion(store, version)
 
-    await expect(
-      resolvePublicCommercialCatalog({ env: PUBLIC_DB_ENV, store, now: BASE }),
-    ).rejects.toMatchObject({ reason: "CHECKOUT_INCOMPATIBLE" })
+    const resolved = await resolvePublicCommercialCatalog({ env: PUBLIC_DB_ENV, store, now: BASE })
+    expect(resolved.packs.find((pack) => pack.id === "perm_500k_v2")?.saleMode).toBe("contact")
   })
 
-  it("refuses infrastructure terms that differ from the code purchase path", async () => {
+  it("publishes infrastructure terms from the database", async () => {
     const store = await activeStore()
     const version = getVersion(store, "prod_infra_testing_v1")
     if (!version.infrastructure) throw new Error("missing infrastructure terms")
     version.infrastructure.durationDays = 60
     refreshVersion(store, version)
 
-    await expect(
-      resolvePublicCommercialCatalog({ env: PUBLIC_DB_ENV, store, now: BASE }),
-    ).rejects.toMatchObject({ reason: "CHECKOUT_INCOMPATIBLE" })
+    const resolved = await resolvePublicCommercialCatalog({ env: PUBLIC_DB_ENV, store, now: BASE })
+    expect(resolved.infrastructure.find((item) => item.id === "testing")?.durationDays).toBe(60)
   })
 
-  it("refuses a public publication that hides a code-checkout plan", async () => {
+  it("honours a publication that omits a code plan", async () => {
     const store = await activeStore()
     const publication = await store.getCatalogVersion("CATALOG_ACTIVE_V1")
     if (!publication) throw new Error("missing publication")
@@ -586,9 +679,8 @@ describe("A7.1 published catalog resolver", () => {
     store.catalogVersions.set(publication.version, publication)
     refreshPublication(store, publication)
 
-    await expect(
-      resolvePublicCommercialCatalog({ env: PUBLIC_DB_ENV, store, now: BASE }),
-    ).rejects.toMatchObject({ reason: "CHECKOUT_INCOMPATIBLE" })
+    const resolved = await resolvePublicCommercialCatalog({ env: PUBLIC_DB_ENV, store, now: BASE })
+    expect(resolved.plans.some((plan) => plan.id === "starter")).toBe(false)
   })
 
   it("rejects a legacy renewal-only product in the active publication", async () => {

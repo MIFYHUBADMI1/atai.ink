@@ -28,8 +28,8 @@ function errorText(error: unknown): string {
 /**
  * One catalog read for every admin surface. It prefers the selected source,
  * falls back to code only so the admin can still operate, and records what
- * checkout will actually use. A database-selected public read that fails is
- * reported as `unavailable`, never silently presented as code prices.
+ * checkout will actually use. A database-selected read that fails is reported
+ * as `unavailable`, never silently presented as code prices.
  */
 export async function resolveAdminCatalogSnapshot(
   env: NodeJS.ProcessEnv = process.env,
@@ -45,16 +45,16 @@ export async function resolveAdminCatalogSnapshot(
   } catch (e) {
     error = errorText(e)
     resolved = await resolveCommercialCatalog({
-      env: { ...env, CATALOG_SOURCE: "code" },
+      env: { ...env, CATALOG_AUTHORITY: "code" },
     })
   }
 
   const checkoutSource: AdminCheckoutSource =
-    requestedSource === "db" && publicReadsEnabled
-      ? resolved.source === "db"
+    requestedSource === "code"
+      ? "code"
+      : resolved.source === "db"
         ? "db"
         : "unavailable"
-      : "code"
 
   const publication = resolved.publication
   return {
@@ -63,10 +63,11 @@ export async function resolveAdminCatalogSnapshot(
       adminSource: resolved.source,
       checkoutSource,
       publicReadsEnabled,
-      gated: requestedSource === "db" && !publicReadsEnabled,
+      gated: false,
       publication: publication
         ? {
             version: publication.version,
+            status: publication.status,
             publishedAt: publication.publishedAt,
             activatedAt: publication.activatedAt,
             productCount: publication.productVersionIds.length,

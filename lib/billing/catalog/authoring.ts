@@ -12,6 +12,7 @@ import {
   parseCreateProductInput,
   parseCreateVersionInput,
   parsePublishInput,
+  parseRetireInput,
   parseVersionMutationInput,
   validateVersionFields,
   type CatalogVersionFields,
@@ -83,9 +84,12 @@ function assertCurrent(product: CommercialProductDoc, expectedUpdatedAt: number)
   }
 }
 
-function assertNotArchived(product: CommercialProductDoc): void {
+function assertEditable(product: CommercialProductDoc): void {
   if (product.status === "archived") {
     conflict("Archived products cannot be edited or published.")
+  }
+  if (product.status === "retired") {
+    conflict("Retired products cannot be edited or published.")
   }
 }
 
@@ -266,7 +270,7 @@ export async function createCatalogVersion(input: {
   const { products, versions } = await loadCatalog(store)
   const product = products.find((candidate) => candidate.id === input.productId)
   if (!product) throw new AppError("NOT_FOUND", "Catalog product not found.", 404)
-  assertNotArchived(product)
+  assertEditable(product)
   assertCurrent(product, parsed.expectedUpdatedAt)
 
   if (versions.some((version) => version.productId === product.id && version.status === "draft")) {
@@ -335,7 +339,7 @@ export async function updateCatalogProduct(input: {
   const { products, versions } = await loadCatalog(store)
   const product = products.find((candidate) => candidate.id === input.productId)
   if (!product) throw new AppError("NOT_FOUND", "Catalog product not found.", 404)
-  assertNotArchived(product)
+  assertEditable(product)
   assertCurrent(product, parsed.expectedUpdatedAt)
 
   const draft = versions
@@ -413,7 +417,7 @@ export async function publishCatalogProduct(input: {
   const { products, versions } = await loadCatalog(store)
   const product = products.find((candidate) => candidate.id === input.productId)
   if (!product) throw new AppError("NOT_FOUND", "Catalog product not found.", 404)
-  assertNotArchived(product)
+  assertEditable(product)
   assertCurrent(product, parsed.expectedUpdatedAt)
 
   const drafts = versions
@@ -440,7 +444,35 @@ export async function publishCatalogProduct(input: {
 
   const productVersionIds: string[] = []
   for (const candidate of products) {
-    if (candidate.status === "archived") continue
+    // A withdrawn subscription stays in the publication so existing
+    // subscribers still see the plan they hold; packs and infrastructure are
+    // dropped from sale. Archived legacy products are historical records, not
+    // offers, so they never enter a candidate.
+    if (candidate.status === "draft" && candidate.id !== product.id) continue
+    if (candidate.status === "archived" || candidate.status === "retired") {
+      if (candidate.type !== "subscription") continue
+      const current = candidate.currentVersionId
+        ? versions.find((version) => version.id === candidate.currentVersionId)
+        : undefined
+      // A draft may sit on top of the version subscribers bought. The
+      // publication must carry the last published version, never the draft.
+      const withdrawnVersion =
+        current &&
+        current.status === "published" &&
+        current.saleMode !== "legacy_renewal_only"
+          ? current
+          : versions
+              .filter(
+                (version) =>
+                  version.productId === candidate.id &&
+                  version.status === "published" &&
+                  version.saleMode !== "legacy_renewal_only",
+              )
+              .sort((a, b) => b.version - a.version)[0]
+      if (!withdrawnVersion) continue
+      productVersionIds.push(withdrawnVersion.id)
+      continue
+    }
     if (candidate.id === product.id) {
       productVersionIds.push(draft.id)
       continue
@@ -464,7 +496,7 @@ export async function publishCatalogProduct(input: {
     entitlementVersion: ENTITLEMENT_VERSION,
     publisher: input.actor.id,
     publishedAt: now,
-    notes: "A7.2 authoring snapshot. Not active; customer checkout remains code-based.",
+    notes: "Candidate publication snapshot. Activation makes it the customer and checkout catalog.",
     checksum: catalogPublicationChecksum({
       version: publicationVersion,
       productVersionIds,
@@ -539,6 +571,7 @@ export async function archiveCatalogProduct(input: {
   const product = products.find((candidate) => candidate.id === input.productId)
   if (!product) throw new AppError("NOT_FOUND", "Catalog product not found.", 404)
   if (product.status === "archived") conflict("Product is already archived.")
+  if (product.status === "retired") conflict("Retired products cannot be archived.")
   assertCurrent(product, parsed.expectedUpdatedAt)
 
   // Withdraw the identity from sale only. Historical versions stay resolvable,
@@ -565,4 +598,57 @@ export async function archiveCatalogProduct(input: {
   })
   if (!input.store) await bumpCustomerCatalogRevision({ now })
   return { productId: product.id, status: "archived" }
+}
+
+/**
+ * Withdraw a published product from sale while keeping its identity, versions
+ * and Dodo mappings. A retired subscription stays visible to its existing
+ * subscribers; a retired pack or infrastructure product disappears from the
+ * customer catalog. Retirement is terminal; an archived identity cannot be
+ * retired.
+ */
+export async function retireCatalogProduct(input: {
+  productId: string
+  body: unknown
+  actor: CatalogActor
+  store?: CatalogAuthoringStore
+  now?: number
+}): Promise<{ productId: string; status: "retired" }> {
+  const parsed = parseRetireInput(input.body)
+  const store = input.store ?? (await mongoCatalogAuthoringStore())
+  const now = input.now ?? Date.now()
+  const { products } = await loadCatalog(store)
+  const product = products.find((candidate) => candidate.id === input.productId)
+  if (!product) throw new AppError("NOT_FOUND", "Catalog product not found.", 404)
+  if (product.status === "archived") conflict("Archived products cannot be retired.")
+  if (product.status === "retired") conflict("Product is already retired.")
+  if (product.status !== "published" || !product.currentVersionId) {
+    conflict("Only a published product can be retired.")
+  }
+  assertCurrent(product, parsed.expectedUpdatedAt)
+
+  const productPatch: ProductPatch = {
+    status: "retired",
+    retiredBy: input.actor.id,
+    retiredAt: now,
+    retireReason: parsed.reason,
+    updatedAt: nextUpdatedAt(product, now),
+  }
+  const outcome = await store.archiveProduct({
+    productId: product.id,
+    expectedUpdatedAt: parsed.expectedUpdatedAt,
+    productPatch,
+  })
+  if (outcome === "conflict") conflict("This product changed since you loaded it. Reload and try again.")
+
+  await audit({
+    actor: input.actor,
+    action: "catalog.product.retire",
+    product,
+    previousValue: product.status,
+    newValue: "retired",
+    metadata: { reason: parsed.reason },
+  })
+  if (!input.store) await bumpCustomerCatalogRevision({ now })
+  return { productId: product.id, status: "retired" }
 }

@@ -100,7 +100,7 @@ export default function BillingSettingsPage() {
   const plans: SubscriptionPlan[] = billingData?.plans ?? []
   const sellablePlans = plans.filter((plan) => plan.sellable !== false)
   const packs: PermanentCreditPack[] = billingData?.packs ?? []
-  const freePlan = sellablePlans.find((p) => p.priceUSD === 0) ?? sellablePlans[0] ?? plans[0]
+  const freePlan = sellablePlans.find((p) => p.priceUSD === 0) ?? null
   const activePlanId = billingData?.activeCommercialPlanId ?? activeSubscription?.planId ?? "explorer"
   const activePlan = activeSubscription
     ? (plans.find((p) => p.id === activePlanId) ?? freePlan)
@@ -324,7 +324,7 @@ export default function BillingSettingsPage() {
               </>
             }
           </p>
-          {plans.length === 0 ? (
+          {sellablePlans.length === 0 ? (
             <p className="mt-5 text-sm text-muted-foreground">{billingLoading ? "Loading plans…" : "Plan catalog is temporarily unavailable."}</p>
           ) : (
             <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 items-start">

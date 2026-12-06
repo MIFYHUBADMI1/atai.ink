@@ -1,9 +1,10 @@
 import { unstable_cache } from "next/cache"
 import type { PermanentCreditPack, SubscriptionPlan } from "@/lib/billing/config"
 import { logger } from "@/lib/logging/logger"
-import { catalogChecksum, catalogPublicationChecksum } from "./code-catalog"
+import { catalogChecksum, catalogPublicationChecksum, versionChecksum } from "./code-catalog"
 import { getCatalogSource, isCatalogDbPublicReadEnabled } from "./source"
 import {
+  PublishedCatalogError,
   resolveCommercialCatalog,
   toCreditPack,
   toInfrastructure,
@@ -26,10 +27,10 @@ import type {
 
 /**
  * The catalog a customer surface renders. It reads the active publication and
- * tolerates a withdrawn product, which the strict resolver cannot. Pricing,
- * billing, onboarding and checkout all use this snapshot, while webhooks keep
- * using the explicit publication resolver. Activating a publication or
- * archiving a product is therefore visible on the next request.
+ * projects only the products that may be offered. Pricing, billing, onboarding
+ * and checkout all use this snapshot, while webhooks keep using the explicit
+ * publication resolver. Activating a publication, archiving or retiring a
+ * product is therefore visible on the next request.
  *
  * A retired plan is kept in `plans` with `sellable: false` so a subscriber
  * whose plan is no longer sold still sees the plan they hold. Every buyer
@@ -93,6 +94,7 @@ function buildEntries(
     const productById = new Map(products.map((product) => [product.id, product]))
     const versionById = new Map(versions.map((version) => [version.id, version]))
     const entries: CatalogEntry[] = []
+    const seenProducts = new Set<string>()
     for (const versionId of publication.productVersionIds) {
       const version = versionById.get(versionId)
       const product = version ? productById.get(version.productId) : undefined
@@ -100,10 +102,20 @@ function buildEntries(
       if (product.status === "draft") return null
       if (version.effectiveAt > now) continue
       if (version.saleMode === "legacy_renewal_only") continue
+      if (version.status !== "published") {
+        // The original seed publication listed every version, including
+        // archived history. It is not an offer, but it is not a corrupt
+        // publication either; a current/candidate publication must be exact.
+        if (publication.status === "seeded") continue
+        return null
+      }
+      if (seenProducts.has(product.id)) return null
+      seenProducts.add(product.id)
+      if (version.checksum !== versionChecksum(version)) return null
       if (product.status === "archived" || product.status === "retired") {
         // A withdrawn plan stays readable so a subscriber can still see the
         // plan they hold; packs and infrastructure simply stop being offered.
-        if (product.type === "subscription") {
+        if (product.type === "subscription" && version.status === "published") {
           entries.push({ product, version, sellable: false })
         }
         continue
@@ -121,17 +133,19 @@ function buildEntries(
     if (!version) continue
     if (version.effectiveAt > now) continue
     if (version.saleMode === "legacy_renewal_only") continue
+    if (version.checksum !== versionChecksum(version)) continue
     entries.push({ product, version, sellable: isSellable(product, version) })
   }
   return entries
 }
 
-function validPublication(
+export function validPublication(
   publication: CommercialCatalogVersionDoc,
   now: number,
 ): boolean {
   if (publication.publishedAt > now) return false
   if (publication.productVersionIds.length === 0) return false
+  if (new Set(publication.productVersionIds).size !== publication.productVersionIds.length) return false
   const expected = catalogPublicationChecksum({
     version: publication.version,
     productVersionIds: publication.productVersionIds,
@@ -139,6 +153,25 @@ function validPublication(
     entitlementVersion: publication.entitlementVersion,
   })
   return publication.checksum === expected
+}
+
+/**
+ * The publication a customer read follows. An active publication always wins;
+ * before the first activation the immutable seeded publication is the live
+ * set. Anything else is refused rather than guessed.
+ */
+export function selectCustomerPublication(
+  publications: CommercialCatalogVersionDoc[],
+  now: number,
+): CommercialCatalogVersionDoc | null {
+  const active = publications.filter((publication) => publication.status === "active")
+  if (active.length > 1) return null
+  if (active.length === 1) {
+    return validPublication(active[0], now) ? active[0] : null
+  }
+  const seeded = publications.filter((publication) => publication.status === "seeded")
+  if (seeded.length !== 1) return null
+  return validPublication(seeded[0], now) ? seeded[0] : null
 }
 
 function sortEntries(entries: CatalogEntry[]): CatalogEntry[] {
@@ -158,6 +191,9 @@ export function buildCustomerCatalogSnapshot(input: {
   now: number
   publication?: CommercialCatalogVersionDoc | null
 }): CustomerCatalogSnapshot {
+  if (input.publication && !validPublication(input.publication, input.now)) {
+    throw new Error("Catalog publication checksum or membership is invalid.")
+  }
   const entries = buildEntries(input.products, input.versions, input.now, input.publication)
   if (!entries) {
     throw new Error("Catalog publication references a missing or unpublished product.")
@@ -194,7 +230,7 @@ async function codeSnapshot(
   env: NodeJS.ProcessEnv,
 ): Promise<CustomerCatalogSnapshot> {
   const resolved = await resolveCommercialCatalog({
-    env: { ...env, CATALOG_SOURCE: "code" },
+    env: { ...env, CATALOG_AUTHORITY: "code" },
     now,
   })
   return {
@@ -216,23 +252,38 @@ async function codeSnapshot(
 
 function usableStoredSnapshot(doc: CatalogSnapshotDoc | null): CustomerCatalogSnapshot | null {
   const snapshot = doc?.snapshot as unknown as CustomerCatalogSnapshot | undefined
-  if (!snapshot || !Array.isArray(snapshot.plans)) return null
+  if (!snapshot || snapshot.source !== "db" || !Array.isArray(snapshot.plans)) return null
   if (!Array.isArray(snapshot.packs) || !Array.isArray(snapshot.infrastructure)) return null
+  const expected = catalogChecksum({
+    revision: snapshot.revision,
+    plans: snapshot.plans,
+    packs: snapshot.packs,
+    infrastructure: snapshot.infrastructure,
+  })
+  if (snapshot.checksum !== expected) return null
+  if (doc?.checksum !== snapshot.checksum) return null
+  if (doc?.publicationVersion !== snapshot.publicationVersion) return null
   return snapshot
 }
 
 /**
  * Resolve the customer catalog without the cache. It bootstraps an empty
  * database on first use, serves the last stored snapshot when its revision is
- * current, and falls back to the code catalog rather than failing a page.
+ * current, and falls back to the code catalog only when the database itself
+ * cannot be read. An invalid publication throws so a withdrawn product cannot
+ * reappear from the code catalog. `strict` is for checkout: a database or seed
+ * failure is an error there, never a reason to sell the code fallback.
  */
 export async function loadCustomerCatalogSnapshot(input: {
   store?: CatalogSeedStore
   env?: NodeJS.ProcessEnv
   now?: number
+  /** Checkout must fail closed instead of selling the code fallback. */
+  strict?: boolean
 } = {}): Promise<CustomerCatalogSnapshot> {
   const env = input.env ?? process.env
   const now = input.now ?? Date.now()
+  const strict = input.strict ?? false
 
   if (getCatalogSource(env) !== "db" || !isCatalogDbPublicReadEnabled(env)) {
     return codeSnapshot(now, env)
@@ -245,6 +296,11 @@ export async function loadCustomerCatalogSnapshot(input: {
     logger.warn("billing.catalog.customer", "catalog store unavailable; using code catalog", {
       message: error instanceof Error ? error.message : String(error),
     })
+    if (strict) {
+      throw new PublishedCatalogError("DB_UNAVAILABLE", {
+        message: error instanceof Error ? error.message : String(error),
+      })
+    }
     return codeSnapshot(now, env)
   }
 
@@ -255,24 +311,25 @@ export async function loadCustomerCatalogSnapshot(input: {
     logger.warn("billing.catalog.customer", "catalog state read failed; using code catalog", {
       message: error instanceof Error ? error.message : String(error),
     })
-    return codeSnapshot(now, env)
-  }
-
-  if (!state) {
-    try {
-      await ensureCommercialCatalogSeeded(store, env, now)
-      state = (await store.getCatalogState?.()) ?? null
-    } catch (error) {
-      logger.warn("billing.catalog.customer", "catalog bootstrap failed; using code catalog", {
+    if (strict) {
+      throw new PublishedCatalogError("DB_UNAVAILABLE", {
         message: error instanceof Error ? error.message : String(error),
       })
     }
+    return codeSnapshot(now, env)
   }
 
   if (state && store.getCatalogSnapshot) {
     try {
       const stored = usableStoredSnapshot(await store.getCatalogSnapshot())
-      if (stored && stored.revision === state.revision) return stored
+      const statePublication = state.activePublicationVersion ?? null
+      if (
+        stored &&
+        stored.revision === state.revision &&
+        (!statePublication || statePublication === stored.publicationVersion)
+      ) {
+        return stored
+      }
     } catch (error) {
       logger.warn("billing.catalog.customer", "stored catalog snapshot read failed", {
         message: error instanceof Error ? error.message : String(error),
@@ -280,28 +337,82 @@ export async function loadCustomerCatalogSnapshot(input: {
     }
   }
 
+  let products: CommercialProductDoc[]
+  let versions: CommercialProductVersionDoc[]
+  let publications: CommercialCatalogVersionDoc[]
   try {
-    const [products, versions, publications] = await Promise.all([
+    ;[products, versions, publications] = await Promise.all([
       store.listProducts(),
       store.listVersions(),
       store.listCatalogVersions(),
     ])
-    const active = publications.filter((publication) => publication.status === "active")
-    if (active.length !== 1 || !validPublication(active[0], now)) {
-      logger.warn("billing.catalog.customer", "no valid active publication; using code catalog", {
-        activePublications: active.length,
+  } catch (error) {
+    logger.error("billing.catalog.customer", "customer catalog read failed; using code catalog", {
+      message: error instanceof Error ? error.message : String(error),
+    })
+    if (strict) {
+      throw new PublishedCatalogError("DB_UNAVAILABLE", {
+        message: error instanceof Error ? error.message : String(error),
       })
-      return codeSnapshot(now, env)
     }
-    const snapshot = buildCustomerCatalogSnapshot({
+    return codeSnapshot(now, env)
+  }
+
+  if (publications.length === 0) {
+    try {
+      await ensureCommercialCatalogSeeded(store, env, now)
+      ;[products, versions, publications] = await Promise.all([
+        store.listProducts(),
+        store.listVersions(),
+        store.listCatalogVersions(),
+      ])
+      state = (await store.getCatalogState?.()) ?? state
+    } catch (error) {
+      logger.error("billing.catalog.customer", "catalog bootstrap failed", {
+        message: error instanceof Error ? error.message : String(error),
+      })
+      throw new PublishedCatalogError("SEED_FAILED", {
+        message: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+
+  if (publications.length === 0) {
+    // The database is reachable but seeding produced no publication. Falling
+    // back to code here could re-offer a product the database archived, so the
+    // read fails closed until the publication exists.
+    logger.error("billing.catalog.customer", "database has no publication")
+    throw new PublishedCatalogError("NO_ACTIVE_PUBLICATION")
+  }
+
+  const publication = selectCustomerPublication(publications, now)
+  if (!publication) {
+    const activeCount = publications.filter((candidate) => candidate.status === "active").length
+    throw new PublishedCatalogError(
+      activeCount > 1 ? "MULTIPLE_ACTIVE_PUBLICATIONS" : "NO_ACTIVE_PUBLICATION",
+      { publications: publications.length, active: activeCount },
+    )
+  }
+
+  let snapshot: CustomerCatalogSnapshot
+  try {
+    snapshot = buildCustomerCatalogSnapshot({
       products,
       versions,
-      publication: active[0],
+      publication,
       revision: state?.revision ?? 0,
-      publicationVersion: active[0].version,
+      publicationVersion: publication.version,
       now,
     })
-    if (store.saveCatalogSnapshot) {
+  } catch (error) {
+    throw new PublishedCatalogError("PUBLICATION_MEMBERSHIP_INVALID", {
+      publication: publication.version,
+      message: error instanceof Error ? error.message : String(error),
+    })
+  }
+
+  if (store.saveCatalogSnapshot) {
+    try {
       await store.saveCatalogSnapshot({
         id: "active",
         revision: snapshot.revision,
@@ -310,14 +421,13 @@ export async function loadCustomerCatalogSnapshot(input: {
         snapshot: snapshot as unknown as Record<string, unknown>,
         updatedAt: now,
       })
+    } catch (error) {
+      logger.warn("billing.catalog.customer", "stored catalog snapshot write failed", {
+        message: error instanceof Error ? error.message : String(error),
+      })
     }
-    return snapshot
-  } catch (error) {
-    logger.error("billing.catalog.customer", "customer catalog resolution failed; using code catalog", {
-      message: error instanceof Error ? error.message : String(error),
-    })
-    return codeSnapshot(now, env)
   }
+  return snapshot
 }
 
 /**
@@ -334,6 +444,7 @@ export async function getCustomerCatalogSnapshot(): Promise<CustomerCatalogSnaps
     )
     return await cachedLoader()
   } catch (error) {
+    if (error instanceof PublishedCatalogError) throw error
     // `unstable_cache` needs a Next request store. A script, a test or a
     // direct route invocation has none, and the uncached read is still correct.
     cacheUnavailable = true

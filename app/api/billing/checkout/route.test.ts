@@ -60,6 +60,7 @@ vi.mock("dodopayments", () => {
 })
 
 const ENV_KEYS = [
+  "CATALOG_AUTHORITY",
   "DODO_COMMERCIAL_PRODUCT_STARTER",
   "DODO_COMMERCIAL_PRODUCT_STARTER_ANNUAL",
   "DODO_COMMERCIAL_PRODUCT_GROWTH",
@@ -83,6 +84,7 @@ async function loadRoute() {
 describe("POST /api/billing/checkout — commercial cycles", () => {
   beforeEach(() => {
     for (const k of ENV_KEYS) delete process.env[k]
+    process.env.CATALOG_AUTHORITY = "code"
     process.env.DODO_COMMERCIAL_PRODUCT_STARTER = "pdt_starter_m"
     process.env.DODO_COMMERCIAL_PRODUCT_STARTER_ANNUAL = "pdt_starter_y"
     process.env.DODO_COMMERCIAL_PRODUCT_GROWTH = "pdt_growth_m"

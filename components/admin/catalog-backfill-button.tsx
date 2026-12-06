@@ -1,6 +1,8 @@
 "use client"
 
 import { useState } from "react"
+import { useRouter } from "next/navigation"
+import { useSWRConfig } from "swr"
 import { RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -24,6 +26,8 @@ type BackfillResponse = {
  * the admin page, so a deploy does not depend on someone remembering a CLI.
  */
 export function CatalogBackfillButton() {
+  const router = useRouter()
+  const { mutate } = useSWRConfig()
   const [busy, setBusy] = useState(false)
 
   async function run() {
@@ -42,6 +46,10 @@ export function CatalogBackfillButton() {
           ? `Catalog seeded: ${created} row(s) created, ${updated} version(s) repaired.`
           : `Catalog checked: ${updated} version(s) repaired.`,
       )
+      await mutate((key) =>
+        typeof key === "string" && key.startsWith("/api/admin/billing/catalog"),
+      ).catch(() => undefined)
+      router.refresh()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "The catalog backfill failed.")
     } finally {

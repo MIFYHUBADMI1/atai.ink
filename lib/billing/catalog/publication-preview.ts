@@ -2,7 +2,6 @@ import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logging/logger"
 import { stableCatalogJson } from "./code-catalog"
 import {
-  assertCheckoutCompatible,
   PublishedCatalogError,
   resolvePublicationCatalog,
   type PublishedCatalogErrorReason,
@@ -33,7 +32,7 @@ export interface CatalogPublicationChange {
 }
 
 export interface CatalogPublicationPreviewError {
-  reason: PublishedCatalogErrorReason | "CANDIDATE_NOT_CANDIDATE"
+  reason: PublishedCatalogErrorReason | "CANDIDATE_NOT_CANDIDATE" | "WITHDRAWN_PRODUCT_IN_CANDIDATE"
   detail?: Record<string, unknown>
 }
 
@@ -47,7 +46,10 @@ export interface CatalogPublicationPreview {
   }
   errors: CatalogPublicationPreviewError[]
   warnings: string[]
-  checkoutCompatible: boolean
+  /** The candidate resolves with the same validator customer reads use. */
+  catalogValid: boolean
+  /** Informational drift from the code catalog; never blocks activation. */
+  codeDifferences: number
   ready: boolean
 }
 
@@ -127,35 +129,6 @@ function diffPublications(
   return { added, removed, changed }
 }
 
-function checkoutCompatibility(
-  publication: CommercialCatalogVersionDoc,
-  products: CommercialProductDoc[],
-  versions: CommercialProductVersionDoc[],
-  now: number,
-  env: NodeJS.ProcessEnv,
-): boolean {
-  try {
-    const resolved = resolvePublicationCatalog({
-      publication,
-      products,
-      versions,
-      now,
-      requestedSource: "db",
-      publicReadsEnabled: true,
-      env,
-    })
-    assertCheckoutCompatible(resolved, env)
-    return true
-  } catch (error) {
-    const reason = error instanceof PublishedCatalogError ? error.reason : "DB_UNAVAILABLE"
-    logger.warn("billing.catalog.preview", "candidate is not checkout-compatible", {
-      publication: publication.version,
-      reason,
-    })
-    return false
-  }
-}
-
 /**
  * Read-only preview of the latest (or named) candidate publication. It uses
  * the same validator and projection as activation and customer reads, but it
@@ -196,7 +169,8 @@ export async function previewCatalogPublication(input: {
       diff: { added: [], removed: [], changed: [] },
       errors: [],
       warnings: ["No candidate publication exists. Publish a product draft first."],
-      checkoutCompatible: false,
+      catalogValid: false,
+      codeDifferences: 0,
       ready: false,
     }
   }
@@ -226,8 +200,31 @@ export async function previewCatalogPublication(input: {
     )
   }
 
+  const withdrawnProductIds = new Set(
+    products
+      .filter(
+        (product) =>
+          (product.status === "archived" || product.status === "retired") &&
+          product.type !== "subscription",
+      )
+      .map((product) => product.id),
+  )
+  const withdrawnVersions = versions.filter(
+    (version) =>
+      candidate.productVersionIds.includes(version.id) &&
+      withdrawnProductIds.has(version.productId),
+  )
+  if (withdrawnVersions.length > 0) {
+    errors.push({
+      reason: "WITHDRAWN_PRODUCT_IN_CANDIDATE",
+      detail: { versionIds: withdrawnVersions.map((version) => version.id) },
+    })
+  }
+
+  let catalogValid = false
+  let codeDifferences = 0
   try {
-    resolvePublicationCatalog({
+    const resolved = resolvePublicationCatalog({
       publication: candidate,
       products,
       versions,
@@ -236,6 +233,8 @@ export async function previewCatalogPublication(input: {
       publicReadsEnabled: true,
       env,
     })
+    catalogValid = true
+    codeDifferences = resolved.shadow.differences.length
   } catch (error) {
     const failure = publicationError(error)
     if (failure) errors.push(failure)
@@ -260,14 +259,13 @@ export async function previewCatalogPublication(input: {
     }
   }
 
-  const compatible = checkoutCompatibility(candidate, products, versions, now, env)
-  if (!compatible) {
+  if (catalogValid && codeDifferences > 0) {
     warnings.push(
-      "The candidate is not checkout-compatible with the code catalog. Activation is blocked until prices, credits and Dodo product ids are aligned.",
+      `The database catalog differs from the code catalog in ${codeDifferences} place(s). This is informational: the database is authoritative and activation is not blocked.`,
     )
   }
 
-  const ready = errors.length === 0 && compatible && futureVersions.length === 0
+  const ready = errors.length === 0 && catalogValid && futureVersions.length === 0
 
   return {
     candidate: summary(candidate),
@@ -275,7 +273,8 @@ export async function previewCatalogPublication(input: {
     diff: diffPublications(candidate, active, versions),
     errors,
     warnings,
-    checkoutCompatible: compatible,
+    catalogValid,
+    codeDifferences,
     ready,
   }
 }

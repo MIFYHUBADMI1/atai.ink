@@ -71,10 +71,7 @@ describe("resolveAdminCatalogSnapshot", () => {
       catalog({ source: "db", requestedSource: "db", publicReadsEnabled: true, publication }),
     )
 
-    const snapshot = await resolveAdminCatalogSnapshot({
-      CATALOG_SOURCE: "db",
-      CATALOG_DB_PUBLIC_READS: "enabled",
-    })
+    const snapshot = await resolveAdminCatalogSnapshot({ CATALOG_AUTHORITY: "db" })
 
     expect(snapshot.source).toMatchObject({
       requestedSource: "db",
@@ -91,17 +88,18 @@ describe("resolveAdminCatalogSnapshot", () => {
     })
   })
 
-  it("shows database values to admins while checkout remains on code when public reads are gated", async () => {
+  it("reports the database catalog for admin and checkout by default", async () => {
     resolveCommercialCatalog.mockResolvedValue(
-      catalog({ source: "db", requestedSource: "db", publication }),
+      catalog({ source: "db", requestedSource: "db", publicReadsEnabled: true, publication }),
     )
 
-    const snapshot = await resolveAdminCatalogSnapshot({ CATALOG_SOURCE: "db" })
+    const snapshot = await resolveAdminCatalogSnapshot({})
 
     expect(snapshot.source).toMatchObject({
+      requestedSource: "db",
       adminSource: "db",
-      checkoutSource: "code",
-      gated: true,
+      checkoutSource: "db",
+      gated: false,
       error: null,
     })
     expect(snapshot.source.publication?.version).toBe("2026-11-22.1")
@@ -113,13 +111,10 @@ describe("resolveAdminCatalogSnapshot", () => {
       .mockRejectedValueOnce(new PublishedCatalogError("NO_ACTIVE_PUBLICATION"))
       .mockResolvedValueOnce(catalog())
 
-    const snapshot = await resolveAdminCatalogSnapshot({
-      CATALOG_SOURCE: "db",
-      CATALOG_DB_PUBLIC_READS: "enabled",
-    })
+    const snapshot = await resolveAdminCatalogSnapshot({ CATALOG_AUTHORITY: "db" })
 
     expect(resolveCommercialCatalog).toHaveBeenLastCalledWith({
-      env: expect.objectContaining({ CATALOG_SOURCE: "code" }),
+      env: expect.objectContaining({ CATALOG_AUTHORITY: "code" }),
     })
     expect(snapshot.source).toMatchObject({
       adminSource: "code",
@@ -128,18 +123,18 @@ describe("resolveAdminCatalogSnapshot", () => {
     })
   })
 
-  it("keeps checkout on code when public reads are gated even if the database read fails", async () => {
+  it("fails checkout closed when the database catalog cannot be read", async () => {
     const { PublishedCatalogError } = await import("./published-resolver")
     resolveCommercialCatalog
       .mockRejectedValueOnce(new PublishedCatalogError("DB_UNAVAILABLE"))
       .mockResolvedValueOnce(catalog())
 
-    const snapshot = await resolveAdminCatalogSnapshot({ CATALOG_SOURCE: "db" })
+    const snapshot = await resolveAdminCatalogSnapshot({ CATALOG_AUTHORITY: "db" })
 
     expect(snapshot.source).toMatchObject({
       adminSource: "code",
-      checkoutSource: "code",
-      gated: true,
+      checkoutSource: "unavailable",
+      gated: false,
       error: "DB_UNAVAILABLE",
     })
   })

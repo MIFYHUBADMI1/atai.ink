@@ -26,7 +26,8 @@ import { AuthTrigger } from "@/components/auth/auth-trigger"
  * Build and publishing costs are read from the billing authority
  * (`lib/billing/runtime-config.ts`, which defaults to `lib/billing/config.ts`)
  * so the numbers shown here are the numbers a build actually charges. Plan and
- * top-up prices are fixed in config; only the framing lives here.
+ * top-up prices come from the active database catalog; only the framing lives
+ * here.
  */
 
 const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
@@ -275,7 +276,7 @@ export default async function PricingPage() {
   // admin price override shows here instead of drifting from the real charge.
   const [publicBilling, catalog] = await Promise.all([
     getPublicBillingConfig(),
-    getCustomerCatalogSnapshot(),
+    getCustomerCatalogSnapshot().catch(() => null),
   ])
   const { buildTierCosts, deploymentCosts, rewards, offers } = publicBilling
   const simpleCredits = buildTierCosts.simple
@@ -289,9 +290,9 @@ export default async function PricingPage() {
     ...entry,
     tier: { ...entry.tier, credits: tierCosts[entry.tier.id] },
   }))
-  const allPlans = catalog.plans
+  const allPlans = catalog?.plans ?? []
   const plans = allPlans.filter((plan) => plan.sellable !== false)
-  const packs = catalog.packs
+  const packs = catalog?.packs ?? []
 
   return (
     <main className="min-h-screen bg-background text-foreground">
@@ -409,12 +410,18 @@ export default async function PricingPage() {
           </p>
         </div>
 
-        <PricingPlanGrid
-          plans={plans}
-          isLoggedIn={!!user}
-          guidance={planGuidanceFor(rewards.welcomeBonus)}
-          allPlans={allPlans}
-        />
+        {plans.length === 0 ? (
+          <p className="rounded-2xl border border-border bg-card/40 px-6 py-10 text-center text-sm text-muted-foreground">
+            Plan pricing is temporarily unavailable. Please try again shortly.
+          </p>
+        ) : (
+          <PricingPlanGrid
+            plans={plans}
+            isLoggedIn={!!user}
+            guidance={planGuidanceFor(rewards.welcomeBonus)}
+            allPlans={allPlans}
+          />
+        )}
       </section>
 
       {/* What launching costs */}
@@ -526,43 +533,49 @@ export default async function PricingPage() {
             </p>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {packs.map((pack) => (
-              <div
-                key={pack.id}
-                className={`rounded-xl border bg-card p-5 ${pack.popular ? "border-primary/50 shadow-lg shadow-primary/5" : "border-border"}`}
-              >
-                {pack.popular && (
-                  <div className="mb-3 inline-block rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-                    Most popular
-                  </div>
-                )}
-                <p className="text-2xl font-bold">{pack.credits.toLocaleString()}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{CREDIT_UNIT_NAME}, yours for good</p>
-                <p className="mt-3 text-xl font-semibold">{formatUSD(pack.priceUSD)}</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {pack.credits > 0 ? `$${(pack.priceUSD / pack.credits).toFixed(4)} per credit` : "—"}
-                </p>
-                {user ? (
-                  <CheckoutButton
-                    type="permanent"
-                    productId={pack.id}
-                    className="mt-4 w-full bg-background text-foreground border border-border hover:bg-accent"
-                  >
-                    Add these credits
-                  </CheckoutButton>
-                ) : (
-                  <AuthTrigger
-                    view="signup"
-                    next="/pricing"
-                    className="mt-4 block w-full text-center py-2 rounded-lg text-sm font-medium border border-border hover:bg-accent transition-colors"
-                  >
-                    Get started first
-                  </AuthTrigger>
-                )}
-              </div>
-            ))}
-          </div>
+          {packs.length === 0 ? (
+            <p className="rounded-2xl border border-border bg-card/40 px-6 py-8 text-center text-sm text-muted-foreground">
+              Top-up packs are temporarily unavailable. Please try again shortly.
+            </p>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {packs.map((pack) => (
+                <div
+                  key={pack.id}
+                  className={`rounded-xl border bg-card p-5 ${pack.popular ? "border-primary/50 shadow-lg shadow-primary/5" : "border-border"}`}
+                >
+                  {pack.popular && (
+                    <div className="mb-3 inline-block rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                      Most popular
+                    </div>
+                  )}
+                  <p className="text-2xl font-bold">{pack.credits.toLocaleString()}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{CREDIT_UNIT_NAME}, yours for good</p>
+                  <p className="mt-3 text-xl font-semibold">{formatUSD(pack.priceUSD)}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {pack.credits > 0 ? `$${(pack.priceUSD / pack.credits).toFixed(4)} per credit` : "—"}
+                  </p>
+                  {user ? (
+                    <CheckoutButton
+                      type="permanent"
+                      productId={pack.id}
+                      className="mt-4 w-full bg-background text-foreground border border-border hover:bg-accent"
+                    >
+                      Add these credits
+                    </CheckoutButton>
+                  ) : (
+                    <AuthTrigger
+                      view="signup"
+                      next="/pricing"
+                      className="mt-4 block w-full text-center py-2 rounded-lg text-sm font-medium border border-border hover:bg-accent transition-colors"
+                    >
+                      Get started first
+                    </AuthTrigger>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 

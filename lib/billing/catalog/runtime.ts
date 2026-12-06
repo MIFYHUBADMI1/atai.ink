@@ -1,7 +1,7 @@
 import { getCommercialPlanById } from "@/lib/billing/entitlements/commercial-plans"
 import type { CommercialPlanId, EntitlementSet } from "@/lib/billing/entitlements/types"
 import { logger } from "@/lib/logging/logger"
-import { isCatalogDbEnabled, isCatalogDbPublicReadEnabled } from "./source"
+import { isCatalogDbEnabled } from "./source"
 import {
   resolvePublicCommercialCatalog,
   type PublishedCatalogEntry,
@@ -82,18 +82,20 @@ function toRuntimeProduct(
     entitlementSnapshot: version.entitlement?.snapshot ?? null,
     entitlementVersion: version.entitlement?.version ?? publication.entitlementVersion,
     pricingVersion: publication.priceBookVersion,
+    // Capability identity only; price and credits still come from the
+    // published version.
     commercialPlanId:
-      version.entitlement?.snapshot.commercialPlanId ??
+      (version.entitlement?.snapshot.commercialPlanId as CommercialPlanId | undefined) ??
       (codePlan?.commercialPlanId as CommercialPlanId | undefined),
   }
 }
 
 /**
  * Resolve the commercial product behind a Dodo product id or plan alias from
- * the active database publication. Returns null when database reads are gated
- * or the active publication is unusable; callers then keep the code catalog
- * path. This is intentionally best-effort for webhooks, where a transient
- * catalog read failure must not lose a payment.
+ * the active database publication. Returns null when the code catalog is
+ * authoritative or the active publication is unusable; callers then keep the
+ * code catalog path. This is intentionally best-effort for webhooks, where a
+ * transient catalog read failure must not lose a payment.
  */
 export async function resolveRuntimeCatalogProduct(input: {
   dodoProductId?: string
@@ -108,7 +110,7 @@ export async function resolveRuntimeCatalogProduct(input: {
   store?: CatalogSeedStore
 }): Promise<RuntimeCatalogProduct | null> {
   const env = input.env ?? process.env
-  if (!isCatalogDbEnabled(env) || !isCatalogDbPublicReadEnabled(env)) return null
+  if (!isCatalogDbEnabled(env)) return null
 
   try {
     const catalog = await resolvePublicCommercialCatalog({

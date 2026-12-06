@@ -16,6 +16,7 @@ import {
   createCatalogProduct,
   createCatalogVersion,
   publishCatalogProduct,
+  retireCatalogProduct,
   updateCatalogProduct,
 } from "./authoring"
 
@@ -64,7 +65,12 @@ class MemoryAuthoringStore implements CatalogAuthoringStore {
     newVersion: CommercialProductVersionDoc
   }) {
     const product = this.products.get(input.productId)
-    if (!product || product.updatedAt !== input.expectedUpdatedAt || product.status === "archived") {
+    if (
+      !product ||
+      product.updatedAt !== input.expectedUpdatedAt ||
+      product.status === "archived" ||
+      product.status === "retired"
+    ) {
       return "conflict" as const
     }
     const oldDraft = input.oldDraft ? this.versions.get(input.oldDraft.id) : undefined
@@ -100,6 +106,7 @@ class MemoryAuthoringStore implements CatalogAuthoringStore {
       !product ||
       product.updatedAt !== input.expectedUpdatedAt ||
       product.status === "archived" ||
+      product.status === "retired" ||
       !version ||
       version.productId !== input.productId ||
       version.status !== "draft"
@@ -121,7 +128,12 @@ class MemoryAuthoringStore implements CatalogAuthoringStore {
     productPatch: ProductPatch
   }) {
     const product = this.products.get(input.productId)
-    if (!product || product.updatedAt !== input.expectedUpdatedAt || product.status === "archived") {
+    if (
+      !product ||
+      product.updatedAt !== input.expectedUpdatedAt ||
+      product.status === "archived" ||
+      product.status === "retired"
+    ) {
       return "conflict" as const
     }
     this.products.set(product.id, { ...product, ...input.productPatch })
@@ -432,6 +444,38 @@ describe("A7.2 commercial catalog authoring", () => {
     ).rejects.toMatchObject({ code: "VALIDATION" })
   })
 
+  it("keeps archived legacy products out of a new candidate", async () => {
+    const store = new MemoryAuthoringStore()
+    const { product, version } = await createdProduct(store)
+    const legacyProduct: CommercialProductDoc = {
+      ...store.products.get(product.id)!,
+      id: "prod_subscription_legacy",
+      slug: "legacy",
+      status: "archived",
+      currentVersionId: "prod_subscription_legacy_v1",
+    }
+    const legacyVersion: CommercialProductVersionDoc = {
+      ...store.versions.get(version.id)!,
+      id: "prod_subscription_legacy_v1",
+      productId: legacyProduct.id,
+      status: "archived",
+      saleMode: "legacy_renewal_only",
+    }
+    store.products.set(legacyProduct.id, legacyProduct)
+    store.versions.set(legacyVersion.id, legacyVersion)
+
+    const result = await publishCatalogProduct({
+      productId: product.id,
+      body: { expectedUpdatedAt: product.updatedAt },
+      actor: ACTOR,
+      store,
+      now: NOW + 10,
+    })
+
+    const candidate = store.catalogVersions.get(result.publicationVersion)!
+    expect(candidate.productVersionIds).toEqual([version.id])
+  })
+
   it("creates a new draft from a published version without rewriting the published version", async () => {
     const store = new MemoryAuthoringStore()
     const { product, version: published } = await createdProduct(store)
@@ -706,6 +750,141 @@ describe("A7.2 commercial catalog authoring", () => {
     )
   })
 
+  it("drops an archived pack from a later candidate publication", async () => {
+    const store = new MemoryAuthoringStore()
+    const subscription = await createdProduct(store)
+    const pack = await createdProduct(store, packBody())
+    await publishCatalogProduct({
+      productId: subscription.product.id,
+      body: { expectedUpdatedAt: subscription.product.updatedAt },
+      actor: ACTOR,
+      store,
+      now: NOW + 10,
+    })
+    await publishCatalogProduct({
+      productId: pack.product.id,
+      body: { expectedUpdatedAt: pack.product.updatedAt },
+      actor: ACTOR,
+      store,
+      now: NOW + 20,
+    })
+    await archiveCatalogProduct({
+      productId: pack.product.id,
+      body: { expectedUpdatedAt: store.products.get(pack.product.id)!.updatedAt },
+      actor: ACTOR,
+      store,
+      now: NOW + 30,
+    })
+    const updated = await updateCatalogProduct({
+      productId: subscription.product.id,
+      body: {
+        expectedUpdatedAt: store.products.get(subscription.product.id)!.updatedAt,
+        name: "Studio v2",
+        changeSummary: "A later draft",
+      },
+      actor: ACTOR,
+      store,
+      now: NOW + 40,
+    })
+    const published = await publishCatalogProduct({
+      productId: subscription.product.id,
+      body: { expectedUpdatedAt: store.products.get(subscription.product.id)!.updatedAt },
+      actor: ACTOR,
+      store,
+      now: NOW + 50,
+    })
+
+    const publication = store.catalogVersions.get(published.publicationVersion)!
+    expect(publication.productVersionIds).toContain(updated.versionId)
+    expect(publication.productVersionIds).not.toContain(pack.version.id)
+  })
+
+  it("keeps a retired subscription in a later candidate so subscribers still see it", async () => {
+    const store = new MemoryAuthoringStore()
+    const legacy = await createdProduct(store)
+    await publishCatalogProduct({
+      productId: legacy.product.id,
+      body: { expectedUpdatedAt: legacy.product.updatedAt },
+      actor: ACTOR,
+      store,
+      now: NOW + 10,
+    })
+    await retireCatalogProduct({
+      productId: legacy.product.id,
+      body: {
+        expectedUpdatedAt: store.products.get(legacy.product.id)!.updatedAt,
+        reason: "Replaced by a new plan",
+      },
+      actor: ACTOR,
+      store,
+      now: NOW + 20,
+    })
+    const replacement = await createdProduct(
+      store,
+      subscriptionBody({ slug: "studio-2", name: "Studio 2" }),
+    )
+    const published = await publishCatalogProduct({
+      productId: replacement.product.id,
+      body: { expectedUpdatedAt: replacement.product.updatedAt },
+      actor: ACTOR,
+      store,
+      now: NOW + 30,
+    })
+
+    const publication = store.catalogVersions.get(published.publicationVersion)!
+    expect(publication.productVersionIds).toEqual(
+      [legacy.version.id, replacement.version.id].sort(),
+    )
+  })
+
+  it("keeps the published version, not a draft, for a retired subscription", async () => {
+    const store = new MemoryAuthoringStore()
+    const legacy = await createdProduct(store)
+    await publishCatalogProduct({
+      productId: legacy.product.id,
+      body: { expectedUpdatedAt: legacy.product.updatedAt },
+      actor: ACTOR,
+      store,
+      now: NOW + 10,
+    })
+    const draft = await updateCatalogProduct({
+      productId: legacy.product.id,
+      body: {
+        expectedUpdatedAt: store.products.get(legacy.product.id)!.updatedAt,
+        name: "Studio draft",
+        changeSummary: "Never published",
+      },
+      actor: ACTOR,
+      store,
+      now: NOW + 15,
+    })
+    await retireCatalogProduct({
+      productId: legacy.product.id,
+      body: {
+        expectedUpdatedAt: store.products.get(legacy.product.id)!.updatedAt,
+        reason: "Replaced by a new plan",
+      },
+      actor: ACTOR,
+      store,
+      now: NOW + 20,
+    })
+    const replacement = await createdProduct(
+      store,
+      subscriptionBody({ slug: "studio-3", name: "Studio 3" }),
+    )
+    const published = await publishCatalogProduct({
+      productId: replacement.product.id,
+      body: { expectedUpdatedAt: replacement.product.updatedAt },
+      actor: ACTOR,
+      store,
+      now: NOW + 30,
+    })
+
+    const publication = store.catalogVersions.get(published.publicationVersion)!
+    expect(publication.productVersionIds).toContain(legacy.version.id)
+    expect(publication.productVersionIds).not.toContain(draft.versionId)
+  })
+
   it("refuses publication without a draft and after archive", async () => {
     const store = new MemoryAuthoringStore()
     const { product } = await createdProduct(store)
@@ -781,6 +960,148 @@ describe("A7.2 commercial catalog authoring", () => {
     expect(audit.logAuditAction).toHaveBeenCalledWith(
       expect.objectContaining({ action: "catalog.product.archive" }),
     )
+  })
+
+  it("retires a published product with a reason and keeps its versions", async () => {
+    const store = new MemoryAuthoringStore()
+    const { product, version } = await createdProduct(store)
+    await publishCatalogProduct({
+      productId: product.id,
+      body: { expectedUpdatedAt: product.updatedAt },
+      actor: ACTOR,
+      store,
+      now: NOW + 10,
+    })
+    const before = store.versions.get(version.id)!
+
+    const result = await retireCatalogProduct({
+      productId: product.id,
+      body: {
+        expectedUpdatedAt: store.products.get(product.id)!.updatedAt,
+        reason: "Replaced by a simpler plan",
+      },
+      actor: ACTOR,
+      store,
+      now: NOW + 20,
+    })
+
+    expect(result).toEqual({ productId: product.id, status: "retired" })
+    expect(store.products.get(product.id)).toMatchObject({
+      status: "retired",
+      retiredBy: ACTOR.id,
+      retiredAt: NOW + 20,
+      retireReason: "Replaced by a simpler plan",
+    })
+    expect(store.versions.get(version.id)).toEqual(before)
+    expect(audit.logAuditAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "catalog.product.retire",
+        metadata: expect.objectContaining({ reason: "Replaced by a simpler plan" }),
+      }),
+    )
+  })
+
+  it("refuses to retire a draft, an archived or an already retired product", async () => {
+    const store = new MemoryAuthoringStore()
+    const { product } = await createdProduct(store)
+    const draft = store.products.get(product.id)!
+
+    await expect(
+      retireCatalogProduct({
+        productId: product.id,
+        body: { expectedUpdatedAt: draft.updatedAt, reason: "Not shipped" },
+        actor: ACTOR,
+        store,
+        now: NOW + 10,
+      }),
+    ).rejects.toMatchObject({ code: "CATALOG_CONFLICT" })
+
+    await publishCatalogProduct({
+      productId: product.id,
+      body: { expectedUpdatedAt: draft.updatedAt },
+      actor: ACTOR,
+      store,
+      now: NOW + 20,
+    })
+    await retireCatalogProduct({
+      productId: product.id,
+      body: { expectedUpdatedAt: store.products.get(product.id)!.updatedAt, reason: "Withdrawn" },
+      actor: ACTOR,
+      store,
+      now: NOW + 30,
+    })
+
+    await expect(
+      retireCatalogProduct({
+        productId: product.id,
+        body: { expectedUpdatedAt: store.products.get(product.id)!.updatedAt, reason: "Again" },
+        actor: ACTOR,
+        store,
+        now: NOW + 40,
+      }),
+    ).rejects.toMatchObject({ code: "CATALOG_CONFLICT" })
+  })
+
+  it("refuses to archive a retired product", async () => {
+    const store = new MemoryAuthoringStore()
+    const { product } = await createdProduct(store)
+    await publishCatalogProduct({
+      productId: product.id,
+      body: { expectedUpdatedAt: product.updatedAt },
+      actor: ACTOR,
+      store,
+      now: NOW + 10,
+    })
+    await retireCatalogProduct({
+      productId: product.id,
+      body: { expectedUpdatedAt: store.products.get(product.id)!.updatedAt, reason: "Withdrawn" },
+      actor: ACTOR,
+      store,
+      now: NOW + 20,
+    })
+
+    await expect(
+      archiveCatalogProduct({
+        productId: product.id,
+        body: { expectedUpdatedAt: store.products.get(product.id)!.updatedAt },
+        actor: ACTOR,
+        store,
+        now: NOW + 30,
+      }),
+    ).rejects.toMatchObject({ code: "CATALOG_CONFLICT" })
+  })
+
+  it("refuses edits after retirement", async () => {
+    const store = new MemoryAuthoringStore()
+    const { product } = await createdProduct(store)
+    await publishCatalogProduct({
+      productId: product.id,
+      body: { expectedUpdatedAt: product.updatedAt },
+      actor: ACTOR,
+      store,
+      now: NOW + 10,
+    })
+    await retireCatalogProduct({
+      productId: product.id,
+      body: { expectedUpdatedAt: store.products.get(product.id)!.updatedAt, reason: "Withdrawn" },
+      actor: ACTOR,
+      store,
+      now: NOW + 20,
+    })
+
+    await expect(
+      updateCatalogProduct({
+        productId: product.id,
+        body: {
+          expectedUpdatedAt: store.products.get(product.id)!.updatedAt,
+          name: "Changed after retirement",
+          changeSummary: "Should not work",
+        },
+        actor: ACTOR,
+        store,
+        now: NOW + 30,
+      }),
+    ).rejects.toMatchObject({ code: "CATALOG_CONFLICT" })
   })
 
   it("preserves every historical version across draft replacement and publication", async () => {

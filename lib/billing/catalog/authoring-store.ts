@@ -23,6 +23,10 @@ export interface ProductPatch {
   updatedAt?: number
   archivedBy?: string
   archivedAt?: number
+  retiredBy?: string
+  retiredAt?: number
+  retireReason?: string
+  retiredInPublication?: string
 }
 
 export interface VersionPatch {
@@ -152,7 +156,7 @@ export async function mongoCatalogAuthoringStore(): Promise<
           {
             id: input.productId,
             updatedAt: input.expectedUpdatedAt,
-            status: { $ne: "archived" },
+            status: { $nin: ["archived", "retired"] },
           },
           { $set: input.productPatch },
           { session },
@@ -196,7 +200,7 @@ export async function mongoCatalogAuthoringStore(): Promise<
           {
             id: input.productId,
             updatedAt: input.expectedUpdatedAt,
-            status: { $ne: "archived" },
+            status: { $nin: ["archived", "retired"] },
           },
           { $set: input.productPatch },
           { session },
@@ -219,7 +223,7 @@ export async function mongoCatalogAuthoringStore(): Promise<
           {
             id: input.productId,
             updatedAt: input.expectedUpdatedAt,
-            status: { $ne: "archived" },
+            status: { $nin: ["archived", "retired"] },
           },
           { $set: input.productPatch },
           { session },

@@ -1,27 +1,22 @@
 import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logging/logger"
 import {
-  PERMANENT_CREDIT_PACKS,
   getPermanentCreditPacks,
   type PermanentCreditPack,
   type SubscriptionPlan,
 } from "@/lib/billing/config"
-import {
-  getCommercialPlanById,
-  getCommercialPlans,
-} from "@/lib/billing/entitlements/commercial-plans"
-import { PLAN_ORDER } from "@/lib/billing/catalog/plans"
-import {
-  ALL_PLAN_ORDER,
-  INFRASTRUCTURE_PLANS,
-  type InfrastructurePlanId,
-} from "@/lib/infrastructure/plans"
+import { getCommercialPlans } from "@/lib/billing/entitlements/commercial-plans"
+import { ALL_PLAN_ORDER, INFRASTRUCTURE_PLANS } from "@/lib/infrastructure/plans"
 import {
   buildCodeCatalogSnapshot,
   catalogPublicationChecksum,
   versionChecksum,
 } from "./code-catalog"
-import { mongoCatalogSeedStore, type CatalogSeedStore } from "./seed"
+import {
+  ensureCommercialCatalogSeeded,
+  mongoCatalogSeedStore,
+  type CatalogSeedStore,
+} from "./seed"
 import {
   getCatalogSource,
   isCatalogDbPublicReadEnabled,
@@ -40,6 +35,7 @@ export type PublishedCatalogAudience = "internal" | "public"
 
 export type PublishedCatalogErrorReason =
   | "DB_UNAVAILABLE"
+  | "SEED_FAILED"
   | "NO_ACTIVE_PUBLICATION"
   | "MULTIPLE_ACTIVE_PUBLICATIONS"
   | "PUBLICATION_NOT_EFFECTIVE"
@@ -52,7 +48,6 @@ export type PublishedCatalogErrorReason =
   | "PRODUCT_MISSING"
   | "PRODUCT_NOT_PUBLISHED"
   | "PRODUCT_VERSION_MISMATCH"
-  | "CHECKOUT_INCOMPATIBLE"
 
 /**
  * Safe external failure for a selected but unusable database catalog. The
@@ -74,6 +69,8 @@ export class PublishedCatalogError extends AppError {
 export interface PublishedCatalogEntry {
   product: CommercialProductDoc
   version: CommercialProductVersionDoc
+  /** A withdrawn subscription stays resolvable for existing subscribers. */
+  sellable: boolean
 }
 
 export interface PublishedInfrastructureProduct {
@@ -121,9 +118,6 @@ export interface ResolveCatalogOptions {
   audience?: PublishedCatalogAudience
 }
 
-const COMMERCIAL_PLAN_ORDER: readonly string[] = PLAN_ORDER
-let publicGateNoticeLogged = false
-
 function catalogFailure(
   reason: PublishedCatalogErrorReason,
   detail?: Record<string, unknown>,
@@ -162,7 +156,6 @@ export function toSubscriptionPlan(
   version: CommercialProductVersionDoc,
 ): SubscriptionPlan {
   const alias = productAlias(product)
-  const codePlan = getCommercialPlanById(alias)
   const presentation = version.presentation
   const custom = version.saleMode === "contact"
   const free = version.saleMode === "free"
@@ -181,21 +174,17 @@ export function toSubscriptionPlan(
     interval: "monthly",
     active: true,
     custom: custom || undefined,
-    popular: presentation?.popular ?? codePlan?.popular,
-    features:
-      presentation?.features ??
-      codePlan?.features ??
-      (version.description ? [version.description] : []),
-    notIncluded: presentation?.notIncluded ?? codePlan?.notIncluded,
+    popular: presentation?.popular,
+    features: presentation?.features ?? (version.description ? [version.description] : []),
+    notIncluded: presentation?.notIncluded,
     dodoProductId: version.dodo?.monthlyProductId,
     purchaseState: custom ? "contact" : "available",
-    availability: presentation?.availability ??
-      codePlan?.availability ?? {
-        agents: false,
-        marketingAutomation: false,
-        knowledgeBase: false,
-      },
-    provisionalCredits: presentation?.provisionalCredits ?? codePlan?.provisionalCredits ?? false,
+    availability: presentation?.availability ?? {
+      agents: false,
+      marketingAutomation: false,
+      knowledgeBase: false,
+    },
+    provisionalCredits: presentation?.provisionalCredits ?? false,
     annualPriceUSD: annual,
     annualSavingsPct: annualSavingsPct(monthly, annual),
     annualDodoProductId: version.dodo?.annualProductId,
@@ -204,8 +193,7 @@ export function toSubscriptionPlan(
       : free || annualAvailable
         ? "available"
         : "soon",
-    commercialPlanId:
-      version.entitlement?.snapshot.commercialPlanId ?? codePlan?.commercialPlanId,
+    commercialPlanId: version.entitlement?.snapshot.commercialPlanId,
     sellable: true,
   }
 }
@@ -215,13 +203,12 @@ export function toCreditPack(
   version: CommercialProductVersionDoc,
 ): PermanentCreditPack {
   const alias = productAlias(product)
-  const codePack = PERMANENT_CREDIT_PACKS.find((pack) => pack.id === alias)
   return {
     id: alias,
     credits: version.credits?.oneTimeGrant ?? 0,
     priceUSD: minorToUsd(version.priceMinor),
     label: version.name,
-    popular: version.presentation?.popular ?? codePack?.popular,
+    popular: version.presentation?.popular,
     saleMode: version.saleMode,
     dodoProductId: version.dodo?.oneTimeProductId,
   }
@@ -232,7 +219,6 @@ export function toInfrastructure(
   version: CommercialProductVersionDoc,
 ): PublishedInfrastructureProduct {
   const alias = productAlias(product)
-  const codePlan = INFRASTRUCTURE_PLANS[alias as InfrastructurePlanId]
   const terms = version.infrastructure
   return {
     id: alias,
@@ -240,18 +226,10 @@ export function toInfrastructure(
     versionId: version.id,
     name: version.name,
     description: version.description,
-    storageLabel: terms?.storageLabel ?? codePlan?.storageLabel ?? "",
-    storageBytes: terms
-      ? terms.storageBytes
-      : codePlan && Number.isFinite(codePlan.storageBytes)
-        ? codePlan.storageBytes
-        : null,
-    totalumInfrastructureCredits: terms
-      ? terms.totalumInfrastructureCredits
-      : codePlan?.id === "enterprise"
-        ? null
-        : codePlan?.totalumInfrastructureCredits ?? null,
-    creditCharge: terms ? terms.creditCharge : codePlan?.AtaiPrice ?? null,
+    storageLabel: terms?.storageLabel ?? "",
+    storageBytes: terms?.storageBytes ?? null,
+    totalumInfrastructureCredits: terms?.totalumInfrastructureCredits ?? null,
+    creditCharge: terms?.creditCharge ?? null,
     purchaseModel: terms?.purchaseModel ?? "credit_funded",
     durationDays: terms?.durationDays ?? 30,
     renewal: terms?.renewal ?? "manual",
@@ -288,7 +266,7 @@ function codeEntries(now: number, env: NodeJS.ProcessEnv): PublishedCatalogEntry
     .filter((product) => product.status === "published" && product.currentVersionId)
     .flatMap((product) => {
       const version = product.currentVersionId ? versions.get(product.currentVersionId) : undefined
-      return version ? [{ product, version }] : []
+      return version ? [{ product, version, sellable: true }] : []
     })
 }
 
@@ -370,6 +348,10 @@ export function resolvePublicationCatalog(input: {
       catalogFailure("VERSION_MISSING", { versionId })
     }
     if (version.status !== "published") {
+      // The original seed snapshot listed every version, including archived
+      // history and legacy renewal-only rows. They are records, not offers;
+      // a current or candidate publication must still match exactly.
+      if (publication.status === "seeded") continue
       catalogFailure("VERSION_NOT_PUBLISHED", { versionId, status: version.status })
     }
     if (version.saleMode === "legacy_renewal_only") {
@@ -387,13 +369,27 @@ export function resolvePublicationCatalog(input: {
     if (!product) {
       catalogFailure("PRODUCT_MISSING", { versionId, productId: version.productId })
     }
-    if (product.status !== "published") {
+    const withdrawn =
+      product.status === "archived" ||
+      product.status === "retired" ||
+      (product.status === "published" && Boolean(product.retiredAt))
+    if (product.status !== "published" && !withdrawn) {
       catalogFailure("PRODUCT_NOT_PUBLISHED", {
         productId: product.id,
         status: product.status,
       })
     }
-    if (product.currentVersionId !== version.id) {
+    // An active publication is a live set and may legitimately lag a newly
+    // published draft until that draft is activated. A candidate must match
+    // the current version, because activation is what promotes it. A
+    // withdrawn subscription is the exception: its current pointer may be an
+    // unpublished draft, while the publication must carry the last published
+    // version subscribers actually bought.
+    if (
+      publication.status === "candidate" &&
+      product.currentVersionId !== version.id &&
+      !withdrawn
+    ) {
       catalogFailure("PRODUCT_VERSION_MISMATCH", {
         productId: product.id,
         currentVersionId: product.currentVersionId,
@@ -409,37 +405,44 @@ export function resolvePublicationCatalog(input: {
     }
     seenProducts.add(product.id)
     if (version.effectiveAt > now) continue
-    entries.push({ product, version })
+    if (withdrawn) {
+      // A withdrawn subscription remains resolvable so its subscribers keep
+      // their terms. Packs and infrastructure simply stop being offered.
+      if (product.type === "subscription") {
+        entries.push({ product, version, sellable: false })
+      }
+      continue
+    }
+    entries.push({ product, version, sellable: true })
   }
 
   if (entries.length === 0) {
     catalogFailure("NO_EFFECTIVE_PRODUCTS", { publication: publication.version })
   }
 
+  const byPresentationOrder = (a: PublishedCatalogEntry, b: PublishedCatalogEntry) => {
+    const order = (a.version.presentation?.sortOrder ?? 0) - (b.version.presentation?.sortOrder ?? 0)
+    if (order !== 0) return order
+    return a.version.name.localeCompare(b.version.name)
+  }
+
   const plans = entries
     .filter((entry) => entry.product.type === "subscription")
-    .map((entry) => toSubscriptionPlan(entry.product, entry.version))
-    .sort((a, b) => {
-      const ai = COMMERCIAL_PLAN_ORDER.indexOf(a.id)
-      const bi = COMMERCIAL_PLAN_ORDER.indexOf(b.id)
-      if (ai !== bi) return (ai === -1 ? COMMERCIAL_PLAN_ORDER.length : ai) - (bi === -1 ? COMMERCIAL_PLAN_ORDER.length : bi)
-      return a.id.localeCompare(b.id)
-    })
+    .sort(byPresentationOrder)
+    .map((entry) => ({
+      ...toSubscriptionPlan(entry.product, entry.version),
+      sellable: entry.sellable,
+    }))
 
   const packs = entries
-    .filter((entry) => entry.product.type === "credit_pack")
+    .filter((entry) => entry.product.type === "credit_pack" && entry.sellable)
     .map((entry) => toCreditPack(entry.product, entry.version))
     .sort((a, b) => a.priceUSD - b.priceUSD || a.id.localeCompare(b.id))
 
   const infrastructure = entries
-    .filter((entry) => entry.product.type === "infrastructure")
+    .filter((entry) => entry.product.type === "infrastructure" && entry.sellable)
+    .sort(byPresentationOrder)
     .map((entry) => toInfrastructure(entry.product, entry.version))
-    .sort((a, b) => {
-      const ai = ALL_PLAN_ORDER.indexOf(a.id as InfrastructurePlanId)
-      const bi = ALL_PLAN_ORDER.indexOf(b.id as InfrastructurePlanId)
-      if (ai !== bi) return (ai === -1 ? ALL_PLAN_ORDER.length : ai) - (bi === -1 ? ALL_PLAN_ORDER.length : bi)
-      return a.id.localeCompare(b.id)
-    })
 
   const differences = compareCatalogToCode({ plans, packs, infrastructure }, input.env)
   if (differences.length > 0) {
@@ -471,22 +474,38 @@ async function resolveDatabaseCatalog(
   publicReadsEnabled: boolean,
   env: NodeJS.ProcessEnv,
 ): Promise<ResolvedCommercialCatalog> {
-  const [publications, products, versions] = await Promise.all([
+  let [publications, products, versions] = await Promise.all([
     store.listCatalogVersions(),
     store.listProducts(),
     store.listVersions(),
   ])
 
-  const active = publications.filter((publication) => publication.status === "active")
-  if (active.length === 0) {
-    catalogFailure("NO_ACTIVE_PUBLICATION")
+  // A fresh deployment has no catalog rows. Bootstrap the seed before failing,
+  // so the database is authoritative from the first request instead of
+  // silently serving the code catalog until someone runs the admin backfill.
+  if (publications.length === 0) {
+    await ensureCommercialCatalogSeeded(store, env, now)
+    ;[publications, products, versions] = await Promise.all([
+      store.listCatalogVersions(),
+      store.listProducts(),
+      store.listVersions(),
+    ])
   }
+
+  const active = publications.filter((publication) => publication.status === "active")
   if (active.length > 1) {
     catalogFailure("MULTIPLE_ACTIVE_PUBLICATIONS", { count: active.length })
   }
 
+  // Before the first activation the seeded publication is the live set. It is
+  // immutable seed output, so serving it cannot leak a draft candidate.
+  const selected = active[0] ?? publications.find((publication) => publication.status === "seeded")
+  if (!selected) {
+    catalogFailure("NO_ACTIVE_PUBLICATION")
+  }
+
   return resolvePublicationCatalog({
-    publication: active[0],
+    publication: selected,
     products,
     versions,
     now,
@@ -610,174 +629,27 @@ export function compareCatalogToCode(
   return differences
 }
 
-/**
- * Public DB reads are only safe while checkout still reads code constants.
- * Every advertised database product must therefore exist in the code checkout
- * catalog with the same price and credit grant. A DB-only product or a changed
- * price fails closed; it is never displayed and then charged differently.
- */
-export function assertCheckoutCompatible(
-  input: {
-    plans: readonly SubscriptionPlan[]
-    packs: readonly PermanentCreditPack[]
-    infrastructure: readonly PublishedInfrastructureProduct[]
-  },
-  env: NodeJS.ProcessEnv = process.env,
-  options: { requireComplete?: boolean } = {},
-): void {
-  const codePlans = getCommercialPlans(env)
-  if (options.requireComplete !== false) {
-    for (const code of codePlans) {
-      if (!input.plans.some((plan) => plan.id === code.id)) {
-        catalogFailure("CHECKOUT_INCOMPATIBLE", {
-          productId: code.id,
-          reason: "missing_from_publication",
-        })
-      }
-    }
-  }
-  for (const plan of input.plans) {
-    const code = codePlans.find((candidate) => candidate.id === plan.id)
-    if (!code) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", { productId: plan.id, reason: "not_in_checkout" })
-    }
-    if (usdToMinor(plan.priceUSD) !== usdToMinor(code.priceUSD)) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", { productId: plan.id, field: "priceMinor" })
-    }
-    if (usdToMinor(plan.annualPriceUSD) !== usdToMinor(code.annualPriceUSD)) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", { productId: plan.id, field: "annualPriceMinor" })
-    }
-    if (plan.mirrorCredits !== code.mirrorCredits) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", { productId: plan.id, field: "mirrorCredits" })
-    }
-    if ((plan.dodoProductId ?? null) !== (code.dodoProductId ?? null)) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", { productId: plan.id, field: "dodoProductId" })
-    }
-    if ((plan.annualDodoProductId ?? null) !== (code.annualDodoProductId ?? null)) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", {
-        productId: plan.id,
-        field: "annualDodoProductId",
-      })
-    }
-    if (Boolean(plan.custom) !== Boolean(code.custom)) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", { productId: plan.id, field: "custom" })
-    }
-    if (plan.purchaseState !== code.purchaseState) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", { productId: plan.id, field: "purchaseState" })
-    }
-    if (plan.annualPurchaseState !== code.annualPurchaseState) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", {
-        productId: plan.id,
-        field: "annualPurchaseState",
-      })
-    }
-  }
-
-  const codePacks = getPermanentCreditPacks(env)
-  if (options.requireComplete !== false) {
-    for (const code of codePacks) {
-      if (!input.packs.some((pack) => pack.id === code.id)) {
-        catalogFailure("CHECKOUT_INCOMPATIBLE", {
-          productId: code.id,
-          reason: "missing_from_publication",
-        })
-      }
-    }
-  }
-  for (const pack of input.packs) {
-    const code = codePacks.find((candidate) => candidate.id === pack.id)
-    if (!code) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", { productId: pack.id, reason: "not_in_checkout" })
-    }
-    if (usdToMinor(pack.priceUSD) !== usdToMinor(code.priceUSD)) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", { productId: pack.id, field: "priceMinor" })
-    }
-    if (pack.credits !== code.credits) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", { productId: pack.id, field: "credits" })
-    }
-    if ((pack.saleMode ?? "self_serve") !== "self_serve") {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", { productId: pack.id, field: "saleMode" })
-    }
-    if ((pack.dodoProductId ?? null) !== (code.dodoProductId ?? null)) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", { productId: pack.id, field: "dodoProductId" })
-    }
-  }
-
-  const codeInfra = codeInfrastructure()
-  if (options.requireComplete !== false) {
-    for (const code of codeInfra) {
-      if (!input.infrastructure.some((item) => item.id === code.id)) {
-        catalogFailure("CHECKOUT_INCOMPATIBLE", {
-          productId: code.id,
-          reason: "missing_from_publication",
-        })
-      }
-    }
-  }
-  for (const item of input.infrastructure) {
-    const code = codeInfra.find((candidate) => candidate.id === item.id)
-    if (!code) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", { productId: item.id, reason: "not_in_checkout" })
-    }
-    if (item.creditCharge !== code.creditCharge) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", { productId: item.id, field: "creditCharge" })
-    }
-    if (item.purchaseModel !== code.purchaseModel) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", { productId: item.id, field: "purchaseModel" })
-    }
-    if (item.durationDays !== code.durationDays) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", { productId: item.id, field: "durationDays" })
-    }
-    if (item.renewal !== code.renewal) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", { productId: item.id, field: "renewal" })
-    }
-    if (item.saleMode !== code.saleMode) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", { productId: item.id, field: "saleMode" })
-    }
-  }
-}
-
 export async function resolveCommercialCatalog(
   options: ResolveCatalogOptions = {},
 ): Promise<ResolvedCommercialCatalog> {
   const env = options.env ?? process.env
   const now = options.now ?? Date.now()
   const requestedSource = getCatalogSource(env)
-  const audience = options.audience ?? "internal"
   const publicReadsEnabled = isCatalogDbPublicReadEnabled(env)
 
   if (requestedSource === "code") {
     return resolveCodeCatalog(now, env)
   }
 
-  if (audience === "public" && !publicReadsEnabled) {
-    if (!publicGateNoticeLogged) {
-      publicGateNoticeLogged = true
-      logger.info(
-        "billing.catalog.public_reads",
-        "database catalog selected but public reads are gated to the code catalog",
-        { source: requestedSource, gate: "CATALOG_DB_PUBLIC_READS" },
-      )
-    }
-    return {
-      ...resolveCodeCatalog(now, env),
-      requestedSource,
-      publicReadsEnabled: false,
-      gated: true,
-    }
-  }
-
   try {
     const store = options.store ?? (await mongoCatalogSeedStore())
-    const resolved = await resolveDatabaseCatalog(
+    return await resolveDatabaseCatalog(
       store,
       now,
       requestedSource,
       publicReadsEnabled,
       env,
     )
-    if (audience === "public") assertCheckoutCompatible(resolved, env)
-    return resolved
   } catch (error) {
     if (error instanceof PublishedCatalogError) throw error
     logger.error("billing.catalog.resolve", "database catalog unavailable", {
@@ -819,7 +691,9 @@ export async function resolveHistoricalCatalogEntry(input: {
       : snapshot.versions
           .filter((candidate) => candidate.productId === product.id)
           .sort((a, b) => b.version - a.version)[0]
-    return version ? { product, version } : null
+    return version
+      ? { product, version, sellable: product.status === "published" && !product.retiredAt }
+      : null
   }
 
   try {
@@ -839,7 +713,11 @@ export async function resolveHistoricalCatalogEntry(input: {
         versionId: version.id,
       })
     }
-    return { product, version }
+    return {
+      product,
+      version,
+      sellable: product.status === "published" && !product.retiredAt,
+    }
   } catch (error) {
     logger.error("billing.catalog.historical", "historical catalog lookup failed", {
       message: error instanceof Error ? error.message : String(error),

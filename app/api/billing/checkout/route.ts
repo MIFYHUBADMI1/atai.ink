@@ -5,10 +5,7 @@ import {
   commercialProductName,
   commercialProductDescription,
 } from "@/lib/billing/entitlements/commercial-plans"
-import {
-  PublishedCatalogError,
-  assertCheckoutCompatible,
-} from "@/lib/billing/catalog/published-resolver"
+import { PublishedCatalogError } from "@/lib/billing/catalog/published-resolver"
 import { loadCustomerCatalogSnapshot } from "@/lib/billing/catalog/customer-catalog"
 import { logger } from "@/lib/logging/logger"
 import {
@@ -85,7 +82,7 @@ export async function POST(req: Request) {
       )
     }
 
-    const catalog = await loadCustomerCatalogSnapshot()
+    const catalog = await loadCustomerCatalogSnapshot({ strict: true })
     // An offer only adds bonus credits; it never changes the catalog price.
     // A failed settings read must not block a checkout.
     const promotionalOffers = await getPromotionalOffers().catch(() => [])
@@ -141,11 +138,6 @@ export async function POST(req: Request) {
             { status: 400 },
           )
         }
-        assertCheckoutCompatible(
-          { plans: [plan], packs: [], infrastructure: [] },
-          process.env,
-          { requireComplete: false },
-        )
 
         const cycle: "monthly" | "annual" = body.billingCycle === "annual" ? "annual" : "monthly"
 
@@ -245,11 +237,6 @@ export async function POST(req: Request) {
             { status: 400 },
           )
         }
-        assertCheckoutCompatible(
-          { plans: [], packs: [pack], infrastructure: [] },
-          process.env,
-          { requireComplete: false },
-        )
 
         const offer = resolvePromotionalOffer(promotionalOffers, "credit_pack", pack.id)
         const bonusCredits = offer?.bonusCredits ?? 0

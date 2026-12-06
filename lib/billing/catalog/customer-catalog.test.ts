@@ -13,8 +13,17 @@ import type {
   CatalogSeedStore,
   CatalogWriteOutcome,
 } from "./seed"
-import { buildCustomerCatalogSnapshot, loadCustomerCatalogSnapshot } from "./customer-catalog"
-import { catalogPublicationChecksum } from "./code-catalog"
+import {
+  buildCustomerCatalogSnapshot,
+  loadCustomerCatalogSnapshot,
+  validPublication,
+} from "./customer-catalog"
+import {
+  CATALOG_VERSION,
+  catalogChecksum,
+  catalogPublicationChecksum,
+  versionChecksum,
+} from "./code-catalog"
 
 const DB_ENV = { CATALOG_SOURCE: "db", CATALOG_DB_PUBLIC_READS: "enabled" }
 
@@ -63,7 +72,7 @@ function product(input: Partial<CommercialProductDoc> & { id: string; type: Comm
 function version(
   input: Partial<CommercialProductVersionDoc> & { id: string; productId: string },
 ): CommercialProductVersionDoc {
-  return {
+  const result: CommercialProductVersionDoc = {
     version: 1,
     status: "published",
     effectiveAt: 0,
@@ -89,12 +98,82 @@ function version(
     createdBy: "seed",
     createdAt: 1,
     changeSummary: "seed",
-    checksum: "checksum",
+    checksum: "",
     ...input,
   }
+  result.checksum = versionChecksum(result)
+  return result
 }
 
+describe("validPublication", () => {
+  it("rejects duplicate publication membership", () => {
+    expect(validPublication(activePublication(["v1", "v1"], 1), 2)).toBe(false)
+  })
+})
+
 describe("buildCustomerCatalogSnapshot", () => {
+  it("refuses a publication whose checksum does not match", () => {
+    const prod = product({ id: "prod_subscription_bad_publication", type: "subscription" })
+    const current = version({ id: "v1", productId: prod.id })
+    const publication = activePublication([current.id], 1)
+    publication.checksum = "bad"
+
+    expect(() =>
+      buildCustomerCatalogSnapshot({
+        products: [prod],
+        versions: [current],
+        publication,
+        revision: 1,
+        publicationVersion: publication.version,
+        now: 2,
+      }),
+    ).toThrow()
+  })
+
+  it("refuses a publication whose version checksum does not match", () => {
+    const prod = product({ id: "prod_subscription_bad", type: "subscription" })
+    const bad = version({ id: "v1", productId: prod.id })
+    bad.checksum = "bad"
+
+    expect(() =>
+      buildCustomerCatalogSnapshot({
+        products: [prod],
+        versions: [bad],
+        publication: activePublication([bad.id], 1),
+        revision: 1,
+        publicationVersion: "CATALOG_ACTIVE_TEST",
+        now: 2,
+      }),
+    ).toThrow()
+  })
+
+  it("skips archived history in a legacy seeded publication", () => {
+    const prod = product({ id: "prod_subscription_history", type: "subscription" })
+    const current = version({ id: "v1", productId: prod.id, name: "Current" })
+    const historical = version({
+      id: "v0",
+      productId: prod.id,
+      version: 0,
+      status: "archived",
+      name: "Old",
+    })
+    const seeded = {
+      ...activePublication([current.id, historical.id], 1),
+      status: "seeded" as const,
+    }
+
+    const snapshot = buildCustomerCatalogSnapshot({
+      products: [prod],
+      versions: [current, historical],
+      publication: seeded,
+      revision: 1,
+      publicationVersion: seeded.version,
+      now: 2,
+    })
+
+    expect(snapshot.plans.map((plan) => plan.name)).toEqual(["Current"])
+  })
+
   it("keeps published products and drops drafts, future versions and legacy-only versions", () => {
     const products = [
       product({ id: "prod_subscription_explorer", type: "subscription" }),
@@ -179,6 +258,24 @@ describe("buildCustomerCatalogSnapshot", () => {
     expect(snapshot.plans).toHaveLength(1)
     expect(snapshot.plans[0]).toMatchObject({ name: "Legacy plan", sellable: false })
     expect(snapshot.packs.map((pack) => pack.label)).toEqual(["Live pack"])
+  })
+
+  it("refuses a publication that names one product twice", () => {
+    const products = [product({ id: "prod_subscription_starter", type: "subscription" })]
+    const versions = [
+      version({ id: "v1", productId: "prod_subscription_starter", name: "Starter" }),
+      version({ id: "v2", productId: "prod_subscription_starter", name: "Starter v2" }),
+    ]
+    expect(() =>
+      buildCustomerCatalogSnapshot({
+        products,
+        versions,
+        publication: activePublication(["v1", "v2"], 1),
+        revision: 1,
+        publicationVersion: "CATALOG_ACTIVE_TEST",
+        now: 2,
+      }),
+    ).toThrow()
   })
 
   it("marks an archived plan as not sellable", () => {
@@ -340,25 +437,28 @@ class MemoryStore implements CatalogSeedStore {
 }
 
 describe("loadCustomerCatalogSnapshot", () => {
-  it("seeds an empty database but serves code until a publication is active", async () => {
+  it("seeds an empty database and serves the seeded publication", async () => {
     const store = new MemoryStore()
 
     const snapshot = await loadCustomerCatalogSnapshot({ store, env: DB_ENV, now: Date.now() })
 
-    expect(snapshot.source).toBe("code")
+    expect(snapshot.source).toBe("db")
+    expect(snapshot.publicationVersion).toBe(CATALOG_VERSION)
     expect(snapshot.plans.length).toBeGreaterThan(0)
     expect(store.products.size).toBeGreaterThan(0)
     expect(store.state).not.toBeNull()
+    expect(snapshot.revision).toBe(store.state?.revision)
   })
 
   it("serves the stored snapshot when its revision is current", async () => {
     const store = new MemoryStore()
+    const checksum = catalogChecksum({ revision: 7, plans: [], packs: [], infrastructure: [] })
     store.state = { id: "active", revision: 7, activePublicationVersion: null, updatedAt: 1 }
     store.snapshot = {
       id: "active",
       revision: 7,
       publicationVersion: null,
-      checksum: "stored",
+      checksum,
       snapshot: {
         revision: 7,
         source: "db",
@@ -366,7 +466,7 @@ describe("loadCustomerCatalogSnapshot", () => {
         packs: [],
         infrastructure: [],
         publicationVersion: null,
-        checksum: "stored",
+        checksum,
         resolvedAt: 1,
       },
       updatedAt: 1,
@@ -374,8 +474,62 @@ describe("loadCustomerCatalogSnapshot", () => {
 
     const snapshot = await loadCustomerCatalogSnapshot({ store, env: DB_ENV, now: 2_000 })
 
-    expect(snapshot.checksum).toBe("stored")
+    expect(snapshot.checksum).toBe(checksum)
     expect(snapshot.plans).toEqual([])
+  })
+
+  it("ignores a stored snapshot whose document checksum does not match", async () => {
+    const store = new MemoryStore()
+    const checksum = catalogChecksum({ revision: 7, plans: [], packs: [], infrastructure: [] })
+    store.state = { id: "active", revision: 7, activePublicationVersion: null, updatedAt: 1 }
+    store.snapshot = {
+      id: "active",
+      revision: 7,
+      publicationVersion: null,
+      checksum: "bad",
+      snapshot: {
+        revision: 7,
+        source: "db",
+        plans: [],
+        packs: [],
+        infrastructure: [],
+        publicationVersion: null,
+        checksum,
+        resolvedAt: 1,
+      },
+      updatedAt: 1,
+    }
+    const snapshot = await loadCustomerCatalogSnapshot({ store, env: DB_ENV, now: 2_000 })
+    expect(snapshot.source).toBe("db")
+    expect(snapshot.plans.length).toBeGreaterThan(0)
+  })
+
+  it("ignores a stored snapshot whose checksum does not match", async () => {
+    const store = new MemoryStore()
+    store.state = { id: "active", revision: 7, activePublicationVersion: null, updatedAt: 1 }
+    store.snapshot = {
+      id: "active",
+      revision: 7,
+      publicationVersion: null,
+      checksum: "bad",
+      snapshot: {
+        revision: 7,
+        source: "db",
+        plans: [],
+        packs: [],
+        infrastructure: [],
+        publicationVersion: null,
+        checksum: "bad",
+        resolvedAt: 1,
+      },
+      updatedAt: 1,
+    }
+
+    const snapshot = await loadCustomerCatalogSnapshot({ store, env: DB_ENV, now: 2_000 })
+
+    expect(snapshot.source).toBe("db")
+    expect(snapshot.plans.length).toBeGreaterThan(0)
+    expect(snapshot.checksum).not.toBe("bad")
   })
 
   it("rebuilds and saves when the revision moved on", async () => {
@@ -413,5 +567,46 @@ describe("loadCustomerCatalogSnapshot", () => {
     expect(snapshot.revision).toBe(8)
     expect(snapshot.plans.map((plan) => plan.name)).toEqual(["Explorer"])
     expect(store.snapshot?.revision).toBe(8)
+  })
+
+  it("fails closed instead of showing code prices when the live publication is invalid", async () => {
+    const store = new MemoryStore()
+    store.catalogVersions.set("CATALOG_ACTIVE_TEST", activePublication(["missing_version"], 1))
+
+    await expect(
+      loadCustomerCatalogSnapshot({ store, env: DB_ENV, now: 2_000 }),
+    ).rejects.toMatchObject({ reason: "PUBLICATION_MEMBERSHIP_INVALID" })
+  })
+
+  it("fails closed in strict mode when the catalog store cannot be read", async () => {
+    const store = new MemoryStore()
+    store.listProducts = async () => {
+      throw new Error("database unavailable")
+    }
+
+    await expect(
+      loadCustomerCatalogSnapshot({ store, env: DB_ENV, now: 2_000, strict: true }),
+    ).rejects.toMatchObject({ reason: "DB_UNAVAILABLE" })
+  })
+
+  it("fails closed when more than one publication is active", async () => {
+    const store = new MemoryStore()
+    store.products.set(
+      "prod_subscription_explorer",
+      product({ id: "prod_subscription_explorer", type: "subscription" }),
+    )
+    store.versions.set(
+      "v1",
+      version({ id: "v1", productId: "prod_subscription_explorer", name: "Explorer" }),
+    )
+    store.catalogVersions.set("CATALOG_ACTIVE_TEST", activePublication(["v1"], 1))
+    store.catalogVersions.set(
+      "CATALOG_ACTIVE_TEST_2",
+      { ...activePublication(["v1"], 1), id: "CATALOG_ACTIVE_TEST_2", version: "CATALOG_ACTIVE_TEST_2" },
+    )
+
+    await expect(
+      loadCustomerCatalogSnapshot({ store, env: DB_ENV, now: 2_000 }),
+    ).rejects.toMatchObject({ reason: "MULTIPLE_ACTIVE_PUBLICATIONS" })
   })
 })

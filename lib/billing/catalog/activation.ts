@@ -5,11 +5,7 @@ import {
   mongoCatalogAuthoringStore,
   type CatalogActivationStore,
 } from "./authoring-store"
-import {
-  assertCheckoutCompatible,
-  PublishedCatalogError,
-  resolvePublicationCatalog,
-} from "./published-resolver"
+import { PublishedCatalogError, resolvePublicationCatalog } from "./published-resolver"
 import type { CatalogActor } from "./authoring"
 import { bumpCustomerCatalogRevision } from "./revision"
 
@@ -30,12 +26,12 @@ function validation(message: string): never {
 
 /**
  * Explicitly activate one candidate publication. The candidate must still
- * match the checksum the admin previewed, pass the same resolver used by
- * customer reads, and be checkout-compatible with the code catalog. The
- * previous active publication is superseded in the same transaction.
+ * match the checksum the admin previewed and pass the same resolver used by
+ * customer reads. The previous active publication is superseded in the same
+ * transaction.
  *
- * Activation does not enable customer database reads. That remains gated by
- * CATALOG_SOURCE and CATALOG_DB_PUBLIC_READS.
+ * The database catalog is authoritative by default, so activation is what
+ * makes a candidate visible to customers. There is no second read gate.
  */
 export async function activateCatalogPublication(input: {
   version: string
@@ -73,8 +69,28 @@ export async function activateCatalogPublication(input: {
     validation("The candidate contains versions effective in the future. Activate it when they are due.")
   }
 
+  const withdrawnProductIds = new Set(
+    products
+      .filter(
+        (product) =>
+          (product.status === "archived" || product.status === "retired") &&
+          product.type !== "subscription",
+      )
+      .map((product) => product.id),
+  )
+  const withdrawnVersions = versions.filter(
+    (version) =>
+      candidate.productVersionIds.includes(version.id) &&
+      withdrawnProductIds.has(version.productId),
+  )
+  if (withdrawnVersions.length > 0) {
+    validation(
+      "The candidate includes a retired or archived pack or infrastructure product. Publish a fresh candidate before activating.",
+    )
+  }
+
   try {
-    const resolved = resolvePublicationCatalog({
+    resolvePublicationCatalog({
       publication: candidate,
       products,
       versions,
@@ -83,7 +99,6 @@ export async function activateCatalogPublication(input: {
       publicReadsEnabled: true,
       env,
     })
-    assertCheckoutCompatible(resolved, env)
   } catch (error) {
     if (error instanceof PublishedCatalogError) {
       validation(`The publication is not activatable: ${error.reason}.`)

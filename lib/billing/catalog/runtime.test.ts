@@ -219,7 +219,7 @@ describe("A7.5 runtime catalog product resolution", () => {
     expect(product).toMatchObject({ planId: "starter", billingCycle: "annual" })
   })
 
-  it("returns null when database public reads are gated", async () => {
+  it("resolves the active publication without a legacy public-read flag", async () => {
     const store = await activeStore()
     const product = await resolveRuntimeCatalogProduct({
       dodoProductId: "dodo_growth_m",
@@ -228,7 +228,7 @@ describe("A7.5 runtime catalog product resolution", () => {
       now: BASE,
     })
 
-    expect(product).toBeNull()
+    expect(product?.planId).toBe("growth")
   })
 
   it("returns null when the active publication is invalid", async () => {

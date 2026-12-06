@@ -544,19 +544,28 @@ export function buildCodeCatalogSnapshot(input: CodeCatalogInput = {}): CodeCata
     addMappingsForVersion(version, mappings, now)
   }
 
+  const seededVersionIds = new Set(
+    products
+      .filter((product) => product.status === "published" && product.currentVersionId)
+      .map((product) => product.currentVersionId as string),
+  )
+  const seededProductVersionIds = versions
+    .filter((version) => seededVersionIds.has(version.id))
+    .map((version) => version.id)
+    .sort()
   const catalogVersion: CommercialCatalogVersionDoc = {
     id: CATALOG_VERSION,
     version: CATALOG_VERSION,
     status: "seeded",
-    productVersionIds: versions.map((version) => version.id).sort(),
+    productVersionIds: seededProductVersionIds,
     priceBookVersion: PRICE_BOOK_VERSION,
     entitlementVersion: ENTITLEMENT_VERSION,
     publisher: CATALOG_SEED_ACTOR,
     publishedAt: now,
-    notes: "A7.0 seed snapshot of the existing code catalog; not used by checkout.",
+    notes: "Seed snapshot of the code catalog; live for customers until the first database publication is activated.",
     checksum: catalogPublicationChecksum({
       version: CATALOG_VERSION,
-      productVersionIds: versions.map((version) => version.id),
+      productVersionIds: seededProductVersionIds,
       priceBookVersion: PRICE_BOOK_VERSION,
       entitlementVersion: ENTITLEMENT_VERSION,
     }),

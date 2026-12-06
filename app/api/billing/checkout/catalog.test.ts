@@ -32,7 +32,6 @@ vi.mock("@/lib/billing/catalog/customer-catalog", () => ({
   loadCustomerCatalogSnapshot,
 }))
 vi.mock("@/lib/billing/catalog/published-resolver", () => ({
-  assertCheckoutCompatible: vi.fn(),
   PublishedCatalogError: class PublishedCatalogError extends Error {
     reason = "DB_UNAVAILABLE"
   },
@@ -46,6 +45,7 @@ vi.mock("dodopayments", () => {
 })
 
 import { POST } from "./route"
+import { PublishedCatalogError } from "@/lib/billing/catalog/published-resolver"
 
 function post(body: Record<string, unknown>) {
   return new Request("http://localhost/api/billing/checkout", {
@@ -117,6 +117,7 @@ describe("POST /api/billing/checkout — active database catalog", () => {
       credits: "400000",
       userId: "u1",
     })
+    expect(loadCustomerCatalogSnapshot).toHaveBeenCalledWith({ strict: true })
   })
 
   it("uses the database credit pack and its provisioned Dodo product", async () => {
@@ -158,6 +159,15 @@ describe("POST /api/billing/checkout — active database catalog", () => {
     const response = await POST(post({ type: "subscription", productId: "growth" }))
     expect(response.status).toBe(400)
     expect((await response.json()).error.code).toBe("PLAN_UNAVAILABLE")
+    expect(createSession).not.toHaveBeenCalled()
+  })
+
+  it("fails closed when the database catalog cannot be read", async () => {
+    loadCustomerCatalogSnapshot.mockRejectedValue(new PublishedCatalogError("DB_UNAVAILABLE"))
+
+    const response = await POST(post({ type: "subscription", productId: "growth" }))
+    expect(response.status).toBe(503)
+    expect((await response.json()).error.code).toBe("CATALOG_UNAVAILABLE")
     expect(createSession).not.toHaveBeenCalled()
   })
 

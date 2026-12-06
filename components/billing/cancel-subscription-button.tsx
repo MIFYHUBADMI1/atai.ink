@@ -58,7 +58,13 @@ export function CancelSubscriptionButton({
 
   const currentPlan = plans.find((p) => p.id === currentPlanId)
   const cheaperPlans = plans
-    .filter((p) => !p.custom && p.priceUSD > 0 && p.priceUSD < (currentPlan?.priceUSD || 0))
+    .filter(
+      (p) =>
+        p.sellable !== false &&
+        !p.custom &&
+        p.priceUSD > 0 &&
+        p.priceUSD < (currentPlan?.priceUSD || 0),
+    )
     .sort((a, b) => b.priceUSD - a.priceUSD)
 
   const selectedReasonData = CANCELLATION_REASONS.find((r) => r.value === selectedReason)

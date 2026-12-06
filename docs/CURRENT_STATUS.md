@@ -180,8 +180,10 @@ The build surface and the connected-business surface are intentionally isolated:
   buckets; refunds link to the grants they funded.
 - Subscription grants, infrastructure lifecycle (fixed-duration, credit-funded),
   entitlement enforcement, resource reservations, and reconciliation are built.
-- Commercial catalog can be database-authoritative only when both
-  `CATALOG_SOURCE=db` and `CATALOG_DB_PUBLIC_READS=enabled`; otherwise code wins.
+- Commercial catalog is database-authoritative by default. An empty database is
+  seeded from the code catalog, then customer pricing, billing, onboarding,
+  checkout and runtime reads follow the active publication. `CATALOG_AUTHORITY=code`
+  is the explicit opt-out; a database read failure fails checkout closed.
 - Public billing config is one source for customer-facing numbers.
 - Referral attribution uses a first-touch cookie; both sides are paid; bonuses are
   idempotent.
