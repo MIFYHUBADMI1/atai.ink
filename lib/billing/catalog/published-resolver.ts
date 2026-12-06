@@ -150,19 +150,20 @@ function annualSavingsPct(monthly: number, annual: number | null): number | null
   return Math.round(((twelveMonths - annual) / twelveMonths) * 100)
 }
 
-function productAlias(product: CommercialProductDoc): string {
+export function productAlias(product: CommercialProductDoc): string {
   for (const prefix of ["prod_subscription_", "prod_pack_", "prod_infra_", "prod_legacy_"]) {
     if (product.id.startsWith(prefix)) return product.id.slice(prefix.length)
   }
   return product.id
 }
 
-function toSubscriptionPlan(
+export function toSubscriptionPlan(
   product: CommercialProductDoc,
   version: CommercialProductVersionDoc,
 ): SubscriptionPlan {
   const alias = productAlias(product)
   const codePlan = getCommercialPlanById(alias)
+  const presentation = version.presentation
   const custom = version.saleMode === "contact"
   const free = version.saleMode === "free"
   const monthly = minorToUsd(version.priceMinor)
@@ -180,17 +181,21 @@ function toSubscriptionPlan(
     interval: "monthly",
     active: true,
     custom: custom || undefined,
-    popular: codePlan?.popular,
-    features: codePlan?.features ?? (version.description ? [version.description] : []),
-    notIncluded: codePlan?.notIncluded,
+    popular: presentation?.popular ?? codePlan?.popular,
+    features:
+      presentation?.features ??
+      codePlan?.features ??
+      (version.description ? [version.description] : []),
+    notIncluded: presentation?.notIncluded ?? codePlan?.notIncluded,
     dodoProductId: version.dodo?.monthlyProductId,
     purchaseState: custom ? "contact" : "available",
-    availability: codePlan?.availability ?? {
-      agents: false,
-      marketingAutomation: false,
-      knowledgeBase: false,
-    },
-    provisionalCredits: codePlan?.provisionalCredits ?? false,
+    availability: presentation?.availability ??
+      codePlan?.availability ?? {
+        agents: false,
+        marketingAutomation: false,
+        knowledgeBase: false,
+      },
+    provisionalCredits: presentation?.provisionalCredits ?? codePlan?.provisionalCredits ?? false,
     annualPriceUSD: annual,
     annualSavingsPct: annualSavingsPct(monthly, annual),
     annualDodoProductId: version.dodo?.annualProductId,
@@ -199,11 +204,13 @@ function toSubscriptionPlan(
       : free || annualAvailable
         ? "available"
         : "soon",
-    commercialPlanId: codePlan?.commercialPlanId,
+    commercialPlanId:
+      version.entitlement?.snapshot.commercialPlanId ?? codePlan?.commercialPlanId,
+    sellable: true,
   }
 }
 
-function toCreditPack(
+export function toCreditPack(
   product: CommercialProductDoc,
   version: CommercialProductVersionDoc,
 ): PermanentCreditPack {
@@ -214,13 +221,13 @@ function toCreditPack(
     credits: version.credits?.oneTimeGrant ?? 0,
     priceUSD: minorToUsd(version.priceMinor),
     label: version.name,
-    popular: codePack?.popular,
+    popular: version.presentation?.popular ?? codePack?.popular,
     saleMode: version.saleMode,
     dodoProductId: version.dodo?.oneTimeProductId,
   }
 }
 
-function toInfrastructure(
+export function toInfrastructure(
   product: CommercialProductDoc,
   version: CommercialProductVersionDoc,
 ): PublishedInfrastructureProduct {
@@ -616,14 +623,17 @@ export function assertCheckoutCompatible(
     infrastructure: readonly PublishedInfrastructureProduct[]
   },
   env: NodeJS.ProcessEnv = process.env,
+  options: { requireComplete?: boolean } = {},
 ): void {
   const codePlans = getCommercialPlans(env)
-  for (const code of codePlans) {
-    if (!input.plans.some((plan) => plan.id === code.id)) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", {
-        productId: code.id,
-        reason: "missing_from_publication",
-      })
+  if (options.requireComplete !== false) {
+    for (const code of codePlans) {
+      if (!input.plans.some((plan) => plan.id === code.id)) {
+        catalogFailure("CHECKOUT_INCOMPATIBLE", {
+          productId: code.id,
+          reason: "missing_from_publication",
+        })
+      }
     }
   }
   for (const plan of input.plans) {
@@ -664,12 +674,14 @@ export function assertCheckoutCompatible(
   }
 
   const codePacks = getPermanentCreditPacks(env)
-  for (const code of codePacks) {
-    if (!input.packs.some((pack) => pack.id === code.id)) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", {
-        productId: code.id,
-        reason: "missing_from_publication",
-      })
+  if (options.requireComplete !== false) {
+    for (const code of codePacks) {
+      if (!input.packs.some((pack) => pack.id === code.id)) {
+        catalogFailure("CHECKOUT_INCOMPATIBLE", {
+          productId: code.id,
+          reason: "missing_from_publication",
+        })
+      }
     }
   }
   for (const pack of input.packs) {
@@ -692,12 +704,14 @@ export function assertCheckoutCompatible(
   }
 
   const codeInfra = codeInfrastructure()
-  for (const code of codeInfra) {
-    if (!input.infrastructure.some((item) => item.id === code.id)) {
-      catalogFailure("CHECKOUT_INCOMPATIBLE", {
-        productId: code.id,
-        reason: "missing_from_publication",
-      })
+  if (options.requireComplete !== false) {
+    for (const code of codeInfra) {
+      if (!input.infrastructure.some((item) => item.id === code.id)) {
+        catalogFailure("CHECKOUT_INCOMPATIBLE", {
+          productId: code.id,
+          reason: "missing_from_publication",
+        })
+      }
     }
   }
   for (const item of input.infrastructure) {

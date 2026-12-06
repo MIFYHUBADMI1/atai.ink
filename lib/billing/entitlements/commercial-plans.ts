@@ -175,6 +175,7 @@ function buildCommercialPlan(
     annualDodoProductId,
     annualPurchaseState,
     annualSavingsPct: annualSavingsPct(monthly ?? 0, annual),
+    sellable: true,
   }
 }
 

@@ -775,7 +775,7 @@ export function CatalogManager({ initialProducts }: { initialProducts: CatalogPr
         method: "POST",
         body: JSON.stringify({ expectedUpdatedAt: product.updatedAt }),
       })
-      await refresh("Draft published. Customer reads remain on the code catalog.", product.id)
+      await refresh("Draft published. Activate the new publication to show it to customers.", product.id)
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "Could not publish the product.")
     } finally {
@@ -792,7 +792,7 @@ export function CatalogManager({ initialProducts }: { initialProducts: CatalogPr
         method: "POST",
         body: JSON.stringify({ expectedUpdatedAt: product.updatedAt }),
       })
-      await refresh("Product archived. Historical versions remain.", product.id)
+      await refresh("Product archived. It is no longer offered; subscribers keep their terms.", product.id)
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "Could not archive the product.")
     } finally {

@@ -1,0 +1,417 @@
+import { describe, expect, it } from "vitest"
+import type {
+  CatalogPresentation,
+  CatalogSnapshotDoc,
+  CatalogStateDoc,
+  CommercialCatalogVersionDoc,
+  CommercialProductDoc,
+  CommercialProductVersionDoc,
+  DodoProductMappingDoc,
+} from "./types"
+import type {
+  BillingDodoProductId,
+  CatalogSeedStore,
+  CatalogWriteOutcome,
+} from "./seed"
+import { buildCustomerCatalogSnapshot, loadCustomerCatalogSnapshot } from "./customer-catalog"
+import { catalogPublicationChecksum } from "./code-catalog"
+
+const DB_ENV = { CATALOG_SOURCE: "db", CATALOG_DB_PUBLIC_READS: "enabled" }
+
+function activePublication(versionIds: string[], now: number): CommercialCatalogVersionDoc {
+  const publication: CommercialCatalogVersionDoc = {
+    id: "CATALOG_ACTIVE_TEST",
+    version: "CATALOG_ACTIVE_TEST",
+    status: "active",
+    productVersionIds: [...versionIds].sort(),
+    priceBookVersion: "PRICE_BOOK_V2",
+    entitlementVersion: "ENT_V2",
+    publisher: "test",
+    publishedAt: now,
+    checksum: "",
+  }
+  publication.checksum = catalogPublicationChecksum({
+    version: publication.version,
+    productVersionIds: publication.productVersionIds,
+    priceBookVersion: publication.priceBookVersion,
+    entitlementVersion: publication.entitlementVersion,
+  })
+  return publication
+}
+
+const presentation: CatalogPresentation = {
+  features: ["One thing"],
+  notIncluded: [],
+  availability: { agents: true, marketingAutomation: false, knowledgeBase: false },
+  popular: false,
+  sortOrder: 1,
+  provisionalCredits: false,
+}
+
+function product(input: Partial<CommercialProductDoc> & { id: string; type: CommercialProductDoc["type"] }): CommercialProductDoc {
+  return {
+    slug: input.id,
+    status: "published",
+    currentVersionId: "v1",
+    createdBy: "seed",
+    createdAt: 1,
+    updatedAt: 1,
+    ...input,
+  }
+}
+
+function version(
+  input: Partial<CommercialProductVersionDoc> & { id: string; productId: string },
+): CommercialProductVersionDoc {
+  return {
+    version: 1,
+    status: "published",
+    effectiveAt: 0,
+    name: "Plan",
+    description: "Description",
+    saleMode: "self_serve",
+    currency: "USD",
+    priceMinor: 1000,
+    annualPriceMinor: null,
+    billingIntervals: ["monthly"],
+    credits: {
+      creditType: "subscription",
+      monthlyGrant: 1000,
+      oneTimeGrant: null,
+      annualTotalCredits: null,
+      annualMonths: null,
+      annualIssuance: null,
+      expiresAfterDays: null,
+      bonusCredits: null,
+    },
+    entitlement: null,
+    presentation,
+    createdBy: "seed",
+    createdAt: 1,
+    changeSummary: "seed",
+    checksum: "checksum",
+    ...input,
+  }
+}
+
+describe("buildCustomerCatalogSnapshot", () => {
+  it("keeps published products and drops drafts, future versions and legacy-only versions", () => {
+    const products = [
+      product({ id: "prod_subscription_explorer", type: "subscription" }),
+      product({ id: "prod_subscription_draft", type: "subscription", status: "draft" }),
+      product({ id: "prod_subscription_future", type: "subscription" }),
+      product({ id: "prod_subscription_legacy", type: "subscription" }),
+    ]
+    const versions = [
+      version({ id: "v1", productId: "prod_subscription_explorer", name: "Explorer", priceMinor: 0, saleMode: "free" }),
+      version({ id: "v1", productId: "prod_subscription_draft", name: "Draft" }),
+      version({ id: "v1", productId: "prod_subscription_future", name: "Future", effectiveAt: 5_000 }),
+      version({ id: "v1", productId: "prod_subscription_legacy", name: "Legacy", saleMode: "legacy_renewal_only" }),
+    ]
+
+    const snapshot = buildCustomerCatalogSnapshot({
+      products,
+      versions,
+      revision: 3,
+      publicationVersion: "v3",
+      now: 1_000,
+    })
+
+    expect(snapshot.plans.map((plan) => plan.name)).toEqual(["Explorer"])
+    expect(snapshot.plans[0]).toMatchObject({ id: "explorer", sellable: true })
+    expect(snapshot.revision).toBe(3)
+    expect(snapshot.publicationVersion).toBe("v3")
+  })
+
+  it("keeps a retired plan visible but not sellable, and hides retired packs", () => {
+    const products = [
+      product({
+        id: "prod_subscription_legacy",
+        type: "subscription",
+        status: "retired",
+        retiredAt: 2,
+      }),
+      product({ id: "prod_pack_legacy", type: "credit_pack", status: "archived" }),
+      product({ id: "prod_pack_live", type: "credit_pack" }),
+    ]
+    const versions = [
+      version({ id: "v1", productId: "prod_subscription_legacy", name: "Legacy plan" }),
+      version({
+        id: "v1",
+        productId: "prod_pack_legacy",
+        name: "Legacy pack",
+        credits: {
+          creditType: "permanent",
+          monthlyGrant: null,
+          oneTimeGrant: 500,
+          annualTotalCredits: null,
+          annualMonths: null,
+          annualIssuance: null,
+          expiresAfterDays: null,
+          bonusCredits: null,
+        },
+      }),
+      version({
+        id: "v1",
+        productId: "prod_pack_live",
+        name: "Live pack",
+        credits: {
+          creditType: "permanent",
+          monthlyGrant: null,
+          oneTimeGrant: 500,
+          annualTotalCredits: null,
+          annualMonths: null,
+          annualIssuance: null,
+          expiresAfterDays: null,
+          bonusCredits: null,
+        },
+      }),
+    ]
+
+    const snapshot = buildCustomerCatalogSnapshot({
+      products,
+      versions,
+      revision: 4,
+      publicationVersion: null,
+      now: 1_000,
+    })
+
+    expect(snapshot.plans).toHaveLength(1)
+    expect(snapshot.plans[0]).toMatchObject({ name: "Legacy plan", sellable: false })
+    expect(snapshot.packs.map((pack) => pack.label)).toEqual(["Live pack"])
+  })
+
+  it("marks an archived plan as not sellable", () => {
+    const products = [
+      product({ id: "prod_subscription_archived", type: "subscription", status: "archived" }),
+    ]
+    const versions = [
+      version({ id: "v1", productId: "prod_subscription_archived", name: "Archived plan" }),
+    ]
+
+    const snapshot = buildCustomerCatalogSnapshot({
+      products,
+      versions,
+      revision: 1,
+      publicationVersion: null,
+      now: 1_000,
+    })
+
+    expect(snapshot.plans).toHaveLength(1)
+    expect(snapshot.plans[0]).toMatchObject({ name: "Archived plan", sellable: false })
+  })
+
+  it("uses active publication membership instead of every published product", () => {
+    const products = [
+      product({ id: "prod_subscription_live", type: "subscription" }),
+      product({ id: "prod_subscription_unlisted", type: "subscription" }),
+      product({ id: "prod_subscription_archived", type: "subscription", status: "archived" }),
+    ]
+    const versions = [
+      version({ id: "v1", productId: "prod_subscription_live", name: "Live" }),
+      version({ id: "v2", productId: "prod_subscription_unlisted", name: "Unlisted" }),
+      version({ id: "v3", productId: "prod_subscription_archived", name: "Archived" }),
+    ]
+
+    const snapshot = buildCustomerCatalogSnapshot({
+      products,
+      versions,
+      publication: activePublication(["v1", "v3"], 1),
+      revision: 1,
+      publicationVersion: "CATALOG_ACTIVE_TEST",
+      now: 1_000,
+    })
+
+    expect(snapshot.plans.map((plan) => plan.name)).toEqual(["Live", "Archived"])
+    expect(snapshot.plans.find((plan) => plan.name === "Archived")?.sellable).toBe(false)
+  })
+
+  it("sorts sellable products ahead of retired ones", () => {
+    const products = [
+      product({ id: "prod_subscription_retired", type: "subscription", status: "retired", retiredAt: 2 }),
+      product({ id: "prod_subscription_live", type: "subscription" }),
+    ]
+    const versions = [
+      version({ id: "v1", productId: "prod_subscription_retired", name: "Retired", presentation: { ...presentation, sortOrder: 0 } }),
+      version({ id: "v1", productId: "prod_subscription_live", name: "Live", presentation: { ...presentation, sortOrder: 9 } }),
+    ]
+
+    const snapshot = buildCustomerCatalogSnapshot({
+      products,
+      versions,
+      revision: 1,
+      publicationVersion: null,
+      now: 1_000,
+    })
+
+    expect(snapshot.plans.map((plan) => plan.name)).toEqual(["Live", "Retired"])
+  })
+})
+
+class MemoryStore implements CatalogSeedStore {
+  products = new Map<string, CommercialProductDoc>()
+  versions = new Map<string, CommercialProductVersionDoc>()
+  mappings = new Map<string, DodoProductMappingDoc>()
+  catalogVersions = new Map<string, CommercialCatalogVersionDoc>()
+  state: CatalogStateDoc | null = null
+  snapshot: CatalogSnapshotDoc | null = null
+
+  private upsert<T>(map: Map<string, T>, key: string, doc: T): CatalogWriteOutcome {
+    if (map.has(key)) return "existing"
+    map.set(key, structuredClone(doc))
+    return "inserted"
+  }
+
+  async hasCatalogVersion(version: string) {
+    return this.catalogVersions.has(version)
+  }
+
+  async upsertProduct(doc: CommercialProductDoc) {
+    return this.upsert(this.products, doc.id, doc)
+  }
+
+  async upsertVersion(doc: CommercialProductVersionDoc) {
+    return this.upsert(this.versions, doc.id, doc)
+  }
+
+  async upsertMapping(doc: DodoProductMappingDoc) {
+    return this.upsert(this.mappings, `${doc.productVersionId}:${doc.cycle}`, doc)
+  }
+
+  async upsertCatalogVersion(doc: CommercialCatalogVersionDoc) {
+    return this.upsert(this.catalogVersions, doc.version, doc)
+  }
+
+  async listProducts() {
+    return [...this.products.values()].map((doc) => structuredClone(doc))
+  }
+
+  async listVersions() {
+    return [...this.versions.values()].map((doc) => structuredClone(doc))
+  }
+
+  async listMappings() {
+    return [...this.mappings.values()].map((doc) => structuredClone(doc))
+  }
+
+  async getCatalogVersion(version: string) {
+    const doc = this.catalogVersions.get(version)
+    return doc ? structuredClone(doc) : null
+  }
+
+  async listCatalogVersions() {
+    return [...this.catalogVersions.values()].map((doc) => structuredClone(doc))
+  }
+
+  async listBillingDodoProductIds(): Promise<BillingDodoProductId[]> {
+    return []
+  }
+
+  async ensureCatalogState(now: number) {
+    if (this.state) return "existing" as const
+    this.state = { id: "active", revision: 1, activePublicationVersion: null, updatedAt: now }
+    return "created" as const
+  }
+
+  async getCatalogState() {
+    return this.state ? structuredClone(this.state) : null
+  }
+
+  async bumpCatalogRevision(input: { now: number; publicationVersion?: string | null }) {
+    if (!this.state) {
+      this.state = { id: "active", revision: 1, activePublicationVersion: null, updatedAt: input.now }
+    } else {
+      this.state.revision += 1
+      this.state.updatedAt = input.now
+    }
+    if (input.publicationVersion !== undefined) {
+      this.state.activePublicationVersion = input.publicationVersion
+    }
+    return this.state.revision
+  }
+
+  async getCatalogSnapshot() {
+    return this.snapshot ? structuredClone(this.snapshot) : null
+  }
+
+  async saveCatalogSnapshot(doc: CatalogSnapshotDoc) {
+    this.snapshot = structuredClone(doc)
+  }
+}
+
+describe("loadCustomerCatalogSnapshot", () => {
+  it("seeds an empty database but serves code until a publication is active", async () => {
+    const store = new MemoryStore()
+
+    const snapshot = await loadCustomerCatalogSnapshot({ store, env: DB_ENV, now: Date.now() })
+
+    expect(snapshot.source).toBe("code")
+    expect(snapshot.plans.length).toBeGreaterThan(0)
+    expect(store.products.size).toBeGreaterThan(0)
+    expect(store.state).not.toBeNull()
+  })
+
+  it("serves the stored snapshot when its revision is current", async () => {
+    const store = new MemoryStore()
+    store.state = { id: "active", revision: 7, activePublicationVersion: null, updatedAt: 1 }
+    store.snapshot = {
+      id: "active",
+      revision: 7,
+      publicationVersion: null,
+      checksum: "stored",
+      snapshot: {
+        revision: 7,
+        source: "db",
+        plans: [],
+        packs: [],
+        infrastructure: [],
+        publicationVersion: null,
+        checksum: "stored",
+        resolvedAt: 1,
+      },
+      updatedAt: 1,
+    }
+
+    const snapshot = await loadCustomerCatalogSnapshot({ store, env: DB_ENV, now: 2_000 })
+
+    expect(snapshot.checksum).toBe("stored")
+    expect(snapshot.plans).toEqual([])
+  })
+
+  it("rebuilds and saves when the revision moved on", async () => {
+    const store = new MemoryStore()
+    store.state = { id: "active", revision: 8, activePublicationVersion: null, updatedAt: 1 }
+    store.snapshot = {
+      id: "active",
+      revision: 7,
+      publicationVersion: null,
+      checksum: "stale",
+      snapshot: {
+        revision: 7,
+        source: "db",
+        plans: [],
+        packs: [],
+        infrastructure: [],
+        publicationVersion: null,
+        checksum: "stale",
+        resolvedAt: 1,
+      },
+      updatedAt: 1,
+    }
+    store.products.set(
+      "prod_subscription_explorer",
+      product({ id: "prod_subscription_explorer", type: "subscription" }),
+    )
+    store.versions.set(
+      "v1",
+      version({ id: "v1", productId: "prod_subscription_explorer", name: "Explorer" }),
+    )
+    store.catalogVersions.set("CATALOG_ACTIVE_TEST", activePublication(["v1"], 1))
+
+    const snapshot = await loadCustomerCatalogSnapshot({ store, env: DB_ENV, now: 2_000 })
+
+    expect(snapshot.revision).toBe(8)
+    expect(snapshot.plans.map((plan) => plan.name)).toEqual(["Explorer"])
+    expect(store.snapshot?.revision).toBe(8)
+  })
+})

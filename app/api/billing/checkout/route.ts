@@ -7,8 +7,9 @@ import {
 } from "@/lib/billing/entitlements/commercial-plans"
 import {
   PublishedCatalogError,
-  resolvePublicCommercialCatalog,
+  assertCheckoutCompatible,
 } from "@/lib/billing/catalog/published-resolver"
+import { loadCustomerCatalogSnapshot } from "@/lib/billing/catalog/customer-catalog"
 import { logger } from "@/lib/logging/logger"
 import {
   getOrCreateSubscriptionProduct,
@@ -84,7 +85,7 @@ export async function POST(req: Request) {
       )
     }
 
-    const catalog = await resolvePublicCommercialCatalog()
+    const catalog = await loadCustomerCatalogSnapshot()
     // An offer only adds bonus credits; it never changes the catalog price.
     // A failed settings read must not block a checkout.
     const promotionalOffers = await getPromotionalOffers().catch(() => [])
@@ -131,13 +132,20 @@ export async function POST(req: Request) {
         // legacy plan ids are not purchasable any more — existing
         // subscriptions keep renewing on their original Dodo product, but no
         // new checkout may be created against a legacy plan or price.
-        const plan = catalog.plans.find((candidate) => candidate.id === body.productId)
+        const plan = catalog.plans.find(
+          (candidate) => candidate.id === body.productId && candidate.sellable !== false,
+        )
         if (!plan) {
           return NextResponse.json(
             { ok: false, error: { code: "PLAN_UNAVAILABLE", message: "That plan is no longer available. Choose a current plan on the pricing page." } },
             { status: 400 },
           )
         }
+        assertCheckoutCompatible(
+          { plans: [plan], packs: [], infrastructure: [] },
+          process.env,
+          { requireComplete: false },
+        )
 
         const cycle: "monthly" | "annual" = body.billingCycle === "annual" ? "annual" : "monthly"
 
@@ -222,7 +230,9 @@ export async function POST(req: Request) {
       }
 
       if (body.type === "permanent") {
-        const pack = catalog.packs.find((p) => p.id === body.productId)
+        const pack = catalog.packs.find(
+          (p) => p.id === body.productId && p.saleMode !== "legacy_renewal_only",
+        )
         if (!pack) {
           return NextResponse.json(
             { ok: false, error: { code: "INVALID_REQUEST", message: "Unknown credit pack ID" } },
@@ -235,6 +245,11 @@ export async function POST(req: Request) {
             { status: 400 },
           )
         }
+        assertCheckoutCompatible(
+          { plans: [], packs: [pack], infrastructure: [] },
+          process.env,
+          { requireComplete: false },
+        )
 
         const offer = resolvePromotionalOffer(promotionalOffers, "credit_pack", pack.id)
         const bonusCredits = offer?.bonusCredits ?? 0

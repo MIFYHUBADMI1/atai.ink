@@ -2,6 +2,7 @@ import { redirect } from "next/navigation"
 import { AlertTriangle, Boxes, Database, ShieldCheck } from "lucide-react"
 import { AdminNav } from "@/components/admin-nav"
 import { Badge } from "@/components/ui/badge"
+import { CatalogBackfillButton } from "@/components/admin/catalog-backfill-button"
 import { CatalogManager } from "@/components/admin/catalog-manager"
 import { CatalogPublications } from "@/components/admin/catalog-publications"
 import { requireAdmin } from "@/lib/auth/session"
@@ -39,8 +40,10 @@ export default async function AdminCommercialCatalogPage() {
           <h1 className="mt-2 text-2xl font-semibold tracking-tight">Catalog authoring</h1>
           <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground">
             Create products, edit drafts, publish validated versions and archive identities. Published
-            versions are immutable. Checkout, webhooks and entitlements use the active database publication
-            only when both database read gates are enabled; otherwise the code catalog stays authoritative.
+            versions are immutable. Customer pricing, billing and onboarding read the active published
+            set, so activating a publication or archiving a product is visible on the next request.
+            Checkout, webhooks and entitlements use the active database publication only when both
+            database read gates are enabled.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -50,6 +53,7 @@ export default async function AdminCommercialCatalogPage() {
           <Badge variant="secondary">
             Checkout: {databaseCheckout ? "database catalog" : "code catalog"}
           </Badge>
+          <CatalogBackfillButton />
         </div>
       </header>
 
@@ -57,8 +61,9 @@ export default async function AdminCommercialCatalogPage() {
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" />
         <p>
           Publishing writes an immutable <strong>candidate</strong> publication snapshot. Activation is a
-          separate, audited action. Neither step enables database customer reads, changes Dodo products, or
-          alters existing subscriptions and payments.
+          separate, audited action. Neither step changes Dodo products or alters existing subscriptions
+          and payments. Archiving removes a product from customer offers; subscribers keep the terms they
+          bought.
         </p>
       </div>
 

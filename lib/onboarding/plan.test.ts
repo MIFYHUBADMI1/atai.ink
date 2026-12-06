@@ -32,4 +32,9 @@ describe("requiresPaidCheckout", () => {
     const custom = { id: "enterprise", priceUSD: 0, custom: true, purchaseState: "contact" }
     expect(selectablePlans([...plans, custom])).toEqual(plans)
   })
+
+  it("keeps archived plans out of the self-serve onboarding choice", () => {
+    const archived = { id: "legacy", priceUSD: 19, sellable: false }
+    expect(selectablePlans([...plans, archived])).toEqual(plans)
+  })
 })

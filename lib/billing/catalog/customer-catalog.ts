@@ -1,0 +1,345 @@
+import { unstable_cache } from "next/cache"
+import type { PermanentCreditPack, SubscriptionPlan } from "@/lib/billing/config"
+import { logger } from "@/lib/logging/logger"
+import { catalogChecksum, catalogPublicationChecksum } from "./code-catalog"
+import { getCatalogSource, isCatalogDbPublicReadEnabled } from "./source"
+import {
+  resolveCommercialCatalog,
+  toCreditPack,
+  toInfrastructure,
+  toSubscriptionPlan,
+  type PublishedInfrastructureProduct,
+} from "./published-resolver"
+import { CUSTOMER_CATALOG_TAG } from "./revalidate"
+import {
+  ensureCommercialCatalogSeeded,
+  mongoCatalogSeedStore,
+  type CatalogSeedStore,
+} from "./seed"
+import type {
+  CatalogSnapshotDoc,
+  CatalogStateDoc,
+  CommercialCatalogVersionDoc,
+  CommercialProductDoc,
+  CommercialProductVersionDoc,
+} from "./types"
+
+/**
+ * The catalog a customer surface renders. It reads the active publication and
+ * tolerates a withdrawn product, which the strict resolver cannot. Pricing,
+ * billing, onboarding and checkout all use this snapshot, while webhooks keep
+ * using the explicit publication resolver. Activating a publication or
+ * archiving a product is therefore visible on the next request.
+ *
+ * A retired plan is kept in `plans` with `sellable: false` so a subscriber
+ * whose plan is no longer sold still sees the plan they hold. Every buyer
+ * surface must filter on `sellable`.
+ */
+export interface CustomerCatalogSnapshot {
+  revision: number
+  source: "db" | "code"
+  plans: SubscriptionPlan[]
+  packs: PermanentCreditPack[]
+  infrastructure: PublishedInfrastructureProduct[]
+  publicationVersion: string | null
+  checksum: string
+  resolvedAt: number
+}
+
+interface CatalogEntry {
+  product: CommercialProductDoc
+  version: CommercialProductVersionDoc
+  sellable: boolean
+}
+
+const CACHE_KEY = ["billing-customer-catalog"]
+const CACHE_SECONDS = 300
+
+let cachedLoader: (() => Promise<CustomerCatalogSnapshot>) | null = null
+let cacheUnavailable = false
+
+function presentationOrder(version: CommercialProductVersionDoc): number {
+  return version.presentation?.sortOrder ?? 0
+}
+
+function currentPublishedVersion(
+  product: CommercialProductDoc,
+  versions: CommercialProductVersionDoc[],
+): CommercialProductVersionDoc | null {
+  if (product.currentVersionId) {
+    const current = versions.find(
+      (version) => version.id === product.currentVersionId && version.productId === product.id,
+    )
+    if (current?.status === "published") return current
+  }
+  return (
+    versions
+      .filter((version) => version.productId === product.id && version.status === "published")
+      .sort((a, b) => b.version - a.version)[0] ?? null
+  )
+}
+
+function isSellable(product: CommercialProductDoc, version: CommercialProductVersionDoc): boolean {
+  return product.status === "published" && !product.retiredAt && version.status === "published"
+}
+
+function buildEntries(
+  products: CommercialProductDoc[],
+  versions: CommercialProductVersionDoc[],
+  now: number,
+  publication?: CommercialCatalogVersionDoc | null,
+): CatalogEntry[] | null {
+  if (publication) {
+    const productById = new Map(products.map((product) => [product.id, product]))
+    const versionById = new Map(versions.map((version) => [version.id, version]))
+    const entries: CatalogEntry[] = []
+    for (const versionId of publication.productVersionIds) {
+      const version = versionById.get(versionId)
+      const product = version ? productById.get(version.productId) : undefined
+      if (!version || !product) return null
+      if (product.status === "draft") return null
+      if (version.effectiveAt > now) continue
+      if (version.saleMode === "legacy_renewal_only") continue
+      if (product.status === "archived" || product.status === "retired") {
+        // A withdrawn plan stays readable so a subscriber can still see the
+        // plan they hold; packs and infrastructure simply stop being offered.
+        if (product.type === "subscription") {
+          entries.push({ product, version, sellable: false })
+        }
+        continue
+      }
+      if (product.status !== "published" || version.status !== "published") return null
+      entries.push({ product, version, sellable: isSellable(product, version) })
+    }
+    return entries
+  }
+
+  const entries: CatalogEntry[] = []
+  for (const product of products) {
+    if (product.status === "draft") continue
+    const version = currentPublishedVersion(product, versions)
+    if (!version) continue
+    if (version.effectiveAt > now) continue
+    if (version.saleMode === "legacy_renewal_only") continue
+    entries.push({ product, version, sellable: isSellable(product, version) })
+  }
+  return entries
+}
+
+function validPublication(
+  publication: CommercialCatalogVersionDoc,
+  now: number,
+): boolean {
+  if (publication.publishedAt > now) return false
+  if (publication.productVersionIds.length === 0) return false
+  const expected = catalogPublicationChecksum({
+    version: publication.version,
+    productVersionIds: publication.productVersionIds,
+    priceBookVersion: publication.priceBookVersion,
+    entitlementVersion: publication.entitlementVersion,
+  })
+  return publication.checksum === expected
+}
+
+function sortEntries(entries: CatalogEntry[]): CatalogEntry[] {
+  return [...entries].sort((a, b) => {
+    if (a.sellable !== b.sellable) return a.sellable ? -1 : 1
+    const order = presentationOrder(a.version) - presentationOrder(b.version)
+    if (order !== 0) return order
+    return a.version.name.localeCompare(b.version.name)
+  })
+}
+
+export function buildCustomerCatalogSnapshot(input: {
+  products: CommercialProductDoc[]
+  versions: CommercialProductVersionDoc[]
+  revision: number
+  publicationVersion: string | null
+  now: number
+  publication?: CommercialCatalogVersionDoc | null
+}): CustomerCatalogSnapshot {
+  const entries = buildEntries(input.products, input.versions, input.now, input.publication)
+  if (!entries) {
+    throw new Error("Catalog publication references a missing or unpublished product.")
+  }
+
+  const plans = sortEntries(entries.filter((entry) => entry.product.type === "subscription")).map(
+    (entry) => ({
+      ...toSubscriptionPlan(entry.product, entry.version),
+      sellable: entry.sellable,
+    }),
+  )
+
+  const packs = sortEntries(entries.filter((entry) => entry.product.type === "credit_pack" && entry.sellable))
+    .map((entry) => toCreditPack(entry.product, entry.version))
+
+  const infrastructure = sortEntries(
+    entries.filter((entry) => entry.product.type === "infrastructure" && entry.sellable),
+  ).map((entry) => toInfrastructure(entry.product, entry.version))
+
+  return {
+    revision: input.revision,
+    source: "db",
+    plans,
+    packs,
+    infrastructure,
+    publicationVersion: input.publicationVersion,
+    checksum: catalogChecksum({ revision: input.revision, plans, packs, infrastructure }),
+    resolvedAt: input.now,
+  }
+}
+
+async function codeSnapshot(
+  now: number,
+  env: NodeJS.ProcessEnv,
+): Promise<CustomerCatalogSnapshot> {
+  const resolved = await resolveCommercialCatalog({
+    env: { ...env, CATALOG_SOURCE: "code" },
+    now,
+  })
+  return {
+    revision: 0,
+    source: "code",
+    plans: resolved.plans,
+    packs: resolved.packs,
+    infrastructure: resolved.infrastructure,
+    publicationVersion: null,
+    checksum: catalogChecksum({
+      revision: 0,
+      plans: resolved.plans,
+      packs: resolved.packs,
+      infrastructure: resolved.infrastructure,
+    }),
+    resolvedAt: now,
+  }
+}
+
+function usableStoredSnapshot(doc: CatalogSnapshotDoc | null): CustomerCatalogSnapshot | null {
+  const snapshot = doc?.snapshot as unknown as CustomerCatalogSnapshot | undefined
+  if (!snapshot || !Array.isArray(snapshot.plans)) return null
+  if (!Array.isArray(snapshot.packs) || !Array.isArray(snapshot.infrastructure)) return null
+  return snapshot
+}
+
+/**
+ * Resolve the customer catalog without the cache. It bootstraps an empty
+ * database on first use, serves the last stored snapshot when its revision is
+ * current, and falls back to the code catalog rather than failing a page.
+ */
+export async function loadCustomerCatalogSnapshot(input: {
+  store?: CatalogSeedStore
+  env?: NodeJS.ProcessEnv
+  now?: number
+} = {}): Promise<CustomerCatalogSnapshot> {
+  const env = input.env ?? process.env
+  const now = input.now ?? Date.now()
+
+  if (getCatalogSource(env) !== "db" || !isCatalogDbPublicReadEnabled(env)) {
+    return codeSnapshot(now, env)
+  }
+
+  let store: CatalogSeedStore
+  try {
+    store = input.store ?? (await mongoCatalogSeedStore())
+  } catch (error) {
+    logger.warn("billing.catalog.customer", "catalog store unavailable; using code catalog", {
+      message: error instanceof Error ? error.message : String(error),
+    })
+    return codeSnapshot(now, env)
+  }
+
+  let state: CatalogStateDoc | null = null
+  try {
+    state = (await store.getCatalogState?.()) ?? null
+  } catch (error) {
+    logger.warn("billing.catalog.customer", "catalog state read failed; using code catalog", {
+      message: error instanceof Error ? error.message : String(error),
+    })
+    return codeSnapshot(now, env)
+  }
+
+  if (!state) {
+    try {
+      await ensureCommercialCatalogSeeded(store, env, now)
+      state = (await store.getCatalogState?.()) ?? null
+    } catch (error) {
+      logger.warn("billing.catalog.customer", "catalog bootstrap failed; using code catalog", {
+        message: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+
+  if (state && store.getCatalogSnapshot) {
+    try {
+      const stored = usableStoredSnapshot(await store.getCatalogSnapshot())
+      if (stored && stored.revision === state.revision) return stored
+    } catch (error) {
+      logger.warn("billing.catalog.customer", "stored catalog snapshot read failed", {
+        message: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+
+  try {
+    const [products, versions, publications] = await Promise.all([
+      store.listProducts(),
+      store.listVersions(),
+      store.listCatalogVersions(),
+    ])
+    const active = publications.filter((publication) => publication.status === "active")
+    if (active.length !== 1 || !validPublication(active[0], now)) {
+      logger.warn("billing.catalog.customer", "no valid active publication; using code catalog", {
+        activePublications: active.length,
+      })
+      return codeSnapshot(now, env)
+    }
+    const snapshot = buildCustomerCatalogSnapshot({
+      products,
+      versions,
+      publication: active[0],
+      revision: state?.revision ?? 0,
+      publicationVersion: active[0].version,
+      now,
+    })
+    if (store.saveCatalogSnapshot) {
+      await store.saveCatalogSnapshot({
+        id: "active",
+        revision: snapshot.revision,
+        publicationVersion: snapshot.publicationVersion,
+        checksum: snapshot.checksum,
+        snapshot: snapshot as unknown as Record<string, unknown>,
+        updatedAt: now,
+      })
+    }
+    return snapshot
+  } catch (error) {
+    logger.error("billing.catalog.customer", "customer catalog resolution failed; using code catalog", {
+      message: error instanceof Error ? error.message : String(error),
+    })
+    return codeSnapshot(now, env)
+  }
+}
+
+/**
+ * Cached customer read. The tag is revalidated after a catalog write and the
+ * state revision invalidates the stored snapshot across instances.
+ */
+export async function getCustomerCatalogSnapshot(): Promise<CustomerCatalogSnapshot> {
+  if (cacheUnavailable) return loadCustomerCatalogSnapshot()
+  try {
+    cachedLoader ??= unstable_cache(
+      () => loadCustomerCatalogSnapshot(),
+      CACHE_KEY,
+      { tags: [CUSTOMER_CATALOG_TAG], revalidate: CACHE_SECONDS },
+    )
+    return await cachedLoader()
+  } catch (error) {
+    // `unstable_cache` needs a Next request store. A script, a test or a
+    // direct route invocation has none, and the uncached read is still correct.
+    cacheUnavailable = true
+    logger.warn("billing.catalog.customer", "Next data cache unavailable; reading directly", {
+      message: error instanceof Error ? error.message : String(error),
+    })
+    return loadCustomerCatalogSnapshot()
+  }
+}

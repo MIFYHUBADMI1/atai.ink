@@ -9,7 +9,7 @@ import {
   resolveCommercialPlan,
 } from "@/lib/billing/entitlements"
 import type { UsageAlerts } from "@/lib/billing/entitlements"
-import { resolvePublicCommercialCatalog } from "@/lib/billing/catalog/published-resolver"
+import { getCustomerCatalogSnapshot } from "@/lib/billing/catalog/customer-catalog"
 import { getRewardSettings } from "@/lib/billing/runtime-config"
 import { LEGACY_SUBSCRIPTION_PLANS } from "@/lib/billing/config"
 
@@ -35,7 +35,7 @@ export async function GET() {
         .sort({ createdAt: -1 })
         .limit(1)
         .toArray(),
-      resolvePublicCommercialCatalog(),
+      getCustomerCatalogSnapshot(),
       getRewardSettings(),
     ])
 

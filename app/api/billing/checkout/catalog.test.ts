@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const { createSession, getCurrentUser, resolvePublicCommercialCatalog } = vi.hoisted(() => ({
+const { createSession, getCurrentUser, loadCustomerCatalogSnapshot } = vi.hoisted(() => ({
   createSession: vi.fn(),
   getCurrentUser: vi.fn(),
-  resolvePublicCommercialCatalog: vi.fn(),
+  loadCustomerCatalogSnapshot: vi.fn(),
 }))
 
 vi.mock("@/lib/auth/session", () => ({ getCurrentUser }))
@@ -28,8 +28,11 @@ vi.mock("@/lib/billing/runtime-config", () => ({ getPromotionalOffers: vi.fn(asy
 vi.mock("@/lib/logging/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }))
+vi.mock("@/lib/billing/catalog/customer-catalog", () => ({
+  loadCustomerCatalogSnapshot,
+}))
 vi.mock("@/lib/billing/catalog/published-resolver", () => ({
-  resolvePublicCommercialCatalog,
+  assertCheckoutCompatible: vi.fn(),
   PublishedCatalogError: class PublishedCatalogError extends Error {
     reason = "DB_UNAVAILABLE"
   },
@@ -98,7 +101,7 @@ describe("POST /api/billing/checkout — active database catalog", () => {
       checkout_url: "https://test.dodopayments.com/checkout/x",
       session_id: "cks_1",
     })
-    resolvePublicCommercialCatalog.mockReset().mockResolvedValue(catalog())
+    loadCustomerCatalogSnapshot.mockReset().mockResolvedValue(catalog())
   })
 
   it("uses the database subscription product and price", async () => {
@@ -131,7 +134,7 @@ describe("POST /api/billing/checkout — active database catalog", () => {
   it("refuses a credit pack that is not self-serve", async () => {
     const current = catalog()
     current.packs = [{ ...current.packs[0], saleMode: "contact" }]
-    resolvePublicCommercialCatalog.mockResolvedValue(current)
+    loadCustomerCatalogSnapshot.mockResolvedValue(current)
 
     const response = await POST(post({ type: "permanent", productId: "perm_500k" }))
     expect(response.status).toBe(400)
@@ -142,7 +145,7 @@ describe("POST /api/billing/checkout — active database catalog", () => {
   it("refuses a plan whose purchase state is not available", async () => {
     const current = catalog()
     current.plans = [{ ...current.plans[0], purchaseState: "soon" }]
-    resolvePublicCommercialCatalog.mockResolvedValue(current)
+    loadCustomerCatalogSnapshot.mockResolvedValue(current)
 
     const response = await POST(post({ type: "subscription", productId: "growth" }))
     expect(response.status).toBe(400)
@@ -151,10 +154,28 @@ describe("POST /api/billing/checkout — active database catalog", () => {
   })
 
   it("refuses a plan that the active database catalog does not sell", async () => {
-    resolvePublicCommercialCatalog.mockResolvedValue(catalog({ plans: [] }))
+    loadCustomerCatalogSnapshot.mockResolvedValue(catalog({ plans: [] }))
     const response = await POST(post({ type: "subscription", productId: "growth" }))
     expect(response.status).toBe(400)
     expect((await response.json()).error.code).toBe("PLAN_UNAVAILABLE")
     expect(createSession).not.toHaveBeenCalled()
+  })
+
+  it("refuses an archived plan while still selling a live one", async () => {
+    const current = catalog()
+    current.plans = [
+      ...current.plans,
+      { ...current.plans[0], id: "archived", name: "Archived plan", sellable: false },
+    ]
+    loadCustomerCatalogSnapshot.mockResolvedValue(current)
+
+    const archived = await POST(post({ type: "subscription", productId: "archived" }))
+    expect(archived.status).toBe(400)
+    expect((await archived.json()).error.code).toBe("PLAN_UNAVAILABLE")
+    expect(createSession).not.toHaveBeenCalled()
+
+    const live = await POST(post({ type: "subscription", productId: "growth" }))
+    expect(live.status).toBe(200)
+    expect(createSession).toHaveBeenCalledTimes(1)
   })
 })

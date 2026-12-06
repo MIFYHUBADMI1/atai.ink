@@ -13,7 +13,7 @@ import {
   formatUSD,
   type SubscriptionPlan,
 } from "@/lib/billing/config"
-import { resolvePublicCommercialCatalog } from "@/lib/billing/catalog/published-resolver"
+import { getCustomerCatalogSnapshot } from "@/lib/billing/catalog/customer-catalog"
 import { PLAN_BASE } from "@/lib/billing/entitlements/catalog"
 import { getPublicBillingConfig } from "@/lib/billing/public-config"
 import { PricingPlanGrid } from "@/components/billing/pricing-plan-grid"
@@ -275,7 +275,7 @@ export default async function PricingPage() {
   // admin price override shows here instead of drifting from the real charge.
   const [publicBilling, catalog] = await Promise.all([
     getPublicBillingConfig(),
-    resolvePublicCommercialCatalog(),
+    getCustomerCatalogSnapshot(),
   ])
   const { buildTierCosts, deploymentCosts, rewards, offers } = publicBilling
   const simpleCredits = buildTierCosts.simple
@@ -289,7 +289,8 @@ export default async function PricingPage() {
     ...entry,
     tier: { ...entry.tier, credits: tierCosts[entry.tier.id] },
   }))
-  const plans = catalog.plans
+  const allPlans = catalog.plans
+  const plans = allPlans.filter((plan) => plan.sellable !== false)
   const packs = catalog.packs
 
   return (
@@ -412,7 +413,7 @@ export default async function PricingPage() {
           plans={plans}
           isLoggedIn={!!user}
           guidance={planGuidanceFor(rewards.welcomeBonus)}
-          allPlans={plans}
+          allPlans={allPlans}
         />
       </section>
 

@@ -11,6 +11,7 @@ import {
   resolvePublicationCatalog,
 } from "./published-resolver"
 import type { CatalogActor } from "./authoring"
+import { bumpCustomerCatalogRevision } from "./revision"
 
 export interface CatalogActivationResult {
   publicationVersion: string
@@ -115,6 +116,9 @@ export async function activateCatalogPublication(input: {
       checksum: candidate.checksum,
     },
   })
+  if (!input.store) {
+    await bumpCustomerCatalogRevision({ now, publicationVersion: candidate.version })
+  }
 
   return {
     publicationVersion: candidate.version,

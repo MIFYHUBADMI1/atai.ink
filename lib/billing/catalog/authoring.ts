@@ -4,6 +4,7 @@ import { logAuditAction } from "@/lib/infrastructure/audit"
 import { ENTITLEMENT_VERSION } from "@/lib/billing/entitlements/catalog"
 import { PRICE_BOOK_VERSION } from "@/lib/billing/entitlements/price-book"
 import { catalogPublicationChecksum, versionChecksum } from "./code-catalog"
+import { bumpCustomerCatalogRevision } from "./revision"
 import {
   mergeVersionFields,
   normalizeVersionFields,
@@ -514,6 +515,7 @@ export async function publishCatalogProduct(input: {
     newValue: draft.id,
     metadata: { publicationVersion, publicationStatus: publication.status },
   })
+  if (!input.store) await bumpCustomerCatalogRevision({ now })
   return {
     productId: product.id,
     versionId: draft.id,
@@ -539,6 +541,8 @@ export async function archiveCatalogProduct(input: {
   if (product.status === "archived") conflict("Product is already archived.")
   assertCurrent(product, parsed.expectedUpdatedAt)
 
+  // Withdraw the identity from sale only. Historical versions stay resolvable,
+  // and existing subscriptions keep the terms and Dodo product they bought.
   const productPatch: ProductPatch = {
     status: "archived",
     archivedBy: input.actor.id,
@@ -559,5 +563,6 @@ export async function archiveCatalogProduct(input: {
     previousValue: product.status,
     newValue: "archived",
   })
+  if (!input.store) await bumpCustomerCatalogRevision({ now })
   return { productId: product.id, status: "archived" }
 }

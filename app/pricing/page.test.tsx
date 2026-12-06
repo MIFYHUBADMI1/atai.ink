@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
 import type { ReactNode } from "react"
-const { PLAN, PACK } = vi.hoisted(() => ({
+const { PLAN, ARCHIVED_PLAN, PACK } = vi.hoisted(() => ({
   PLAN: {
     id: "starter",
     name: "SENTINEL_PLAN",
@@ -13,6 +13,20 @@ const { PLAN, PACK } = vi.hoisted(() => ({
     features: ["Resolved feature"],
     purchaseState: "available",
     annualPurchaseState: "soon",
+    sellable: true,
+  },
+  ARCHIVED_PLAN: {
+    id: "archived",
+    name: "SENTINEL_ARCHIVED_PLAN",
+    tagline: "Archived plan",
+    priceUSD: 49,
+    mirrorCredits: 50_000,
+    interval: "monthly",
+    active: true,
+    features: ["Old feature"],
+    purchaseState: "available",
+    annualPurchaseState: "soon",
+    sellable: false,
   },
   PACK: {
     id: "perm_100k",
@@ -54,10 +68,10 @@ vi.mock("@/lib/billing/runtime-config", () => ({
   })),
 }))
 
-vi.mock("@/lib/billing/catalog/published-resolver", () => ({
-  resolvePublicCommercialCatalog: vi.fn(async () => ({
+vi.mock("@/lib/billing/catalog/customer-catalog", () => ({
+  getCustomerCatalogSnapshot: vi.fn(async () => ({
     source: "db",
-    plans: [PLAN],
+    plans: [PLAN, ARCHIVED_PLAN],
     packs: [PACK],
   })),
 }))
@@ -91,7 +105,7 @@ vi.mock("@/components/auth/auth-trigger", () => ({
 }))
 
 import PricingPage from "./page"
-import { resolvePublicCommercialCatalog } from "@/lib/billing/catalog/published-resolver"
+import { getCustomerCatalogSnapshot } from "@/lib/billing/catalog/customer-catalog"
 
 describe("/pricing catalog source", () => {
   it("renders plans and packs from the published resolver", async () => {
@@ -99,6 +113,7 @@ describe("/pricing catalog source", () => {
 
     expect(html).toContain("SENTINEL_PLAN")
     expect(html).toContain("perm_100k")
-    expect(resolvePublicCommercialCatalog).toHaveBeenCalledTimes(1)
+    expect(html).not.toContain("SENTINEL_ARCHIVED_PLAN")
+    expect(getCustomerCatalogSnapshot).toHaveBeenCalledTimes(1)
   })
 })

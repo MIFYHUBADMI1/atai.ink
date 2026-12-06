@@ -1,5 +1,6 @@
 import { logger } from "@/lib/logging/logger"
 import {
+  commercialCatalogSnapshotsCol,
   commercialCatalogStateCol,
   commercialCatalogVersionsCol,
   commercialProductVersionsCol,
@@ -17,6 +18,8 @@ import {
 } from "./code-catalog"
 import type {
   CatalogPresentation,
+  CatalogSnapshotDoc,
+  CatalogStateDoc,
   CommercialCatalogVersionDoc,
   CommercialProductDoc,
   CommercialProductVersionDoc,
@@ -54,6 +57,13 @@ export interface CatalogSeedStore {
     checksum: string
   }): Promise<"updated" | "existing">
   ensureCatalogState?(now: number): Promise<"created" | "existing">
+  getCatalogState?(): Promise<CatalogStateDoc | null>
+  bumpCatalogRevision?(input: {
+    now: number
+    publicationVersion?: string | null
+  }): Promise<number>
+  getCatalogSnapshot?(): Promise<CatalogSnapshotDoc | null>
+  saveCatalogSnapshot?(doc: CatalogSnapshotDoc): Promise<void>
 }
 
 export interface CatalogBackfillReport {
@@ -101,6 +111,7 @@ export async function mongoCatalogSeedStore(): Promise<CatalogSeedStore> {
   const mappings = await dodoProductMappingsCol()
   const catalogVersions = await commercialCatalogVersionsCol()
   const catalogState = await commercialCatalogStateCol()
+  const catalogSnapshots = await commercialCatalogSnapshotsCol()
   const subscriptions = await subscriptionRecordsCol()
   const payments = await paymentRecordsCol()
   // A catalog write must not race the unique-index bootstrap.
@@ -184,6 +195,27 @@ export async function mongoCatalogSeedStore(): Promise<CatalogSeedStore> {
         { upsert: true },
       )
       return result.upsertedCount > 0 ? "created" : "existing"
+    },
+    async getCatalogState() {
+      return catalogState.findOne({ id: "active" })
+    },
+    async bumpCatalogRevision(input) {
+      const set: Record<string, unknown> = { updatedAt: input.now }
+      if (input.publicationVersion !== undefined) {
+        set.activePublicationVersion = input.publicationVersion
+      }
+      const updated = await catalogState.findOneAndUpdate(
+        { id: "active" },
+        { $inc: { revision: 1 }, $set: set },
+        { upsert: true, returnDocument: "after" },
+      )
+      return updated?.revision ?? 1
+    },
+    async getCatalogSnapshot() {
+      return catalogSnapshots.findOne({ id: "active" })
+    },
+    async saveCatalogSnapshot(doc) {
+      await catalogSnapshots.updateOne({ id: "active" }, { $set: doc }, { upsert: true })
     },
     async listBillingDodoProductIds() {
       const subscriptionRows = await subscriptions
@@ -374,18 +406,19 @@ let productionBackfill: Promise<CatalogBackfillReport> | null = null
 export async function ensureCommercialCatalogSeeded(
   store?: CatalogSeedStore,
   env: NodeJS.ProcessEnv = process.env,
+  now: number = Date.now(),
 ): Promise<CatalogSeedReport> {
   const catalogStore = store ?? (await mongoCatalogSeedStore())
   const report = (await catalogStore.hasCatalogVersion(CATALOG_VERSION))
     ? emptyReport("skipped", CATALOG_VERSION)
-    : await seedCommercialCatalog({ store: catalogStore, mode: "apply", env })
+    : await seedCommercialCatalog({ store: catalogStore, mode: "apply", env, now })
 
   // Existing databases already carry the catalog marker, so the backfill runs
   // independently of the seed. It is a no-op once every row has presentation.
   if (store) {
-    report.backfill = await backfillCommercialCatalog({ store: catalogStore, env })
+    report.backfill = await backfillCommercialCatalog({ store: catalogStore, env, now })
   } else {
-    productionBackfill ??= backfillCommercialCatalog({ store: catalogStore, env }).catch((error) => {
+    productionBackfill ??= backfillCommercialCatalog({ store: catalogStore, env, now }).catch((error) => {
       productionBackfill = null
       throw error
     })

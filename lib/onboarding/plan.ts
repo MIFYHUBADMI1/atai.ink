@@ -7,10 +7,12 @@ export type OnboardingPlanCheck = {
 }
 
 /** Enterprise is a sales-led plan, not a self-serve choice in onboarding. */
-export function selectablePlans<T extends { custom?: boolean; purchaseState?: string }>(
-  plans: readonly T[],
-): T[] {
-  return plans.filter((plan) => !plan.custom && plan.purchaseState !== "contact")
+export function selectablePlans<
+  T extends { custom?: boolean; purchaseState?: string; sellable?: boolean },
+>(plans: readonly T[]): T[] {
+  return plans.filter(
+    (plan) => !plan.custom && plan.purchaseState !== "contact" && plan.sellable !== false,
+  )
 }
 
 /**
