@@ -57,6 +57,25 @@ describe("A7.0 code catalog snapshot", () => {
     expect(products.filter((product) => product.type === "infrastructure")).toHaveLength(6)
   })
 
+  it("carries customer-facing presentation so the dashboard can own the copy", () => {
+    const { versions } = snapshot()
+    const growth = versions.find((version) => version.productId === "prod_subscription_growth")!
+    expect(growth.presentation?.features.length).toBeGreaterThan(0)
+    expect(growth.presentation?.notIncluded.length).toBeGreaterThan(0)
+    expect(growth.presentation?.popular).toBe(true)
+    expect(growth.presentation?.sortOrder).toBe(3)
+
+    const explorer = versions.find((version) => version.productId === "prod_subscription_explorer")!
+    expect(explorer.presentation?.availability).toEqual({
+      agents: false,
+      marketingAutomation: false,
+      knowledgeBase: false,
+    })
+
+    const pack = versions.find((version) => version.productId === "prod_pack_perm_500k_v2")!
+    expect(pack.presentation?.features[0]).toContain("500,000")
+  })
+
   it("preserves exact subscription prices, credits, intervals and entitlements", () => {
     const { versions } = snapshot()
     const starter = versions.find((version) => version.productId === "prod_subscription_starter")

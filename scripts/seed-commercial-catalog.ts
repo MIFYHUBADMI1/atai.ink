@@ -10,6 +10,7 @@
  * subscriptions, payments or the credit ledger.
  */
 import {
+  backfillCommercialCatalog,
   mongoCatalogSeedStore,
   seedCommercialCatalog,
   verifyCommercialCatalogSeed,
@@ -34,6 +35,8 @@ async function main() {
   console.log(JSON.stringify({ seed: report }, null, 2))
 
   if (apply) {
+    const backfill = await backfillCommercialCatalog({ store })
+    console.log(JSON.stringify({ backfill }, null, 2))
     const verification = await verifyCommercialCatalogSeed({ store })
     console.log(JSON.stringify({ verification }, null, 2))
     if (!verification.ok) process.exitCode = 1

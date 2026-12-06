@@ -83,9 +83,13 @@ describe("A7.0 read-only catalog service", () => {
     expect(products.filter((product) => product.type === "credit_pack")).toHaveLength(5)
     expect(products.filter((product) => product.type === "infrastructure")).toHaveLength(6)
 
+    const starter = products.find((product) => product.id === "prod_subscription_starter")
+    expect(starter?.sellable).toBe(true)
+
     const legacy = products.find((product) => product.id === "prod_legacy_starter")
     expect(legacy?.status).toBe("archived")
     expect(legacy?.legacyRenewalOnly).toBe(true)
+    expect(legacy?.sellable).toBe(false)
     expect(legacy?.saleMode).toBe("legacy_renewal_only")
     expect(legacy?.dodoStatus).toBe("unvalidated")
 

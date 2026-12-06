@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  backfillCommercialCatalog,
   findUnknownDodoProductIds,
   ensureCommercialCatalogSeeded,
   mongoCatalogSeedStore,
@@ -8,6 +9,7 @@ import {
   type BillingDodoProductId,
   type CatalogSeedStore,
 } from "./seed"
+import { versionChecksum } from "./code-catalog"
 import type {
   CommercialCatalogVersionDoc,
   CommercialProductDoc,
@@ -95,6 +97,25 @@ class MemoryCatalogStore implements CatalogSeedStore {
   async listBillingDodoProductIds() {
     return clone(this.billingIds)
   }
+  catalogStateCreated: boolean | null = null
+  async backfillVersionPresentation(input: {
+    versionId: string
+    presentation: CommercialProductVersionDoc["presentation"]
+    checksum: string
+  }) {
+    for (const [key, version] of this.versions) {
+      if (version.id !== input.versionId) continue
+      if (version.presentation && version.checksum === input.checksum) return "existing" as const
+      this.versions.set(key, clone({ ...version, presentation: input.presentation, checksum: input.checksum }))
+      return "updated" as const
+    }
+    return "existing" as const
+  }
+  async ensureCatalogState() {
+    const created = this.catalogStateCreated === null
+    this.catalogStateCreated = true
+    return created ? ("created" as const) : ("existing" as const)
+  }
 }
 
 async function seededStore() {
@@ -134,6 +155,28 @@ describe("A7.0 catalog seed", () => {
     const verification = await verifyCommercialCatalogSeed({ store, env: ENV })
     expect(verification.ok).toBe(false)
     expect(verification.mismatches.some((mismatch) => mismatch.path.endsWith("priceMinor"))).toBe(true)
+  })
+
+  it("backfills presentation and repairs the checksum without touching other fields", async () => {
+    const { store } = await seededStore()
+    const key = "prod_subscription_starter:1"
+    const legacy = { ...store.versions.get(key)! }
+    delete (legacy as Partial<CommercialProductVersionDoc>).presentation
+    legacy.checksum = versionChecksum(legacy)
+    store.versions.set(key, legacy)
+    store.catalogStateCreated = null
+
+    const first = await backfillCommercialCatalog({ store, env: ENV, now: 1_700_000_000_000 })
+    expect(first.versionsUpdated).toBe(1)
+    expect(first.state).toBe("created")
+    const restored = store.versions.get(key)!
+    expect(restored.presentation?.features.length).toBeGreaterThan(0)
+    expect(restored.checksum).toBe(versionChecksum(restored))
+    expect(restored.priceMinor).toBe(legacy.priceMinor)
+
+    const second = await backfillCommercialCatalog({ store, env: ENV, now: 1_700_000_000_000 })
+    expect(second.versionsUpdated).toBe(0)
+    expect(second.state).toBe("existing")
   })
 
   it("dry-run performs no writes", async () => {

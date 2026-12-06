@@ -20,12 +20,16 @@ describe("A7.0 catalog indexes", () => {
     const versions = capture()
     const mappings = capture()
     const catalogVersions = capture()
+    const state = capture()
+    const snapshots = capture()
 
     await ensureCommercialCatalogIndexes({
       products: products.collection,
       versions: versions.collection,
       mappings: mappings.collection,
       catalogVersions: catalogVersions.collection,
+      state: state.collection,
+      snapshots: snapshots.collection,
     })
 
     expect(products.calls).toEqual(
@@ -68,8 +72,25 @@ describe("A7.0 catalog indexes", () => {
         }),
       ]),
     )
+    expect(state.calls).toEqual([
+      expect.objectContaining({
+        keys: { id: 1 },
+        options: expect.objectContaining({ unique: true }),
+      }),
+    ])
+    expect(snapshots.calls).toEqual([
+      expect.objectContaining({
+        keys: { id: 1 },
+        options: expect.objectContaining({ unique: true }),
+      }),
+    ])
     expect(
-      products.calls.length + versions.calls.length + mappings.calls.length + catalogVersions.calls.length,
-    ).toBe(13)
+      products.calls.length +
+        versions.calls.length +
+        mappings.calls.length +
+        catalogVersions.calls.length +
+        state.calls.length +
+        snapshots.calls.length,
+    ).toBe(15)
   })
 })

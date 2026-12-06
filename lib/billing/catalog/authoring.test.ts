@@ -158,6 +158,14 @@ function subscriptionBody(overrides: Record<string, unknown> = {}) {
       version: "ent_v1",
       snapshot: { businesses: 0 },
     },
+    presentation: {
+      features: ["Everything in Starter", "Priority builds"],
+      notIncluded: ["Custom domains"],
+      availability: { agents: true, marketingAutomation: false, knowledgeBase: false },
+      popular: true,
+      sortOrder: 2,
+      provisionalCredits: false,
+    },
     changeSummary: "Initial draft",
     ...overrides,
   }
@@ -226,12 +234,47 @@ describe("A7.2 commercial catalog authoring", () => {
     })
     expect(version.status).toBe("draft")
     expect(version.changeSummary).toBe("Initial draft")
+    expect(version.presentation).toEqual({
+      features: ["Everything in Starter", "Priority builds"],
+      notIncluded: ["Custom domains"],
+      availability: { agents: true, marketingAutomation: false, knowledgeBase: false },
+      popular: true,
+      sortOrder: 2,
+      provisionalCredits: false,
+    })
     expect(version.checksum).toMatch(/^[a-f0-9]{64}$/)
     expect(audit.logAuditAction).toHaveBeenCalledWith(
       expect.objectContaining({ action: "catalog.product.create", result: "success" }),
     )
   })
 
+
+  it("merges a presentation edit without clearing the rest of the draft", async () => {
+    const store = new MemoryAuthoringStore()
+    const { product } = await createdProduct(store)
+
+    const result = await updateCatalogProduct({
+      productId: product.id,
+      body: {
+        expectedUpdatedAt: product.updatedAt,
+        presentation: { features: ["New feature"], popular: false },
+        changeSummary: "Tighten the feature list",
+      },
+      actor: ACTOR,
+      store,
+      now: NOW + 1,
+    })
+
+    const updated = store.versions.get(result.versionId)!
+    expect(updated.presentation).toEqual({
+      features: ["New feature"],
+      notIncluded: ["Custom domains"],
+      availability: { agents: true, marketingAutomation: false, knowledgeBase: false },
+      popular: false,
+      sortOrder: 2,
+      provisionalCredits: false,
+    })
+  })
 
   it("creates valid credit-pack and infrastructure products", async () => {
     const store = new MemoryAuthoringStore()

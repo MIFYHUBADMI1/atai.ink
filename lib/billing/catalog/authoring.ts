@@ -22,11 +22,21 @@ import {
   type VersionPatch,
 } from "./authoring-store"
 import type {
+  CatalogPresentation,
   CatalogProductType,
   CommercialCatalogVersionDoc,
   CommercialProductDoc,
   CommercialProductVersionDoc,
 } from "./types"
+
+const EMPTY_PRESENTATION: CatalogPresentation = {
+  features: [],
+  notIncluded: [],
+  availability: { agents: false, marketingAutomation: false, knowledgeBase: false },
+  popular: false,
+  sortOrder: 0,
+  provisionalCredits: false,
+}
 
 export interface CatalogActor {
   id: string
@@ -91,6 +101,7 @@ function fieldsFromVersion(version: CommercialProductVersionDoc): CatalogVersion
     credits: version.credits,
     entitlement: version.entitlement,
     infrastructure: version.infrastructure,
+    presentation: version.presentation ?? EMPTY_PRESENTATION,
     changeSummary: version.changeSummary,
     notes: version.notes,
   }
@@ -121,6 +132,7 @@ function buildVersion(input: {
     credits: input.fields.credits,
     entitlement: input.fields.entitlement,
     infrastructure: input.fields.infrastructure,
+    presentation: input.fields.presentation,
     createdBy: input.actorId,
     createdAt: input.now,
     changeSummary: input.fields.changeSummary,
