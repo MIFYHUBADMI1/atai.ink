@@ -28,32 +28,32 @@ export function CatalogSourceBanner({ source }: { source?: AdminCatalogSourceVie
           <div className="flex flex-wrap items-center gap-2">
             <p className="font-medium">
               {blocked
-                ? "The selected database catalog could not be read."
+                ? "The database catalog could not be read."
                 : source.checkoutSource === "db"
-                  ? "Checkout and customer reads use the database catalog."
-                  : "Checkout and customer reads use the code catalog."}
+                  ? "The database catalog is authoritative."
+                  : "The code catalog is authoritative (explicit opt-out)."}
             </p>
+            <Badge variant="outline" className="text-[10px]">
+              Authority: {source.requestedSource === "db" ? "database" : "code"}
+            </Badge>
             <Badge variant="outline" className="text-[10px]">
               Admin: {source.adminSource === "db" ? "database" : "code"}
             </Badge>
             <Badge variant="outline" className="text-[10px]">
               Checkout: {source.checkoutSource === "db" ? "database" : source.checkoutSource === "unavailable" ? "unavailable" : "code"}
             </Badge>
-            {source.gated ? (
-              <Badge variant="secondary" className="text-[10px]">
-                Public reads gated
-              </Badge>
-            ) : null}
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
             {source.error
               ? `Showing the code catalog so this page stays operable. Reason: ${source.error}.`
               : source.publication
-                ? `Showing publication ${source.publication.version} (${source.publication.productCount} products${source.shadowDifferences > 0 ? `, ${source.shadowDifferences} code differences` : ""}).`
+                ? `Showing ${source.publication.status} publication ${source.publication.version} (${source.publication.productCount} products${source.shadowDifferences > 0 ? `, ${source.shadowDifferences} informational code differences` : ""}).`
                 : source.requestedSource === "code"
-                  ? "Code catalog is selected; no database publication is consulted."
-                  : "No database publication is active; the code catalog is authoritative."}
-            {source.gated ? " Database changes will not reach customers until the public-read gate is enabled." : ""}
+                  ? "CATALOG_AUTHORITY=code; no database publication is consulted."
+                  : "No database publication is available."}
+            {source.requestedSource === "db"
+              ? " Set CATALOG_AUTHORITY=code to fall back to the code catalog."
+              : ""}
           </p>
         </div>
       </div>

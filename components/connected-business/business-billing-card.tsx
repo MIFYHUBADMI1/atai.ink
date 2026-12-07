@@ -321,7 +321,7 @@ export function BusinessBillingCard() {
   if (!session) return null
 
   const plans = (data?.plans ?? [])
-    .filter((plan) => plan.active && !plan.custom && plan.priceUSD > 0)
+    .filter((plan) => plan.active && plan.sellable !== false && !plan.custom && plan.priceUSD > 0)
     .sort((a, b) => Number(Boolean(b.popular)) - Number(Boolean(a.popular)) || a.priceUSD - b.priceUSD)
   const packs = data?.packs ?? []
   const activePlanId = data?.activeCommercialPlanId ?? data?.subscription?.planId ?? null

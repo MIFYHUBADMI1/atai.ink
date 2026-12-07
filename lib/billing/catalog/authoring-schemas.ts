@@ -3,9 +3,11 @@ import { AppError } from "@/lib/errors"
 import type { BillingInterval } from "@/lib/billing/billing-types"
 import type { EntitlementSet } from "@/lib/billing/entitlements/types"
 import type {
+  CatalogAvailability,
   CatalogCreditTerms,
   CatalogEntitlementTemplate,
   CatalogInfrastructureTerms,
+  CatalogPresentation,
   CatalogProductType,
   CatalogSaleMode,
 } from "./types"
@@ -31,6 +33,25 @@ const entitlementSchema = z
     templateId: z.string().trim().min(1).max(200),
     version: z.string().trim().min(1).max(100),
     snapshot: z.record(z.string(), z.unknown()),
+  })
+  .strict()
+
+const availabilitySchema = z
+  .object({
+    agents: z.boolean(),
+    marketingAutomation: z.boolean(),
+    knowledgeBase: z.boolean(),
+  })
+  .strict()
+
+const presentationSchema = z
+  .object({
+    features: z.array(z.string().trim().min(1).max(300)).max(50).optional(),
+    notIncluded: z.array(z.string().trim().min(1).max(300)).max(50).optional(),
+    availability: availabilitySchema.optional(),
+    popular: z.boolean().optional(),
+    sortOrder: z.number().int().min(0).max(10_000).optional(),
+    provisionalCredits: z.boolean().optional(),
   })
   .strict()
 
@@ -63,6 +84,7 @@ export const versionFieldsSchema = z
     credits: creditTermsSchema.nullable(),
     entitlement: entitlementSchema.nullable(),
     infrastructure: infrastructureSchema.optional(),
+    presentation: presentationSchema.optional(),
     changeSummary: z.string().trim().min(1).max(500),
     notes: z.string().trim().max(2_000).optional(),
   })
@@ -103,6 +125,13 @@ export const archiveSchema = z
   .object({ expectedUpdatedAt: z.number().int().min(0) })
   .strict()
 
+export const retireSchema = z
+  .object({
+    expectedUpdatedAt: z.number().int().min(0),
+    reason: z.string().trim().min(5).max(500),
+  })
+  .strict()
+
 export const activatePublicationSchema = z
   .object({ expectedChecksum: z.string().trim().min(1).max(128) })
   .strict()
@@ -111,6 +140,7 @@ export type CreateProductInput = z.infer<typeof createProductSchema>
 export type VersionMutationInput = z.infer<typeof versionMutationSchema>
 export type PublishInput = z.infer<typeof publishSchema>
 export type ArchiveInput = z.infer<typeof archiveSchema>
+export type RetireInput = z.infer<typeof retireSchema>
 export type ActivatePublicationInput = z.infer<typeof activatePublicationSchema>
 
 export interface CatalogVersionFields {
@@ -125,6 +155,7 @@ export interface CatalogVersionFields {
   credits: CatalogCreditTerms | null
   entitlement: CatalogEntitlementTemplate | null
   infrastructure?: CatalogInfrastructureTerms
+  presentation: CatalogPresentation
   changeSummary: string
   notes?: string
 }
@@ -158,6 +189,10 @@ export function parsePublishInput(input: unknown): PublishInput {
 
 export function parseArchiveInput(input: unknown): ArchiveInput {
   return parse(archiveSchema, input)
+}
+
+export function parseRetireInput(input: unknown): RetireInput {
+  return parse(retireSchema, input)
 }
 
 export function parseActivatePublicationInput(input: unknown): ActivatePublicationInput {
@@ -198,6 +233,25 @@ function normalizeInfrastructure(
   }
 }
 
+const EMPTY_AVAILABILITY: CatalogAvailability = {
+  agents: false,
+  marketingAutomation: false,
+  knowledgeBase: false,
+}
+
+function normalizePresentation(
+  input: z.infer<typeof presentationSchema> | undefined,
+): CatalogPresentation {
+  return {
+    features: input?.features ?? [],
+    notIncluded: input?.notIncluded ?? [],
+    availability: { ...EMPTY_AVAILABILITY, ...(input?.availability ?? {}) },
+    popular: input?.popular ?? false,
+    sortOrder: input?.sortOrder ?? 0,
+    provisionalCredits: input?.provisionalCredits ?? false,
+  }
+}
+
 export function normalizeVersionFields(
   type: CatalogProductType,
   input: z.infer<typeof versionFieldsSchema>,
@@ -220,6 +274,7 @@ export function normalizeVersionFields(
         }
       : null,
     infrastructure: normalizeInfrastructure(input.infrastructure),
+    presentation: normalizePresentation(input.presentation),
     changeSummary: input.changeSummary,
     notes: input.notes,
   }
@@ -281,6 +336,21 @@ export function mergeVersionFields(
       mergedInfrastructure && Object.keys(mergedInfrastructure).length > 0
         ? mergedInfrastructure
         : undefined,
+    presentation:
+      patch.presentation === undefined
+        ? base.presentation
+        : {
+            features: patch.presentation.features ?? base.presentation.features,
+            notIncluded: patch.presentation.notIncluded ?? base.presentation.notIncluded,
+            availability: {
+              ...base.presentation.availability,
+              ...(patch.presentation.availability ?? {}),
+            },
+            popular: patch.presentation.popular ?? base.presentation.popular,
+            sortOrder: patch.presentation.sortOrder ?? base.presentation.sortOrder,
+            provisionalCredits:
+              patch.presentation.provisionalCredits ?? base.presentation.provisionalCredits,
+          },
     changeSummary: patch.changeSummary ?? base.changeSummary,
     notes: patch.notes ?? base.notes,
   }

@@ -30,7 +30,7 @@ import type { AssistantConversationMongoDoc } from "@/lib/types/assistant-conver
 import type { CofounderModelTierDoc } from "@/lib/cofounder/models"
 import type { ProjectChatMongoDoc } from "@/lib/types/collab-chat"
 import type { CreditLedgerEntry, BuildAuthorization, PaymentRecord, SubscriptionRecord, EntitlementVersionRecord, PlanCatalogVersionRecord } from "@/lib/billing/billing-types"
-import type { CommercialProductDoc, CommercialProductVersionDoc, DodoProductMappingDoc, CommercialCatalogVersionDoc } from "@/lib/billing/catalog/types"
+import type { CommercialProductDoc, CommercialProductVersionDoc, DodoProductMappingDoc, CommercialCatalogVersionDoc, CatalogStateDoc, CatalogSnapshotDoc } from "@/lib/billing/catalog/types"
 import { ensureCommercialCatalogIndexes } from "@/lib/billing/catalog/indexes"
 import { ensureOAuthIdentityIndexes, OAUTH_IDENTITY_INDEXES } from "@/lib/auth/oauth-identity-indexes"
 import type { ResourceDoc } from "@/lib/resources/admin-types"
@@ -211,6 +211,16 @@ export async function dodoProductMappingsCol() {
 /** A7.0 commercial catalog: immutable publication snapshots. */
 export async function commercialCatalogVersionsCol() {
   return (await getDbCached()).collection<CommercialCatalogVersionDoc>("commercial_catalog_versions")
+}
+
+/** The current catalog generation counter used by the cached snapshot layer. */
+export async function commercialCatalogStateCol() {
+  return (await getDbCached()).collection<CatalogStateDoc>("commercial_catalog_state")
+}
+
+/** Last successfully resolved catalog snapshot, for cold starts and DB outages. */
+export async function commercialCatalogSnapshotsCol() {
+  return (await getDbCached()).collection<CatalogSnapshotDoc>("commercial_catalog_snapshots")
 }
 
 /**
@@ -927,6 +937,8 @@ async function runEnsureIndexes(): Promise<void> {
     versions: commercialProductVersions,
     mappings: dodoProductMappings,
     catalogVersions: commercialCatalogVersions,
+    state: await commercialCatalogStateCol(),
+    snapshots: await commercialCatalogSnapshotsCol(),
   })
 
   // Entitlement capacity locks/holds. Locks are deleted on release or by the

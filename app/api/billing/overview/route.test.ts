@@ -53,8 +53,8 @@ vi.mock("@/lib/billing/entitlements", () => ({
   resolveCommercialPlan: vi.fn(() => ({ commercialPlanId: "premium_starter" })),
 }))
 
-vi.mock("@/lib/billing/catalog/published-resolver", () => ({
-  resolvePublicCommercialCatalog: vi.fn(async () => ({
+vi.mock("@/lib/billing/catalog/customer-catalog", () => ({
+  getCustomerCatalogSnapshot: vi.fn(async () => ({
     source: "db",
     plans: [PLAN],
     packs: [PACK],
@@ -62,7 +62,7 @@ vi.mock("@/lib/billing/catalog/published-resolver", () => ({
 }))
 
 import { GET } from "./route"
-import { resolvePublicCommercialCatalog } from "@/lib/billing/catalog/published-resolver"
+import { getCustomerCatalogSnapshot } from "@/lib/billing/catalog/customer-catalog"
 
 beforeEach(() => {
   state.subRows = []
@@ -77,7 +77,7 @@ describe("GET /api/billing/overview catalog source", () => {
     expect(response.status).toBe(200)
     expect(body.data.plans).toEqual([PLAN])
     expect(body.data.packs).toEqual([PACK])
-    expect(resolvePublicCommercialCatalog).toHaveBeenCalledTimes(1)
+    expect(getCustomerCatalogSnapshot).toHaveBeenCalledTimes(1)
   })
 
   it("reports the grant the legacy subscriber actually holds", async () => {

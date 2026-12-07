@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { useRouter } from "next/navigation"
 import useSWR from "swr"
 import {
   AlertTriangle,
@@ -58,6 +59,7 @@ type ActivationResult = {
 }
 
 export function CatalogPublications() {
+  const router = useRouter()
   const { data, error, isLoading, mutate } = useSWR<CatalogPublicationPreview>(
     PREVIEW_URL,
     jsonFetcher,
@@ -78,7 +80,8 @@ export function CatalogPublications() {
       )
       setActivationResult(result)
       setConfirming(false)
-      await mutate()
+      await mutate().catch(() => undefined)
+      router.refresh()
     } catch (activateError) {
       setActivationError(
         activateError instanceof Error ? activateError.message : "Could not activate the publication.",
@@ -133,9 +136,12 @@ export function CatalogPublications() {
                 <ShieldAlert className="size-3" /> Activation blocked
               </Badge>
             )}
-            <Badge variant={data.checkoutCompatible ? "outline" : "destructive"}>
-              {data.checkoutCompatible ? "Checkout-compatible" : "Checkout mismatch"}
+            <Badge variant={data.catalogValid ? "outline" : "destructive"}>
+              {data.catalogValid ? "Catalog valid" : "Catalog invalid"}
             </Badge>
+            {data.codeDifferences > 0 ? (
+              <Badge variant="secondary">{data.codeDifferences} code differences</Badge>
+            ) : null}
             <span className="text-xs text-muted-foreground">
               {data.diff.added.length} added · {data.diff.removed.length} removed ·{" "}
               {data.diff.changed.length} changed
@@ -159,8 +165,8 @@ export function CatalogPublications() {
                 <AlertTriangle className="size-4" /> Activate {data.candidate.version}?
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                This supersedes the current active publication. It does not change the database read
-                gates; checkout and customer reads follow the environment flags.
+                This supersedes the current active publication. Customer pricing, checkout and runtime
+                reads follow the new publication on the next request.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button type="button" size="sm" onClick={activate} disabled={activating}>
@@ -202,8 +208,8 @@ export function CatalogPublications() {
             <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2">
               <p className="text-xs font-medium text-destructive">Validation errors</p>
               <ul className="mt-1 space-y-1 text-xs text-destructive">
-                {data.errors.map((entry) => (
-                  <li key={entry.reason}>
+                {data.errors.map((entry, index) => (
+                  <li key={`${entry.reason}-${index}`}>
                     <span className="font-mono">{entry.reason}</span>
                     {entry.detail ? ` · ${formatValue(entry.detail)}` : ""}
                   </li>

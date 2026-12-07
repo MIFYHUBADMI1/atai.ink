@@ -6,6 +6,7 @@ export type AdminCheckoutSource = CatalogSource | "unavailable"
 
 export interface AdminCatalogPublicationView {
   version: string
+  status: "seeded" | "candidate" | "active" | "superseded"
   publishedAt: number
   activatedAt?: number
   productCount: number

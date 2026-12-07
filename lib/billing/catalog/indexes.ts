@@ -10,6 +10,8 @@ export interface CatalogIndexCollections {
   versions: CatalogIndexCollection
   mappings: CatalogIndexCollection
   catalogVersions: CatalogIndexCollection
+  state: CatalogIndexCollection
+  snapshots: CatalogIndexCollection
 }
 
 /**
@@ -77,6 +79,17 @@ export async function ensureCommercialCatalogIndexes(
     collections.catalogVersions.createIndex(
       { status: 1, publishedAt: -1 },
       { name: "commercial_catalog_versions_status_published" },
+    ),
+
+    // Both are singletons. The unique id index makes a concurrent first write
+    // impossible to turn into two competing state rows.
+    collections.state.createIndex(
+      { id: 1 },
+      { unique: true, name: "commercial_catalog_state_id_unique" },
+    ),
+    collections.snapshots.createIndex(
+      { id: 1 },
+      { unique: true, name: "commercial_catalog_snapshots_id_unique" },
     ),
   ])
 }

@@ -32,7 +32,7 @@ import { SiteHeader } from "@/components/site-header"
 import { SiteFooter } from "@/components/site-footer"
 import { SITE_URL } from "@/lib/env"
 import { formatUSD } from "@/lib/billing/config"
-import { resolvePublicCommercialCatalog } from "@/lib/billing/catalog/published-resolver"
+import { getCustomerCatalogSnapshot } from "@/lib/billing/catalog/customer-catalog"
 import { getPublicBillingConfig } from "@/lib/billing/public-config"
 
 export const metadata: Metadata = {
@@ -246,10 +246,10 @@ export const dynamic = "force-dynamic"
 
 export default async function TermsPage() {
   const [catalog, billing] = await Promise.all([
-    resolvePublicCommercialCatalog().catch(() => null),
+    getCustomerCatalogSnapshot().catch(() => null),
     getPublicBillingConfig().catch(() => null),
   ])
-  const plans = catalog?.plans.filter((plan) => plan.active) ?? []
+  const plans = catalog?.plans.filter((plan) => plan.active && plan.sellable !== false) ?? []
   const rewards = billing?.rewards
   const welcomeBonus = rewards?.welcomeBonus
   return (

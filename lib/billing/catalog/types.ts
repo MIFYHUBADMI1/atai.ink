@@ -11,7 +11,7 @@ import type { EntitlementSet } from "@/lib/billing/entitlements/types"
  */
 
 export type CatalogProductType = "subscription" | "credit_pack" | "infrastructure"
-export type CatalogProductStatus = "draft" | "published" | "archived"
+export type CatalogProductStatus = "draft" | "published" | "archived" | "retired"
 export type CatalogSaleMode = "self_serve" | "free" | "contact" | "legacy_renewal_only"
 export type CatalogCreditType = "subscription" | "permanent" | "promotional"
 export type CatalogAnnualIssuance = "monthly" | "upfront"
@@ -66,6 +66,27 @@ export interface CatalogDodoConfig {
   environment: CatalogDodoEnvironment
 }
 
+/** Customer-facing availability flags, mirrored from the plan definition. */
+export interface CatalogAvailability {
+  agents: boolean
+  marketingAutomation: boolean
+  knowledgeBase: boolean
+}
+
+/**
+ * Everything a customer-facing surface needs that is not a price or a credit
+ * grant. Stored on the version so the dashboard can change it without a code
+ * deploy.
+ */
+export interface CatalogPresentation {
+  features: string[]
+  notIncluded: string[]
+  availability: CatalogAvailability
+  popular: boolean
+  sortOrder: number
+  provisionalCredits: boolean
+}
+
 export interface CommercialProductDoc {
   _id?: ObjectId
   id: string
@@ -78,6 +99,12 @@ export interface CommercialProductDoc {
   updatedAt: number
   archivedBy?: string
   archivedAt?: number
+  /** Set when a previously published product is withdrawn from sale. */
+  retiredBy?: string
+  retiredAt?: number
+  retireReason?: string
+  /** Publication that first excluded this product. */
+  retiredInPublication?: string
 }
 
 export interface CommercialProductVersionDoc {
@@ -98,6 +125,7 @@ export interface CommercialProductVersionDoc {
   credits: CatalogCreditTerms | null
   entitlement: CatalogEntitlementTemplate | null
   infrastructure?: CatalogInfrastructureTerms
+  presentation?: CatalogPresentation
   dodo?: CatalogDodoConfig
   createdBy: string
   createdAt: number
@@ -138,6 +166,10 @@ export interface CommercialCatalogVersionDoc {
   activatedAt?: number
   supersededBy?: string
   supersededAt?: number
+  /** The publication this candidate replaces, when built by the retire flow. */
+  supersedes?: string
+  /** Products deliberately excluded from sale by this publication. */
+  retiredProductIds?: string[]
   notes?: string
   checksum: string
 }
@@ -156,6 +188,7 @@ export interface CatalogVersionSummary {
   billingIntervals: BillingInterval[]
   credits: CatalogCreditTerms | null
   infrastructure?: CatalogInfrastructureTerms
+  presentation?: CatalogPresentation
   changeSummary: string
   createdBy: string
   createdAt: number
@@ -174,6 +207,8 @@ export interface CatalogProductView {
   description: string
   tagline?: string
   legacyRenewalOnly: boolean
+  /** Can appear on a customer pricing surface and be bought now. */
+  sellable: boolean
   currentVersionId: string | null
   currentVersion: CatalogVersionSummary | null
   draftVersion: CatalogVersionSummary | null
@@ -182,6 +217,9 @@ export interface CatalogProductView {
   updatedAt: number
   archivedAt?: number
   archivedBy?: string
+  retiredAt?: number
+  retiredBy?: string
+  retireReason?: string
   dodoMappings: Array<{
     cycle: CatalogDodoCycle
     environment: CatalogDodoEnvironment
@@ -196,4 +234,32 @@ export interface CatalogProductView {
 export interface CatalogProductDetail extends CatalogProductView {
   versions: CommercialProductVersionDoc[]
   mappings: DodoProductMappingDoc[]
+}
+
+/**
+ * One document that records which catalog generation is current. A write that
+ * changes the sellable catalog bumps `revision`; the cached snapshot layer
+ * compares this value instead of re-reading every product on each request.
+ */
+export interface CatalogStateDoc {
+  _id?: ObjectId
+  id: "active"
+  revision: number
+  activePublicationVersion: string | null
+  updatedAt: number
+}
+
+/**
+ * The last successfully resolved catalog snapshot. It lets a cold start or a
+ * transient database failure serve the last known catalog instead of a blank
+ * pricing page. `snapshot` is the serialized resolved catalog.
+ */
+export interface CatalogSnapshotDoc {
+  _id?: ObjectId
+  id: "active"
+  revision: number
+  publicationVersion: string | null
+  checksum: string
+  snapshot: Record<string, unknown>
+  updatedAt: number
 }

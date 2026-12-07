@@ -47,6 +47,7 @@ function versionSummary(version: CommercialProductVersionDoc): CatalogVersionSum
     billingIntervals: version.billingIntervals,
     credits: version.credits,
     infrastructure: version.infrastructure,
+    presentation: version.presentation,
     changeSummary: version.changeSummary,
     createdBy: version.createdBy,
     createdAt: version.createdAt,
@@ -79,6 +80,11 @@ function toView(
     description: version?.description ?? "",
     tagline: version?.tagline,
     legacyRenewalOnly: version?.saleMode === "legacy_renewal_only",
+    sellable:
+      product.status === "published" &&
+      !product.retiredAt &&
+      version !== null &&
+      version.saleMode !== "legacy_renewal_only",
     currentVersionId: product.currentVersionId,
     currentVersion: version ? versionSummary(version) : null,
     draftVersion: draft ? versionSummary(draft) : null,
@@ -87,6 +93,9 @@ function toView(
     updatedAt: product.updatedAt,
     archivedAt: product.archivedAt,
     archivedBy: product.archivedBy,
+    retiredAt: product.retiredAt,
+    retiredBy: product.retiredBy,
+    retireReason: product.retireReason,
     dodoMappings: productMappings.map((mapping) => ({
       cycle: mapping.cycle,
       environment: mapping.environment,

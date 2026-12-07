@@ -9,6 +9,7 @@ import {
   PLAN_TAGLINES,
   getCommercialDodoProductId,
 } from "@/lib/billing/entitlements/commercial-plans"
+import { PLAN_DEFINITIONS, PLAN_ORDER } from "./plans"
 import {
   COMMERCIAL_PLAN_IDS,
   resolveCommercialPlan,
@@ -37,6 +38,7 @@ import type {
   CatalogDodoEnvironment,
   CatalogEntitlementTemplate,
   CatalogInfrastructureTerms,
+  CatalogPresentation,
   CatalogSaleMode,
   CommercialCatalogVersionDoc,
   CommercialProductDoc,
@@ -284,6 +286,7 @@ function baseVersion(input: {
   credits: CatalogCreditTerms | null
   entitlement: CatalogEntitlementTemplate | null
   infrastructure?: CatalogInfrastructureTerms
+  presentation: CatalogPresentation
   dodo?: CatalogDodoConfig
   now: number
 }): CommercialProductVersionDoc {
@@ -305,6 +308,7 @@ function baseVersion(input: {
     credits: input.credits,
     entitlement: input.entitlement,
     infrastructure: input.infrastructure,
+    presentation: input.presentation,
     dodo: input.dodo,
     createdBy: CATALOG_SEED_ACTOR,
     createdAt: input.now,
@@ -357,6 +361,14 @@ export function buildCodeCatalogSnapshot(input: CodeCatalogInput = {}): CodeCata
           : null,
       ),
       entitlement: commercialEntitlement(planId),
+      presentation: {
+        features: [...PLAN_DEFINITIONS[planId].features],
+        notIncluded: [...(PLAN_DEFINITIONS[planId].notIncluded ?? [])],
+        availability: { ...PLAN_DEFINITIONS[planId].base.availability },
+        popular: Boolean(PLAN_DEFINITIONS[planId].popular),
+        sortOrder: PLAN_ORDER.indexOf(planId),
+        provisionalCredits: false,
+      },
       dodo,
       now,
     })
@@ -389,6 +401,14 @@ export function buildCodeCatalogSnapshot(input: CodeCatalogInput = {}): CodeCata
       billingIntervals: ["monthly"],
       credits: subscriptionCredits(legacy.mirrorCredits, null),
       entitlement: legacyEntitlement(legacy.id),
+      presentation: {
+        features: [legacy.tagline],
+        notIncluded: [],
+        availability: { agents: false, marketingAutomation: false, knowledgeBase: false },
+        popular: false,
+        sortOrder: PLAN_ORDER.length + LEGACY_SUBSCRIPTION_PLANS.indexOf(legacy),
+        provisionalCredits: false,
+      },
       dodo: {
         environment: catalogDodoEnvironment(env),
         monthlyProductId: legacyDodoId(legacy.id, env),
@@ -433,6 +453,17 @@ export function buildCodeCatalogSnapshot(input: CodeCatalogInput = {}): CodeCata
         bonusCredits: null,
       },
       entitlement: null,
+      presentation: {
+        features: [`${pack.credits.toLocaleString()} permanent Atai Credits`],
+        notIncluded: [],
+        availability: { agents: false, marketingAutomation: false, knowledgeBase: false },
+        popular: Boolean(pack.popular),
+        sortOrder:
+          PLAN_ORDER.length +
+          LEGACY_SUBSCRIPTION_PLANS.length +
+          PERMANENT_CREDIT_PACKS.indexOf(pack),
+        provisionalCredits: false,
+      },
       dodo: {
         environment: catalogDodoEnvironment(env),
         oneTimeProductId: packDodoId(pack.id, env),
@@ -484,6 +515,18 @@ export function buildCodeCatalogSnapshot(input: CodeCatalogInput = {}): CodeCata
       credits: null,
       entitlement: null,
       infrastructure,
+      presentation: {
+        features: [plan.description],
+        notIncluded: [],
+        availability: { agents: false, marketingAutomation: false, knowledgeBase: false },
+        popular: false,
+        sortOrder:
+          PLAN_ORDER.length +
+          LEGACY_SUBSCRIPTION_PLANS.length +
+          PERMANENT_CREDIT_PACKS.length +
+          ALL_PLAN_ORDER.indexOf(planId),
+        provisionalCredits: false,
+      },
       dodo: { environment: catalogDodoEnvironment(env) },
       now,
     })
@@ -501,19 +544,28 @@ export function buildCodeCatalogSnapshot(input: CodeCatalogInput = {}): CodeCata
     addMappingsForVersion(version, mappings, now)
   }
 
+  const seededVersionIds = new Set(
+    products
+      .filter((product) => product.status === "published" && product.currentVersionId)
+      .map((product) => product.currentVersionId as string),
+  )
+  const seededProductVersionIds = versions
+    .filter((version) => seededVersionIds.has(version.id))
+    .map((version) => version.id)
+    .sort()
   const catalogVersion: CommercialCatalogVersionDoc = {
     id: CATALOG_VERSION,
     version: CATALOG_VERSION,
     status: "seeded",
-    productVersionIds: versions.map((version) => version.id).sort(),
+    productVersionIds: seededProductVersionIds,
     priceBookVersion: PRICE_BOOK_VERSION,
     entitlementVersion: ENTITLEMENT_VERSION,
     publisher: CATALOG_SEED_ACTOR,
     publishedAt: now,
-    notes: "A7.0 seed snapshot of the existing code catalog; not used by checkout.",
+    notes: "Seed snapshot of the code catalog; live for customers until the first database publication is activated.",
     checksum: catalogPublicationChecksum({
       version: CATALOG_VERSION,
-      productVersionIds: versions.map((version) => version.id),
+      productVersionIds: seededProductVersionIds,
       priceBookVersion: PRICE_BOOK_VERSION,
       entitlementVersion: ENTITLEMENT_VERSION,
     }),

@@ -123,6 +123,11 @@ export interface SubscriptionPlan {
   annualPurchaseState?: PurchaseState
   /** Canonical commercial plan id (entitlement catalog). */
   commercialPlanId?: string
+  /**
+   * Whether this plan may be offered for sale now. A plan that is archived or
+   * retired stays resolvable for existing subscribers but is not sellable.
+   */
+  sellable?: boolean
 }
 
 /**

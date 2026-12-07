@@ -173,14 +173,14 @@ beforeEach(() => {
 })
 
 describe("A7.3 catalog publication preview", () => {
-  it("reports a checkout-compatible candidate and its product changes", async () => {
+  it("reports a valid candidate and its product changes", async () => {
     const { store } = await storeWithCandidate("Starter Preview")
     const preview = await previewCatalogPublication({ store, now: BASE, env: ENV })
 
     expect(preview.candidate?.version).toBe("CATALOG_CANDIDATE_V1")
     expect(preview.active?.version).toBe("CATALOG_ACTIVE_V1")
     expect(preview.ready).toBe(true)
-    expect(preview.checkoutCompatible).toBe(true)
+    expect(preview.catalogValid).toBe(true)
     expect(preview.diff.changed).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -191,16 +191,18 @@ describe("A7.3 catalog publication preview", () => {
         }),
       ]),
     )
-    expect(preview.warnings.join(" ")).toContain("active publication does not resolve cleanly")
+    expect(preview.warnings.join(" ")).toContain("informational")
+    expect(preview.warnings.join(" ")).toContain("database is authoritative")
   })
 
-  it("blocks a candidate whose price no longer matches checkout", async () => {
+  it("treats a candidate price that differs from code as informational", async () => {
     const { store } = await storeWithCandidate("Starter Preview", 100)
     const preview = await previewCatalogPublication({ store, now: BASE, env: ENV })
 
-    expect(preview.ready).toBe(false)
-    expect(preview.checkoutCompatible).toBe(false)
-    expect(preview.warnings.join(" ")).toContain("not checkout-compatible")
+    expect(preview.ready).toBe(true)
+    expect(preview.catalogValid).toBe(true)
+    expect(preview.codeDifferences).toBeGreaterThan(0)
+    expect(preview.warnings.join(" ")).toContain("informational")
   })
 
   it("reports an invalid publication checksum as an error", async () => {

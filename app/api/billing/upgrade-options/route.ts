@@ -1,6 +1,6 @@
 import { getCurrentUser } from "@/lib/auth/session"
 import { getAvailableCredits } from "@/lib/billing/credit-service"
-import { resolvePublicCommercialCatalog } from "@/lib/billing/catalog/published-resolver"
+import { getCustomerCatalogSnapshot } from "@/lib/billing/catalog/customer-catalog"
 import { adviseUpgrade, parseRequiredCredits } from "@/lib/billing/upgrade-options"
 import { fail, handleRouteError, ok } from "@/lib/api/respond"
 
@@ -18,14 +18,14 @@ export async function GET(req: Request) {
     const required = parseRequiredCredits(new URL(req.url).searchParams.get("required"))
     const [available, catalog] = await Promise.all([
       getAvailableCredits(user.id),
-      resolvePublicCommercialCatalog(),
+      getCustomerCatalogSnapshot(),
     ])
 
     return ok(
       adviseUpgrade({
         required,
         available,
-        plans: catalog.plans,
+        plans: catalog.plans.filter((plan) => plan.sellable !== false),
         packs: catalog.packs,
       }),
     )

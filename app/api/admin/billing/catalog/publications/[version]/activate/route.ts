@@ -4,7 +4,7 @@ import { activateCatalogPublication } from "@/lib/billing/catalog/activation"
 
 export const dynamic = "force-dynamic"
 
-/** Explicitly activate one candidate. Customer DB reads remain gated. */
+/** Explicitly activate one candidate; activation makes it the customer catalog. */
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ version: string }> },

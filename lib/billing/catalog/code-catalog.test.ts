@@ -55,6 +55,32 @@ describe("A7.0 code catalog snapshot", () => {
     ])
     expect(products.filter((product) => product.type === "credit_pack")).toHaveLength(5)
     expect(products.filter((product) => product.type === "infrastructure")).toHaveLength(6)
+
+    const publishedVersionIds = new Set(
+      products
+        .filter((product) => product.status === "published" && product.currentVersionId)
+        .map((product) => product.currentVersionId as string),
+    )
+    expect(new Set(catalogVersion.productVersionIds)).toEqual(publishedVersionIds)
+  })
+
+  it("carries customer-facing presentation so the dashboard can own the copy", () => {
+    const { versions } = snapshot()
+    const growth = versions.find((version) => version.productId === "prod_subscription_growth")!
+    expect(growth.presentation?.features.length).toBeGreaterThan(0)
+    expect(growth.presentation?.notIncluded.length).toBeGreaterThan(0)
+    expect(growth.presentation?.popular).toBe(true)
+    expect(growth.presentation?.sortOrder).toBe(3)
+
+    const explorer = versions.find((version) => version.productId === "prod_subscription_explorer")!
+    expect(explorer.presentation?.availability).toEqual({
+      agents: false,
+      marketingAutomation: false,
+      knowledgeBase: false,
+    })
+
+    const pack = versions.find((version) => version.productId === "prod_pack_perm_500k_v2")!
+    expect(pack.presentation?.features[0]).toContain("500,000")
   })
 
   it("preserves exact subscription prices, credits, intervals and entitlements", () => {
@@ -140,10 +166,14 @@ describe("A7.0 code catalog snapshot", () => {
     expect(enterprise!.infrastructure?.totalumInfrastructureCredits).toBeNull()
   })
 
-  it("defaults CATALOG_SOURCE to code and only enables db on an explicit value", () => {
-    expect(getCatalogSource({})).toBe("code")
+  it("defaults the database catalog to authoritative and keeps an explicit opt-out", () => {
+    expect(getCatalogSource({})).toBe("db")
+    expect(getCatalogSource({ CATALOG_AUTHORITY: "db" })).toBe("db")
+    expect(getCatalogSource({ CATALOG_AUTHORITY: "code" })).toBe("code")
+    expect(getCatalogSource({ CATALOG_AUTHORITY: "anything-else" })).toBe("db")
+    expect(getCatalogSource({ CATALOG_SOURCE: "code" })).toBe("code")
     expect(getCatalogSource({ CATALOG_SOURCE: "db" })).toBe("db")
-    expect(getCatalogSource({ CATALOG_SOURCE: "anything-else" })).toBe("code")
-    expect(isCatalogDbEnabled({})).toBe(false)
+    expect(getCatalogSource({ CATALOG_DB_PUBLIC_READS: "off" })).toBe("code")
+    expect(isCatalogDbEnabled({})).toBe(true)
   })
 })

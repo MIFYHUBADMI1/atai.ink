@@ -20,11 +20,12 @@ interface PricingPlanGridProps {
 export function PricingPlanGrid({ plans, isLoggedIn, guidance, allPlans }: PricingPlanGridProps) {
   const [cycle, setCycle] = useState<"monthly" | "annual">("monthly")
 
-  const annualOffered = plans.some(
+  const sellablePlans = plans.filter((plan) => plan.sellable !== false)
+  const annualOffered = sellablePlans.some(
     (p) => !p.custom && p.priceUSD > 0 && p.annualPurchaseState === "available",
   )
-  const paidPlans = plans.filter((p) => !p.custom)
-  const enterprise = plans.find((p) => p.custom)
+  const paidPlans = sellablePlans.filter((p) => !p.custom)
+  const enterprise = sellablePlans.find((p) => p.custom)
 
   return (
     <>

@@ -218,6 +218,25 @@ describe("A7.4 catalog publication activation", () => {
     )
   })
 
+  it("refuses a candidate that still includes a retired pack", async () => {
+    const { store, candidate } = await candidateStore()
+    const product = store.products.get("prod_pack_perm_500k_v2")
+    if (!product) throw new Error("missing pack product")
+    product.status = "retired"
+
+    await expect(
+      activateCatalogPublication({
+        version: candidate.version,
+        body: { expectedChecksum: candidate.checksum },
+        actor: ACTOR,
+        store,
+        now: BASE,
+        env: ENV,
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION", status: 422 })
+    expect(store.catalogVersions.get("CATALOG_CANDIDATE_V1")?.status).toBe("candidate")
+  })
+
   it("refuses a stale checksum without mutating the publication", async () => {
     const { store, candidate } = await candidateStore()
 
@@ -252,20 +271,20 @@ describe("A7.4 catalog publication activation", () => {
     ).rejects.toMatchObject({ code: "CATALOG_CONFLICT" })
   })
 
-  it("refuses a candidate whose price no longer matches checkout", async () => {
+  it("activates a candidate whose price differs from the code catalog", async () => {
     const { store, candidate } = await candidateStore({ priceMinor: 100 })
 
-    await expect(
-      activateCatalogPublication({
-        version: candidate.version,
-        body: { expectedChecksum: candidate.checksum },
-        actor: ACTOR,
-        store,
-        now: BASE,
-        env: ENV,
-      }),
-    ).rejects.toMatchObject({ code: "VALIDATION", status: 422 })
-    expect(store.catalogVersions.get("CATALOG_CANDIDATE_V1")?.status).toBe("candidate")
+    const result = await activateCatalogPublication({
+      version: candidate.version,
+      body: { expectedChecksum: candidate.checksum },
+      actor: ACTOR,
+      store,
+      now: BASE,
+      env: ENV,
+    })
+
+    expect(result.status).toBe("active")
+    expect(store.catalogVersions.get("CATALOG_CANDIDATE_V1")?.status).toBe("active")
   })
 
   it("refuses future-effective versions", async () => {

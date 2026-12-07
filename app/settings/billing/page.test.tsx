@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
 import type { ReactNode } from "react"
-const { FREE_PLAN, PLAN, PACK } = vi.hoisted(() => ({
+const { FREE_PLAN, PLAN, ARCHIVED_PLAN, PACK } = vi.hoisted(() => ({
   FREE_PLAN: {
     id: "explorer",
     name: "SENTINEL_FREE",
@@ -11,6 +11,7 @@ const { FREE_PLAN, PLAN, PACK } = vi.hoisted(() => ({
     interval: "monthly",
     active: true,
     features: [],
+    sellable: true,
   },
   PLAN: {
     id: "starter",
@@ -21,6 +22,18 @@ const { FREE_PLAN, PLAN, PACK } = vi.hoisted(() => ({
     interval: "monthly",
     active: true,
     features: ["Resolved feature"],
+    sellable: true,
+  },
+  ARCHIVED_PLAN: {
+    id: "archived",
+    name: "SENTINEL_ARCHIVED_PLAN",
+    tagline: "Archived plan",
+    priceUSD: 49,
+    mirrorCredits: 50_000,
+    interval: "monthly",
+    active: true,
+    features: ["Old feature"],
+    sellable: false,
   },
   PACK: {
     id: "perm_100k",
@@ -37,7 +50,7 @@ vi.mock("swr", () => ({
       history: [],
       subscription: null,
       usageAlerts: null,
-      plans: [FREE_PLAN, PLAN],
+      plans: [FREE_PLAN, PLAN, ARCHIVED_PLAN],
       packs: [PACK],
       activeCommercialPlanId: "explorer",
       businessCount: 0,
@@ -88,5 +101,6 @@ describe("/settings/billing catalog source", () => {
     expect(html).toContain("SENTINEL_FREE")
     expect(html).toContain("SENTINEL_PLAN")
     expect(html).toContain("SENTINEL_PACK")
+    expect(html).not.toContain("SENTINEL_ARCHIVED_PLAN")
   })
 })
