@@ -30,8 +30,6 @@ type RetirePreview = {
   notes: string[]
 }
 
-type PreviewResponse = { ok: boolean; data: RetirePreview; error?: { message?: string } }
-
 function DiffList({ title, items }: { title: string; items: string[] }) {
   if (items.length === 0) return null
   return (
@@ -62,7 +60,7 @@ export function CatalogRetireDialog({
   onConfirm: (reason: string) => Promise<void>
 }) {
   const [reason, setReason] = useState("")
-  const preview = useSWR<PreviewResponse>(
+  const preview = useSWR<RetirePreview>(
     open && product
       ? `/api/admin/billing/catalog/${encodeURIComponent(product.id)}/retire-preview?at=${product.updatedAt}`
       : null,
@@ -73,7 +71,7 @@ export function CatalogRetireDialog({
     if (!open) setReason("")
   }, [open])
 
-  const data = preview.data?.data
+  const data = preview.data
   const tooShort = reason.trim().length < 5
 
   return (
@@ -94,13 +92,12 @@ export function CatalogRetireDialog({
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" /> Checking what customers see…
           </p>
-        ) : preview.error || (preview.data && !preview.data.ok) ? (
+        ) : preview.error ? (
           <p className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-            {preview.data?.error?.message ??
-              (preview.error instanceof Error
-                ? preview.error.message
-                : "The customer effect could not be previewed.")}
+            {preview.error instanceof Error
+              ? preview.error.message
+              : "The customer effect could not be previewed."}
           </p>
         ) : data ? (
           <div className="space-y-3">
@@ -166,7 +163,7 @@ export function CatalogRetireDialog({
           <Button
             type="button"
             variant="destructive"
-            disabled={busy || tooShort || !data || Boolean(preview.error) || preview.data?.ok === false}
+            disabled={busy || tooShort || !data || Boolean(preview.error)}
             onClick={() => void onConfirm(reason.trim())}
           >
             {busy ? <Loader2 className="size-4 animate-spin" /> : null}
