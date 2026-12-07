@@ -325,6 +325,24 @@ function validatePublication(
  * Exported for admin preview and activation, which must use exactly the same
  * validation and projection as the customer read path.
  */
+/**
+ * A database can hold more than one immutable seeded publication after the
+ * seed version advances. The newest seed is the live one; an older seed is
+ * history, not a second source of truth. The selection is explicit rather
+ * than relying on the store's sort order.
+ */
+export function selectNewestSeededPublication(
+  publications: CommercialCatalogVersionDoc[],
+): CommercialCatalogVersionDoc | null {
+  return (
+    publications
+      .filter((publication) => publication.status === "seeded")
+      .sort(
+        (a, b) => b.publishedAt - a.publishedAt || b.version.localeCompare(a.version),
+      )[0] ?? null
+  )
+}
+
 export function resolvePublicationCatalog(input: {
   publication: CommercialCatalogVersionDoc
   products: CommercialProductDoc[]
@@ -499,7 +517,7 @@ async function resolveDatabaseCatalog(
 
   // Before the first activation the seeded publication is the live set. It is
   // immutable seed output, so serving it cannot leak a draft candidate.
-  const selected = active[0] ?? publications.find((publication) => publication.status === "seeded")
+  const selected = active[0] ?? selectNewestSeededPublication(publications)
   if (!selected) {
     catalogFailure("NO_ACTIVE_PUBLICATION")
   }
