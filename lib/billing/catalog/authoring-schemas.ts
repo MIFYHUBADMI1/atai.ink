@@ -132,6 +132,13 @@ export const retireSchema = z
   })
   .strict()
 
+export const deleteSchema = z
+  .object({
+    expectedUpdatedAt: z.number().int().min(0),
+    reason: z.string().trim().min(5).max(500),
+  })
+  .strict()
+
 export const activatePublicationSchema = z
   .object({ expectedChecksum: z.string().trim().min(1).max(128) })
   .strict()
@@ -141,6 +148,7 @@ export type VersionMutationInput = z.infer<typeof versionMutationSchema>
 export type PublishInput = z.infer<typeof publishSchema>
 export type ArchiveInput = z.infer<typeof archiveSchema>
 export type RetireInput = z.infer<typeof retireSchema>
+export type DeleteInput = z.infer<typeof deleteSchema>
 export type ActivatePublicationInput = z.infer<typeof activatePublicationSchema>
 
 export interface CatalogVersionFields {
@@ -193,6 +201,10 @@ export function parseArchiveInput(input: unknown): ArchiveInput {
 
 export function parseRetireInput(input: unknown): RetireInput {
   return parse(retireSchema, input)
+}
+
+export function parseDeleteInput(input: unknown): DeleteInput {
+  return parse(deleteSchema, input)
 }
 
 export function parseActivatePublicationInput(input: unknown): ActivatePublicationInput {
