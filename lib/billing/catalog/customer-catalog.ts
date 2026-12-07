@@ -6,6 +6,7 @@ import { getCatalogSource, isCatalogDbPublicReadEnabled } from "./source"
 import {
   PublishedCatalogError,
   resolveCommercialCatalog,
+  selectNewestSeededPublication,
   toCreditPack,
   toInfrastructure,
   toSubscriptionPlan,
@@ -169,9 +170,9 @@ export function selectCustomerPublication(
   if (active.length === 1) {
     return validPublication(active[0], now) ? active[0] : null
   }
-  const seeded = publications.filter((publication) => publication.status === "seeded")
-  if (seeded.length !== 1) return null
-  return validPublication(seeded[0], now) ? seeded[0] : null
+  const seeded = selectNewestSeededPublication(publications)
+  if (!seeded) return null
+  return validPublication(seeded, now) ? seeded : null
 }
 
 function sortEntries(entries: CatalogEntry[]): CatalogEntry[] {

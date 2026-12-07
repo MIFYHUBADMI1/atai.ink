@@ -16,6 +16,7 @@ import type {
 import {
   buildCustomerCatalogSnapshot,
   loadCustomerCatalogSnapshot,
+  selectCustomerPublication,
   validPublication,
 } from "./customer-catalog"
 import {
@@ -39,6 +40,24 @@ function activePublication(versionIds: string[], now: number): CommercialCatalog
     publishedAt: now,
     checksum: "",
   }
+  publication.checksum = catalogPublicationChecksum({
+    version: publication.version,
+    productVersionIds: publication.productVersionIds,
+    priceBookVersion: publication.priceBookVersion,
+    entitlementVersion: publication.entitlementVersion,
+  })
+  return publication
+}
+
+function seededPublication(
+  version: string,
+  versionIds: string[],
+  publishedAt: number,
+): CommercialCatalogVersionDoc {
+  const publication = activePublication(versionIds, publishedAt)
+  publication.id = version
+  publication.version = version
+  publication.status = "seeded"
   publication.checksum = catalogPublicationChecksum({
     version: publication.version,
     productVersionIds: publication.productVersionIds,
@@ -108,6 +127,16 @@ function version(
 describe("validPublication", () => {
   it("rejects duplicate publication membership", () => {
     expect(validPublication(activePublication(["v1", "v1"], 1), 2)).toBe(false)
+  })
+})
+
+describe("selectCustomerPublication", () => {
+  it("uses the newest seeded publication when several seed versions exist", () => {
+    const older = seededPublication("CATALOG_V1", ["v1"], 10)
+    const newer = seededPublication("CATALOG_V2", ["v1"], 20)
+
+    expect(selectCustomerPublication([older, newer], 30)?.version).toBe("CATALOG_V2")
+    expect(selectCustomerPublication([newer, older], 30)?.version).toBe("CATALOG_V2")
   })
 })
 
