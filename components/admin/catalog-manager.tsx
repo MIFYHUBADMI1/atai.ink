@@ -11,12 +11,14 @@ import {
   Plus,
   RefreshCw,
   Send,
+  Trash2,
   X,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { CatalogDeleteDialog } from "@/components/admin/catalog-delete-dialog"
 import { CatalogRetireDialog } from "@/components/admin/catalog-retire-dialog"
 import { jsonFetcher } from "@/lib/client/api"
 import type {
@@ -637,6 +639,7 @@ function DetailPanel({
   onPublish,
   onArchive,
   onRetire,
+  onDelete,
   busy,
 }: {
   product: CatalogProductDetail | null
@@ -645,6 +648,7 @@ function DetailPanel({
   onPublish: () => void
   onArchive: () => void
   onRetire: () => void
+  onDelete: () => void
   busy: boolean
 }) {
   if (loading) return <p className="text-sm text-muted-foreground">Loading product detail…</p>
@@ -665,26 +669,31 @@ function DetailPanel({
           </p>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{product.description}</p>
         </div>
-        {mutable ? (
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={onEdit} className="gap-1">
-              {product.draftVersion ? "Edit draft" : "Create draft"}
-            </Button>
-            {product.draftVersion ? (
-              <Button type="button" size="sm" onClick={onPublish} disabled={busy} className="gap-1">
-                <Send className="size-4" /> Publish draft
+        <div className="flex flex-wrap gap-2">
+          {mutable ? (
+            <>
+              <Button type="button" variant="outline" size="sm" onClick={onEdit} className="gap-1">
+                {product.draftVersion ? "Edit draft" : "Create draft"}
               </Button>
-            ) : null}
-            {product.status === "published" ? (
-              <Button type="button" variant="outline" size="sm" onClick={onRetire} disabled={busy} className="gap-1">
-                <Ban className="size-4" /> Retire
+              {product.draftVersion ? (
+                <Button type="button" size="sm" onClick={onPublish} disabled={busy} className="gap-1">
+                  <Send className="size-4" /> Publish draft
+                </Button>
+              ) : null}
+              {product.status === "published" ? (
+                <Button type="button" variant="outline" size="sm" onClick={onRetire} disabled={busy} className="gap-1">
+                  <Ban className="size-4" /> Retire
+                </Button>
+              ) : null}
+              <Button type="button" variant="outline" size="sm" onClick={onArchive} disabled={busy} className="gap-1">
+                <Archive className="size-4" /> Archive
               </Button>
-            ) : null}
-            <Button type="button" variant="outline" size="sm" onClick={onArchive} disabled={busy} className="gap-1">
-              <Archive className="size-4" /> Archive
-            </Button>
-          </div>
-        ) : null}
+            </>
+          ) : null}
+          <Button type="button" variant="destructive" size="sm" onClick={onDelete} disabled={busy} className="gap-1">
+            <Trash2 className="size-4" /> Delete
+          </Button>
+        </div>
       </div>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -754,9 +763,11 @@ export function CatalogManager({ initialProducts }: { initialProducts: CatalogPr
   )
   const [editor, setEditor] = useState<{ product: CatalogProductView | null } | null>(null)
   const [retireTarget, setRetireTarget] = useState<CatalogProductView | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<CatalogProductView | null>(null)
   const [filter, setFilter] = useState<StatusFilter>("all")
   const [flash, setFlash] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
 
   const products = list.data?.products ?? initialProducts
@@ -846,6 +857,26 @@ export function CatalogManager({ initialProducts }: { initialProducts: CatalogPr
       await refresh("Product retired. It is withdrawn from sale; subscribers keep their terms.", product.id)
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "Could not retire the product.")
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function remove(reason: string) {
+    const product = deleteTarget
+    if (!product) return
+    setBusyId(product.id)
+    setDeleteError(null)
+    try {
+      await requestJson(`/api/admin/billing/catalog/${encodeURIComponent(product.id)}/delete`, {
+        method: "POST",
+        body: JSON.stringify({ expectedUpdatedAt: product.updatedAt, reason }),
+      })
+      setDeleteTarget(null)
+      setSelectedId(null)
+      await refresh("Product permanently deleted from the catalog and Dodo.", undefined)
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : "Could not delete the product.")
     } finally {
       setBusyId(null)
     }
@@ -1006,6 +1037,22 @@ export function CatalogManager({ initialProducts }: { initialProducts: CatalogPr
                             <Archive className="size-4" />
                           </Button>
                         ) : null}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setActionError(null)
+                            setDeleteError(null)
+                            setDeleteTarget(product)
+                          }}
+                          disabled={busyId === product.id}
+                          className="text-destructive"
+                          title="Delete permanently"
+                          aria-label={`Delete ${product.name} permanently`}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -1043,6 +1090,13 @@ export function CatalogManager({ initialProducts }: { initialProducts: CatalogPr
               setRetireTarget(selected as CatalogProductView)
             }
           }}
+          onDelete={() => {
+            if (selected) {
+              setActionError(null)
+              setDeleteError(null)
+              setDeleteTarget(selected as CatalogProductView)
+            }
+          }}
           busy={Boolean(selected && busyId === selected.id)}
         />
       </section>
@@ -1056,6 +1110,20 @@ export function CatalogManager({ initialProducts }: { initialProducts: CatalogPr
           if (!open && !busyId) setRetireTarget(null)
         }}
         onConfirm={retire}
+      />
+
+      <CatalogDeleteDialog
+        product={deleteTarget}
+        open={Boolean(deleteTarget)}
+        busy={Boolean(deleteTarget && busyId === deleteTarget.id)}
+        error={deleteTarget ? deleteError : null}
+        onOpenChange={(open) => {
+          if (!open && !busyId) {
+            setDeleteTarget(null)
+            setDeleteError(null)
+          }
+        }}
+        onConfirm={remove}
       />
     </div>
   )

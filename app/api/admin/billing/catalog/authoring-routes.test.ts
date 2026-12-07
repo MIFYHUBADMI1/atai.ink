@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   createCatalogVersion: vi.fn(),
   publishCatalogProduct: vi.fn(),
   archiveCatalogProduct: vi.fn(),
+  deleteCatalogProduct: vi.fn(),
 }))
 
 vi.mock("@/lib/auth/session", () => ({ requireAdmin: mocks.requireAdmin }))
@@ -17,6 +18,10 @@ vi.mock("@/lib/billing/catalog/authoring", () => ({
   createCatalogVersion: mocks.createCatalogVersion,
   publishCatalogProduct: mocks.publishCatalogProduct,
   archiveCatalogProduct: mocks.archiveCatalogProduct,
+  deleteCatalogProduct: mocks.deleteCatalogProduct,
+}))
+vi.mock("@/lib/billing/catalog/deletion", () => ({
+  deleteCatalogProduct: mocks.deleteCatalogProduct,
 }))
 
 import { POST as createProduct } from "./products/route"
@@ -24,6 +29,7 @@ import { PATCH as updateProduct } from "./[productId]/route"
 import { POST as createVersion } from "./[productId]/versions/route"
 import { POST as publishProduct } from "./[productId]/publish/route"
 import { POST as archiveProduct } from "./[productId]/archive/route"
+import { POST as deleteProduct } from "./[productId]/delete/route"
 
 const ADMIN = { id: "admin_1", email: "admin@example.com" }
 
@@ -54,6 +60,7 @@ const routes: Array<{
   { name: "create version", handler: createVersion, body: { expectedUpdatedAt: 1 }, productId: "prod_subscription_studio", status: 201, service: "createCatalogVersion" },
   { name: "publish product", handler: publishProduct, body: { expectedUpdatedAt: 1 }, productId: "prod_subscription_studio", service: "publishCatalogProduct" },
   { name: "archive product", handler: archiveProduct, body: { expectedUpdatedAt: 1 }, productId: "prod_subscription_studio", service: "archiveCatalogProduct" },
+  { name: "delete product", handler: deleteProduct, body: { expectedUpdatedAt: 1, reason: "No longer supported" }, productId: "prod_subscription_studio", service: "deleteCatalogProduct" },
 ]
 
 describe("A7.2 catalog authoring routes", () => {
