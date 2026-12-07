@@ -16,7 +16,11 @@ import type { CatalogProductView } from "@/lib/billing/catalog/types"
 
 export const dynamic = "force-dynamic"
 
-export default async function AdminCommercialCatalogPage() {
+export default async function AdminCommercialCatalogPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ created?: string; select?: string }>
+}) {
   try {
     await requireAdmin()
   } catch {
@@ -48,6 +52,15 @@ export default async function AdminCommercialCatalogPage() {
   }
 
   const checkoutState = source?.checkoutSource ?? "unknown"
+  const params = await searchParams
+  const requestedSelection = params.created ?? params.select ?? null
+  const initialSelectedId =
+    requestedSelection && products.some((product) => product.id === requestedSelection)
+      ? requestedSelection
+      : null
+  const initialFlash = params.created
+    ? "Product created with an initial draft. Publish it, then activate the new publication when you are ready."
+    : null
 
   return (
     <div className="mx-auto w-full max-w-6xl px-6 py-8">
@@ -116,7 +129,11 @@ export default async function AdminCommercialCatalogPage() {
         ) : null}
       </div>
 
-      <CatalogManager initialProducts={products} />
+      <CatalogManager
+        initialProducts={products}
+        initialSelectedId={initialSelectedId}
+        initialFlash={initialFlash}
+      />
       <CatalogPublications />
     </div>
   )
