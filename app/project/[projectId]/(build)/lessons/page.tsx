@@ -8,6 +8,7 @@ import { RecommendationLink } from "@/components/lessons/recommendation-link"
 import { getCurrentUser } from "@/lib/auth/session"
 import { isLessonsEnabledForUser, isPersonalLessonsEnabledForUser } from "@/lib/marketing/feature-flags"
 import { lessonsForStage, libraryLessonMap } from "@/lib/lessons/store"
+import { lessonLibraryAccessForUser } from "@/lib/lessons/access"
 import { buildLessonsPosition } from "@/lib/lessons/position"
 import { lessonContextFingerprint } from "@/lib/lessons/context"
 import {
@@ -49,10 +50,12 @@ export default async function ProjectLessonsPage({ params }: { params: Promise<{
 
   const position = buildLessonsPosition(project)
   const aiEnabled = isPersonalLessonsEnabledForUser(user.id, user.featurePreferences)
+  const access = await lessonLibraryAccessForUser(user.id)
+  const scope = { includeCurated: access.includeCurated }
   const [stageLibrary, paths, lessonsById, activity] = await Promise.all([
-    lessonsForStage(position.stage),
-    listPublishedLearningPaths(),
-    libraryLessonMap(),
+    lessonsForStage(position.stage, scope),
+    access.full ? listPublishedLearningPaths() : Promise.resolve([]),
+    libraryLessonMap(scope),
     loadRecentLessonActivity(user.id),
   ])
   const lessons = aiEnabled ? await listActiveGeneratedLessons(project.id) : []
@@ -90,6 +93,24 @@ export default async function ProjectLessonsPage({ params }: { params: Promise<{
             What to learn now, for {project.name}
           </h1>
         </header>
+
+        {!access.full ? (
+          <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-primary/25 bg-primary/5 px-5 py-4">
+            <div className="min-w-0">
+              <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-primary">Core library</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                This plan includes the core curriculum. Full-library plans add operator-published lessons and learning
+                paths.
+              </p>
+            </div>
+            <Link
+              href="/pricing"
+              className="inline-flex h-9 shrink-0 items-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              See plans
+            </Link>
+          </section>
+        ) : null}
 
         <PositionStrip position={position} />
 

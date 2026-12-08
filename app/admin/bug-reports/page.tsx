@@ -28,6 +28,7 @@ interface ListItem {
   id: string; reference: string; userId: string; userName?: string; userEmail?: string
   category: FeedbackCategory; categoryLabel: string; description: string
   status: FeedbackStatus; severity: FeedbackSeverity; fingerprint?: string
+  supportTier?: string; supportLabel?: string; supportQueue?: string; supportPriority?: number
   route?: string; section?: string; projectId?: string; incidentId?: string
   hasReward: boolean; rewardAmount?: number; attachmentCount: number
   createdAt: number; updatedAt: number
@@ -190,6 +191,7 @@ export default function AdminBugReportsPage() {
                 <th className="px-4 py-2.5 font-medium">User</th>
                 <th className="px-4 py-2.5 font-medium">Category</th>
                 <th className="px-4 py-2.5 font-medium">Severity</th>
+                <th className="px-4 py-2.5 font-medium">Support</th>
                 <th className="px-4 py-2.5 font-medium">Status</th>
                 <th className="px-4 py-2.5 font-medium">Route</th>
                 <th className="px-4 py-2.5 font-medium">Submitted</th>
@@ -197,9 +199,9 @@ export default function AdminBugReportsPage() {
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td colSpan={7} className="px-4 py-12 text-center"><Loader2 className="mx-auto size-5 animate-spin text-primary" /></td></tr>
+                <tr><td colSpan={8} className="px-4 py-12 text-center"><Loader2 className="mx-auto size-5 animate-spin text-primary" /></td></tr>
               ) : (list?.items ?? []).length === 0 ? (
-                <tr><td colSpan={7} className="px-4 py-12 text-center text-sm text-muted-foreground">No reports match these filters.</td></tr>
+                <tr><td colSpan={8} className="px-4 py-12 text-center text-sm text-muted-foreground">No reports match these filters.</td></tr>
               ) : (
                 (list?.items ?? []).map((r) => (
                   <tr key={r.id} className="border-t border-border hover:bg-accent/40">
@@ -212,6 +214,15 @@ export default function AdminBugReportsPage() {
                     <td className="px-4 py-3 text-xs">{r.userName ?? r.userId}<span className="block text-muted-foreground">{r.userEmail}</span></td>
                     <td className="px-4 py-3 text-xs">{r.categoryLabel}</td>
                     <td className="px-4 py-3"><Badge variant="outline" className={cn("font-mono text-[10px]", SEV_STYLE[r.severity])}>{r.severity}</Badge></td>
+                    <td className="px-4 py-3">
+                      {r.supportLabel ? (
+                        <Badge variant="outline" className="text-[10px]" title={r.supportQueue ? `${r.supportQueue} queue` : undefined}>
+                          {r.supportLabel.replace(/ support$/i, "")}
+                        </Badge>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
+                    </td>
                     <td className="px-4 py-3"><Badge variant="outline" className={cn("text-[10px]", STATUS_STYLE[r.status])}>{STATUS_LABELS[r.status]}</Badge></td>
                     <td className="px-4 py-3 font-mono text-[11px] text-muted-foreground">{r.route ?? "—"}</td>
                     <td className="px-4 py-3 text-xs text-muted-foreground">{new Date(r.createdAt).toLocaleDateString()}</td>

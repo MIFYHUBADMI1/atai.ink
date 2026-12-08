@@ -7,6 +7,7 @@ import { LessonsLibrary, type LessonStageSection } from "@/components/lessons/le
 import { getCurrentUser } from "@/lib/auth/session"
 import { isLessonsEnabledForUser, isLessonsGloballyEnabled } from "@/lib/marketing/feature-flags"
 import { lessonsForStage, libraryLessonMap } from "@/lib/lessons/store"
+import { lessonLibraryAccessForUser } from "@/lib/lessons/access"
 import { listVisibleLessonCategories } from "@/lib/lessons/taxonomy-store"
 import { listPublishedLearningPaths } from "@/lib/lessons/paths-store"
 import { computePathProgress, resolvePathLessons, type LearningPathCard } from "@/lib/lessons/paths"
@@ -70,13 +71,15 @@ export default async function LessonsPage() {
     )
   }
 
+  const access = await lessonLibraryAccessForUser(user?.id)
+  const scope = { includeCurated: access.includeCurated }
   const [sections, categories, paths, lessonsById, activity] = await Promise.all([
     Promise.all(
-      LESSON_STAGES.map(async (stage) => ({ stage, lessons: await lessonsForStage(stage) })),
+      LESSON_STAGES.map(async (stage) => ({ stage, lessons: await lessonsForStage(stage, scope) })),
     ) as Promise<LessonStageSection[]>,
     listVisibleLessonCategories(),
-    listPublishedLearningPaths(),
-    libraryLessonMap(),
+    access.full ? listPublishedLearningPaths() : Promise.resolve([]),
+    libraryLessonMap(scope),
     loadRecentLessonActivity(user?.id ?? ""),
   ])
 
@@ -124,13 +127,31 @@ export default async function LessonsPage() {
             Learn the next useful thing — right when your business needs it.
           </h1>
           <p className="mt-4 text-base leading-7 text-muted-foreground">
-            A free library for founders: the core lessons every business needs, lessons published by Atai, and ordered
+            The core lessons every business needs are free. Full-library plans add operator-published lessons and ordered
             learning paths you can follow from idea to growth. Save lessons, mark progress, and search by the problem you
             are trying to solve. Each project also gets personal AI lessons written for where that business actually
             stands — open a project and choose{" "}
             <span className="font-medium text-foreground">Business lessons</span>.
           </p>
         </header>
+
+        {!access.full ? (
+          <section className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-primary/25 bg-primary/5 px-5 py-4">
+            <div className="min-w-0">
+              <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-primary">Core library</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Your plan includes the core curriculum. Operator-published lessons and learning paths are part of the
+                full library.
+              </p>
+            </div>
+            <Link
+              href="/pricing"
+              className="inline-flex h-9 shrink-0 items-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              See plans
+            </Link>
+          </section>
+        ) : null}
 
         <div className="mt-10">
           <LessonsLibrary

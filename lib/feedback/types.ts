@@ -8,6 +8,8 @@
  * references (never embedded user/project docs).
  */
 
+import type { SupportTier } from "@/lib/billing/entitlements/types"
+
 export const FEEDBACK_CATEGORIES = [
   { id: "broken", label: "Something is broken" },
   { id: "error", label: "Unexpected error" },
@@ -151,6 +153,10 @@ export interface FeedbackReportDoc {
   /** Heuristic suggestion only — never authoritative. */
   suggestedSeverity?: FeedbackSeverity
   status: FeedbackStatus
+  /** Support level the reporter's plan carried when this report was filed. */
+  supportTier?: SupportTier
+  supportQueue?: string
+  supportPriority?: number
   assigneeId?: string
   reward?: {
     amount: number
@@ -253,6 +259,8 @@ export interface PublicFeedbackReport {
   status: FeedbackStatus
   statusLabel: string
   severity: FeedbackSeverity
+  supportTier?: SupportTier
+  supportLabel?: string
   incidentId?: string
   attachments: { id: string; kind: FeedbackAttachmentKind; name: string; mimeType: string; size: number; durationSeconds?: number }[]
   createdAt: number
@@ -272,6 +280,8 @@ export interface AdminFeedbackReport extends PublicFeedbackReport {
   transcription: FeedbackTranscription
   diagnostics: FeedbackDiagnostics
   fingerprint?: string
+  supportQueue?: string
+  supportPriority?: number
   similarReportIds: string[]
   similarReports?: { id: string; reference: string; status: FeedbackStatus; createdAt: number }[]
   assigneeId?: string

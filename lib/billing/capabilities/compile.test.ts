@@ -248,13 +248,13 @@ describe("validateCapabilitySelections", () => {
     ).toContain("always included")
   })
 
-  it("warns for not-launched and copy-only capabilities", () => {
+  it("warns only for capabilities that are not launched", () => {
     const result = validateCapabilitySelections([
       { key: "ai.agents", value: true },
       { key: "support.tier", value: "premium" },
+      { key: "learning.lessons", value: "full" },
     ])
     expect(result.errors).toHaveLength(0)
-    expect(result.warnings.map((warning) => warning.key)).toContain("ai.agents")
-    expect(result.warnings.map((warning) => warning.key)).toContain("support.tier")
+    expect(result.warnings.map((warning) => warning.key)).toEqual(["ai.agents"])
   })
 })

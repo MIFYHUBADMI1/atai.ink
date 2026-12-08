@@ -128,6 +128,11 @@ export default function AdminBugReportDetailPage({ params }: { params: Promise<{
               <h1 className="font-mono text-xl font-semibold">{r.reference}</h1>
               <Badge variant="outline" className={cn("text-[10px]", STATUS_TONE[r.status])}>{STATUS_LABEL[r.status]}</Badge>
               <Badge variant="outline" className="font-mono text-[10px]">{r.severity} · {SEVERITY_LABEL[r.severity].split("—")[1]?.trim()}</Badge>
+              {r.supportLabel ? (
+                <Badge variant="outline" className="text-[10px]" title={r.supportQueue ? `${r.supportQueue} queue` : undefined}>
+                  {r.supportLabel}
+                </Badge>
+              ) : null}
               {r.incidentId ? <Badge variant="outline" className="text-[10px]">incident: {r.incidentId}</Badge> : null}
             </div>
             <p className="mt-1 text-sm text-muted-foreground">

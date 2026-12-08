@@ -42,7 +42,7 @@ describe("CapabilityEditor", () => {
 
   it("warns about capabilities with no server enforcement", () => {
     const value = emptyCapabilitySelections().map((selection) =>
-      selection.key === "support.tier" ? { ...selection, value: "premium" } : selection,
+      selection.key === "hosting.compute_priority" ? { ...selection, value: true } : selection,
     )
     const html = renderToStaticMarkup(
       <CapabilityEditor planId="prod_subscription_growth" value={value} onChange={() => undefined} />,

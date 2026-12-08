@@ -108,6 +108,7 @@ export default function ContributionsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-xs text-muted-foreground">{r.reference}</span>
                       <Badge variant="outline" className={cn("text-[10px]", TONE[r.status])}>{STATUS_LABEL[r.status]}</Badge>
+                      {r.supportLabel ? <Badge variant="outline" className="text-[10px]">{r.supportLabel}</Badge> : null}
                       {r.reward ? <Badge variant="outline" className="gap-1 text-[10px] text-green-500"><Coins className="size-2.5" />+{r.reward.amount.toLocaleString()}</Badge> : null}
                     </div>
                     <p className="mt-1 truncate text-sm">{r.description}</p>

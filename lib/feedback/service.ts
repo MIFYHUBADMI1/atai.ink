@@ -15,6 +15,8 @@ import {
 } from "@/lib/db/collections"
 import { grantCredits } from "@/lib/billing/credit-service"
 import type { CreditLedgerEntry } from "@/lib/billing/billing-types"
+import { supportPlanForUser } from "@/lib/support/plan"
+import { supportPlanFor } from "@/lib/support/tier"
 import {
   canTransitionStatus,
   categoryLabel,
@@ -204,6 +206,7 @@ export async function submitReport(userId: string, input: SubmitReportInput) {
     description,
     hasSecuritySignal: input.category === "security",
   })
+  const support = await supportPlanForUser(userId)
 
   const doc: FeedbackReportDoc = {
     id: `fb_${cryptoId().replace(/-/g, "").slice(0, 16)}`,
@@ -223,6 +226,9 @@ export async function submitReport(userId: string, input: SubmitReportInput) {
     severity,
     suggestedSeverity: severity,
     status: "new",
+    supportTier: support.tier,
+    supportQueue: support.queue,
+    supportPriority: support.priority,
     createdAt: now,
     updatedAt: now,
   }
@@ -240,7 +246,13 @@ export async function submitReport(userId: string, input: SubmitReportInput) {
   }
 
   await audit(doc.id, userId, "report.submit", `${doc.reference} — ${categoryLabel(input.category)}`)
-  return { id: doc.id, reference: doc.reference, status: doc.status, createdAt: doc.createdAt }
+  return {
+    id: doc.id,
+    reference: doc.reference,
+    status: doc.status,
+    createdAt: doc.createdAt,
+    support: { tier: support.tier, label: support.label, queue: support.queue },
+  }
 }
 
 /** Rebuild the diagnostics payload field-by-field so nothing unexpected
@@ -355,6 +367,9 @@ function toPublic(doc: FeedbackReportDoc, responses: { id: string; body: string;
     status: doc.status,
     statusLabel: STATUS_LABEL[doc.status] ?? doc.status,
     severity: doc.severity,
+    ...(doc.supportTier
+      ? { supportTier: doc.supportTier, supportLabel: supportPlanFor(doc.supportTier).label }
+      : {}),
     ...(doc.incidentId ? { incidentId: doc.incidentId } : {}),
     attachments: doc.attachments.map((a) => ({
       id: a.id, kind: a.kind, name: a.name, mimeType: a.mimeType, size: a.size,
@@ -506,6 +521,10 @@ function toAdminListItem(doc: FeedbackReportDoc, names: Map<string, { name: stri
     description: doc.description.slice(0, 240),
     status: doc.status,
     severity: doc.severity,
+    supportTier: doc.supportTier,
+    supportLabel: doc.supportTier ? supportPlanFor(doc.supportTier).label : undefined,
+    supportQueue: doc.supportQueue,
+    supportPriority: doc.supportPriority,
     fingerprint: doc.fingerprint,
     route: doc.diagnostics?.page?.route,
     section: doc.diagnostics?.page?.section,
@@ -603,6 +622,8 @@ export async function adminGetReport(id: string): Promise<AdminFeedbackReport> {
     transcription: report.transcription,
     diagnostics: report.diagnostics,
     ...(report.fingerprint ? { fingerprint: report.fingerprint } : {}),
+    ...(report.supportQueue ? { supportQueue: report.supportQueue } : {}),
+    ...(report.supportPriority !== undefined ? { supportPriority: report.supportPriority } : {}),
     similarReportIds: report.similarReportIds,
     similarReports: similarDocs.map((s) => ({ id: String(s.id), reference: String(s.reference), status: s.status as FeedbackStatus, createdAt: s.createdAt as number })),
     ...(report.assigneeId ? { assigneeId: report.assigneeId } : {}),

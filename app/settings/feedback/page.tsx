@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import useSWR from "swr"
-import { Bug, Camera, MonitorSmartphone, ShieldCheck } from "lucide-react"
+import { Bug, Camera, LifeBuoy, MonitorSmartphone, ShieldCheck } from "lucide-react"
 import { SettingsShell } from "@/components/settings/settings-shell"
 import { Card, CardContent } from "@/components/ui/card"
 import { jsonFetcher, patchJson } from "@/lib/client/api"
@@ -54,6 +54,9 @@ export default function FeedbackPrivacyPage() {
     "/api/settings/feedback-privacy",
     jsonFetcher,
   )
+  const { data: support } = useSWR<{
+    plan: { label: string; queue: string; description: string }
+  }>("/api/support/plan", jsonFetcher)
 
   useEffect(() => {
     const local = loadPrivacyPrefs()
@@ -90,6 +93,30 @@ export default function FeedbackPrivacyPage() {
             Control the floating feedback assistant and exactly what diagnostic information your reports include.
           </p>
         </header>
+
+        <Card>
+          <CardContent className="flex flex-wrap items-start gap-4 py-5">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+              <LifeBuoy className="size-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">Your support level</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {support?.plan.label ?? "Checking your plan…"}
+                {support?.plan ? ` · ${support.plan.queue} queue` : ""}
+              </p>
+              {support?.plan ? (
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{support.plan.description}</p>
+              ) : null}
+            </div>
+            <a
+              href="/contributions"
+              className="inline-flex h-8 items-center rounded-lg border border-border px-3 text-xs font-medium hover:bg-accent"
+            >
+              My reports
+            </a>
+          </CardContent>
+        </Card>
 
         <Card>
           <CardContent className="divide-y divide-border py-2">

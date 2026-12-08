@@ -134,6 +134,7 @@ export function FeedbackReportModal({
   const [uploading, setUploading] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [submittedRef, setSubmittedRef] = useState<string | null>(null)
+  const [submittedSupport, setSubmittedSupport] = useState<{ label: string; queue: string } | null>(null)
   const [translating, setTranslating] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [restoredDraft, setRestoredDraft] = useState(false)
@@ -167,6 +168,7 @@ export function FeedbackReportModal({
       setAttachments([])
     }
     setSubmittedRef(null)
+    setSubmittedSupport(null)
     setExpanded(false)
     submitLock.current = false
   }, [open])
@@ -275,7 +277,11 @@ export function FeedbackReportModal({
         ...(description.trim() ? { englishText: description.trim().slice(0, 8000) } : {}),
         ...(detectedLanguage ? { language: detectedLanguage } : {}),
       }
-      const result = await postJson<{ id: string; reference: string }>("/api/feedback/reports", {
+      const result = await postJson<{
+        id: string
+        reference: string
+        support?: { label: string; queue: string }
+      }>("/api/feedback/reports", {
         category,
         description: description.trim(),
         ...(originalText && originalText !== description.trim() ? { originalDescription: originalText.trim() } : {}),
@@ -286,6 +292,7 @@ export function FeedbackReportModal({
         ...(primaryFingerprint(fresh, category ?? "other") ? { fingerprint: primaryFingerprint(fresh, category ?? "other") } : {}),
       })
       setSubmittedRef(result.reference)
+      setSubmittedSupport(result.support ?? null)
       clearDraft()
       onSubmitted?.(result.reference)
     } catch (e) {
@@ -358,6 +365,12 @@ export function FeedbackReportModal({
                 <a href="/contributions" className="text-primary underline underline-offset-2">My Contributions</a>.
               </DialogDescription>
             </DialogHeader>
+            {submittedSupport ? (
+              <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                Routed to the <span className="font-medium text-foreground">{submittedSupport.queue}</span> queue under{" "}
+                {submittedSupport.label}.
+              </p>
+            ) : null}
             <Button onClick={() => onOpenChange(false)}>Done</Button>
           </div>
         ) : (

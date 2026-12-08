@@ -11,6 +11,7 @@ import {
 } from "@/lib/lessons/activity"
 import { applyLessonActivity, loadLessonActivity } from "@/lib/lessons/activity-store"
 import { isPublishedLessonRef } from "@/lib/lessons/store"
+import { lessonLibraryAccessForUser } from "@/lib/lessons/access"
 
 const BodySchema = z.object({
   lessonRef: z.string().trim().max(120),
@@ -29,7 +30,8 @@ export async function GET(req: NextRequest) {
     if (!isLibraryLessonRef(lessonRef)) {
       return fail("VALIDATION", "Invalid lesson reference.", 422)
     }
-    if (!(await isPublishedLessonRef(lessonRef))) {
+    const access = await lessonLibraryAccessForUser(user.id)
+    if (!(await isPublishedLessonRef(lessonRef, { includeCurated: access.includeCurated }))) {
       return fail("NOT_FOUND", "That lesson is not available.", 404)
     }
     const activity = await loadLessonActivity(user.id, [lessonRef])
@@ -61,7 +63,8 @@ export async function POST(req: NextRequest) {
     if (!isLessonActivityAction(action) || !isLibraryLessonRef(lessonRef)) {
       return fail("VALIDATION", "Invalid lesson activity update.", 422)
     }
-    if (!(await isPublishedLessonRef(lessonRef))) {
+    const access = await lessonLibraryAccessForUser(user.id)
+    if (!(await isPublishedLessonRef(lessonRef, { includeCurated: access.includeCurated }))) {
       return fail("NOT_FOUND", "That lesson is not available.", 404)
     }
 

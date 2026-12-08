@@ -10,6 +10,7 @@ import { TrackedVideoEmbed } from "@/components/lessons/tracked-video-embed"
 import { getCurrentUser } from "@/lib/auth/session"
 import { isLessonsEnabledForUser, isLessonsGloballyEnabled } from "@/lib/marketing/feature-flags"
 import { allLibraryLessons, getPublishedLessonBySlug } from "@/lib/lessons/store"
+import { lessonLibraryAccessForUser } from "@/lib/lessons/access"
 import { listPublishedLearningPaths } from "@/lib/lessons/paths-store"
 import { loadLessonActivity } from "@/lib/lessons/activity-store"
 import { LESSON_STAGE_META } from "@/lib/lessons/types"
@@ -65,13 +66,33 @@ export default async function LessonReaderPage({ params }: { params: Promise<{ s
   const lesson = await getPublishedLessonBySlug(slug)
   if (!lesson) notFound()
 
+  const access = await lessonLibraryAccessForUser(user?.id)
+  if (!access.full) {
+    return (
+      <ComingSoonPage
+        kicker="Business & growth"
+        title="This lesson is part of the full library."
+        description="Your plan includes the core curriculum. Operator-published lessons are part of the full library."
+        action={
+          <Link
+            href="/pricing"
+            className="inline-flex w-fit items-center rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+          >
+            See plans
+          </Link>
+        }
+      />
+    )
+  }
+
+  const scope = { includeCurated: access.includeCurated }
   const embedUrl = youTubeEmbedUrl(lesson.youtubeUrl)
   const thumbnail = youTubeThumbnailUrl(lesson.youtubeUrl)
   const stage = LESSON_STAGE_META[lesson.stage]
 
   const [activity, allLessons, paths] = await Promise.all([
     loadLessonActivity(user?.id ?? "", [lesson.id]),
-    allLibraryLessons(),
+    allLibraryLessons(scope),
     listPublishedLearningPaths(),
   ])
   const activityState = activity[lesson.id]

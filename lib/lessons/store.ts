@@ -22,6 +22,15 @@ type Failure = {
   until: number
 }
 
+export interface LessonLibraryScope {
+  /** `false` limits the result to the in-code core curriculum. */
+  includeCurated?: boolean
+}
+
+function includesCurated(scope?: LessonLibraryScope): boolean {
+  return scope?.includeCurated !== false
+}
+
 const globalForLessons = globalThis as unknown as {
   __ataiLessonCache?: Cache
   __ataiLessonFailure?: Failure
@@ -58,11 +67,13 @@ function toCuratedView(doc: LessonDoc): CuratedLessonView {
 
 /** Published admin lessons merged over the in-code core curriculum for a
  * stage. Featured lessons first, then admin lessons, then core. */
-export async function lessonsForStage(stage: LessonStage): Promise<LibraryLessonView[]> {
-  const docs = await readPublishedDocs()
-  const curated = docs
-    .filter((doc) => doc.stage === stage)
-    .map(toCuratedView)
+export async function lessonsForStage(
+  stage: LessonStage,
+  scope?: LessonLibraryScope,
+): Promise<LibraryLessonView[]> {
+  const curated = includesCurated(scope)
+    ? (await readPublishedDocs()).filter((doc) => doc.stage === stage).map(toCuratedView)
+    : []
   const merged: LibraryLessonView[] = [...curated, ...coreLessonsForStage(stage)]
   const featuredOf = (lesson: LibraryLessonView) => (lesson.source === "admin" ? lesson.featured : false)
   return merged.sort((a, b) => {
@@ -74,7 +85,11 @@ export async function lessonsForStage(stage: LessonStage): Promise<LibraryLesson
   })
 }
 
-export async function getPublishedLessonBySlug(slug: string): Promise<LessonDoc | null> {
+export async function getPublishedLessonBySlug(
+  slug: string,
+  scope?: LessonLibraryScope,
+): Promise<LessonDoc | null> {
+  if (!includesCurated(scope)) return null
   const docs = await readPublishedDocs()
   return docs.find((doc) => doc.slug === slug) ?? null
 }
@@ -116,21 +131,26 @@ export function invalidateLessonCache() {
 }
 
 /** Every published library lesson (core curriculum + operator lessons). */
-export async function allLibraryLessons(): Promise<LibraryLessonView[]> {
-  const docs = await readPublishedDocs()
-  return [...docs.map(toCuratedView), ...allCoreLessons()]
+export async function allLibraryLessons(scope?: LessonLibraryScope): Promise<LibraryLessonView[]> {
+  const curated = includesCurated(scope) ? (await readPublishedDocs()).map(toCuratedView) : []
+  return [...curated, ...allCoreLessons()]
 }
 
 /** Published lessons indexed by their stable library id — the resolver used
  * by learning paths and per-user activity. */
-export async function libraryLessonMap(): Promise<Map<string, LibraryLessonView>> {
-  const lessons = await allLibraryLessons()
+export async function libraryLessonMap(
+  scope?: LessonLibraryScope,
+): Promise<Map<string, LibraryLessonView>> {
+  const lessons = await allLibraryLessons(scope)
   return new Map(lessons.map((lesson) => [lesson.id, lesson]))
 }
 
 /** True only for a lesson a founder can actually open right now. */
-export async function isPublishedLessonRef(ref: string): Promise<boolean> {
-  return (await libraryLessonMap()).has(ref)
+export async function isPublishedLessonRef(
+  ref: string,
+  scope?: LessonLibraryScope,
+): Promise<boolean> {
+  return (await libraryLessonMap(scope)).has(ref)
 }
 
 // ─── Admin operations ────────────────────────────────────────────────────────

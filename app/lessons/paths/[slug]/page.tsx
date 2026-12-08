@@ -9,6 +9,7 @@ import { PathProgressTracker } from "@/components/lessons/path-progress-tracker"
 import { getCurrentUser } from "@/lib/auth/session"
 import { isLessonsEnabledForUser, isLessonsGloballyEnabled } from "@/lib/marketing/feature-flags"
 import { libraryLessonMap } from "@/lib/lessons/store"
+import { lessonLibraryAccessForUser } from "@/lib/lessons/access"
 import { getPublishedLearningPath } from "@/lib/lessons/paths-store"
 import { computePathProgress, resolvePathLessons } from "@/lib/lessons/paths"
 import { loadLessonActivity } from "@/lib/lessons/activity-store"
@@ -62,10 +63,29 @@ export default async function LearningPathPage({ params }: { params: Promise<{ s
     )
   }
 
+  const access = await lessonLibraryAccessForUser(user?.id)
+  if (!access.full) {
+    return (
+      <ComingSoonPage
+        kicker="Business & growth"
+        title="This learning path is part of the full library."
+        description="Your plan includes the core curriculum. Ordered learning paths are part of the full library."
+        action={
+          <Link
+            href="/pricing"
+            className="inline-flex w-fit items-center rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+          >
+            See plans
+          </Link>
+        }
+      />
+    )
+  }
+
   const path = await getPublishedLearningPath(slug)
   if (!path) notFound()
 
-  const lessonsById = await libraryLessonMap()
+  const lessonsById = await libraryLessonMap({ includeCurated: access.includeCurated })
   const lessons = resolvePathLessons(path, lessonsById)
   const activity = await loadLessonActivity(
     user?.id ?? "",

@@ -105,7 +105,6 @@ export const CAPABILITY_DEFINITIONS: readonly CapabilityDefinition[] = [
     kind: "limit",
     enforcement: { type: "limit", field: "productionApps" },
     availability: "gated",
-    copyOnly: true,
     ui: { min: 0, max: 1000, unit: "apps", unlimited: true },
   },
   {
@@ -420,7 +419,6 @@ export const CAPABILITY_DEFINITIONS: readonly CapabilityDefinition[] = [
     kind: "tier",
     enforcement: { type: "tier", field: "lessons" },
     availability: "launched",
-    copyOnly: true,
     ui: { options: ["selected", "full"] },
   },
   {
@@ -500,7 +498,6 @@ export const CAPABILITY_DEFINITIONS: readonly CapabilityDefinition[] = [
     kind: "tier",
     enforcement: { type: "tier", field: "support" },
     availability: "gated",
-    copyOnly: true,
     ui: { options: ["community", "standard", "direct", "priority", "premium"] },
   },
 
