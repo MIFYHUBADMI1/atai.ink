@@ -53,7 +53,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       return fail("AGENT_RUNNING", "This project is already being built.", 409)
     }
 
-    const planDenied = await authorizeProductionWork(userId, "buildProduction")
+    const planDenied = await authorizeProductionWork(userId, "buildProduction", {
+      hasExistingProductionApp: Boolean(project.totalumProjectId),
+    })
     if (planDenied) {
       return fail(
         planDenied.code ?? "PLAN_LIMIT",

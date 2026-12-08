@@ -17,6 +17,8 @@
  * retires or renames a model, change the id here — no other file needs to know.
  */
 
+import type { AICofounderTier } from "@/lib/billing/entitlements/types"
+
 export interface CofounderModelTier {
   /** Stable id persisted on the user doc and in the tiers collection. */
   id: string
@@ -115,6 +117,31 @@ export const COFOUNDER_MODEL_TIERS: readonly CofounderModelTier[] = [
 ] as const
 
 export type CofounderModelTierId = (typeof COFOUNDER_MODEL_TIERS)[number]["id"]
+
+/**
+ * Plan tier → the most expensive engine it may use. The plan's
+ * `ai.cofounderTier` capability is enforced here, so an admin selecting
+ * "limited" cannot be bypassed by a stored premium pick.
+ */
+export const COFOUNDER_TIER_MAX_CREDITS: Record<AICofounderTier, number> = {
+  limited: 0,
+  core: 3,
+  advanced: 8,
+  premium: Number.POSITIVE_INFINITY,
+}
+
+export function filterCofounderTiersForPlan(
+  tiers: readonly CofounderModelTier[],
+  planTier: AICofounderTier,
+): CofounderModelTier[] {
+  const max = COFOUNDER_TIER_MAX_CREDITS[planTier] ?? 0
+  const allowed = tiers.filter((tier) => tier.creditsPerMessage <= max)
+  if (allowed.length > 0) return allowed
+  // A broken catalog must not silently promote a limited plan to a premium
+  // engine. Fall back to the built-in catalog within the same ceiling.
+  const builtIn = COFOUNDER_MODEL_TIERS.filter((tier) => tier.creditsPerMessage <= max)
+  return builtIn.length > 0 ? [...builtIn] : COFOUNDER_MODEL_TIERS.filter((tier) => tier.creditsPerMessage === 0)
+}
 
 /** Tier used when the founder has never picked one (and for any stored value
  * that no longer resolves — catalog entries can be retired safely). */

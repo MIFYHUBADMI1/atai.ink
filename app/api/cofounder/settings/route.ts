@@ -5,8 +5,11 @@ import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { fail, handleRouteError, ok } from "@/lib/api/respond"
 import { COFOUNDER_ARCHETYPES } from "@/lib/cofounder/persona"
 import { listToolCatalog } from "@/lib/cofounder/tool-registry"
-import { listCofounderTiers } from "@/lib/cofounder/model-catalog"
-import { readCofounderModelTier, resolveCofounderModel } from "@/lib/cofounder/model"
+import {
+  listCofounderTiersForUser,
+  readCofounderModelTier,
+  resolveCofounderModel,
+} from "@/lib/cofounder/model"
 import {
   COFOUNDER_HISTORY_DEPTHS,
   MAX_COFOUNDER_INSTRUCTIONS_LENGTH,
@@ -68,7 +71,7 @@ export async function GET() {
 
     const [settings, tiers, stored, resolved] = await Promise.all([
       readCofounderSettings(user.id),
-      listCofounderTiers(),
+      listCofounderTiersForUser(user.id),
       readCofounderModelTier(user.id),
       resolveCofounderModel(user.id),
     ])

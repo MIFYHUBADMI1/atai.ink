@@ -42,7 +42,9 @@ export async function POST(
       return fail("VALIDATION", "This project has no application plan yet.", 409)
     }
 
-    const planDenied = await authorizeProductionWork(user.id, "buildProduction")
+    const planDenied = await authorizeProductionWork(user.id, "buildProduction", {
+      hasExistingProductionApp: Boolean(project.totalumProjectId),
+    })
     if (planDenied) {
       return fail(
         planDenied.code ?? "PLAN_LIMIT",

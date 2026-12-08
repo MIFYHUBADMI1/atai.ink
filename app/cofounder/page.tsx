@@ -9,8 +9,11 @@ import { listBusinessesForUser } from "@/lib/business/service"
 import { userActor } from "@/lib/business/permissions"
 import { getLatestCofounderConversation } from "@/lib/cofounder/conversation"
 import { resolveCofounderScope } from "@/lib/connected-business/cofounder-scope"
-import { listCofounderTiers } from "@/lib/cofounder/model-catalog"
-import { readCofounderModelTier, resolveCofounderModel } from "@/lib/cofounder/model"
+import {
+  listCofounderTiersForUser,
+  readCofounderModelTier,
+  resolveCofounderModel,
+} from "@/lib/cofounder/model"
 import { COFOUNDER_ARCHETYPES } from "@/lib/cofounder/persona"
 import {
   COFOUNDER_HISTORY_DEPTHS,
@@ -49,7 +52,7 @@ export default async function CofounderPage({
 
   const [settings, tiers, storedTier, resolved, projects, latest, access] = await Promise.all([
     readCofounderSettings(user.id),
-    listCofounderTiers(),
+    listCofounderTiersForUser(user.id),
     readCofounderModelTier(user.id),
     resolveCofounderModel(user.id),
     store.listProjects(user.id),

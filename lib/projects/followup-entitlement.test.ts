@@ -46,7 +46,9 @@ describe("sendProjectFollowup — production entitlement", () => {
     const result = await sendProjectFollowup("u1", "p1", "Change the hero copy")
 
     expect(result).toMatchObject({ ok: false, status: 402, code: "EXPLORER_PLANNING_ONLY" })
-    expect(h.authorize).toHaveBeenCalledWith("u1", "buildProduction")
+    expect(h.authorize).toHaveBeenCalledWith("u1", "buildProduction", {
+      hasExistingProductionApp: true,
+    })
     expect(h.appendMessage).not.toHaveBeenCalled()
     expect(h.createBuildRun).not.toHaveBeenCalled()
   })

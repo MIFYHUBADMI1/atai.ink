@@ -3,7 +3,12 @@ import type { LanguageModel } from "ai"
 import { usersCol } from "@/lib/db/collections"
 import { logger } from "@/lib/logging/logger"
 import { openRouterChatModel } from "@/lib/analysis/model"
-import { COFOUNDER_MODEL_TIERS, type CofounderModelTier } from "./models"
+import { resolveEntitlements } from "@/lib/billing/entitlements/service"
+import {
+  COFOUNDER_MODEL_TIERS,
+  filterCofounderTiersForPlan,
+  type CofounderModelTier,
+} from "./models"
 import { getCofounderTier, listCofounderTiers } from "./model-catalog"
 
 /**
@@ -59,13 +64,33 @@ export async function writeCofounderModelTier(userId: string, tierId: string): P
   return tier
 }
 
+/**
+ * The catalog a founder may choose from, narrowed by the plan's
+ * `ai.cofounderTier` capability. The full catalog is still used by admin
+ * screens; this is the customer-facing view.
+ */
+export async function listCofounderTiersForUser(userId: string): Promise<CofounderModelTier[]> {
+  const tiers = await listCofounderTiers()
+  try {
+    const set = await resolveEntitlements(userId)
+    return filterCofounderTiersForPlan(tiers, set.ai.cofounderTier)
+  } catch (e) {
+    logger.warn("cofounder.model", "Plan tier read failed; limiting to free engines", {
+      userId,
+      error: e instanceof Error ? e.message : String(e),
+    })
+    return filterCofounderTiersForPlan(tiers, "limited")
+  }
+}
+
 /** Resolve the model handle for one agent turn. Env override
  * COFOUNDER_MODEL_TIER lets the operator force a tier deployment-wide;
  * otherwise the founder's stored pick wins, then the first catalog tier. A
  * stored id that no longer exists in the catalog (deleted/disabled) falls
- * back to the default the same way. */
+ * back to the default the same way. The plan's engine ceiling is applied
+ * before the stored pick, so a downgrade takes effect on the next turn. */
 export async function resolveCofounderModel(userId: string): Promise<ResolvedCofounderModel> {
-  const tiers = await listCofounderTiers()
+  const tiers = await listCofounderTiersForUser(userId)
   const fallback = tiers[0] ?? COFOUNDER_MODEL_TIERS[0]
   const envTier = process.env.COFOUNDER_MODEL_TIER
   const storedId = envTier || (await readCofounderModelTier(userId))

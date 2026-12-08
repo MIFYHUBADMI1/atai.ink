@@ -1,6 +1,7 @@
 import { authenticateRuntimeRequest } from "@/lib/runtime/auth/authenticate"
 import { recordConnectionSeen } from "@/lib/connected-business/service"
-import { ok, handleRouteError } from "@/lib/api/respond"
+import { ok, fail, handleRouteError } from "@/lib/api/respond"
+import { authorizeRuntimeApi, entitlementDenial } from "@/lib/billing/entitlements/require"
 
 /**
  * Atai Runtime API — authenticated project health check.
@@ -37,6 +38,11 @@ const REQUEST_LIFECYCLE_STAGES = [
 export async function GET(req: Request) {
   try {
     const auth = await authenticateRuntimeRequest(req)
+
+    const runtimeDenied = entitlementDenial(await authorizeRuntimeApi(auth.userId))
+    if (runtimeDenied) {
+      return fail(runtimeDenied.code, runtimeDenied.message, 402)
+    }
 
     // A successful authenticated call from an application that runs outside
     // Atai is the handshake for a connected business. It is recorded as a fact;

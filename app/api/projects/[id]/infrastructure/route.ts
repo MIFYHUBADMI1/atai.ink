@@ -6,6 +6,12 @@ import { getInfrastructurePlanWithRuntimePrice, ALL_PLAN_ORDER } from "@/lib/inf
 import { scopedIntentKey } from "@/lib/billing/operation-identity"
 import { evaluateInfrastructureAccess } from "@/lib/infrastructure/access"
 import type { InfrastructurePlanId } from "@/lib/infrastructure/plans"
+import {
+  authorizeInfrastructureTier,
+  entitlementDenial,
+  infrastructureTierRank,
+} from "@/lib/billing/entitlements/require"
+import { resolveEntitlements } from "@/lib/billing/entitlements/service"
 
 /**
  * GET /api/projects/:id/infrastructure
@@ -20,12 +26,22 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     if (!project || project.userId !== user.id) return fail("UNAUTHORIZED", "Project not found.", 404)
 
     const subscription = await getProjectInfrastructure(id)
+    const entitlements = await resolveEntitlements(user.id).catch(() => null)
+    const maxRank = entitlements?.infra.maxTier
+      ? infrastructureTierRank(entitlements.infra.maxTier)
+      : null
 
-    // Build available plans list (with admin-configured prices)
+    // Build available plans list (with admin-configured prices). A plan above
+    // the account's infrastructure ceiling is not offered; the current plan
+    // stays visible so the founder can see what they already have.
     const plans = (
       await Promise.all(ALL_PLAN_ORDER.map(async (planId) => {
         const plan = await getInfrastructurePlanWithRuntimePrice(planId)
         if (!plan) return null
+        const isCurrent = subscription?.planId === plan.id
+        if (!isCurrent && maxRank !== null && infrastructureTierRank(plan.id) > maxRank) {
+          return null
+        }
         return {
           id: plan.id,
           name: plan.name,
@@ -34,7 +50,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
           AtaiPrice: plan.AtaiPrice,
           description: plan.description,
           isPaid: plan.isPaid,
-          isCurrent: subscription?.planId === plan.id,
+          isCurrent,
         }
       }))
     ).filter(Boolean)
@@ -70,6 +86,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const plan = await getInfrastructurePlanWithRuntimePrice(planId)
     if (!plan) return fail("VALIDATION", "Invalid plan.", 422)
+
+    const tierDenied = entitlementDenial(
+      await authorizeInfrastructureTier(user.id, plan.id),
+    )
+    if (tierDenied) return fail(tierDenied.code, tierDenied.message, 402)
 
     // Optional client intent id — validated + scoped by the authenticated user
     // and the ownership-checked project inside `scopedIntentKey`. Identity

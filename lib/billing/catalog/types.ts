@@ -1,6 +1,7 @@
 import type { ObjectId } from "mongodb"
 import type { BillingInterval } from "@/lib/billing/billing-types"
 import type { EntitlementSet } from "@/lib/billing/entitlements/types"
+import type { CapabilitySelection } from "@/lib/billing/capabilities/types"
 
 /**
  * A7.0 commercial catalog foundation types.
@@ -124,6 +125,9 @@ export interface CommercialProductVersionDoc {
   billingIntervals: BillingInterval[]
   credits: CatalogCreditTerms | null
   entitlement: CatalogEntitlementTemplate | null
+  /** Admin selections that compile into `entitlement.snapshot`. */
+  capabilities?: CapabilitySelection[]
+  capabilityVersion?: string
   infrastructure?: CatalogInfrastructureTerms
   presentation?: CatalogPresentation
   dodo?: CatalogDodoConfig
@@ -187,6 +191,9 @@ export interface CatalogVersionSummary {
   annualPriceMinor: number | null
   billingIntervals: BillingInterval[]
   credits: CatalogCreditTerms | null
+  entitlement?: CatalogEntitlementTemplate | null
+  capabilities?: CapabilitySelection[]
+  capabilityVersion?: string
   infrastructure?: CatalogInfrastructureTerms
   presentation?: CatalogPresentation
   changeSummary: string

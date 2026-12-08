@@ -28,6 +28,7 @@ import {
   withResourceLock,
 } from "./reservations"
 import type { EntitlementCheck } from "./types"
+import { ALL_PLAN_ORDER, type InfrastructurePlanId } from "@/lib/infrastructure/plans"
 
 /**
  * Master kill-switch for plan enforcement.
@@ -72,7 +73,7 @@ export async function authorizeProductionDeploy(userId: string): Promise<Entitle
 export async function authorizeProductionWork(
   userId: string,
   op: "buildProduction" | "deploy",
-  opts: { hasExistingSubdomain?: boolean } = {},
+  opts: { hasExistingSubdomain?: boolean; hasExistingProductionApp?: boolean } = {},
 ): Promise<EntitlementCheck | null> {
   if (!isEntitlementEnforcementEnabled()) return null
   try {
@@ -81,7 +82,10 @@ export async function authorizeProductionWork(
     const requests = op === "deploy"
       ? [{ op: "deploy" as const }]
       : [
-          { op: "buildProduction" as const },
+          {
+            op: "buildProduction" as const,
+            ctx: { hasExistingProductionApp: opts.hasExistingProductionApp === true },
+          },
           { op: "provisionDatabase" as const },
           { op: "useSpecialistTeam" as const },
         ]
@@ -273,6 +277,55 @@ export async function authorizeProvisionDatabase(userId: string): Promise<Entitl
 
 export async function authorizeStorage(userId: string): Promise<EntitlementCheck | null> {
   return checkOperation(userId, "useStorage")
+}
+
+/** Runtime API access is a plan capability. */
+export async function authorizeRuntimeApi(userId: string): Promise<EntitlementCheck | null> {
+  return checkOperation(userId, "useRuntime")
+}
+
+/** Creating or using SDK keys is a plan capability. */
+export async function authorizeSdk(userId: string): Promise<EntitlementCheck | null> {
+  return checkOperation(userId, "useSdk")
+}
+
+export function infrastructureTierRank(planId: InfrastructurePlanId): number {
+  return ALL_PLAN_ORDER.indexOf(planId)
+}
+
+/** A plan may purchase infrastructure up to the catalog's `maxTier`. */
+export async function authorizeInfrastructureTier(
+  userId: string,
+  planId: InfrastructurePlanId,
+): Promise<EntitlementCheck | null> {
+  if (!isEntitlementEnforcementEnabled()) return null
+  try {
+    const set = await resolveScope({ kind: "user", userId }, { fresh: true })
+    const maxTier = set.infra.maxTier
+    if (!maxTier) {
+      return planId === "testing"
+        ? null
+        : {
+            allowed: false,
+            code: "INFRASTRUCTURE_TIER_NOT_INCLUDED",
+            reason: "Your plan does not include paid infrastructure. Upgrade to add it.",
+          }
+    }
+    if (infrastructureTierRank(planId) > infrastructureTierRank(maxTier)) {
+      return {
+        allowed: false,
+        code: "INFRASTRUCTURE_TIER_NOT_INCLUDED",
+        reason: `Your plan includes infrastructure up to ${maxTier}. Upgrade to use ${planId}.`,
+      }
+    }
+    return null
+  } catch {
+    return {
+      allowed: false,
+      code: "ENTITLEMENT_UNAVAILABLE",
+      reason: "We couldn't confirm your plan just now. Please try again.",
+    }
+  }
 }
 
 export async function authorizeSpecialistTeam(userId: string): Promise<EntitlementCheck | null> {

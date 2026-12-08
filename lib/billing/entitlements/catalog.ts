@@ -137,8 +137,22 @@ function deny(code: string, reason: string): EntitlementCheck {
 export function checkEntitlement(
   set: EntitlementSet,
   op: EntitlementOp,
-  ctx?: { agent?: "start" | "scout" | "optimize" },
+  ctx?: {
+    agent?: "start" | "scout" | "optimize"
+    /** A rebuild of an app that already exists does not spend another slot. */
+    hasExistingProductionApp?: boolean
+  },
 ): EntitlementCheck {
+  // A compiled capability decision wins before any legacy plan rule. `false`
+  // denies; `true` continues into the normal operation checks so limits and
+  // availability still apply.
+  if (set.access?.[op] === false) {
+    return deny(
+      "CAPABILITY_NOT_INCLUDED",
+      "This plan does not include this capability. Upgrade to use it.",
+    )
+  }
+
   switch (op) {
     case "createProject":
     case "forkProject": {
@@ -157,7 +171,25 @@ export function checkEntitlement(
       }
       return allow()
     }
-    case "buildProduction":
+    case "buildProduction": {
+      if (set.planningOnly) {
+        return deny(
+          "EXPLORER_PLANNING_ONLY",
+          "Explorer is a planning-only plan. Upgrade to Starter to build, launch and host a business.",
+        )
+      }
+      if (
+        !ctx?.hasExistingProductionApp &&
+        set.productionApps.max !== "unlimited" &&
+        set.productionApps.current >= set.productionApps.max
+      ) {
+        return deny(
+          "PRODUCTION_APP_LIMIT",
+          `Your plan allows ${set.productionApps.max} production app(s). Upgrade to build another.`,
+        )
+      }
+      return allow()
+    }
     case "deploy":
     case "provisionDatabase":
     case "useStorage": {
@@ -185,6 +217,12 @@ export function checkEntitlement(
     }
     case "useAICofounder": {
       // Every plan (incl. Explorer "limited") provides at least a limited Co-founder.
+      return allow()
+    }
+    case "useRuntime":
+    case "useSdk": {
+      // Legacy snapshots have no explicit decision and keep the pre-capability
+      // behaviour. A compiled plan writes `access[op] = false` to deny.
       return allow()
     }
     case "useSpecialistTeam": {

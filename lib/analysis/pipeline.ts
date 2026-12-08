@@ -139,7 +139,9 @@ export async function autoLaunchBuild(projectId: string) {
   }
 
   // Plan gate — Explorer may plan a business but not run production work.
-  const planDenied = await authorizeProductionWork(project.userId, "buildProduction")
+  const planDenied = await authorizeProductionWork(project.userId, "buildProduction", {
+    hasExistingProductionApp: Boolean(project.totalumProjectId),
+  })
   if (planDenied) {
     await store.updateProject(projectId, { state: "plan_ready" })
     await store.appendEvent(projectId, event("build", planDenied.reason ?? "Your plan does not include production builds.", "warn"))

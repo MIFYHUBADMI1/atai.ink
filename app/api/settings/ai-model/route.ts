@@ -1,8 +1,12 @@
 import { z } from "zod"
 import { requireUser } from "@/lib/auth/session"
 import { ok, fail, handleRouteError } from "@/lib/api/respond"
-import { getCofounderTier, listCofounderTiers } from "@/lib/cofounder/model-catalog"
-import { readCofounderModelTier, resolveCofounderModel, writeCofounderModelTier } from "@/lib/cofounder/model"
+import {
+  listCofounderTiersForUser,
+  readCofounderModelTier,
+  resolveCofounderModel,
+  writeCofounderModelTier,
+} from "@/lib/cofounder/model"
 
 const PatchSchema = z.object({ tier: z.string().min(1).max(60) }).strict()
 
@@ -23,7 +27,7 @@ export async function GET() {
     const [stored, resolved, tiers] = await Promise.all([
       readCofounderModelTier(user.id),
       resolveCofounderModel(user.id),
-      listCofounderTiers(),
+      listCofounderTiersForUser(user.id),
     ])
     return ok({
       tier: stored ?? null,
@@ -46,10 +50,12 @@ export async function PATCH(req: Request) {
     if (!body.success) {
       return fail("VALIDATION", "Pick one of the available co-founder engines.", 422)
     }
-    // Validate against the LIVE admin-managed catalog, not the built-in list.
-    const tier = await getCofounderTier(body.data.tier)
+    // Validate against the LIVE admin-managed catalog AND the plan's engine
+    // ceiling, so a limited plan cannot store a premium pick.
+    const tiers = await listCofounderTiersForUser(user.id)
+    const tier = tiers.find((candidate) => candidate.id === body.data.tier)
     if (!tier) {
-      return fail("VALIDATION", "Pick one of the available co-founder engines.", 422)
+      return fail("VALIDATION", "Pick one of the engines included with your plan.", 422)
     }
     await writeCofounderModelTier(user.id, tier.id)
     return ok({ tier: tier.id, name: tier.name, creditsPerMessage: tier.creditsPerMessage })

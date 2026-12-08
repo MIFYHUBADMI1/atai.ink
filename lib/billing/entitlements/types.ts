@@ -24,6 +24,8 @@ export type EntitlementOp =
   | "registerCustomDomain"
   | "useAICofounder"
   | "useSpecialistTeam"
+  | "useRuntime"
+  | "useSdk"
   | "useAgent"
   | "useCompetitionIntel"
   | "useMarketingAutomation"
@@ -59,6 +61,14 @@ export interface EntitlementSet {
    * being preserved until the migration pins the record.
    */
   entitlementSource?: "pinned" | "legacy" | "free" | "review_provisional" | "needs_review"
+
+  /**
+   * Explicit capability decisions compiled from the commercial catalog.
+   * `false` denies the operation before the legacy plan rules run; `true`
+   * lets the normal operation checks continue. Undefined preserves the
+   * pre-capability behaviour for legacy snapshots.
+   */
+  access?: Partial<Record<EntitlementOp, boolean>>
 
   businesses: { max: number | "unlimited"; current: number }
   productionApps: { max: number | "unlimited"; current: number }

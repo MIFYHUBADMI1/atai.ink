@@ -171,6 +171,7 @@ async function countCustomDomainsForScope(scope: EntitlementScope): Promise<numb
 
 interface ScopeUsage {
   businesses: number
+  productionApps: number
   subdomains: number
   customDomainsConsumed: number
 }
@@ -181,7 +182,10 @@ async function getUsageForScope(scope: EntitlementScope): Promise<ScopeUsage> {
     countSubdomainsForScope(scope),
     countCustomDomainsForScope(scope),
   ])
-  return { businesses, subdomains, customDomainsConsumed }
+  // A production app is a project that has ever deployed successfully; the
+  // same evidence that holds a subdomain slot. Counting it separately would
+  // duplicate the query without changing the answer.
+  return { businesses, productionApps: subdomains, subdomains, customDomainsConsumed }
 }
 
 const ACTIVE_SUBSCRIPTION_STATUSES = ["active", "trialing", "past_due"] as const
@@ -238,12 +242,31 @@ async function computeSet(scope: EntitlementScope): Promise<EntitlementSet> {
     // subscription must fall back to Explorer rather than re-acquiring it.
     const terminated = await hasTerminatedSubscription(scope)
     const preserve = businesses > 0 && !terminated
+
+    // The free plan is admin-authorable like every other catalog plan. A
+    // grandfathered account keeps the legacy Explorer capability; everyone
+    // else reads the active free plan, with the code Explorer shape as the
+    // safe fallback when the catalog is unavailable.
+    if (!preserve) {
+      const free = await import("@/lib/billing/catalog/free-plan")
+        .then((module) =>
+          module.resolveFreePlanEntitlement({
+            businesses,
+            productionApps: usage.productionApps,
+            subdomains: usage.subdomains,
+            customDomainsConsumed: usage.customDomainsConsumed,
+          }),
+        )
+        .catch(() => null)
+      if (free) return free
+    }
+
     return {
       ...buildEntitlementSet(
         "explorer",
         {
           businesses,
-          productionApps: businesses,
+          productionApps: usage.productionApps,
           subdomains: usage.subdomains,
           customDomainsConsumed: usage.customDomainsConsumed,
         },
@@ -266,7 +289,7 @@ async function computeSet(scope: EntitlementScope): Promise<EntitlementSet> {
   if (snapshot) {
     const set = cloneEntitlementSet(snapshot)
     set.businesses.current = businesses
-    set.productionApps.current = businesses
+    set.productionApps.current = usage.productionApps
     set.subdomains.current = usage.subdomains
     set.customDomainsIncluded.consumed = usage.customDomainsConsumed
     // The purchased allocation is authoritative even if the snapshot was
@@ -295,7 +318,7 @@ async function computeSet(scope: EntitlementScope): Promise<EntitlementSet> {
     return {
       ...buildEntitlementSet(storedCommercial, {
         businesses,
-        productionApps: businesses,
+        productionApps: usage.productionApps,
         subdomains: usage.subdomains,
         customDomainsConsumed: usage.customDomainsConsumed,
       }, {
@@ -313,7 +336,7 @@ async function computeSet(scope: EntitlementScope): Promise<EntitlementSet> {
   return {
     ...buildEntitlementSet(resolved.commercialPlanId, {
       businesses,
-      productionApps: businesses,
+      productionApps: usage.productionApps,
       subdomains: usage.subdomains,
       customDomainsConsumed: usage.customDomainsConsumed,
     }, {
@@ -380,7 +403,10 @@ export interface AuthorizeOpts {
 
 export interface AuthorizeRequest {
   op: EntitlementOp
-  ctx?: { agent?: "start" | "scout" | "optimize" }
+  ctx?: {
+    agent?: "start" | "scout" | "optimize"
+    hasExistingProductionApp?: boolean
+  }
 }
 
 /**
@@ -404,7 +430,7 @@ export async function authorizeOperations(
 export async function authorize(
   userId: string,
   op: EntitlementOp,
-  ctx?: { agent?: "start" | "scout" | "optimize" },
+  ctx?: { agent?: "start" | "scout" | "optimize"; hasExistingProductionApp?: boolean },
   opts?: AuthorizeOpts,
 ): Promise<EntitlementCheck> {
   const scope: EntitlementScope = opts?.workspaceId

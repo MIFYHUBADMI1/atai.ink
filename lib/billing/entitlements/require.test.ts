@@ -92,6 +92,7 @@ import {
   authorizeAds,
   authorizeBI,
   authorizeCustomDomain,
+  authorizeInfrastructureTier,
   authorizeKnowledgeBase,
   authorizeLearningPath,
   authorizeMarketingAutomation,
@@ -130,7 +131,11 @@ describe("authorizeProductionWork — compound operations", () => {
     expect(h.operations).toHaveBeenCalledTimes(1)
     expect(h.operations).toHaveBeenCalledWith(
       "u1",
-      [{ op: "buildProduction" }, { op: "provisionDatabase" }, { op: "useSpecialistTeam" }],
+      [
+        { op: "buildProduction", ctx: { hasExistingProductionApp: false } },
+        { op: "provisionDatabase" },
+        { op: "useSpecialistTeam" },
+      ],
       { fresh: true },
     )
   })
@@ -288,5 +293,49 @@ describe("feature guards", () => {
   it("returns a plan denial unchanged", async () => {
     h.operations.mockResolvedValueOnce([deny("SEO_NOT_INCLUDED")])
     await expect(authorizeSeo("u1")).resolves.toMatchObject({ code: "SEO_NOT_INCLUDED" })
+  })
+})
+
+describe("infrastructure tier guard", () => {
+  it("allows a tier at or below the plan ceiling", async () => {
+    const set = buildEntitlementSet("growth", {
+      businesses: 1,
+      productionApps: 1,
+      subdomains: 0,
+      customDomainsConsumed: 0,
+    })
+    set.infra.maxTier = "pro"
+    h.resolveScope.mockResolvedValue(set)
+    await expect(authorizeInfrastructureTier("u1", "starter")).resolves.toBeNull()
+    await expect(authorizeInfrastructureTier("u1", "pro")).resolves.toBeNull()
+  })
+
+  it("denies a tier above the plan ceiling", async () => {
+    const set = buildEntitlementSet("growth", {
+      businesses: 1,
+      productionApps: 1,
+      subdomains: 0,
+      customDomainsConsumed: 0,
+    })
+    set.infra.maxTier = "starter"
+    h.resolveScope.mockResolvedValue(set)
+    await expect(authorizeInfrastructureTier("u1", "business")).resolves.toMatchObject({
+      code: "INFRASTRUCTURE_TIER_NOT_INCLUDED",
+    })
+  })
+
+  it("allows testing but denies paid infrastructure when no ceiling exists", async () => {
+    const set = buildEntitlementSet("explorer", {
+      businesses: 1,
+      productionApps: 0,
+      subdomains: 0,
+      customDomainsConsumed: 0,
+    })
+    set.infra.maxTier = null
+    h.resolveScope.mockResolvedValue(set)
+    await expect(authorizeInfrastructureTier("u1", "testing")).resolves.toBeNull()
+    await expect(authorizeInfrastructureTier("u1", "starter")).resolves.toMatchObject({
+      code: "INFRASTRUCTURE_TIER_NOT_INCLUDED",
+    })
   })
 })

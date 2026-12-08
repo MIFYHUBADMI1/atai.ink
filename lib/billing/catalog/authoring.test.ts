@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AppError } from "@/lib/errors"
 import { catalogPublicationChecksum, versionChecksum } from "./code-catalog"
+import { emptyCapabilitySelections } from "@/lib/billing/capabilities/compile"
 import type {
   CommercialCatalogVersionDoc,
   CommercialProductDoc,
@@ -1218,5 +1219,60 @@ describe("A7.2 commercial catalog authoring", () => {
     })
     await expect(promise).rejects.toBeInstanceOf(AppError)
     await expect(promise).rejects.toMatchObject({ code: "VALIDATION" })
+  })
+
+  it("compiles admin capability selections into the version entitlement snapshot", async () => {
+    const store = new MemoryAuthoringStore()
+    const capabilities = emptyCapabilitySelections().map((selection) => {
+      if (selection.key === "projects.max") return { ...selection, value: 4 }
+      if (selection.key === "production_apps.max") return { ...selection, value: 4 }
+      if (selection.key === "build.production") return { ...selection, value: true }
+      if (selection.key === "runtime.api") return { ...selection, value: true }
+      if (selection.key === "runtime.sdk") return { ...selection, value: false }
+      if (selection.key === "growth.seo") return { ...selection, value: true }
+      if (selection.key === "ai.cofounder_tier") return { ...selection, value: "advanced" }
+      if (selection.key === "credits.monthly") return { ...selection, value: 360_000 }
+      return selection
+    })
+    const body = subscriptionBody({
+      capabilities,
+      presentation: { ...subscriptionBody().presentation, features: [] },
+    })
+    const { version } = await createdProduct(store, body)
+
+    expect(version.capabilities).toHaveLength(capabilities.length)
+    expect(version.capabilityVersion).toBe("CAPABILITIES_V1")
+    expect(version.entitlement?.snapshot.businesses.max).toBe(4)
+    expect(version.entitlement?.snapshot.productionApps.max).toBe(4)
+    expect(version.entitlement?.snapshot.planningOnly).toBe(false)
+    expect(version.entitlement?.snapshot.access?.useRuntime).toBe(true)
+    expect(version.entitlement?.snapshot.access?.useSdk).toBe(false)
+    expect(version.entitlement?.snapshot.marketing.seo).toBe(true)
+    expect(version.entitlement?.snapshot.credits.monthlyGrant).toBe(360_000)
+    expect(version.presentation.features).toContain("4 projects")
+  })
+
+  it("rejects an unknown capability key before creating a version", async () => {
+    const store = new MemoryAuthoringStore()
+    await expect(
+      createCatalogProduct({
+        body: subscriptionBody({ capabilities: [{ key: "not.real", value: true }] }),
+        actor: ACTOR,
+        store,
+        now: NOW,
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION" })
+  })
+
+  it("rejects capabilities on a non-subscription product", async () => {
+    const store = new MemoryAuthoringStore()
+    await expect(
+      createCatalogProduct({
+        body: packBody({ capabilities: [{ key: "projects.max", value: 1 }] }),
+        actor: ACTOR,
+        store,
+        now: NOW,
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION" })
   })
 })

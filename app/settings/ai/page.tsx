@@ -4,8 +4,7 @@ import { ArrowLeft } from "lucide-react"
 import { SettingsShell } from "@/components/settings/settings-shell"
 import { AiModelPicker } from "@/components/settings/ai-model-picker"
 import { getCurrentUser } from "@/lib/auth/session"
-import { listCofounderTiers } from "@/lib/cofounder/model-catalog"
-import { readCofounderModelTier } from "@/lib/cofounder/model"
+import { listCofounderTiersForUser, readCofounderModelTier } from "@/lib/cofounder/model"
 import { safeNextPath } from "@/lib/auth/safe-next"
 
 /** Only a same-site path is a return address; anything else is dropped. */
@@ -30,7 +29,7 @@ export default async function SettingsAiPage({
   if (!user) redirect("/login?next=%2Fsettings%2Fai")
 
   const backTo = returnPath((await searchParams)?.next)
-  const [tiers, stored] = await Promise.all([listCofounderTiers(), readCofounderModelTier(user.id)])
+  const [tiers, stored] = await Promise.all([listCofounderTiersForUser(user.id), readCofounderModelTier(user.id)])
   const currentTier = tiers.find((t) => t.id === stored) ?? tiers[0]
   const envRaw = process.env.COFOUNDER_MODEL_TIER?.trim() || null
   const envTier = envRaw && tiers.some((t) => t.id === envRaw) ? envRaw : null

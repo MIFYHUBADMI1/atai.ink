@@ -126,7 +126,9 @@ export async function startProjectBuild(userId: string, projectId: string): Prom
   if (project.state === "building" || project.state === "deploying") {
     return { ok: false, status: 409, code: "AGENT_RUNNING", message: "This project is already being built." }
   }
-  const buildDenied = await authorizeProductionWork(userId, "buildProduction")
+  const buildDenied = await authorizeProductionWork(userId, "buildProduction", {
+    hasExistingProductionApp: Boolean(project.totalumProjectId),
+  })
   if (buildDenied) {
     return {
       ok: false,
@@ -265,7 +267,9 @@ export async function sendProjectFollowup(userId: string, projectId: string, pro
   }
   // Follow-up edits are production work: the builder, its database changes and
   // the specialist team are the same paid capability as an initial build.
-  const planDenied = await authorizeProductionWork(userId, "buildProduction")
+  const planDenied = await authorizeProductionWork(userId, "buildProduction", {
+    hasExistingProductionApp: true,
+  })
   if (planDenied) {
     return {
       ok: false,

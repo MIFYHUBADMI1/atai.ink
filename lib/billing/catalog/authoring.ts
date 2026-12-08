@@ -3,6 +3,7 @@ import { AppError } from "@/lib/errors"
 import { logAuditAction } from "@/lib/infrastructure/audit"
 import { ENTITLEMENT_VERSION } from "@/lib/billing/entitlements/catalog"
 import { PRICE_BOOK_VERSION } from "@/lib/billing/entitlements/price-book"
+import { CAPABILITY_VERSION, compileCapabilities } from "@/lib/billing/capabilities/compile"
 import { catalogPublicationChecksum, versionChecksum } from "./code-catalog"
 import { bumpCustomerCatalogRevision } from "./revision"
 import {
@@ -105,11 +106,16 @@ function fieldsFromVersion(version: CommercialProductVersionDoc): CatalogVersion
     billingIntervals: version.billingIntervals,
     credits: version.credits,
     entitlement: version.entitlement,
+    capabilities: version.capabilities ?? [],
     infrastructure: version.infrastructure,
     presentation: version.presentation ?? EMPTY_PRESENTATION,
     changeSummary: version.changeSummary,
     notes: version.notes,
   }
+}
+
+function planIdFromProductId(productId: string): string {
+  return productId.replace(/^prod_subscription_/, "")
 }
 
 function buildVersion(input: {
@@ -120,6 +126,15 @@ function buildVersion(input: {
   actorId: string
   now: number
 }): CommercialProductVersionDoc {
+  const compiled = input.fields.capabilities.length > 0
+    ? compileCapabilities({
+        planId: planIdFromProductId(input.productId),
+        selections: input.fields.capabilities,
+      })
+    : null
+  const presentation = compiled && input.fields.presentation.features.length === 0
+    ? { ...input.fields.presentation, features: compiled.customerFeatures }
+    : input.fields.presentation
   const version: CommercialProductVersionDoc = {
     id: `${input.productId}_v${input.version}`,
     productId: input.productId,
@@ -135,9 +150,17 @@ function buildVersion(input: {
     annualPriceMinor: input.fields.annualPriceMinor,
     billingIntervals: input.fields.billingIntervals,
     credits: input.fields.credits,
-    entitlement: input.fields.entitlement,
+    entitlement: compiled?.entitlement
+      ? {
+          templateId: `${ENTITLEMENT_VERSION}:${planIdFromProductId(input.productId)}`,
+          version: ENTITLEMENT_VERSION,
+          snapshot: compiled.entitlement,
+        }
+      : input.fields.entitlement,
+    capabilities: input.fields.capabilities,
+    capabilityVersion: compiled ? CAPABILITY_VERSION : undefined,
     infrastructure: input.fields.infrastructure,
-    presentation: input.fields.presentation,
+    presentation,
     createdBy: input.actorId,
     createdAt: input.now,
     changeSummary: input.fields.changeSummary,

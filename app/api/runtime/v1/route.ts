@@ -12,6 +12,7 @@ import { tryAcquireRuntimeSlot, releaseRuntimeSlot } from "@/lib/runtime/concurr
 import { enforceProjectRuntimeLimits } from "@/lib/runtime/control/enforce-limits"
 import { aiContext } from "@/lib/api/ai-context"
 import { readJsonBody } from "@/lib/api/request-body"
+import { authorizeRuntimeApi, entitlementDenial } from "@/lib/billing/entitlements/require"
 
 /**
  * Atai Runtime API — versioned route boundary (Phase 5).
@@ -50,6 +51,11 @@ export async function POST(req: Request) {
 
     // 1–2. Phase 4 authentication → trusted context (reused, not duplicated).
     const auth = await authenticateRuntimeRequest(req)
+
+    const runtimeDenied = entitlementDenial(await authorizeRuntimeApi(auth.userId))
+    if (runtimeDenied) {
+      return fail(runtimeDenied.code, runtimeDenied.message, 402)
+    }
 
     await enforceProjectRuntimeLimits(auth)
 

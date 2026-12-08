@@ -2,6 +2,8 @@ import { z } from "zod"
 import { AppError } from "@/lib/errors"
 import type { BillingInterval } from "@/lib/billing/billing-types"
 import type { EntitlementSet } from "@/lib/billing/entitlements/types"
+import type { CapabilitySelection } from "@/lib/billing/capabilities/types"
+import { validateCapabilitySelections } from "@/lib/billing/capabilities/compile"
 import type {
   CatalogAvailability,
   CatalogCreditTerms,
@@ -33,6 +35,20 @@ const entitlementSchema = z
     templateId: z.string().trim().min(1).max(200),
     version: z.string().trim().min(1).max(100),
     snapshot: z.record(z.string(), z.unknown()),
+  })
+  .strict()
+
+const capabilityValueSchema = z.union([
+  z.boolean(),
+  z.number().int(),
+  z.literal("unlimited"),
+  z.string().trim().min(1).max(100),
+])
+
+const capabilitySelectionSchema = z
+  .object({
+    key: z.string().trim().min(1).max(120),
+    value: capabilityValueSchema,
   })
   .strict()
 
@@ -83,6 +99,7 @@ export const versionFieldsSchema = z
       .refine((values) => new Set(values).size === values.length, "Billing intervals must be unique."),
     credits: creditTermsSchema.nullable(),
     entitlement: entitlementSchema.nullable(),
+    capabilities: z.array(capabilitySelectionSchema).max(200).optional(),
     infrastructure: infrastructureSchema.optional(),
     presentation: presentationSchema.optional(),
     changeSummary: z.string().trim().min(1).max(500),
@@ -162,6 +179,7 @@ export interface CatalogVersionFields {
   billingIntervals: BillingInterval[]
   credits: CatalogCreditTerms | null
   entitlement: CatalogEntitlementTemplate | null
+  capabilities: CapabilitySelection[]
   infrastructure?: CatalogInfrastructureTerms
   presentation: CatalogPresentation
   changeSummary: string
@@ -285,6 +303,7 @@ export function normalizeVersionFields(
           snapshot: input.entitlement.snapshot as unknown as EntitlementSet,
         }
       : null,
+    capabilities: input.capabilities?.map((selection) => ({ ...selection })) ?? [],
     infrastructure: normalizeInfrastructure(input.infrastructure),
     presentation: normalizePresentation(input.presentation),
     changeSummary: input.changeSummary,
@@ -344,6 +363,10 @@ export function mergeVersionFields(
               version: patch.entitlement.version,
               snapshot: patch.entitlement.snapshot as unknown as EntitlementSet,
             },
+    capabilities:
+      patch.capabilities === undefined
+        ? base.capabilities
+        : patch.capabilities.map((selection) => ({ ...selection })),
     infrastructure:
       mergedInfrastructure && Object.keys(mergedInfrastructure).length > 0
         ? mergedInfrastructure
@@ -437,6 +460,16 @@ export function validateVersionFields(
       if (fields.infrastructure.creditCharge === null) {
         return "Credit-funded infrastructure requires a credit charge."
       }
+    }
+  }
+
+  if (fields.capabilities.length > 0 && type !== "subscription") {
+    return "Only a subscription can carry plan capabilities."
+  }
+  if (fields.capabilities.length > 0) {
+    const capabilityValidation = validateCapabilitySelections(fields.capabilities)
+    if (capabilityValidation.errors.length > 0) {
+      return capabilityValidation.errors[0].message
     }
   }
 

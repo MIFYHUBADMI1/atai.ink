@@ -5,6 +5,7 @@ import { checkProjectOwnership } from "@/lib/runtime/ownership"
 import { createApiKey, listApiKeys } from "@/lib/runtime/keys/service"
 import { ApiKeyCreateBodySchema } from "@/runtime/contracts/validation"
 import { ApiKeyCreateInputSchema } from "@/runtime/contracts/capabilities"
+import { authorizeSdk, entitlementDenial } from "@/lib/billing/entitlements/require"
 
 /**
  * Atai Runtime — API-key management endpoints (dashboard-facing).
@@ -71,6 +72,11 @@ export async function POST(req: Request) {
     const ownership = await checkProjectOwnership(user.id, projectId)
     if (!ownership.ok) {
       return fail("UNAUTHORIZED_PROJECT_ACCESS", "We couldn't find this project.", 404)
+    }
+
+    const sdkDenied = entitlementDenial(await authorizeSdk(user.id))
+    if (sdkDenied) {
+      return fail(sdkDenied.code, sdkDenied.message, 402)
     }
 
     // Service-level validation (scopes/environment/expiry) via the Phase 2 contract.

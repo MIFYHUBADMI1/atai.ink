@@ -5,6 +5,12 @@ import { Check, RefreshCw, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { CapabilityEditor } from "@/components/admin/capability-editor"
+import {
+  capabilitiesFromEntitlementSet,
+  emptyCapabilitySelections,
+} from "@/lib/billing/capabilities/compile"
+import type { CapabilitySelection } from "@/lib/billing/capabilities/types"
 import type {
   CatalogProductType,
   CatalogProductView,
@@ -36,6 +42,7 @@ type FormState = {
   storageBytes: string
   totalumCredits: string
   creditCharge: string
+  capabilities: CapabilitySelection[]
   changeSummary: string
   notes: string
 }
@@ -105,6 +112,12 @@ function formFromProduct(
     storageBytes: infrastructure?.storageBytes?.toString() ?? "",
     totalumCredits: infrastructure?.totalumInfrastructureCredits?.toString() ?? "",
     creditCharge: infrastructure?.creditCharge?.toString() ?? "",
+    capabilities:
+      source?.capabilities && source.capabilities.length > 0
+        ? source.capabilities
+        : source?.entitlement?.snapshot
+          ? capabilitiesFromEntitlementSet(source.entitlement.snapshot)
+          : emptyCapabilitySelections(),
     changeSummary: source?.changeSummary ?? "",
     notes: "",
   }
@@ -198,6 +211,7 @@ export function CatalogProductForm({
         annualPriceMinor: form.annual ? minor(form.annualPriceUsd) : null,
         billingIntervals: intervals,
         credits,
+        capabilities: form.type === "subscription" ? form.capabilities : [],
         changeSummary: form.changeSummary.trim(),
         notes: optionalText(form.notes),
       }
@@ -513,6 +527,16 @@ export function CatalogProductForm({
               />
             </FormField>
           </>
+        ) : null}
+
+        {form.type === "subscription" ? (
+          <div className="sm:col-span-2">
+            <CapabilityEditor
+              planId={product?.id}
+              value={form.capabilities}
+              onChange={(capabilities) => set("capabilities", capabilities)}
+            />
+          </div>
         ) : null}
 
         <FormField label="Change summary" hint="Required. Explains this version to the next admin.">

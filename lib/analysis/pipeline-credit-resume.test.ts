@@ -204,7 +204,11 @@ describe("autoLaunchBuild — credit resume and atomic slot ownership", () => {
 
     await autoLaunchBuild("project-build")
 
-    expect(mocks.authorizeProductionWork).toHaveBeenCalledExactlyOnceWith("owner-build", "buildProduction")
+    expect(mocks.authorizeProductionWork).toHaveBeenCalledExactlyOnceWith(
+      "owner-build",
+      "buildProduction",
+      { hasExistingProductionApp: false },
+    )
     expect(mocks.claimBuildSlot).not.toHaveBeenCalled()
     expect(mocks.hasSufficientCredits).not.toHaveBeenCalled()
     expect(mocks.reserveCredits).not.toHaveBeenCalled()
