@@ -8,11 +8,17 @@ export type TotalumErrorCode =
   | "INSUFFICIENT_CREDITS"
   | "MAX_PROJECTS_REACHED"
   | "RATE_LIMIT_EXCEEDED"
+  | "RATE_LIMITED"
   | "SERVER_NOT_READY"
   | "PROJECT_CREDIT_LIMIT_REACHED"
   | "AGENT_RUNNING"
   | "DEPLOYMENT_RUNNING"
+  | "OPERATION_IN_PROGRESS"
   | "NO_PROCESS_RUNNING"
+  | "ENGINE_REQUEST_NOT_ELIGIBLE"
+  | "ENGINE_V2_REQUIRES_PLATFORM_ACCOUNT"
+  | "ENGINE_V2_DISABLED"
+  | "ENGINE_LEGACY_UNAVAILABLE"
   | "PROVIDER_NOT_CONFIGURED"
   | "UNAUTHORIZED_PROJECT_ACCESS"
   | "PROVIDER_UNREACHABLE"
@@ -27,11 +33,17 @@ const FRIENDLY: Record<TotalumErrorCode, string> = {
   UNAUTHORIZED_PROJECT_ACCESS: "You don't have permission to perform this action on this project.",
   MAX_PROJECTS_REACHED: "You've reached your project limit. Please remove a project or upgrade.",
   RATE_LIMIT_EXCEEDED: "Too many requests right now. Please wait a moment and try again.",
+  RATE_LIMITED: "The build engine is at capacity right now. Please wait a moment and try again.",
   SERVER_NOT_READY: "Your project is still starting up. Please try again in a few seconds.",
   PROJECT_CREDIT_LIMIT_REACHED: "This project has reached its monthly credit limit.",
   AGENT_RUNNING: "Your project is already being built. Please wait for the current build to finish.",
   DEPLOYMENT_RUNNING: "A deployment is already in progress. Please wait for it to finish.",
+  OPERATION_IN_PROGRESS: "Another operation is using this project. Please wait for it to finish.",
   NO_PROCESS_RUNNING: "There's no active build to stop.",
+  ENGINE_REQUEST_NOT_ELIGIBLE: "The current build engine isn't available for this account yet. Retrying on the account's default engine.",
+  ENGINE_V2_REQUIRES_PLATFORM_ACCOUNT: "The current build engine needs a Totalum platform account. Retrying on the account's default engine.",
+  ENGINE_V2_DISABLED: "The current build engine is temporarily unavailable. Retrying on the account's default engine.",
+  ENGINE_LEGACY_UNAVAILABLE: "This account can only create projects on the current build engine.",
   PROVIDER_NOT_CONFIGURED:
     "The build engine isn't connected yet. Add your Totalum API key to enable building.",
   PROVIDER_UNREACHABLE:
@@ -44,10 +56,13 @@ const FRIENDLY: Record<TotalumErrorCode, string> = {
 export class TotalumError extends Error {
   code: TotalumErrorCode
   status?: number
-  constructor(code: TotalumErrorCode, message?: string, status?: number) {
+  /** Seconds Totalum asked us to wait (from `Retry-After`) on a 429. */
+  retryAfterSeconds?: number
+  constructor(code: TotalumErrorCode, message?: string, status?: number, retryAfterSeconds?: number) {
     super(message ?? code)
     this.code = code
     this.status = status
+    this.retryAfterSeconds = retryAfterSeconds
   }
   get friendlyMessage() {
     return FRIENDLY[this.code] ?? FRIENDLY.UNKNOWN
@@ -59,7 +74,7 @@ export function friendlyMessageFor(code: string | undefined): string {
 }
 
 /** Map an HTTP status + optional server code string to a TotalumError. */
-export function mapTotalumError(status: number, body: string): TotalumError {
+export function mapTotalumError(status: number, body: string, retryAfterSeconds?: number): TotalumError {
   const upper = body.toUpperCase()
   const known: TotalumErrorCode[] = [
     "MISSING_PROJECT_ID",
@@ -67,16 +82,22 @@ export function mapTotalumError(status: number, body: string): TotalumError {
     "PROJECT_ID_UNAVAILABLE",
     "INSUFFICIENT_CREDITS",
     "MAX_PROJECTS_REACHED",
+    "ENGINE_V2_REQUIRES_PLATFORM_ACCOUNT",
+    "ENGINE_REQUEST_NOT_ELIGIBLE",
+    "ENGINE_V2_DISABLED",
+    "ENGINE_LEGACY_UNAVAILABLE",
     "RATE_LIMIT_EXCEEDED",
+    "RATE_LIMITED",
     "SERVER_NOT_READY",
     "PROJECT_CREDIT_LIMIT_REACHED",
     "AGENT_RUNNING",
     "DEPLOYMENT_RUNNING",
+    "OPERATION_IN_PROGRESS",
     "NO_PROCESS_RUNNING",
   ]
   const found = known.find((c) => upper.includes(c))
-  if (found) return new TotalumError(found, body, status)
-  if (status === 429) return new TotalumError("RATE_LIMIT_EXCEEDED", body, status)
+  if (found) return new TotalumError(found, body, status, retryAfterSeconds)
+  if (status === 429) return new TotalumError("RATE_LIMIT_EXCEEDED", body, status, retryAfterSeconds)
   if (status === 404) return new TotalumError("PROJECT_NOT_FOUND", body, status)
   if (status === 403) return new TotalumError("UNAUTHORIZED_PROJECT_ACCESS", body, status)
   if (status === 402) return new TotalumError("INSUFFICIENT_CREDITS", body, status)

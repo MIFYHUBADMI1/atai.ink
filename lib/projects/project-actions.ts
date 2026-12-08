@@ -6,6 +6,7 @@ import { reserveCredits, releaseReservation, getAvailableCredits } from "@/lib/b
 import { classifyComplexity, getTierCost } from "@/lib/credits/credits"
 import { launchProject, runAgent, deployProject, getDeploymentStatus, isTotalumConfigured, isProjectIdAvailable } from "@/lib/integrations/totalum/service"
 import { TotalumError } from "@/lib/integrations/totalum/errors"
+import { totalumBuildProfileForUser } from "@/lib/integrations/totalum/build-profile-server"
 import { validateProjectId } from "@/lib/projects/project-id"
 import { initializeProjectInfrastructure } from "@/lib/infrastructure/service"
 import { getInfrastructurePlan } from "@/lib/infrastructure/plans"
@@ -155,6 +156,7 @@ export async function startProjectBuild(userId: string, projectId: string): Prom
   // edits keep getBuildCost — they are a separate, flat-priced product (§6.7).
   const pipelineMode = project.pipelineMode ?? "legacy"
   const creditsNeeded = await getTierCost(tier, pipelineMode)
+  const buildProfile = await totalumBuildProfileForUser(userId, "build")
   const run: BuildRun = {
     id: cryptoId(),
     userId,
@@ -164,6 +166,11 @@ export async function startProjectBuild(userId: string, projectId: string): Prom
     status: "reserved",
     startedAt: Date.now(),
     creditsReserved: creditsNeeded,
+    providerMetadata: {
+      totalumTier: buildProfile.tier,
+      totalumEngineVersion: buildProfile.engineVersion,
+      computePriority: buildProfile.computePriority,
+    },
   }
   await store.createBuildRun(run)
 
@@ -198,12 +205,17 @@ export async function startProjectBuild(userId: string, projectId: string): Prom
     const attachments = await getProjectAttachments(projectId).catch(() => [])
     const launchFiles = attachments.map((a) => ({ name: a.name, content: a.content }))
 
-    const launch = await launchProject({
-      projectId: requestedProjectId,
-      prompt: run.prompt,
-      maxInfrastructureCreditsPerMonth: infraCap,
-      ...(launchFiles.length ? { files: launchFiles } : {}),
-    })
+    const launch = await launchProject(
+      {
+        projectId: requestedProjectId,
+        prompt: run.prompt,
+        tier: buildProfile.tier,
+        ...(buildProfile.engineVersion === "v2" ? { engineVersion: "v2" as const } : {}),
+        maxInfrastructureCreditsPerMonth: infraCap,
+        ...(launchFiles.length ? { files: launchFiles } : {}),
+      },
+      { userId, priority: buildProfile.computePriority },
+    )
     if (launch.projectId !== requestedProjectId) {
       throw new TotalumError("PROJECT_ID_UNAVAILABLE")
     }
@@ -300,6 +312,7 @@ export async function sendProjectFollowup(userId: string, projectId: string, pro
 
   const tier = project.specification?.complexity ?? classifyComplexity(project.specification!)
   const creditsNeeded = await getBuildCost(tier)
+  const buildProfile = await totalumBuildProfileForUser(userId, "edit")
 
   const run: BuildRun = {
     id: cryptoId(),
@@ -311,6 +324,11 @@ export async function sendProjectFollowup(userId: string, projectId: string, pro
     status: "reserved",
     startedAt: Date.now(),
     creditsReserved: creditsNeeded,
+    providerMetadata: {
+      totalumTier: buildProfile.tier,
+      totalumEngineVersion: buildProfile.engineVersion,
+      computePriority: buildProfile.computePriority,
+    },
   }
   await store.createBuildRun(run)
 
@@ -342,7 +360,11 @@ export async function sendProjectFollowup(userId: string, projectId: string, pro
 
   const previousState = project.state
   try {
-    await runAgent(project.totalumProjectId, buildFollowupAgentPrompt(trimmed))
+    await runAgent(project.totalumProjectId, buildFollowupAgentPrompt(trimmed), {
+      userId,
+      priority: buildProfile.computePriority,
+      tier: buildProfile.tier,
+    })
     await store.updateBuildRun(run.id, { status: "running" })
     await store.updateProject(projectId, { state: "building" })
     return { ok: true, status: 200, code: "OK", buildRunId: run.id, tier, creditsCharged: creditsNeeded }
@@ -451,10 +473,14 @@ export async function startProjectDeploy(userId: string, projectId: string): Pro
   }
 
   const deployStartTime = Date.now()
+  const buildProfile = await totalumBuildProfileForUser(userId, "build")
   try {
     await store.appendEvent(projectId, event("deploy", "Starting production deployment..."))
 
-    const result = await deployProject(project.totalumProjectId)
+    const result = await deployProject(project.totalumProjectId, {
+      userId,
+      priority: buildProfile.computePriority,
+    })
     void result
 
     try {

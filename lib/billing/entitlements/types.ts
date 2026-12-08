@@ -143,4 +143,11 @@ export interface ProjectAccessView {
   specialistTeam: OperationAccess
   competition: OperationAccess
   agent: OperationAccess
+  /** Presentation-only description of the Totalum build profile. */
+  computePriority: {
+    enabled: boolean
+    buildTier: "cheap" | "normal"
+    editTier: "cheap"
+    engine: "v2" | "default"
+  }
 }

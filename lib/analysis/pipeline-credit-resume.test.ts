@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   isTotalumConfigured: vi.fn(),
   launchProject: vi.fn(),
   isProjectIdAvailable: vi.fn(),
+  totalumBuildProfileForUser: vi.fn(),
   buildInitialBuildPrompt: vi.fn(),
   initializeProjectInfrastructure: vi.fn(),
   authorizeProductionWork: vi.fn(),
@@ -57,6 +58,9 @@ vi.mock("@/lib/integrations/totalum/service", () => ({
   isTotalumConfigured: mocks.isTotalumConfigured,
   launchProject: mocks.launchProject,
   isProjectIdAvailable: mocks.isProjectIdAvailable,
+}))
+vi.mock("@/lib/integrations/totalum/build-profile-server", () => ({
+  totalumBuildProfileForUser: mocks.totalumBuildProfileForUser,
 }))
 vi.mock("@/lib/infrastructure/service", () => ({
   initializeProjectInfrastructure: mocks.initializeProjectInfrastructure,
@@ -145,6 +149,13 @@ describe("autoLaunchBuild — credit resume and atomic slot ownership", () => {
     mocks.refundReservation.mockResolvedValue(undefined)
     mocks.recordCreditBlock.mockResolvedValue(undefined)
     mocks.launchProject.mockResolvedValue({ projectId: "build-app" })
+    mocks.totalumBuildProfileForUser.mockResolvedValue({
+      tier: "normal",
+      engineVersion: "v2",
+      computePriority: true,
+      planId: "scale",
+      reason: "test",
+    })
     mocks.buildInitialBuildPrompt.mockReturnValue("the complete build prompt")
     mocks.initializeProjectInfrastructure.mockResolvedValue(undefined)
     mocks.updateProject.mockResolvedValue(undefined)
@@ -240,9 +251,16 @@ describe("autoLaunchBuild — credit resume and atomic slot ownership", () => {
       project.specification, undefined, project.preferences,
       "A dog-walking marketplace in Berlin with verified walkers.", undefined,
     )
-    expect(mocks.launchProject).toHaveBeenCalledExactlyOnceWith({
-      projectId: "build-app", prompt: "the complete build prompt", maxInfrastructureCreditsPerMonth: 5,
-    })
+    expect(mocks.launchProject).toHaveBeenCalledExactlyOnceWith(
+      {
+        projectId: "build-app",
+        prompt: "the complete build prompt",
+        tier: "normal",
+        engineVersion: "v2",
+        maxInfrastructureCreditsPerMonth: 5,
+      },
+      { userId: "owner-build", priority: true },
+    )
     expect(mocks.updateProject).toHaveBeenCalledExactlyOnceWith("project-build", {
       state: "building", totalumProjectId: "build-app", creditBlock: undefined,
     })

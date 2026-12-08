@@ -423,17 +423,18 @@ export function useProject(id: string | null, options?: { pollWhileBuilding?: bo
       refreshInterval: (latest) => {
         if (!options?.pollWhileBuilding) return 0
         const state = latest?.project?.state
+        const priority = latest?.access?.computePriority?.enabled === true
         if (
           state === "building" ||
           state === "analyzing" ||
           state === "analysis_complete" ||
           state === "deploying"
         ) {
-          return 3000
+          return priority ? 3000 : 5000
         }
         // `created` / `pending_plan` are pre-pipeline waiting states; polling
         // lets the GET route notice a run that never started and self-heal it.
-        if (state === "created" || state === "pending_plan") return 5000
+        if (state === "created" || state === "pending_plan") return priority ? 4000 : 6000
         return 0
       },
     },
@@ -493,13 +494,14 @@ export function useProjectActivity(projectId: string, isBuilding: boolean, enabl
 // Disabled (key = null) when the project is not in an active state,
 // preventing unnecessary Totalum sync calls on idle projects.
 
-export function useProjectStatus(projectId: string, isActive: boolean) {
+export function useProjectStatus(projectId: string, isActive: boolean, computePriority = false) {
   const { data, error, mutate } = useSWR(
     isActive ? `/api/projects/${projectId}/status` : null,
     jsonFetcher,
     {
-      // Active builds: 10s is enough — 3s was too aggressive for Totalum
-      refreshInterval: 10000,
+      // Totalum asks for 10–15s. Priority accounts get the fast end of that
+      // window; normal accounts get the slow end.
+      refreshInterval: computePriority ? 10000 : 15000,
       dedupingInterval: 5000,
       keepPreviousData: true,
       revalidateOnFocus: false,

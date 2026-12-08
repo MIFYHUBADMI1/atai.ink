@@ -4,7 +4,8 @@ import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import { reconcileCredits } from "@/lib/credits/credits"
 import { releaseSubdomainSlot } from "@/lib/billing/entitlements/require"
 import { processMilestoneCheck } from "@/lib/referrals/referrals"
-import { getAgentStatus, getProject, resolveDevelopmentUrl, getDeploymentStatus, getFullConversation, isTotalumConfigured } from "@/lib/integrations/totalum/service"
+import { getAgentStatus, getAgentProgress, getProject, resolveDevelopmentUrl, getDeploymentStatus, getFullConversation, isTotalumConfigured } from "@/lib/integrations/totalum/service"
+import { totalumBuildProfileForUser } from "@/lib/integrations/totalum/build-profile-server"
 import { publishEventsCol } from "@/lib/db/collections"
 import { logger } from "@/lib/logging/logger"
 import { singleFlight } from "@/lib/cache/single-flight"
@@ -58,6 +59,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
       // Nothing to sync unless a Totalum project exists and we're mid-build.
       const active = project.state === "building" || project.state === "deploying"
+      const buildProfile = active ? await totalumBuildProfileForUser(project.userId, "build") : null
       if (!active) {
         logger.info("api.projects.status", "not active, returning stored state", { id, state: project.state })
 
@@ -325,6 +327,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
           return ok({
             state: "deploying",
             progress: null,
+            computePriority: buildProfile?.computePriority === true,
             events: project.events.slice(-30),
             project: {
               id: project.id,
@@ -342,6 +345,20 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         logger.info("api.projects.status", "polling Totalum", { id, totalumProjectId: project.totalumProjectId })
         const status = await getAgentStatus(project.totalumProjectId)
         logger.info("api.projects.status", "Totalum responded", { id, agentStatus: status.status, progress: status.progress, messageCount: status.messages?.length })
+
+        // Priority accounts get the documented progress view (stage, files,
+        // builds and checks) in the same poll. Normal accounts keep the single
+        // status call so provider load stays predictable.
+        let providerProgress = null
+        if (buildProfile?.computePriority) {
+          providerProgress = await getAgentProgress(project.totalumProjectId).catch((error) => {
+            logger.warn("api.projects.status", "agent progress unavailable", {
+              id,
+              message: (error as Error).message,
+            })
+            return null
+          })
+        }
 
         if (status.status === "done") {
           // Deduplication: if another concurrent poll is already handling
@@ -575,6 +592,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
           state: "building",
           progress: status.progress ?? null,
           agentStatus: status.status,
+          computePriority: buildProfile?.computePriority === true,
+          providerProgress,
           realtimeConversation: status.realtimeConversation ?? [],
           events: project.events.slice(-30),
           project: {

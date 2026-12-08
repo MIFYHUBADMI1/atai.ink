@@ -1,10 +1,13 @@
 import "server-only"
 import { totalumFetch, isTotalumConfigured } from "./client"
 import { TotalumError } from "./errors"
+import { acquireTotalumAdmission } from "./admission"
+import { logger } from "@/lib/logging/logger"
 import type {
   LaunchProjectRequest,
   LaunchProjectResponse,
   AgentStatusResponse,
+  AgentProgressResponse,
   TotalumProject,
   CreditCosts,
   CreditBalance,
@@ -24,14 +27,96 @@ import type {
 
 export { isTotalumConfigured, TotalumError }
 
-/**
- * Totalum service — clean, typed methods over the documented VCaaS endpoints.
- * React components and routes call these; they never issue raw fetches
- * (spec section 39).
- */
+export interface TotalumCallOptions {
+  /** Owner used by the admission gate. Omit for tests and scripts. */
+  userId?: string
+  /** Priority accounts may use the reserved admission slots. */
+  priority?: boolean
+}
 
-/** POST /projects/launch — create the project and start the initial build. */
-export async function launchProject(req: LaunchProjectRequest): Promise<LaunchProjectResponse> {
+const ENGINE_V2_FALLBACK_CODES = new Set([
+  "ENGINE_REQUEST_NOT_ELIGIBLE",
+  "ENGINE_V2_REQUIRES_PLATFORM_ACCOUNT",
+  "ENGINE_V2_DISABLED",
+])
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function withRateLimitRetry<T>(opts: TotalumCallOptions | undefined, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work()
+  } catch (error) {
+    const retryable =
+      error instanceof TotalumError &&
+      (error.code === "RATE_LIMITED" || error.code === "RATE_LIMIT_EXCEEDED")
+    if (!retryable || !opts?.priority) throw error
+    // One bounded retry only: a long Retry-After must reach the founder, not
+    // hold a serverless request open.
+    const wait = error.retryAfterSeconds
+    if (wait !== undefined && wait > 5) throw error
+    await sleep((wait ?? 2) * 1000)
+    return work()
+  }
+}
+
+async function withTotalumCall<T>(
+  opts: TotalumCallOptions | undefined,
+  kind: "launch" | "agent" | "deploy",
+  work: () => Promise<T>,
+): Promise<T> {
+  const release = await acquireTotalumAdmission({
+    userId: opts?.userId,
+    priority: opts?.priority === true,
+    kind,
+  })
+  try {
+    return await withRateLimitRetry(opts, work)
+  } finally {
+    await release().catch((error) => {
+      logger.warn("totalum.admission", "release failed; the lease will expire", {
+        kind,
+        message: (error as Error).message,
+      })
+    })
+  }
+}
+
+/**
+ * POST /projects/launch — create the project and start the initial build.
+ *
+ * Priority accounts request the current (v2) engine. If Totalum refuses v2 for
+ * this account, the launch is retried once without the field so the build still
+ * starts on the account's default engine. A refusal creates nothing, which is
+ * why the fallback is safe.
+ */
+export async function launchProject(
+  req: LaunchProjectRequest,
+  opts?: TotalumCallOptions,
+): Promise<LaunchProjectResponse> {
+  return withTotalumCall(opts, "launch", async () => {
+    try {
+      return await launchOnce(req)
+    } catch (error) {
+      if (
+        req.engineVersion === "v2" &&
+        error instanceof TotalumError &&
+        ENGINE_V2_FALLBACK_CODES.has(error.code)
+      ) {
+        logger.warn("totalum.launch", "v2 engine unavailable; retrying on the account default", {
+          code: error.code,
+          projectId: req.projectId,
+        })
+        const { engineVersion: _engineVersion, ...fallback } = req
+        return launchOnce(fallback)
+      }
+      throw error
+    }
+  })
+}
+
+async function launchOnce(req: LaunchProjectRequest): Promise<LaunchProjectResponse> {
   const raw = await totalumFetch<Record<string, unknown>>("POST", "/projects/launch", req, 60_000)
   console.log("[totalum] launchProject response", { raw })
   // Normalize the project id across common field names.
@@ -48,6 +133,11 @@ export async function getAgentStatus(projectId: string): Promise<AgentStatusResp
   return totalumFetch<AgentStatusResponse>("GET", `/projects/${encodeURIComponent(projectId)}/agent/status`)
 }
 
+/** GET /projects/:id/agent/progress — stage, files, builds and checks. */
+export async function getAgentProgress(projectId: string): Promise<AgentProgressResponse> {
+  return totalumFetch<AgentProgressResponse>("GET", `/projects/${encodeURIComponent(projectId)}/agent/progress`)
+}
+
 /** GET /projects/:id/agent/full-conversation — full conversation history. */
 export async function getFullConversation(projectId: string): Promise<FullConversationResponse> {
   return totalumFetch<FullConversationResponse>("GET", `/projects/${encodeURIComponent(projectId)}/agent/full-conversation`)
@@ -59,8 +149,19 @@ export async function stopAgent(projectId: string): Promise<{ message: string }>
 }
 
 /** POST /projects/:id/agent/start — send a follow-up development prompt. */
-export async function runAgent(projectId: string, prompt: string): Promise<{ status?: string }> {
-  return totalumFetch("POST", `/projects/${encodeURIComponent(projectId)}/agent/start`, { prompt }, 60_000)
+export async function runAgent(
+  projectId: string,
+  prompt: string,
+  opts?: TotalumCallOptions & { tier?: "cheap" | "normal" },
+): Promise<{ status?: string }> {
+  return withTotalumCall(opts, "agent", () =>
+    totalumFetch(
+      "POST",
+      `/projects/${encodeURIComponent(projectId)}/agent/start`,
+      { prompt, ...(opts?.tier ? { tier: opts.tier } : {}) },
+      60_000,
+    ),
+  )
 }
 
 /** GET /projects/:id — full project record incl. development preview URLs. */
@@ -172,8 +273,15 @@ export async function getProdLogs(projectId: string, opts?: { getOnlyLastLogs?: 
 }
 
 /** POST /projects/:id/deployments/deploy — publish to production. */
-export async function deployProject(projectId: string): Promise<DeployResponse> {
-  return totalumFetch<DeployResponse>("POST", `/projects/${encodeURIComponent(projectId)}/deployments/deploy`, undefined, 60_000)
+export async function deployProject(projectId: string, opts?: TotalumCallOptions): Promise<DeployResponse> {
+  return withTotalumCall(opts, "deploy", () =>
+    totalumFetch<DeployResponse>(
+      "POST",
+      `/projects/${encodeURIComponent(projectId)}/deployments/deploy`,
+      undefined,
+      60_000,
+    ),
+  )
 }
 
 /** GET /projects/:id/deployments/status — poll deployment progress. */

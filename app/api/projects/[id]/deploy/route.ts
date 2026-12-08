@@ -5,6 +5,7 @@ import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { reserveCredits, releaseReservation, getAvailableCredits } from "@/lib/billing/credit-service"
 import { getDeploymentCosts } from "@/lib/billing/runtime-config"
 import { deployProject, isTotalumConfigured, getDeploymentStatus, getProject } from "@/lib/integrations/totalum/service"
+import { totalumBuildProfileForUser } from "@/lib/integrations/totalum/build-profile-server"
 import { publishEventsCol } from "@/lib/db/collections"
 import { logger } from "@/lib/logging/logger"
 import { ensureRuntimeProvisioned, environmentForLifecycle, RuntimeProvisioningError } from "@/lib/runtime/provisioning"
@@ -135,10 +136,14 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
 
     // Deploy via Totalum
     const deployStartTime = Date.now()
+    const buildProfile = await totalumBuildProfileForUser(user.id, "build")
     try {
       await store.appendEvent(id, event("deploy", "Starting production deployment..."))
 
-      const result = await deployProject(project.totalumProjectId)
+      const result = await deployProject(project.totalumProjectId, {
+        userId: user.id,
+        priority: buildProfile.computePriority,
+      })
 
       // Record deployment history entry (best-effort — never crash deploy)
       try {

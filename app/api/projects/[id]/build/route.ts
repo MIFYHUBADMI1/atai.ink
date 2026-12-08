@@ -5,6 +5,7 @@ import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { reserveCredits, releaseReservation, getAvailableCredits } from "@/lib/billing/credit-service"
 import { classifyComplexity, getTierCost } from "@/lib/credits/credits"
 import { launchProject, isTotalumConfigured } from "@/lib/integrations/totalum/service"
+import { totalumBuildProfileForUser } from "@/lib/integrations/totalum/build-profile-server"
 import { reconcileAmbiguousLaunch } from "@/lib/analysis/launch-reconcile"
 import { TotalumError } from "@/lib/integrations/totalum/errors"
 import { prepareRequestedProjectId } from "@/lib/projects/project-actions"
@@ -95,6 +96,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const tier = project.specification.complexity ?? classifyComplexity(project.specification)
     const pipelineMode = project.pipelineMode ?? "legacy"
     const creditsNeeded = await getTierCost(tier, pipelineMode)
+    const buildProfile = await totalumBuildProfileForUser(userId, "build")
     const run: BuildRun = {
       id: cryptoId(),
       userId,
@@ -104,6 +106,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       status: "reserved",
       startedAt: Date.now(),
       creditsReserved: creditsNeeded,
+      providerMetadata: {
+        totalumTier: buildProfile.tier,
+        totalumEngineVersion: buildProfile.engineVersion,
+        computePriority: buildProfile.computePriority,
+      },
     }
     await store.createBuildRun(run)
 
@@ -150,11 +157,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
       let launch
       try {
-        launch = await launchProject({
-          projectId: requestedProjectId,
-          prompt: run.prompt,
-          maxInfrastructureCreditsPerMonth: infraCap,
-        })
+        launch = await launchProject(
+          {
+            projectId: requestedProjectId,
+            prompt: run.prompt,
+            tier: buildProfile.tier,
+            ...(buildProfile.engineVersion === "v2" ? { engineVersion: "v2" as const } : {}),
+            maxInfrastructureCreditsPerMonth: infraCap,
+          },
+          { userId, priority: buildProfile.computePriority },
+        )
       } catch (launchError) {
         // A timeout or dropped acknowledgement does not mean the build did not
         // start. Ask Totalum before refunding or marking the run failed.

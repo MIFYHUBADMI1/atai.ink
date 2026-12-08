@@ -110,6 +110,7 @@ export function handleRouteError(stage: string, error: unknown, headers?: Header
       PROVIDER_UNREACHABLE: 503,
       TLS_CLOCK: 503,
       RATE_LIMIT_EXCEEDED: 429,
+      RATE_LIMITED: 429,
       INSUFFICIENT_CREDITS: 402,
       PROJECT_NOT_FOUND: 404,
       PROJECT_ID_UNAVAILABLE: 409,
@@ -117,9 +118,16 @@ export function handleRouteError(stage: string, error: unknown, headers?: Header
       SERVER_NOT_READY: 503,
       AGENT_RUNNING: 409,
       DEPLOYMENT_RUNNING: 409,
+      OPERATION_IN_PROGRESS: 409,
+      ENGINE_REQUEST_NOT_ELIGIBLE: 503,
+      ENGINE_V2_REQUIRES_PLATFORM_ACCOUNT: 503,
+      ENGINE_V2_DISABLED: 503,
+      ENGINE_LEGACY_UNAVAILABLE: 409,
     }
     const status = statusMap[error.code] ?? 400
-    return fail(error.code, error.friendlyMessage, status)
+    const retryHeaders = new Headers(headers)
+    if (error.retryAfterSeconds !== undefined) retryHeaders.set("Retry-After", String(error.retryAfterSeconds))
+    return fail(error.code, error.friendlyMessage, status, retryHeaders)
   }
   if (error instanceof ProviderNotConfiguredError) {
     return fail("PROVIDER_NOT_CONFIGURED", "The website analyzer isn't connected yet. Add your Firecrawl API key to enable it.", 503)

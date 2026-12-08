@@ -3,6 +3,7 @@ import { isEntitlementEnforcementEnabled } from "./require"
 import { resolveEntitlements } from "./service"
 import type { EntitlementCheck, EntitlementSet, ProjectAccessView } from "./types"
 import { getProjectStorageUsage } from "@/lib/infrastructure/service"
+import { buildProfileFromEntitlement } from "@/lib/integrations/totalum/build-profile"
 import type { MirrorProject } from "@/lib/types/project"
 
 function allow(): EntitlementCheck {
@@ -55,6 +56,7 @@ export async function buildProjectAccessView(
           "This project has reached its infrastructure storage limit. Upgrade the infrastructure plan to add more.",
         )
       : storageCheck
+  const buildProfile = buildProfileFromEntitlement(set, "build")
 
   return {
     customDomain: {
@@ -76,5 +78,11 @@ export async function buildProjectAccessView(
     specialistTeam: enforcement ? checkEntitlement(set, "useSpecialistTeam") : allow(),
     competition: enforcement ? checkEntitlement(set, "useCompetitionIntel") : allow(),
     agent: enforcement ? checkEntitlement(set, "useAgent", { agent: "start" }) : allow(),
+    computePriority: {
+      enabled: set.infra.computePriority === true,
+      buildTier: buildProfile.tier,
+      editTier: "cheap",
+      engine: buildProfile.engineVersion,
+    },
   }
 }

@@ -4,9 +4,15 @@
  * documentation are marked "documentation pending" in the service and are not
  * invented here (spec sections 8 & 49). */
 
+export type TotalumAgentTierRequest = "auto" | "cheap" | "normal" | "expensive"
+
 export interface LaunchProjectRequest {
   projectId: string
   prompt: string
+  /** Totalum agent tier. Atai sends `cheap` or `normal` only. */
+  tier?: TotalumAgentTierRequest
+  /** `"v2"` requires the current engine; omit it for the account default. */
+  engineVersion?: "v2" | "legacy"
   maxDevelopmentCreditsPerMonth?: number
   maxInfrastructureCreditsPerMonth?: number
   /** First-prompt attachments per the Totalum launch schema: up to 10 items,
@@ -63,6 +69,26 @@ export interface TotalumProject {
 
 export interface RunAgentRequest {
   prompt: string
+  tier?: TotalumAgentTierRequest
+}
+
+export interface AgentProgressResponse {
+  runId: string
+  state: "queued" | "provisioning" | "running" | "finishing" | "done" | "failed" | "cancelled" | "incomplete" | string
+  stage: string
+  startedAt: string
+  finishedAt?: string
+  turns: number
+  steps?: Array<{ at: string; kind: string; file?: string; task?: string; ok?: boolean; added?: number; removed?: number }>
+  totalSteps: number
+  files?: Array<{ path: string; change: "create" | "edit" | "delete"; added: number; removed: number }>
+  counts?: { reads: number; searches: number; edits: number; commands: number; failedCommands: number }
+  build?: { ok: boolean }
+  tests?: { runs: number; failed: number; failedFlows?: string[] }
+  versionId?: string
+  failure?: string
+  creditsSpent?: number
+  previewAt?: string
 }
 
 export interface CreditCosts {

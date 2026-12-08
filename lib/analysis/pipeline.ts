@@ -3,6 +3,7 @@ import { store, cryptoId } from "@/lib/store/store"
 import { logger } from "@/lib/logging/logger"
 import { crawlWebsite, crawlWebsiteDeep, isFirecrawlConfigured } from "@/lib/integrations/firecrawl/service"
 import { launchProject, isTotalumConfigured } from "@/lib/integrations/totalum/service"
+import { totalumBuildProfileForUser } from "@/lib/integrations/totalum/build-profile-server"
 import { reconcileAmbiguousLaunch } from "@/lib/analysis/launch-reconcile"
 import { TotalumError } from "@/lib/integrations/totalum/errors"
 import type { LaunchProjectResponse } from "@/lib/integrations/totalum/types"
@@ -165,6 +166,7 @@ export async function autoLaunchBuild(projectId: string) {
     }
     await store.appendEvent(projectId, event("build", "🎪 Setting up the build circus... Juggling code, APIs, and databases!"))
     const prompt = buildInitialBuildPrompt(project.specification, project.understanding, project.preferences, project.idea, githubBuildContext(project))
+    const buildProfile = await totalumBuildProfileForUser(project.userId, "build")
     const run: BuildRun = {
       id: cryptoId(),
       userId: project.userId,
@@ -174,6 +176,11 @@ export async function autoLaunchBuild(projectId: string) {
       status: "reserved",
       startedAt: Date.now(),
       creditsReserved: creditsNeeded,
+      providerMetadata: {
+        totalumTier: buildProfile.tier,
+        totalumEngineVersion: buildProfile.engineVersion,
+        computePriority: buildProfile.computePriority,
+      },
     }
     activeRun = run
     await store.createBuildRun(run)
@@ -199,11 +206,16 @@ export async function autoLaunchBuild(projectId: string) {
 
     let launch: LaunchProjectResponse
     try {
-      launch = await launchProject({
-        projectId: project.requestedProjectId,
-        prompt,
-        maxInfrastructureCreditsPerMonth: infraCap,
-      })
+      launch = await launchProject(
+        {
+          projectId: project.requestedProjectId,
+          prompt,
+          tier: buildProfile.tier,
+          ...(buildProfile.engineVersion === "v2" ? { engineVersion: "v2" as const } : {}),
+          maxInfrastructureCreditsPerMonth: infraCap,
+        },
+        { userId: project.userId, priority: buildProfile.computePriority },
+      )
     } catch (launchError) {
       const reconciled = await reconcileAmbiguousLaunch(project.requestedProjectId, launchError)
       if (!reconciled) throw launchError

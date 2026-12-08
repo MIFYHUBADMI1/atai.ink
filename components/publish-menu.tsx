@@ -357,6 +357,12 @@ export function PublishMenu({ projectId, projectName, totalumProjectId, access, 
               <Globe className="size-5 text-primary" />
               Publish to Production
               <Badge variant="secondary" className="text-[10px] ml-1 bg-amber-500/10 text-amber-600 border-amber-500/30">Beta</Badge>
+              {access?.computePriority?.enabled ? (
+                <Badge variant="secondary" className="text-[10px] gap-1 bg-primary/10 text-primary border-primary/30">
+                  <Zap className="size-3" />
+                  Priority compute
+                </Badge>
+              ) : null}
             </DialogTitle>
             <DialogDescription>
               Choose how you want to publish your application. Both options use{" "}

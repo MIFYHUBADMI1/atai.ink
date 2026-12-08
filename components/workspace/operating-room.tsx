@@ -9,6 +9,7 @@ import {
   Hammer,
   MessagesSquare,
   Rocket,
+  Zap,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useProject, useProjectStatus, postJson, useSession } from "@/lib/client/api"
@@ -60,7 +61,11 @@ export function ProjectWorkspace({ projectId, initialState }: { projectId: strin
   const projectState = (fetched?.state ?? initialState) as ProjectState
   const active = workspaceIsLive(projectState)
   const events = fetched?.events ?? []
-  const { statusData, refresh: refreshStatus } = useProjectStatus(projectId, active)
+  const { statusData, refresh: refreshStatus } = useProjectStatus(
+    projectId,
+    active,
+    access?.computePriority?.enabled === true,
+  )
   const { refresh: refreshSession } = useSession()
   const { buildCost, tierLabel } = useBuildCosts()
   const [busy, setBusy] = useState(false)
@@ -237,7 +242,15 @@ export function ProjectWorkspace({ projectId, initialState }: { projectId: strin
       </nav>
 
       <section data-atai-tour="project-journey" className={cn("rounded-2xl border p-5 sm:p-6", view.brief.live ? "border-primary/30 bg-primary/5" : "border-border bg-card")}>
-        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Your Atai team</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Your Atai team</p>
+          {access?.computePriority?.enabled ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-primary">
+              <Zap className="size-3" aria-hidden />
+              Priority compute
+            </span>
+          ) : null}
+        </div>
         <h2 className="mt-2 text-xl font-semibold tracking-tight text-balance sm:text-2xl">{view.brief.headline}</h2>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{view.brief.support}</p>
         <ol className="mt-6 grid gap-3 sm:grid-cols-5">

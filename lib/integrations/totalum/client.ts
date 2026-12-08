@@ -43,8 +43,10 @@ export async function totalumFetch<T>(
     })
     const text = await res.text()
     if (!res.ok) {
-      logger.error("totalum.http", "request failed", { path, method, status: res.status, detail: text.slice(0, 300) })
-      throw mapTotalumError(res.status, text)
+      const retryAfter = Number(res.headers.get("retry-after"))
+      const retryAfterSeconds = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined
+      logger.error("totalum.http", "request failed", { path, method, status: res.status, retryAfterSeconds, detail: text.slice(0, 300) })
+      throw mapTotalumError(res.status, text, retryAfterSeconds)
     }
     logger.info("totalum.http", "ok", { path, method, status: res.status })
     if (!text) return {} as T
