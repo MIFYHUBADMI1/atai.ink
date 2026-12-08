@@ -5,8 +5,11 @@ import { logger } from "@/lib/logging/logger"
 import { reserveCredits, releaseReservation, getAvailableCredits } from "@/lib/billing/credit-service"
 import { classifyComplexity, getTierCost } from "@/lib/credits/credits"
 import { launchProject, runAgent, deployProject, getDeploymentStatus, isTotalumConfigured, isProjectIdAvailable } from "@/lib/integrations/totalum/service"
-import { TotalumError } from "@/lib/integrations/totalum/errors"
+import type { LaunchProjectResponse } from "@/lib/integrations/totalum/types"
+import { isLaunchTimeout, TotalumError } from "@/lib/integrations/totalum/errors"
 import { totalumBuildProfileForUser } from "@/lib/integrations/totalum/build-profile-server"
+import { holdTotalumPromptLease, releaseTotalumAdmissionForProject } from "@/lib/integrations/totalum/admission"
+import { reconcileAmbiguousLaunch } from "@/lib/analysis/launch-reconcile"
 import { validateProjectId } from "@/lib/projects/project-id"
 import { initializeProjectInfrastructure } from "@/lib/infrastructure/service"
 import { getInfrastructurePlan } from "@/lib/infrastructure/plans"
@@ -205,17 +208,30 @@ export async function startProjectBuild(userId: string, projectId: string): Prom
     const attachments = await getProjectAttachments(projectId).catch(() => [])
     const launchFiles = attachments.map((a) => ({ name: a.name, content: a.content }))
 
-    const launch = await launchProject(
-      {
-        projectId: requestedProjectId,
-        prompt: run.prompt,
-        tier: buildProfile.tier,
-        ...(buildProfile.engineVersion === "v2" ? { engineVersion: "v2" as const } : {}),
-        maxInfrastructureCreditsPerMonth: infraCap,
-        ...(launchFiles.length ? { files: launchFiles } : {}),
-      },
-      { userId, priority: buildProfile.computePriority },
-    )
+    let launch: LaunchProjectResponse
+    try {
+      launch = await launchProject(
+        {
+          projectId: requestedProjectId,
+          prompt: run.prompt,
+          tier: buildProfile.tier,
+          ...(buildProfile.engineVersion === "v2" ? { engineVersion: "v2" as const } : {}),
+          maxInfrastructureCreditsPerMonth: infraCap,
+          ...(launchFiles.length ? { files: launchFiles } : {}),
+        },
+        { userId, priority: buildProfile.computePriority },
+      )
+    } catch (launchError) {
+      const reconciled = await reconcileAmbiguousLaunch(requestedProjectId, launchError)
+      if (!reconciled) {
+        if (launchError instanceof TotalumError) await releaseTotalumAdmissionForProject(requestedProjectId)
+        throw launchError
+      }
+      if (!isLaunchTimeout(launchError)) {
+        await holdTotalumPromptLease({ userId, priority: buildProfile.computePriority, kind: "launch", projectId: reconciled.projectId })
+      }
+      launch = reconciled
+    }
     if (launch.projectId !== requestedProjectId) {
       throw new TotalumError("PROJECT_ID_UNAVAILABLE")
     }

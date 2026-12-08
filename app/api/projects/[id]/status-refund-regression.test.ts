@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
   user: vi.fn(), project: vi.fn(), runs: vi.fn(), updateRun: vi.fn(), updateProject: vi.fn(), append: vi.fn(), release: vi.fn(), status: vi.fn(),
-  deployStatus: vi.fn(), updateDeploy: vi.fn(), totalumProject: vi.fn(), releaseSubdomain: vi.fn(),
+  deployStatus: vi.fn(), updateDeploy: vi.fn(), totalumProject: vi.fn(), releaseSubdomain: vi.fn(), admissionRelease: vi.fn(),
 }))
 vi.mock("@/lib/auth/session", () => ({ requireUser: mocks.user }))
 vi.mock("@/lib/store/store", () => ({
@@ -13,6 +13,7 @@ vi.mock("@/lib/billing/credit-service", () => ({ releaseReservation: mocks.relea
 vi.mock("@/lib/credits/credits", () => ({ reconcileCredits: vi.fn() }))
 vi.mock("@/lib/referrals/referrals", () => ({ processMilestoneCheck: vi.fn() }))
 vi.mock("@/lib/integrations/totalum/service", () => ({ getAgentStatus: mocks.status, getProject: mocks.totalumProject, resolveDevelopmentUrl: vi.fn(), getDeploymentStatus: mocks.deployStatus, getFullConversation: vi.fn(), isTotalumConfigured: () => true }))
+vi.mock("@/lib/integrations/totalum/admission", () => ({ releaseTotalumAdmissionForProject: mocks.admissionRelease }))
 vi.mock("@/lib/billing/entitlements/require", () => ({ releaseSubdomainSlot: mocks.releaseSubdomain }))
 vi.mock("@/lib/db/collections", () => ({ publishEventsCol: vi.fn(), projectGitHubCol: vi.fn(), usersCol: vi.fn() }))
 vi.mock("@/lib/screenshots/capture-app-preview", () => ({ captureAppPreview: vi.fn() }))
@@ -39,6 +40,7 @@ beforeEach(() => {
   mocks.updateProject.mockImplementation(async (_id, update) => { Object.assign(project, update) })
   mocks.append.mockImplementation(async (_id, event) => { project.events.push(event) })
   mocks.status.mockResolvedValue({ status: "failed", error: "Build stopped" })
+  mocks.admissionRelease.mockResolvedValue(undefined)
   mocks.totalumProject.mockResolvedValue({ productionProjectUrl: "https://app.example.com" })
   mocks.release.mockImplementation(async (params) => {
     const key = `release_${params.buildId}`
@@ -54,6 +56,7 @@ describe("asynchronous build refund recovery (modeled ledger)", () => {
   it("refunds the reserved amount before finalizing the failed build", async () => {
     expect((await poll()).status).toBe(200)
     expect(mocks.release).toHaveBeenCalledWith({ userId: "owner", amount: 15000, buildId: "run-1", reason: "Build failed", projectId: "project-1" })
+    expect(mocks.admissionRelease).toHaveBeenCalledWith("provider-project")
     expect(mocks.release.mock.invocationCallOrder[0]).toBeLessThan(mocks.updateRun.mock.invocationCallOrder[0])
     expect(balance).toBe(15000)
     expect(run.status).toBe("failed")

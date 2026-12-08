@@ -12,6 +12,8 @@ import { logger } from "@/lib/logging/logger"
 const AMBIGUOUS_LAUNCH_CODES: ReadonlySet<TotalumError["code"]> = new Set([
   "SERVER_NOT_READY",
   "PROVIDER_UNREACHABLE",
+  "LAUNCH_PROJECT_ERROR",
+  "PROJECT_ALREADY_EXISTS",
   "UNKNOWN",
 ])
 
@@ -19,12 +21,13 @@ export async function reconcileAmbiguousLaunch(
   requestedProjectId: string,
   error: unknown,
 ): Promise<LaunchProjectResponse | null> {
-  const ambiguous = !(error instanceof TotalumError) || AMBIGUOUS_LAUNCH_CODES.has(error.code)
-  if (!ambiguous) return null
+  // Only a provider error can hide an accepted launch. An admission refusal
+  // (AppError) or any other local failure definitely sent nothing.
+  if (!(error instanceof TotalumError) || !AMBIGUOUS_LAUNCH_CODES.has(error.code)) return null
   logger.warn("build.launch", "launch acknowledgement lost — asking Totalum whether the build started", {
     requestedProjectId,
-    code: error instanceof TotalumError ? error.code : (error as Error)?.name,
-    message: (error as Error)?.message,
+    code: error.code,
+    message: error.message,
   })
   // The abort may have raced Totalum's own processing, so one "not found" is
   // not final — re-check once on a short delay before conceding failure.

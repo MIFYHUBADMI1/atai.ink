@@ -21,6 +21,23 @@ describe("totalumAdmissionLimits", () => {
     vi.stubEnv("COMPUTE_PRIORITY_RESERVED_SLOTS", "0")
     expect(totalumAdmissionLimits()).toEqual({ maxInFlight: 1, priorityReserved: 0 })
   })
+
+  it("falls back for an empty or non-numeric value instead of reading it as zero", () => {
+    vi.stubEnv("COMPUTE_TOTALUM_MAX_IN_FLIGHT", "")
+    vi.stubEnv("COMPUTE_PRIORITY_RESERVED_SLOTS", "lots")
+    expect(totalumAdmissionLimits()).toEqual({ maxInFlight: 6, priorityReserved: 2 })
+  })
+
+  it("caps a huge pool so one bad env value cannot exhaust the provider", () => {
+    vi.stubEnv("COMPUTE_TOTALUM_MAX_IN_FLIGHT", "10000")
+    expect(totalumAdmissionLimits()).toEqual({ maxInFlight: 64, priorityReserved: 2 })
+  })
+
+  it("reserves nothing when the pool is a single slot", () => {
+    vi.stubEnv("COMPUTE_TOTALUM_MAX_IN_FLIGHT", "1")
+    vi.stubEnv("COMPUTE_PRIORITY_RESERVED_SLOTS", "2")
+    expect(totalumAdmissionLimits()).toEqual({ maxInFlight: 1, priorityReserved: 0 })
+  })
 })
 
 describe("admissionSlots", () => {
@@ -34,5 +51,9 @@ describe("admissionSlots", () => {
 
   it("gives normal accounts the whole pool when nothing is reserved", () => {
     expect(admissionSlots(false, { maxInFlight: 4, priorityReserved: 0 })).toEqual([0, 1, 2, 3])
+  })
+
+  it("never leaves normal traffic with zero slots", () => {
+    expect(admissionSlots(false, { maxInFlight: 1, priorityReserved: 2 })).toEqual([0])
   })
 })

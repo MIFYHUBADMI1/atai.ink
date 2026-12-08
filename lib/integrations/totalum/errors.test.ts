@@ -8,6 +8,20 @@ describe("mapTotalumError", () => {
     expect(mapTotalumError(429, "slow down").code).toBe("RATE_LIMIT_EXCEEDED")
   })
 
+  it("keeps the specific codes that a generic status would hide", () => {
+    expect(mapTotalumError(409, "PROJECT_ALREADY_EXISTS").code).toBe("PROJECT_ALREADY_EXISTS")
+    expect(mapTotalumError(403, "VCAAS_INSUFFICIENT_CREDITS").code).toBe("VCAAS_INSUFFICIENT_CREDITS")
+    expect(mapTotalumError(503, "LAUNCH_PROJECT_ERROR").code).toBe("LAUNCH_PROJECT_ERROR")
+  })
+
+  it("carries Retry-After seconds onto the mapped error", () => {
+    expect(mapTotalumError(429, "RATE_LIMITED", 7).retryAfterSeconds).toBe(7)
+  })
+
+  it("maps an unlabelled 409 to an address conflict", () => {
+    expect(mapTotalumError(409, "conflict").code).toBe("PROJECT_ID_UNAVAILABLE")
+  })
+
   it("treats a 5xx as the provider failing, not the founder's request", () => {
     const err = mapTotalumError(502, "bad gateway from upstream")
     expect(err.code).toBe("PROVIDER_UNREACHABLE")

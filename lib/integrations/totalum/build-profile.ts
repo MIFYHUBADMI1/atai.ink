@@ -38,14 +38,14 @@ export function buildProfileFromEntitlement(
   set: EntitlementSet,
   kind: TotalumBuildKind,
 ): TotalumBuildProfile {
-  const computePriority = set.infra.computePriority === true
+  const computePriority = set?.infra?.computePriority === true
   const tier: TotalumAgentTier = kind === "edit" ? "cheap" : "normal"
 
   return {
     tier,
     engineVersion: computePriority ? "v2" : "default",
     computePriority,
-    planId: set.commercialPlanId,
+    planId: set?.commercialPlanId ?? "explorer",
     reason:
       kind === "edit"
         ? "edits use the cheap agent tier"
@@ -55,13 +55,18 @@ export function buildProfileFromEntitlement(
   }
 }
 
-/** Fail closed to the cheapest profile when the plan cannot be resolved. */
+/**
+ * Fail closed when the plan cannot be resolved: no priority, default engine.
+ * The tier still follows the work kind, because builds are always normal and
+ * edits always cheap regardless of plan — a lookup failure must not silently
+ * downgrade a build.
+ */
 export function fallbackBuildProfile(kind: TotalumBuildKind): TotalumBuildProfile {
   return {
-    tier: "cheap",
+    tier: kind === "edit" ? "cheap" : "normal",
     engineVersion: "default",
     computePriority: false,
     planId: "explorer",
-    reason: `plan lookup failed; ${kind} falls back to the cheap tier`,
+    reason: `plan lookup failed; ${kind} uses the default engine`,
   }
 }

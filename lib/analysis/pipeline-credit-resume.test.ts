@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { MirrorProject } from "@/lib/types/project"
+import { TotalumError } from "@/lib/integrations/totalum/errors"
 
 vi.mock("server-only", () => ({}))
 
@@ -61,6 +62,10 @@ vi.mock("@/lib/integrations/totalum/service", () => ({
 }))
 vi.mock("@/lib/integrations/totalum/build-profile-server", () => ({
   totalumBuildProfileForUser: mocks.totalumBuildProfileForUser,
+}))
+vi.mock("@/lib/integrations/totalum/admission", () => ({
+  holdTotalumPromptLease: vi.fn(),
+  releaseTotalumAdmissionForProject: vi.fn(),
 }))
 vi.mock("@/lib/infrastructure/service", () => ({
   initializeProjectInfrastructure: mocks.initializeProjectInfrastructure,
@@ -350,10 +355,11 @@ describe("autoLaunchBuild — credit resume and atomic slot ownership", () => {
   })
 
   it("does not clear the stored block on provider failure and refunds the reservation", async () => {
-    // A generic throw is ambiguous, so the reconcile poll runs: Totalum answers
-    // "not found" (project absent) both times, confirming the launch never landed.
+    // A provider transport failure is ambiguous, so the reconcile poll runs:
+    // Totalum answers "not found" (project absent) both times, confirming the
+    // launch never landed.
     mocks.isProjectIdAvailable.mockResolvedValue(true)
-    mocks.launchProject.mockRejectedValue(new Error("Build provider unavailable"))
+    mocks.launchProject.mockRejectedValue(new TotalumError("PROVIDER_UNREACHABLE", "Build provider unavailable"))
 
     await autoLaunchBuild("project-build")
 

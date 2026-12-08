@@ -10,8 +10,8 @@ import {
 
 /**
  * Resolve the Totalum profile for one account. A failed entitlement read is a
- * refusal to grant the paid quality path, never a silent upgrade: the fallback
- * is the cheap tier with the default engine.
+ * refusal to grant priority, never a silent upgrade: the fallback keeps the
+ * work-kind tier (normal for a build, cheap for an edit) and the default engine.
  */
 export async function totalumBuildProfileForUser(
   userId: string,

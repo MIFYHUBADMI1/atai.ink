@@ -6,8 +6,9 @@ import { reserveCredits, releaseReservation, getAvailableCredits } from "@/lib/b
 import { classifyComplexity, getTierCost } from "@/lib/credits/credits"
 import { launchProject, isTotalumConfigured } from "@/lib/integrations/totalum/service"
 import { totalumBuildProfileForUser } from "@/lib/integrations/totalum/build-profile-server"
+import { holdTotalumPromptLease, releaseTotalumAdmissionForProject } from "@/lib/integrations/totalum/admission"
 import { reconcileAmbiguousLaunch } from "@/lib/analysis/launch-reconcile"
-import { TotalumError } from "@/lib/integrations/totalum/errors"
+import { isLaunchTimeout, TotalumError } from "@/lib/integrations/totalum/errors"
 import { prepareRequestedProjectId } from "@/lib/projects/project-actions"
 import { authorizeProductionWork } from "@/lib/billing/entitlements/require"
 import { initializeProjectInfrastructure } from "@/lib/infrastructure/service"
@@ -17,6 +18,7 @@ import { githubBuildContext } from "@/lib/analysis/github-context"
 import { ApplicationSpecificationSchema } from "@/lib/types/specification"
 import { logger } from "@/lib/logging/logger"
 import type { BuildRun, ProjectEvent } from "@/lib/types/project"
+import type { LaunchProjectResponse } from "@/lib/integrations/totalum/types"
 import { infrastructureDenial } from "@/lib/infrastructure/access"
 
 function event(stage: string, message: string, level: ProjectEvent["level"] = "info"): ProjectEvent {
@@ -155,7 +157,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       const defaultPlan = getInfrastructurePlan(project.infrastructure?.planId ?? "testing")
       const infraCap = defaultPlan?.totalumInfrastructureCredits ?? 5
 
-      let launch
+      let launch: LaunchProjectResponse
       try {
         launch = await launchProject(
           {
@@ -171,7 +173,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         // A timeout or dropped acknowledgement does not mean the build did not
         // start. Ask Totalum before refunding or marking the run failed.
         const reconciled = await reconcileAmbiguousLaunch(requestedProjectId, launchError)
-        if (!reconciled) throw launchError
+        if (!reconciled) {
+          if (launchError instanceof TotalumError) await releaseTotalumAdmissionForProject(requestedProjectId)
+          throw launchError
+        }
+        if (!isLaunchTimeout(launchError)) {
+          await holdTotalumPromptLease({ userId, priority: buildProfile.computePriority, kind: "launch", projectId: reconciled.projectId })
+        }
         launch = reconciled
       }
       if (launch.projectId !== requestedProjectId) {

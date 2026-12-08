@@ -27,6 +27,8 @@ const mocks = vi.hoisted(() => ({
   buildInitialBuildPrompt: vi.fn(),
   githubBuildContext: vi.fn(),
   infrastructureDenial: vi.fn(),
+  holdLease: vi.fn(),
+  releaseLease: vi.fn(),
 }))
 
 vi.mock("@/lib/auth/session", () => ({ requireUser: mocks.requireUser }))
@@ -63,6 +65,19 @@ vi.mock("@/lib/infrastructure/plans", () => ({ getInfrastructurePlan: mocks.getI
 vi.mock("@/lib/analysis/prompt-builder", () => ({ buildInitialBuildPrompt: mocks.buildInitialBuildPrompt }))
 vi.mock("@/lib/analysis/github-context", () => ({ githubBuildContext: mocks.githubBuildContext }))
 vi.mock("@/lib/infrastructure/access", () => ({ infrastructureDenial: mocks.infrastructureDenial }))
+vi.mock("@/lib/integrations/totalum/build-profile-server", () => ({
+  totalumBuildProfileForUser: vi.fn(async () => ({
+    tier: "normal",
+    engineVersion: "default",
+    computePriority: false,
+    planId: "explorer",
+    reason: "test",
+  })),
+}))
+vi.mock("@/lib/integrations/totalum/admission", () => ({
+  holdTotalumPromptLease: mocks.holdLease,
+  releaseTotalumAdmissionForProject: mocks.releaseLease,
+}))
 
 import { POST } from "./route"
 
@@ -101,6 +116,8 @@ beforeEach(() => {
   mocks.infrastructureDenial.mockReturnValue(null)
   mocks.reserveCredits.mockResolvedValue(true)
   mocks.releaseReservation.mockResolvedValue(true)
+  mocks.holdLease.mockResolvedValue(undefined)
+  mocks.releaseLease.mockResolvedValue(undefined)
 })
 
 describe("POST /api/projects/[id]/build — ambiguous launch", () => {
@@ -121,6 +138,8 @@ describe("POST /api/projects/[id]/build — ambiguous launch", () => {
       state: "building",
       totalumProjectId: "my-app",
     })
+    // The timeout already left the lease in place.
+    expect(mocks.holdLease).not.toHaveBeenCalled()
   })
 
   it("refunds only after Totalum confirms the launch never landed", async () => {
@@ -133,6 +152,7 @@ describe("POST /api/projects/[id]/build — ambiguous launch", () => {
     expect(mocks.releaseReservation).toHaveBeenCalledWith(
       expect.objectContaining({ amount: 1_000, buildId: "run-1", projectId: "p1" }),
     )
+    expect(mocks.releaseLease).toHaveBeenCalledWith("my-app")
   })
 
   it("does not reconcile a definite rejection", async () => {
@@ -142,5 +162,7 @@ describe("POST /api/projects/[id]/build — ambiguous launch", () => {
 
     expect(mocks.isProjectIdAvailable).not.toHaveBeenCalled()
     expect(mocks.releaseReservation).toHaveBeenCalled()
+    expect(mocks.releaseLease).toHaveBeenCalledWith("my-app")
+    expect(mocks.holdLease).not.toHaveBeenCalled()
   })
 })

@@ -79,7 +79,7 @@ export async function buildProjectAccessView(
     competition: enforcement ? checkEntitlement(set, "useCompetitionIntel") : allow(),
     agent: enforcement ? checkEntitlement(set, "useAgent", { agent: "start" }) : allow(),
     computePriority: {
-      enabled: set.infra.computePriority === true,
+      enabled: set?.infra?.computePriority === true,
       buildTier: buildProfile.tier,
       editTier: "cheap",
       engine: buildProfile.engineVersion,

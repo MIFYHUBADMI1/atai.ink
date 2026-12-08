@@ -1,7 +1,7 @@
 import "server-only"
 import { totalumFetch, isTotalumConfigured } from "./client"
-import { TotalumError } from "./errors"
-import { acquireTotalumAdmission } from "./admission"
+import { TotalumError, isLaunchTimeout } from "./errors"
+import { acquireTotalumAdmission, releaseTotalumAdmissionForProject } from "./admission"
 import { logger } from "@/lib/logging/logger"
 import type {
   LaunchProjectRequest,
@@ -44,14 +44,21 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-async function withRateLimitRetry<T>(opts: TotalumCallOptions | undefined, work: () => Promise<T>): Promise<T> {
+async function withRateLimitRetry<T>(
+  opts: TotalumCallOptions | undefined,
+  kind: "launch" | "agent" | "deploy",
+  work: () => Promise<T>,
+): Promise<T> {
   try {
     return await work()
   } catch (error) {
-    const retryable =
-      error instanceof TotalumError &&
-      (error.code === "RATE_LIMITED" || error.code === "RATE_LIMIT_EXCEEDED")
-    if (!retryable || !opts?.priority) throw error
+    if (!(error instanceof TotalumError)) throw error
+    const rateLimited = error.code === "RATE_LIMITED" || error.code === "RATE_LIMIT_EXCEEDED"
+    const transientLaunch = kind === "launch" && error.code === "LAUNCH_PROJECT_ERROR"
+    const retryable = rateLimited || transientLaunch
+    // Rate-limit retries are a priority benefit. A transient launch failure
+    // created nothing, so every account gets the same one retry.
+    if (!retryable || (rateLimited && !opts?.priority)) throw error
     // One bounded retry only: a long Retry-After must reach the founder, not
     // hold a serverless request open.
     const wait = error.retryAfterSeconds
@@ -65,21 +72,40 @@ async function withTotalumCall<T>(
   opts: TotalumCallOptions | undefined,
   kind: "launch" | "agent" | "deploy",
   work: () => Promise<T>,
+  hold?: { projectId: string },
 ): Promise<T> {
+  const holdForPrompt = hold !== undefined
   const release = await acquireTotalumAdmission({
     userId: opts?.userId,
     priority: opts?.priority === true,
     kind,
+    projectId: hold?.projectId,
+    holdForPrompt,
   })
+  let succeeded = false
+  let ambiguousTimeout = false
   try {
-    return await withRateLimitRetry(opts, work)
+    const result = await withRateLimitRetry(opts, kind, work)
+    succeeded = true
+    return result
+  } catch (error) {
+    // A timeout means the prompt may already be running. Keep the lease so the
+    // account cannot exceed its concurrency; the launch callers reconcile and
+    // release it explicitly when Totalum has no such project.
+    ambiguousTimeout = holdForPrompt && isLaunchTimeout(error)
+    throw error
   } finally {
-    await release().catch((error) => {
-      logger.warn("totalum.admission", "release failed; the lease will expire", {
-        kind,
-        message: (error as Error).message,
+    // A prompt lease stays with the running build until the status route sees
+    // a terminal state. A deploy, a definite failure and an unreconciled
+    // timeout release immediately.
+    if (!holdForPrompt || (!succeeded && !ambiguousTimeout)) {
+      await release().catch((error) => {
+        logger.warn("totalum.admission", "release failed; the lease will expire", {
+          kind,
+          message: (error as Error).message,
+        })
       })
-    })
+    }
   }
 }
 
@@ -113,17 +139,16 @@ export async function launchProject(
       }
       throw error
     }
-  })
+  }, { projectId: req.projectId })
 }
 
 async function launchOnce(req: LaunchProjectRequest): Promise<LaunchProjectResponse> {
   const raw = await totalumFetch<Record<string, unknown>>("POST", "/projects/launch", req, 60_000)
-  console.log("[totalum] launchProject response", { raw })
   // Normalize the project id across common field names.
   const projectId = (raw.projectId ?? raw.project_id ?? raw.id ?? raw.projectID ?? raw.projectIdString) as string | undefined
   if (!projectId) {
-    console.error("[totalum] launchProject: no projectId in response", { raw })
-    throw new TotalumError("UNKNOWN", `Totalum launch succeeded but returned no project id. Response: ${JSON.stringify(raw).slice(0, 200)}`)
+    logger.warn("totalum.launch", "launch response had no project id", { keys: Object.keys(raw) })
+    throw new TotalumError("UNKNOWN", "Totalum launch succeeded but returned no project id")
   }
   return { projectId, status: raw.status as string | undefined }
 }
@@ -145,7 +170,17 @@ export async function getFullConversation(projectId: string): Promise<FullConver
 
 /** POST /projects/:id/agent/stop — send stop signal to running agent. */
 export async function stopAgent(projectId: string): Promise<{ message: string }> {
-  return totalumFetch<{ message: string }>("POST", `/projects/${encodeURIComponent(projectId)}/agent/stop`)
+  try {
+    const result = await totalumFetch<{ message: string }>("POST", `/projects/${encodeURIComponent(projectId)}/agent/stop`)
+    await releaseTotalumAdmissionForProject(projectId)
+    return result
+  } catch (error) {
+    // Nothing is running, so nothing should hold a lease.
+    if (error instanceof TotalumError && error.code === "NO_PROCESS_RUNNING") {
+      await releaseTotalumAdmissionForProject(projectId)
+    }
+    throw error
+  }
 }
 
 /** POST /projects/:id/agent/start — send a follow-up development prompt. */
@@ -154,13 +189,17 @@ export async function runAgent(
   prompt: string,
   opts?: TotalumCallOptions & { tier?: "cheap" | "normal" },
 ): Promise<{ status?: string }> {
-  return withTotalumCall(opts, "agent", () =>
-    totalumFetch(
-      "POST",
-      `/projects/${encodeURIComponent(projectId)}/agent/start`,
-      { prompt, ...(opts?.tier ? { tier: opts.tier } : {}) },
-      60_000,
-    ),
+  return withTotalumCall(
+    opts,
+    "agent",
+    () =>
+      totalumFetch(
+        "POST",
+        `/projects/${encodeURIComponent(projectId)}/agent/start`,
+        { prompt, ...(opts?.tier ? { tier: opts.tier } : {}) },
+        60_000,
+      ),
+    { projectId },
   )
 }
 
@@ -182,7 +221,7 @@ export async function isProjectIdAvailable(projectId: string): Promise<boolean> 
 /** GET /projects/:id/source-code — signed archive URL for latest source. */
 export async function getSourceCode(projectId: string): Promise<SourceCodeResponse> {
   const raw = await totalumFetch<Record<string, unknown>>("GET", `/projects/${encodeURIComponent(projectId)}/source-code`, undefined, 60_000)
-  console.log("[totalum] getSourceCode response", { projectId, filesCount: raw.filesCount, hasDownloadUrl: Boolean(raw.downloadUrl), mode: raw.mode })
+  logger.info("totalum.source", "source-code response", { projectId, filesCount: raw.filesCount, hasDownloadUrl: Boolean(raw.downloadUrl), mode: raw.mode })
   return {
     filesCount: (raw.filesCount as number) ?? 0,
     lastCommitSha: raw.lastCommitSha as string | undefined,

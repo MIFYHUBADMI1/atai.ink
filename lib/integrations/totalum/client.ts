@@ -20,6 +20,17 @@ export function isTotalumConfigured() {
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 
+/** Retry-After is either delta-seconds or an HTTP date. */
+function parseRetryAfter(raw: string | null): number | undefined {
+  if (!raw) return undefined
+  const seconds = Number(raw)
+  if (Number.isFinite(seconds) && seconds > 0) return seconds
+  const at = Date.parse(raw)
+  if (Number.isNaN(at)) return undefined
+  const delta = Math.ceil((at - Date.now()) / 1000)
+  return delta > 0 ? delta : undefined
+}
+
 export async function totalumFetch<T>(
   method: Method,
   path: string,
@@ -43,8 +54,7 @@ export async function totalumFetch<T>(
     })
     const text = await res.text()
     if (!res.ok) {
-      const retryAfter = Number(res.headers.get("retry-after"))
-      const retryAfterSeconds = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined
+      const retryAfterSeconds = parseRetryAfter(res.headers.get("retry-after"))
       logger.error("totalum.http", "request failed", { path, method, status: res.status, retryAfterSeconds, detail: text.slice(0, 300) })
       throw mapTotalumError(res.status, text, retryAfterSeconds)
     }

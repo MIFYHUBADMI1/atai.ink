@@ -5,6 +5,7 @@ import { reconcileCredits } from "@/lib/credits/credits"
 import { releaseSubdomainSlot } from "@/lib/billing/entitlements/require"
 import { processMilestoneCheck } from "@/lib/referrals/referrals"
 import { getAgentStatus, getAgentProgress, getProject, resolveDevelopmentUrl, getDeploymentStatus, getFullConversation, isTotalumConfigured } from "@/lib/integrations/totalum/service"
+import { releaseTotalumAdmissionForProject } from "@/lib/integrations/totalum/admission"
 import { totalumBuildProfileForUser } from "@/lib/integrations/totalum/build-profile-server"
 import { publishEventsCol } from "@/lib/db/collections"
 import { logger } from "@/lib/logging/logger"
@@ -344,6 +345,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
         logger.info("api.projects.status", "polling Totalum", { id, totalumProjectId: project.totalumProjectId })
         const status = await getAgentStatus(project.totalumProjectId)
+        if (["done", "failed", "cancelled", "incomplete"].includes(status.status)) {
+          // The prompt is no longer running at Totalum, so its admission slot
+          // is free. The lease TTL is the fallback when nobody polls.
+          await releaseTotalumAdmissionForProject(project.totalumProjectId)
+        }
         logger.info("api.projects.status", "Totalum responded", { id, agentStatus: status.status, progress: status.progress, messageCount: status.messages?.length })
 
         // Priority accounts get the documented progress view (stage, files,

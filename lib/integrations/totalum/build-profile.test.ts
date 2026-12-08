@@ -34,10 +34,19 @@ describe("buildProfileFromEntitlement", () => {
     }
   })
 
-  it("fails closed to cheap with no priority", () => {
+  it("fails closed without priority but keeps the build tier normal", () => {
     const profile = fallbackBuildProfile("build")
-    expect(profile.tier).toBe("cheap")
+    expect(profile.tier).toBe("normal")
     expect(profile.engineVersion).toBe("default")
     expect(profile.computePriority).toBe(false)
+    expect(fallbackBuildProfile("edit").tier).toBe("cheap")
+  })
+
+  it("treats a malformed entitlement set as no priority", () => {
+    const profile = buildProfileFromEntitlement({} as EntitlementSet, "build")
+    expect(profile.tier).toBe("normal")
+    expect(profile.engineVersion).toBe("default")
+    expect(profile.computePriority).toBe(false)
+    expect(profile.planId).toBe("explorer")
   })
 })

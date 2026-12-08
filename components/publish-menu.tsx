@@ -353,7 +353,7 @@ export function PublishMenu({ projectId, projectName, totalumProjectId, access, 
       <Dialog open={step === "choose"} onOpenChange={(open) => { if (!open) setStep("closed") }}>
         <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
+            <DialogTitle className="flex flex-wrap items-center gap-2">
               <Globe className="size-5 text-primary" />
               Publish to Production
               <Badge variant="secondary" className="text-[10px] ml-1 bg-amber-500/10 text-amber-600 border-amber-500/30">Beta</Badge>

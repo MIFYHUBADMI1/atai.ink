@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => ({
   hasSufficientCredits: vi.fn(),
   buildInitialBuildPrompt: vi.fn(() => "build brief"),
   authorizeProductionWork: vi.fn(),
+  holdLease: vi.fn(),
+  releaseLease: vi.fn(),
 }))
 
 vi.mock("@/lib/store/store", () => ({
@@ -84,6 +86,19 @@ vi.mock("@/lib/credits/credit-block", () => ({ recordCreditBlock: vi.fn() }))
 vi.mock("@/lib/billing/entitlements/require", () => ({
   authorizeProductionWork: mocks.authorizeProductionWork,
 }))
+vi.mock("@/lib/integrations/totalum/admission", () => ({
+  holdTotalumPromptLease: mocks.holdLease,
+  releaseTotalumAdmissionForProject: mocks.releaseLease,
+}))
+vi.mock("@/lib/integrations/totalum/build-profile-server", () => ({
+  totalumBuildProfileForUser: vi.fn(async () => ({
+    tier: "normal",
+    engineVersion: "default",
+    computePriority: false,
+    planId: "explorer",
+    reason: "test",
+  })),
+}))
 
 import { autoLaunchBuild } from "./pipeline"
 
@@ -118,6 +133,8 @@ describe("autoLaunchBuild — ambiguous launch reconciliation", () => {
     mocks.refundReservation.mockResolvedValue(true)
     mocks.initializeProjectInfrastructure.mockResolvedValue({})
     mocks.authorizeProductionWork.mockResolvedValue(null)
+    mocks.holdLease.mockResolvedValue(undefined)
+    mocks.releaseLease.mockResolvedValue(undefined)
   })
 
   afterEach(() => {
@@ -141,10 +158,12 @@ describe("autoLaunchBuild — ambiguous launch reconciliation", () => {
     )
     expect(mocks.refundReservation).not.toHaveBeenCalled()
     expect(mocks.reserveCredits).toHaveBeenCalledTimes(1)
+    // The timeout already left the lease in place.
+    expect(mocks.holdLease).not.toHaveBeenCalled()
   })
 
-  it("recovers from a non-Totalum launch throw when Totalum has the project", async () => {
-    mocks.launchProject.mockRejectedValueOnce(new SyntaxError("Unexpected token < in JSON"))
+  it("recovers from an unclassified provider launch error when Totalum has the project", async () => {
+    mocks.launchProject.mockRejectedValueOnce(new TotalumError("UNKNOWN", "Unexpected token < in JSON"))
     mocks.isProjectIdAvailable.mockResolvedValue(false)
 
     await autoLaunchBuild(PROJECT_ID)
@@ -154,6 +173,13 @@ describe("autoLaunchBuild — ambiguous launch reconciliation", () => {
       totalumProjectId: REQUESTED_ID,
     })
     expect(mocks.refundReservation).not.toHaveBeenCalled()
+    // The failed call released the lease, so a reconciled launch re-holds it.
+    expect(mocks.holdLease).toHaveBeenCalledWith({
+      userId: USER_ID,
+      priority: false,
+      kind: "launch",
+      projectId: REQUESTED_ID,
+    })
   })
 
   it("refunds only after Totalum confirms the launch never landed", async () => {
@@ -174,6 +200,7 @@ describe("autoLaunchBuild — ambiguous launch reconciliation", () => {
       error: "timeout",
     })
     expect(mocks.updateProject).toHaveBeenCalledWith(PROJECT_ID, { state: "plan_ready" })
+    expect(mocks.releaseLease).toHaveBeenCalledWith(REQUESTED_ID)
   })
 
   it("does not reconcile a definite Totalum rejection", async () => {
@@ -184,5 +211,7 @@ describe("autoLaunchBuild — ambiguous launch reconciliation", () => {
     expect(mocks.isProjectIdAvailable).not.toHaveBeenCalled()
     expect(mocks.refundReservation).toHaveBeenCalled()
     expect(mocks.updateBuildRun).toHaveBeenCalledWith("run-1", { status: "failed", error: "rate limited" })
+    expect(mocks.releaseLease).toHaveBeenCalledWith(REQUESTED_ID)
+    expect(mocks.holdLease).not.toHaveBeenCalled()
   })
 })

@@ -4,8 +4,9 @@ import { logger } from "@/lib/logging/logger"
 import { crawlWebsite, crawlWebsiteDeep, isFirecrawlConfigured } from "@/lib/integrations/firecrawl/service"
 import { launchProject, isTotalumConfigured } from "@/lib/integrations/totalum/service"
 import { totalumBuildProfileForUser } from "@/lib/integrations/totalum/build-profile-server"
+import { holdTotalumPromptLease, releaseTotalumAdmissionForProject } from "@/lib/integrations/totalum/admission"
 import { reconcileAmbiguousLaunch } from "@/lib/analysis/launch-reconcile"
-import { TotalumError } from "@/lib/integrations/totalum/errors"
+import { isLaunchTimeout, TotalumError } from "@/lib/integrations/totalum/errors"
 import type { LaunchProjectResponse } from "@/lib/integrations/totalum/types"
 import { initializeProjectInfrastructure } from "@/lib/infrastructure/service"
 import { getInfrastructurePlan } from "@/lib/infrastructure/plans"
@@ -218,7 +219,13 @@ export async function autoLaunchBuild(projectId: string) {
       )
     } catch (launchError) {
       const reconciled = await reconcileAmbiguousLaunch(project.requestedProjectId, launchError)
-      if (!reconciled) throw launchError
+      if (!reconciled) {
+        if (launchError instanceof TotalumError) await releaseTotalumAdmissionForProject(project.requestedProjectId)
+        throw launchError
+      }
+      if (!isLaunchTimeout(launchError)) {
+        await holdTotalumPromptLease({ userId: project.userId, priority: buildProfile.computePriority, kind: "launch", projectId: reconciled.projectId })
+      }
       launch = reconciled
     }
     if (launch.projectId !== project.requestedProjectId) {
