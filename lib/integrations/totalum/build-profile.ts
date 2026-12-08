@@ -1,7 +1,7 @@
 /**
  * Atai — Totalum build profile.
  *
- * The commercial plan decides which Totalum agent tier a build uses and
+ * The work kind decides the Totalum agent tier and the commercial plan decides
  * whether the current (v2) engine is requested. This is deliberately a pure
  * mapping: the same rule must be visible in the access view, the build routes
  * and the audit document without three copies drifting apart.
@@ -31,17 +31,15 @@ export interface TotalumBuildProfile {
 }
 
 /**
- * Paid plans build with `normal`; the free/Explorer plan builds with `cheap`.
- * Edits always use `cheap` — they are small, targeted changes and must not
- * consume an expensive or full-build tier.
+ * Builds always use `normal`; edits always use `cheap`. `auto` and `expensive`
+ * are never sent, so a build cannot silently pick a costlier tier.
  */
 export function buildProfileFromEntitlement(
   set: EntitlementSet,
   kind: TotalumBuildKind,
 ): TotalumBuildProfile {
   const computePriority = set.infra.computePriority === true
-  const isFree = set.commercialPlanId === "explorer"
-  const tier: TotalumAgentTier = kind === "edit" || isFree ? "cheap" : "normal"
+  const tier: TotalumAgentTier = kind === "edit" ? "cheap" : "normal"
 
   return {
     tier,
@@ -51,11 +49,9 @@ export function buildProfileFromEntitlement(
     reason:
       kind === "edit"
         ? "edits use the cheap agent tier"
-        : isFree
-          ? "free and no-plan accounts build on the cheap tier"
-          : computePriority
-            ? "paid priority account builds on the normal tier with the current engine"
-            : "paid account builds on the normal tier",
+        : computePriority
+          ? "priority account builds on the normal tier with the current engine"
+          : "builds use the normal tier",
   }
 }
 

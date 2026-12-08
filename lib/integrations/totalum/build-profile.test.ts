@@ -21,9 +21,9 @@ describe("buildProfileFromEntitlement", () => {
     expect(profile.computePriority).toBe(false)
   })
 
-  it("builds a free account on cheap + default engine", () => {
+  it("builds a free account on normal + default engine", () => {
     const profile = buildProfileFromEntitlement(set("explorer", false), "build")
-    expect(profile.tier).toBe("cheap")
+    expect(profile.tier).toBe("normal")
     expect(profile.engineVersion).toBe("default")
   })
 
