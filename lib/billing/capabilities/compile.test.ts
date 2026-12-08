@@ -248,6 +248,15 @@ describe("validateCapabilitySelections", () => {
     ).toContain("always included")
   })
 
+  it("compiles priority compute into the entitlement set without a copy-only warning", () => {
+    const result = compileCapabilities({
+      planId: "prod_subscription_scale",
+      selections: withValues({ "hosting.compute_priority": true }),
+    })
+    expect(result.entitlement.infra.computePriority).toBe(true)
+    expect(result.warnings.map((warning) => warning.key)).not.toContain("hosting.compute_priority")
+  })
+
   it("warns only for capabilities that are not launched", () => {
     const result = validateCapabilitySelections([
       { key: "ai.agents", value: true },

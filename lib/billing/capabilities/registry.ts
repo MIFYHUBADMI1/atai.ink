@@ -169,12 +169,12 @@ export const CAPABILITY_DEFINITIONS: readonly CapabilityDefinition[] = [
   {
     key: "hosting.compute_priority",
     label: "Priority compute",
-    description: "Higher priority in the build and deploy queue.",
+    description:
+      "Reserved build capacity, the current engine and faster monitoring. It never reorders Totalum's shared queue.",
     group: "Launch & hosting",
     kind: "toggle",
     enforcement: { type: "tier", field: "computePriority" },
-    availability: "gated",
-    copyOnly: true,
+    availability: "launched",
   },
   {
     key: "hosting.storage",

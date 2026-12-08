@@ -42,12 +42,23 @@ describe("CapabilityEditor", () => {
 
   it("warns about capabilities with no server enforcement", () => {
     const value = emptyCapabilitySelections().map((selection) =>
-      selection.key === "hosting.compute_priority" ? { ...selection, value: true } : selection,
+      selection.key === "growth.content" ? { ...selection, value: true } : selection,
     )
     const html = renderToStaticMarkup(
       <CapabilityEditor planId="prod_subscription_growth" value={value} onChange={() => undefined} />,
     )
     expect(html).toContain("Needs wiring")
     expect(html).toContain("no server enforcement yet")
+  })
+
+  it("does not mark priority compute as needing wiring", () => {
+    const value = emptyCapabilitySelections().map((selection) =>
+      selection.key === "hosting.compute_priority" ? { ...selection, value: true } : selection,
+    )
+    const html = renderToStaticMarkup(
+      <CapabilityEditor planId="prod_subscription_growth" value={value} onChange={() => undefined} />,
+    )
+    expect(html).toContain('<span class="text-sm font-medium">Priority compute</span></div>')
+    expect(html).toContain("Reserved build capacity")
   })
 })
