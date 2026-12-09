@@ -33,6 +33,7 @@ import {
 import { getGrowthOverviewTool } from "./tools/growth"
 import { getProductAnalyticsTool } from "./tools/analytics"
 import { getBusinessAssessmentTool } from "./tools/business"
+import { searchBusinessKnowledgeTool } from "./tools/knowledge"
 import { runBusinessSeoAuditTool, runSeoAuditTool } from "./tools/seo"
 import {
   generateMarketingCopyTool,
@@ -78,6 +79,8 @@ const REGISTRY: readonly ToolDefinition[] = [
   // READ — existing-business initial assessment (owner-gated; full founder
   // artifact, never verification tokens)
   getBusinessAssessmentTool,
+  // READ — cited search over the connected business's knowledge base
+  searchBusinessKnowledgeTool,
   // READ — growth task list (Phase 5; read-only projection of the founder's own tasks)
   listGrowthTasksTool,
   // READ — campaign list (Phase 6; read-only projection of the founder's own campaign plans)
@@ -154,7 +157,10 @@ const BUILD_ONLY_TOOLS: ReadonlySet<string> = new Set([
 ])
 
 /** Tools that only make sense on the operate surface. */
-const OPERATE_ONLY_TOOLS: ReadonlySet<string> = new Set(["run_business_seo_audit"])
+const OPERATE_ONLY_TOOLS: ReadonlySet<string> = new Set([
+  "run_business_seo_audit",
+  "search_business_knowledge",
+])
 
 export type ToolSurface = "build" | "operate"
 

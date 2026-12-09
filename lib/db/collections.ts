@@ -24,6 +24,7 @@ import type {
 } from "@/lib/feature-requests/types"
 import type { MirrorProject, BuildRun } from "@/lib/types/project"
 import type { BusinessDomainDoc } from "@/lib/types/business-intake"
+import type { BusinessKnowledgeChunkDoc, BusinessKnowledgeDocumentDoc } from "@/lib/types/business-knowledge"
 import type { SeoSuggestionDoc } from "@/lib/types/seo-suggestion"
 import type { CofounderConversationMongoDoc, PendingActionRecord } from "@/lib/cofounder/types"
 import type { AssistantConversationMongoDoc } from "@/lib/types/assistant-conversation"
@@ -350,6 +351,16 @@ export async function connectedApplicationsCol() {
 }
 export async function businessMembersCol() {
   return (await getDbCached()).collection<BusinessMemberDoc>("business_members")
+}
+
+/** Business knowledge base: one row per source document. */
+export async function businessKnowledgeDocumentsCol() {
+  return (await getDbCached()).collection<BusinessKnowledgeDocumentDoc>("business_knowledge_documents")
+}
+
+/** Search index: embedded chunks scoped by business (and private owner). */
+export async function businessKnowledgeChunksCol() {
+  return (await getDbCached()).collection<BusinessKnowledgeChunkDoc>("business_knowledge_chunks")
 }
 
 /** One notification-preferences document per business. Missing means defaults. */
@@ -1229,7 +1240,7 @@ async function runEnsureIndexes(): Promise<void> {
   // business_domains; these indexes enforce the model's own invariants. A
   // failure here is logged and retried on a later call, but it does prevent
   // __mirrorIndexesReady from being set for that attempt.
-  const [businesses, applications, members, domains, rollout, notificationPreferences, notificationDeliveries, builderConnections, implementationTasks, implementationTaskEvents, builderDispatchJobs, builderOAuthStates, autonomousAgents, agentRuns, cronRuns] = await Promise.all([
+  const [businesses, applications, members, domains, rollout, notificationPreferences, notificationDeliveries, builderConnections, implementationTasks, implementationTaskEvents, builderDispatchJobs, builderOAuthStates, autonomousAgents, agentRuns, cronRuns, knowledgeDocuments, knowledgeChunks] = await Promise.all([
     businessesCol(),
     connectedApplicationsCol(),
     businessMembersCol(),
@@ -1245,6 +1256,8 @@ async function runEnsureIndexes(): Promise<void> {
     autonomousAgentsCol(),
     agentRunsCol(),
     cronRunsCol(),
+    businessKnowledgeDocumentsCol(),
+    businessKnowledgeChunksCol(),
   ])
   await batchedIndexCreation([
     businesses.createIndex(
@@ -1285,6 +1298,22 @@ async function runEnsureIndexes(): Promise<void> {
       },
     ),
     members.createIndex({ userId: 1, status: 1 }),
+    knowledgeDocuments.createIndex({ id: 1 }, { unique: true, name: "business_knowledge_documents_id_unique" }),
+    knowledgeDocuments.createIndex(
+      { businessId: 1, sourceKey: 1 },
+      { unique: true, name: "business_knowledge_documents_source_unique" },
+    ),
+    knowledgeDocuments.createIndex({ businessId: 1, updatedAt: -1 }, { name: "business_knowledge_documents_business_time" }),
+    knowledgeDocuments.createIndex(
+      { businessId: 1, source: 1, ownerUserId: 1 },
+      { name: "business_knowledge_documents_source_owner" },
+    ),
+    knowledgeChunks.createIndex({ id: 1 }, { unique: true, name: "business_knowledge_chunks_id_unique" }),
+    knowledgeChunks.createIndex(
+      { businessId: 1, documentId: 1, chunkIndex: 1 },
+      { name: "business_knowledge_chunks_document" },
+    ),
+    knowledgeChunks.createIndex({ businessId: 1, visibility: 1, ownerUserId: 1 }, { name: "business_knowledge_chunks_scope" }),
     domains.createIndex({ businessId: 1, createdAt: -1 }),
     // One settings document. Without this, two admins saving at the same moment
     // can both upsert and leave two documents disagreeing about who is allowed in.

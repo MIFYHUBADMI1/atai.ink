@@ -6,6 +6,8 @@ import {
   builderDispatchJobsCol,
   builderOAuthStatesCol,
   businessDomainsCol,
+  businessKnowledgeChunksCol,
+  businessKnowledgeDocumentsCol,
   businessesCol,
   cofounderConversationsCol,
   implementationTaskEventsCol,
@@ -69,6 +71,8 @@ export async function deleteConnectedBusiness(input: {
     (await builderOAuthStatesCol()).deleteMany({ businessId: input.businessId }),
     (await seoSuggestionsCol()).deleteMany({ businessId: input.businessId }),
     (await assistantConversationsCol()).deleteMany({ businessId: input.businessId }),
+    (await businessKnowledgeDocumentsCol()).deleteMany({ businessId: input.businessId }),
+    (await businessKnowledgeChunksCol()).deleteMany({ businessId: input.businessId }),
   ])
 
   // Detach the operate co-founder's references: the transcript itself is kept,

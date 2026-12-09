@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
     "analyticsEventsCol", "projectLikesCol", "projectGitHubCol", "projectRuntimeConfigCol",
   ].map((name) => [name, { deleteMany: vi.fn() }])),
   deleteForks: vi.fn(),
+  deleteKnowledgeDocuments: vi.fn(),
+  deleteKnowledgeChunks: vi.fn(),
   updateConversations: vi.fn(),
   expireActions: vi.fn(),
   releaseClaims: vi.fn(),
@@ -31,6 +33,8 @@ vi.mock("@/lib/db/collections", () => ({
   cofounderPendingActionsCol: async () => ({ updateMany: mocks.expireActions }),
   usersCol: vi.fn(),
   businessDomainsCol: async () => ({ updateMany: mocks.releaseClaims }),
+  businessKnowledgeDocumentsCol: async () => ({ deleteMany: mocks.deleteKnowledgeDocuments }),
+  businessKnowledgeChunksCol: async () => ({ deleteMany: mocks.deleteKnowledgeChunks }),
 }))
 vi.mock("@/lib/domain/service", () => ({ MAX_DOMAIN_HISTORY: 20 }))
 vi.mock("@/lib/db/runtime-collections", () => ({
@@ -60,6 +64,8 @@ beforeEach(() => {
   mocks.deleteRuns.mockResolvedValue({ deletedCount: 1 })
   mocks.deleteAttachments.mockResolvedValue({ deletedCount: 1 })
   mocks.releaseClaims.mockResolvedValue({ modifiedCount: 1 })
+  mocks.deleteKnowledgeDocuments.mockResolvedValue({ deletedCount: 0 })
+  mocks.deleteKnowledgeChunks.mockResolvedValue({ deletedCount: 0 })
   mocks.session.withTransaction.mockImplementation(async (callback: () => Promise<void>) => callback())
   mocks.session.endSession.mockResolvedValue(undefined)
 })
@@ -126,12 +132,25 @@ describe("MongoStore project deletion", () => {
     expect(mocks.session.endSession).toHaveBeenCalledOnce()
   })
 
+  it("removes the business knowledge base when the anchor project is deleted", async () => {
+    mocks.findProject.mockResolvedValue({ id: "proj_own", userId: "user_owner", businessId: "biz_1" })
+    await expect(new MongoStore().deleteProject("proj_own", "user_owner")).resolves.toBe(true)
+    expect(mocks.deleteKnowledgeDocuments).toHaveBeenCalledWith(
+      { businessId: "biz_1" },
+      { session: mocks.session },
+    )
+    expect(mocks.deleteKnowledgeChunks).toHaveBeenCalledWith(
+      { businessId: "biz_1" },
+      { session: mocks.session },
+    )
+  })
+
   it("invalidates cached project reads after a committed deletion", async () => {
     const store = new MongoStore()
     mocks.findProject.mockResolvedValueOnce({ id: "proj_own", userId: "user_owner" }).mockResolvedValue(null)
     expect(await store.getProject("proj_own")).not.toBeNull()
     await store.deleteProject("proj_own", "user_owner")
     expect(await store.getProject("proj_own")).toBeNull()
-    expect(mocks.findProject).toHaveBeenCalledTimes(2)
+    expect(mocks.findProject).toHaveBeenCalledTimes(3)
   })
 })

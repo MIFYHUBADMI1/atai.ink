@@ -37,6 +37,11 @@ export type ErrorCode =
   | "BUSINESS_NOT_MIGRATED"
   | "APPLICATION_ALREADY_EXISTS"
   | "APPLICATION_DOMAIN_MISMATCH"
+  | "KNOWLEDGE_BASE_UNAVAILABLE"
+  | "KNOWLEDGE_BASE_NOT_LAUNCHED"
+  | "KNOWLEDGE_EMBEDDING_FAILED"
+  | "KNOWLEDGE_DOCUMENT_NOT_FOUND"
+  | "KNOWLEDGE_DOCUMENT_TOO_LARGE"
   | "PROMOTION_ACTIVE"
   | "CATALOG_UNAVAILABLE"
   | "CATALOG_CONFLICT"
@@ -71,6 +76,11 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   BUSINESS_NOT_MIGRATED: "This business is being prepared. Try again shortly.",
   APPLICATION_ALREADY_EXISTS: "An application already exists at that address.",
   APPLICATION_DOMAIN_MISMATCH: "Add a subdomain of this business's own domain.",
+  KNOWLEDGE_BASE_UNAVAILABLE: "The business knowledge base requires Scale or higher.",
+  KNOWLEDGE_BASE_NOT_LAUNCHED: "The business knowledge base is not available yet.",
+  KNOWLEDGE_EMBEDDING_FAILED: "The knowledge index could not be updated right now. Please try again.",
+  KNOWLEDGE_DOCUMENT_NOT_FOUND: "We couldn't find that knowledge document.",
+  KNOWLEDGE_DOCUMENT_TOO_LARGE: "That document is too large. Keep it under 120,000 characters.",
   PROMOTION_ACTIVE: "This package is still running. You can buy it again when the current promotion ends.",
   CATALOG_UNAVAILABLE: "Pricing is temporarily unavailable. Please try again shortly.",
   CATALOG_CONFLICT: "The catalog changed since you loaded it. Reload and try again.",
@@ -106,6 +116,11 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   BUSINESS_NOT_MIGRATED: 409,
   APPLICATION_ALREADY_EXISTS: 409,
   APPLICATION_DOMAIN_MISMATCH: 422,
+  KNOWLEDGE_BASE_UNAVAILABLE: 402,
+  KNOWLEDGE_BASE_NOT_LAUNCHED: 403,
+  KNOWLEDGE_EMBEDDING_FAILED: 503,
+  KNOWLEDGE_DOCUMENT_NOT_FOUND: 404,
+  KNOWLEDGE_DOCUMENT_TOO_LARGE: 413,
   PROMOTION_ACTIVE: 409,
   CATALOG_UNAVAILABLE: 503,
   CATALOG_CONFLICT: 409,

@@ -248,6 +248,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
       "Direct support",
     ],
     notIncluded: [
+      "Business knowledge base",
       "Priority compute",
       "Premium support",
     ],
@@ -272,16 +273,17 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
       operate: { ...OPERATE_INCLUDED },
       // Capability slots; each is gated by `availability` until launched.
       agents: { start: true, scout: true, optimize: true },
-      marketing: { seo: true, content: true, ads: true, automation: true, socialPublish: true, knowledgeBase: false },
+      marketing: { seo: true, content: true, ads: true, automation: true, socialPublish: true, knowledgeBase: true },
       bi: { financial: true, analytics: true, competitionMonitoring: true, multiBusiness: true, customerInsights: true, knowledgeBase: true },
       education: { paths: true, lessons: "full", playbooks: true },
       support: "premium",
-      availability: { ...NO_AVAILABILITY, agents: true },
+      availability: { ...NO_AVAILABILITY, agents: true, knowledgeBase: true },
     },
     features: [
       "1,000,000 Atai Credits each month",
       "Unlimited businesses",
       "Unlimited production apps",
+      "Business knowledge base with cited search",
       "4 custom domains",
       "Premium AI co-founder",
       "Premium specialist teams + customization",
@@ -318,7 +320,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
       bi: { financial: true, analytics: true, competitionMonitoring: true, multiBusiness: true, customerInsights: true, knowledgeBase: true },
       education: { paths: true, lessons: "full", playbooks: true },
       support: "premium",
-      availability: { ...NO_AVAILABILITY, agents: true },
+      availability: { ...NO_AVAILABILITY, agents: true, knowledgeBase: true },
     },
     features: [
       "Everything in Scale, tailored to your operation",

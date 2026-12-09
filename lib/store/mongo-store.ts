@@ -543,6 +543,7 @@ export class MongoStore implements DataStore {
       await session.withTransaction(async () => {
         // Ownership check and delete happen as one atomic filter, so a
         // request can never delete a project it doesn't own.
+        const owned = await col.findOne({ id, userId }, { projection: { businessId: 1 }, session })
         const result = await col.deleteOne({ id, userId }, { session })
         if (result.deletedCount === 0) {
           logger.info("store.deleteProject", "not found or not owned, aborting", { id, userId })
@@ -581,6 +582,10 @@ export class MongoStore implements DataStore {
         const attachmentsResult = await attachmentsCol.deleteMany({ projectId: id }, { session })
         logger.info("store.deleteProject", "cascaded attachment delete", { id, deletedAttachments: attachmentsResult.deletedCount })
         const collections = await import("@/lib/db/collections")
+        if (owned?.businessId) {
+          await (await collections.businessKnowledgeDocumentsCol()).deleteMany({ businessId: owned.businessId }, { session })
+          await (await collections.businessKnowledgeChunksCol()).deleteMany({ businessId: owned.businessId }, { session })
+        }
         // Keep billing, refund, usage and append-only audit evidence outside this allowlist.
         for (const getCollection of [
           collections.projectAssetsCol,

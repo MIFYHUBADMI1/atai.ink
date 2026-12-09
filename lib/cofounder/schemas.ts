@@ -52,6 +52,13 @@ export const runBusinessSeoAuditSchema = z.object({
   businessId: z.string().min(1).max(80),
 }).strip()
 
+export const searchBusinessKnowledgeSchema = z
+  .object({
+    query: z.string().min(2).max(500),
+    limit: z.number().int().min(1).max(12).optional(),
+  })
+  .strip()
+
 export const searchMarketingContentSchema = z
   .object({
     projectId: z.string().min(1),

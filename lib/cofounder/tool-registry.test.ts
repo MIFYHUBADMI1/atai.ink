@@ -67,6 +67,7 @@ describe("tool registry — allow-list invariants", () => {
       "get_growth_overview",
       "get_product_analytics",
       "get_business_assessment",
+      "search_business_knowledge",
       "stop_build",
       "propose_plan_update",
       "apply_plan_update",
@@ -149,6 +150,7 @@ describe("tool registry — risk and confirmation invariants", () => {
       "get_growth_overview",
       "get_product_analytics",
       "get_business_assessment",
+      "search_business_knowledge",
       "list_growth_tasks",
       "list_campaigns",
     ]) {
@@ -180,6 +182,8 @@ describe("tool registry — surfaces", () => {
     expect(build.has("run_business_seo_audit")).toBe(false)
     expect(operate.has("run_business_seo_audit")).toBe(true)
     expect(operate.has("run_seo_audit")).toBe(false)
+    expect(build.has("search_business_knowledge")).toBe(false)
+    expect(operate.has("search_business_knowledge")).toBe(true)
   })
 
   it("hides every build-only tool from the operate surface", () => {

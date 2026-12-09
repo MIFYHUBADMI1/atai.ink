@@ -432,7 +432,7 @@ export const CAPABILITY_DEFINITIONS: readonly CapabilityDefinition[] = [
     group: "Grow",
     kind: "toggle",
     enforcement: { type: "operation", op: "useKnowledgeBase" },
-    availability: "not_launched",
+    availability: "launched",
   },
 
   // ── Billing ──────────────────────────────────────────────────────────────

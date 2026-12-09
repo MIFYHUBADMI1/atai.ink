@@ -26,6 +26,8 @@ vi.mock("@/lib/db/collections", async () => {
   const builderStates = fakeCollection()
   const seoSuggestions = fakeCollection()
   const assistantConversations = fakeCollection()
+  const knowledgeDocuments = fakeCollection()
+  const knowledgeChunks = fakeCollection()
   return {
     businessesCol: async () => businesses,
     connectedApplicationsCol: async () => applications,
@@ -40,6 +42,8 @@ vi.mock("@/lib/db/collections", async () => {
     builderOAuthStatesCol: async () => builderStates,
     seoSuggestionsCol: async () => seoSuggestions,
     assistantConversationsCol: async () => assistantConversations,
+    businessKnowledgeDocumentsCol: async () => knowledgeDocuments,
+    businessKnowledgeChunksCol: async () => knowledgeChunks,
     __fakes: {
       businesses,
       applications,
@@ -54,6 +58,8 @@ vi.mock("@/lib/db/collections", async () => {
       builderStates,
       seoSuggestions,
       assistantConversations,
+      knowledgeDocuments,
+      knowledgeChunks,
     },
   }
 })
@@ -75,6 +81,8 @@ interface Fakes {
   builderStates: { docs: Record<string, unknown>[] }
   seoSuggestions: { docs: Record<string, unknown>[] }
   assistantConversations: { docs: Record<string, unknown>[] }
+  knowledgeDocuments: { docs: Record<string, unknown>[] }
+  knowledgeChunks: { docs: Record<string, unknown>[] }
 }
 
 const fakes = (db as unknown as { __fakes: Fakes }).__fakes
@@ -96,6 +104,8 @@ beforeEach(() => {
   fakes.builderStates.docs.length = 0
   fakes.seoSuggestions.docs.length = 0
   fakes.assistantConversations.docs.length = 0
+  fakes.knowledgeDocuments.docs.length = 0
+  fakes.knowledgeChunks.docs.length = 0
   requireBusinessAccess.mockResolvedValue({ business: { id: "biz_1" }, role: "owner" })
   deleteBusiness.mockResolvedValue({ business: { id: "biz_1" }, releasedClaims: 1 })
   getProject.mockResolvedValue({ id: "proj_1", userId: "u1" })
@@ -136,6 +146,16 @@ describe("deleteConnectedBusiness", () => {
     await deleteConnectedBusiness({ businessId: "biz_1", actor: owner })
 
     expect(fakes.seoSuggestions.docs).toHaveLength(0)
+  })
+
+  it("removes knowledge documents and passages with the business", async () => {
+    fakes.knowledgeDocuments.docs.push({ id: "kdoc_1", businessId: "biz_1" })
+    fakes.knowledgeChunks.docs.push({ id: "kchunk_1", businessId: "biz_1", documentId: "kdoc_1" })
+
+    await deleteConnectedBusiness({ businessId: "biz_1", actor: owner })
+
+    expect(fakes.knowledgeDocuments.docs).toHaveLength(0)
+    expect(fakes.knowledgeChunks.docs).toHaveLength(0)
   })
 
   it("removes saved assistant chats with the business", async () => {
