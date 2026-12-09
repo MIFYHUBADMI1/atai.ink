@@ -22,6 +22,7 @@ import { socialPublishDenial } from "./access"
 import { chargeSocialPostCredits, getSocialPostCost, refundSocialPostCredits } from "./credits"
 import { SocialError, SocialInsufficientCreditsError, SocialPlanDeniedError, SocialValidationError } from "./errors"
 import { isSocialPublishingEnabledForUser } from "@/lib/connected-business/social/flags"
+import { buildProviderPostData, titleFromCaption } from "./provider-payload"
 import { normalizeProviderPost, normalizeSocialAccounts } from "./provider-normalize"
 import type { SocialScope } from "./scope"
 import { derivePostStatus, viewStatusForProvider } from "./status"
@@ -68,6 +69,7 @@ export function toSocialAccountView(doc: SocialAccountDoc): SocialAccountView {
     ...(doc.handle ? { handle: doc.handle } : {}),
     ...(doc.displayName ? { displayName: doc.displayName } : {}),
     ...(doc.avatarUrl ? { avatarUrl: doc.avatarUrl } : {}),
+    ...(doc.channels?.length ? { channels: doc.channels } : {}),
     status: doc.status,
   }
 }
@@ -81,6 +83,7 @@ export function toSocialPostView(doc: SocialPostDoc): SocialPostView {
     caption: doc.caption,
     platforms: doc.platforms,
     ...(doc.overrides ? { overrides: doc.overrides } : {}),
+    ...(doc.settings ? { settings: doc.settings } : {}),
     mediaUrls: doc.mediaUrls,
     ...(doc.scheduledFor ? { scheduledFor: doc.scheduledFor } : {}),
     ...(doc.postedAt ? { postedAt: doc.postedAt } : {}),
@@ -243,7 +246,23 @@ export async function createConnectLink(scope: SocialScope): Promise<{ url: stri
   }
 
   const redirectUrl = `${getPublicBaseUrl()}${scope.returnPath}?social=connected`
-  const socialAccountTypes: SocialPlatform[] = ["linkedin", "x", "facebook", "instagram", "threads", "bluesky", "mastodon"]
+  const socialAccountTypes: SocialPlatform[] = [
+    "linkedin",
+    "x",
+    "facebook",
+    "instagram",
+    "youtube",
+    "tiktok",
+    "threads",
+    "pinterest",
+    "reddit",
+    "discord",
+    "slack",
+    "bluesky",
+    "mastodon",
+    "google_business",
+    "snapchat",
+  ]
   try {
     return await createPortalLink({ teamId: workspace.bundleTeamId, redirectUrl, socialAccountTypes })
   } catch (error) {
@@ -294,6 +313,7 @@ export async function syncAccountsForWorkspace(workspace: SocialWorkspaceDoc): P
           ...(account.handle ? { handle: account.handle } : {}),
           ...(account.displayName ? { displayName: account.displayName } : {}),
           ...(account.avatarUrl ? { avatarUrl: account.avatarUrl } : {}),
+          channels: account.channels ?? [],
           updatedAt: at,
         },
         $setOnInsert: {
@@ -383,11 +403,6 @@ function targetsForPlatforms(platforms: SocialPlatform[]): SocialPostTarget[] {
   return platforms.map((platform) => ({ platform, status: "pending" }))
 }
 
-function titleFromCaption(caption: string): string {
-  const first = caption.trim().split(/\r?\n/)[0] ?? ""
-  return (first || "Social post").slice(0, 100)
-}
-
 async function uploadMedia(workspace: SocialWorkspaceDoc, mediaUrls: string[]): Promise<string[]> {
   if (mediaUrls.length === 0) return []
   if (!workspace.bundleTeamId) throw new SocialError("SOCIAL_PROVIDER_ERROR", "This workspace has no social team yet.", 502)
@@ -399,7 +414,7 @@ async function uploadMedia(workspace: SocialWorkspaceDoc, mediaUrls: string[]): 
       ids.push(cached.uploadId)
       continue
     }
-    const uploaded = await uploadFromUrl({ teamId: workspace.bundleTeamId, url })
+    const uploaded = await uploadFromUrl({ teamId: workspace.bundleTeamId, url, timeoutMs: 40_000 })
     await uploads.updateOne(
       { workspaceId: workspaceIdOf(workspace), url },
       {
@@ -416,20 +431,6 @@ async function uploadMedia(workspace: SocialWorkspaceDoc, mediaUrls: string[]): 
     ids.push(uploaded.uploadId)
   }
   return ids
-}
-
-function providerDataForPost(
-  input: SocialPostInput,
-  uploadIds: string[],
-): Partial<Record<SocialPlatform, { text: string; uploadIds?: string[] }>> {
-  const data: Partial<Record<SocialPlatform, { text: string; uploadIds?: string[] }>> = {}
-  for (const platform of input.platforms) {
-    data[platform] = {
-      text: (input.overrides?.[platform] ?? input.caption).trim(),
-      ...(uploadIds.length > 0 ? { uploadIds } : {}),
-    }
-  }
-  return data
 }
 
 function applyProviderPost(doc: SocialPostDoc, raw: unknown): SocialPostDoc {
@@ -531,6 +532,7 @@ export async function createSocialPost(scope: SocialScope, input: SocialPostInpu
     caption: input.caption.trim(),
     platforms,
     ...(input.overrides ? { overrides: input.overrides } : {}),
+    ...(input.settings ? { settings: input.settings } : {}),
     mediaUrls: (input.mediaUrls ?? []).map((url) => url.trim()).filter(Boolean),
     targets: targetsForPlatforms(platforms),
     ...(input.mode === "schedule" && input.scheduledFor ? { scheduledFor: input.scheduledFor } : {}),
@@ -594,7 +596,7 @@ export async function createSocialPost(scope: SocialScope, input: SocialPostInpu
       status: "SCHEDULED",
       postDate: new Date(input.mode === "schedule" && input.scheduledFor ? input.scheduledFor : now()).toISOString(),
       socialAccountTypes: platforms,
-      data: providerDataForPost(input, uploadIds),
+      data: buildProviderPostData(input, uploadIds),
       referenceKey: queued.referenceKey,
     })
 
@@ -655,7 +657,9 @@ export async function createSocialPost(scope: SocialScope, input: SocialPostInpu
 export async function updateSocialPost(
   scope: SocialScope,
   postId: string,
-  patch: Partial<Pick<SocialPostInput, "caption" | "platforms" | "overrides" | "mediaUrls" | "scheduledFor">>,
+  patch: Partial<
+    Pick<SocialPostInput, "caption" | "platforms" | "overrides" | "settings" | "mediaUrls" | "scheduledFor">
+  >,
 ): Promise<SocialPostView> {
   const workspace = await findWorkspace(scope)
   if (!workspace) throw new SocialError("SOCIAL_POST_NOT_FOUND", "We couldn't find that post.", 404)
@@ -669,6 +673,7 @@ export async function updateSocialPost(
     caption: patch.caption ?? doc.caption,
     platforms: patch.platforms ?? doc.platforms,
     overrides: patch.overrides ?? doc.overrides,
+    settings: patch.settings ?? doc.settings,
     mediaUrls: patch.mediaUrls ?? doc.mediaUrls,
   }
   const validation = validateSocialPost(nextInput)
@@ -680,6 +685,7 @@ export async function updateSocialPost(
     title: titleFromCaption(nextInput.caption),
     platforms: [...new Set(nextInput.platforms)],
     ...(nextInput.overrides ? { overrides: nextInput.overrides } : {}),
+    ...(nextInput.settings ? { settings: nextInput.settings } : {}),
     mediaUrls: (nextInput.mediaUrls ?? []).map((url) => url.trim()).filter(Boolean),
     targets: targetsForPlatforms([...new Set(nextInput.platforms)]),
     updatedAt: now(),

@@ -14,9 +14,17 @@ export const SOCIAL_PLATFORMS = [
   "x",
   "facebook",
   "instagram",
+  "youtube",
+  "tiktok",
   "threads",
+  "pinterest",
+  "reddit",
+  "discord",
+  "slack",
   "bluesky",
   "mastodon",
+  "google_business",
+  "snapchat",
 ] as const
 
 export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number]
@@ -26,6 +34,19 @@ export type SocialOwnerType = "business" | "project"
 export type SocialWorkspaceStatus = "local" | "creating" | "active" | "failed" | "delete_pending"
 
 export type SocialAccountStatus = "connected" | "disconnected"
+
+export interface SocialAccountChannel {
+  id: string
+  name?: string
+  username?: string
+  address?: string
+}
+
+export interface SocialPlatformSettings {
+  boardName?: string
+  subreddit?: string
+  channelId?: string
+}
 
 export type SocialPostMode = "draft" | "schedule" | "publish"
 
@@ -70,6 +91,7 @@ export interface SocialAccountDoc {
   handle?: string
   displayName?: string
   avatarUrl?: string
+  channels?: SocialAccountChannel[]
   status: SocialAccountStatus
   connectedAt: number
   disconnectedAt?: number
@@ -102,6 +124,7 @@ export interface SocialPostDoc {
   caption: string
   platforms: SocialPlatform[]
   overrides?: Partial<Record<SocialPlatform, string>>
+  settings?: Partial<Record<SocialPlatform, SocialPlatformSettings>>
   mediaUrls: string[]
   /** Cache key → provider upload id. */
   uploadIds?: Partial<Record<SocialPlatform, string[]>>
@@ -133,6 +156,7 @@ export interface SocialAccountView {
   handle?: string
   displayName?: string
   avatarUrl?: string
+  channels?: SocialAccountChannel[]
   status: SocialAccountStatus
 }
 
@@ -144,6 +168,7 @@ export interface SocialPostView {
   caption: string
   platforms: SocialPlatform[]
   overrides?: Partial<Record<SocialPlatform, string>>
+  settings?: Partial<Record<SocialPlatform, SocialPlatformSettings>>
   mediaUrls: string[]
   scheduledFor?: number
   postedAt?: number

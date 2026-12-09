@@ -17,8 +17,18 @@ import { Label } from "@/components/ui/label"
 import { SectionCard } from "@/components/connected-business/page-ui"
 import { CreditsShortfallDialog, type JourneyCost } from "@/components/existing-business/credits-shortfall-dialog"
 import { Textarea } from "@/components/ui/textarea"
-import { SOCIAL_PLATFORM_DEFINITIONS, platformLabel } from "@/lib/social/platforms"
-import type { SocialAccountView, SocialDraftView, SocialPlatform, SocialPostView } from "@/lib/types/social"
+import {
+  SOCIAL_PLATFORM_DEFINITIONS,
+  SOCIAL_PLATFORM_SETTINGS,
+  platformLabel,
+} from "@/lib/social/platforms"
+import type {
+  SocialAccountView,
+  SocialDraftView,
+  SocialPlatform,
+  SocialPlatformSettings,
+  SocialPostView,
+} from "@/lib/types/social"
 
 type ComposerMode = "draft" | "schedule" | "publish"
 
@@ -67,6 +77,7 @@ export function SocialComposer({
   const [caption, setCaption] = useState("")
   const [platforms, setPlatforms] = useState<SocialPlatform[]>([])
   const [overrides, setOverrides] = useState<Partial<Record<SocialPlatform, string>>>({})
+  const [settings, setSettings] = useState<Partial<Record<SocialPlatform, SocialPlatformSettings>>>({})
   const [overrideTab, setOverrideTab] = useState<SocialPlatform | null>(null)
   const [media, setMedia] = useState<string[]>([])
   const [mediaInput, setMediaInput] = useState("")
@@ -83,6 +94,7 @@ export function SocialComposer({
     setCaption(editPost.caption)
     setPlatforms(editPost.platforms)
     setOverrides(editPost.overrides ?? {})
+    setSettings(editPost.settings ?? {})
     setMedia(editPost.mediaUrls)
   }, [editPost])
 
@@ -90,6 +102,18 @@ export function SocialComposer({
     () => connected.filter((account) => platforms.includes(account.platform)),
     [connected, platforms],
   )
+  const selectedMaxMedia = useMemo(
+    () =>
+      platforms.length > 0
+        ? Math.min(...platforms.map((platform) => SOCIAL_PLATFORM_DEFINITIONS[platform].maxMedia))
+        : 10,
+    [platforms],
+  )
+  const videoPlatforms = platforms.filter((platform) => SOCIAL_PLATFORM_DEFINITIONS[platform].mediaKind === "video")
+  const overrideDefinition = overrideTab ? SOCIAL_PLATFORM_DEFINITIONS[overrideTab] : null
+  const overrideLimit = overrideDefinition
+    ? overrideDefinition.overrideMaxLength ?? overrideDefinition.maxTextLength
+    : 0
 
   function togglePlatform(platform: SocialPlatform) {
     setPlatforms((current) =>
@@ -102,11 +126,11 @@ export function SocialComposer({
     const value = mediaInput.trim()
     if (!value) return
     if (!value.startsWith("https://")) {
-      toast.error("Images must be a public HTTPS URL.")
+      toast.error("Media must be a public HTTPS URL.")
       return
     }
-    if (media.length >= 10) {
-      toast.error("Attach at most 10 images.")
+    if (media.length >= selectedMaxMedia) {
+      toast.error(`Attach at most ${selectedMaxMedia} media file${selectedMaxMedia === 1 ? "" : "s"} for the selected platforms.`)
       return
     }
     setMedia((current) => [...current, value])
@@ -127,12 +151,13 @@ export function SocialComposer({
         headers: { "content-type": "application/json" },
         body: JSON.stringify(
           editing
-            ? { caption, platforms, overrides, mediaUrls: media }
+            ? { caption, platforms, overrides, settings, mediaUrls: media }
             : {
                 mode,
                 caption,
                 platforms,
                 overrides,
+                settings,
                 mediaUrls: media,
                 scheduledFor: mode === "schedule" ? localDateTimeToIso(schedule) : undefined,
                 idempotencyKey,
@@ -206,6 +231,15 @@ export function SocialComposer({
       toast.error(`Connect ${missing.map(platformLabel).join(", ")} before publishing.`)
       return
     }
+    const missingDestination = platforms.find((platform) => {
+      const definition = SOCIAL_PLATFORM_SETTINGS[platform]
+      return definition ? !settings[platform]?.[definition.key]?.trim() : false
+    })
+    if (missingDestination) {
+      const definition = SOCIAL_PLATFORM_SETTINGS[missingDestination]
+      toast.error(`Choose a ${definition?.label.toLowerCase() ?? "destination"} for ${platformLabel(missingDestination)}.`)
+      return
+    }
     if (mode === "schedule") {
       const at = localDateTimeToIso(schedule)
       if (!at || at < Date.now() + 5 * 60 * 1000) {
@@ -232,6 +266,7 @@ export function SocialComposer({
                 setCaption("")
                 setPlatforms([])
                 setOverrides({})
+                setSettings({})
                 setMedia([])
               }}
             >
@@ -285,6 +320,64 @@ export function SocialComposer({
           </div>
         </div>
 
+        {platforms.some((platform) => SOCIAL_PLATFORM_SETTINGS[platform]) ? (
+          <div className="rounded-2xl border border-border bg-background p-3">
+            <p className="text-xs font-medium text-muted-foreground">Where it posts</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {platforms.map((platform) => {
+                const destination = SOCIAL_PLATFORM_SETTINGS[platform]
+                if (!destination) return null
+                const account = connected.find((item) => item.platform === platform)
+                const channels = account?.channels ?? []
+                const value = settings[platform]?.[destination.key] ?? ""
+                const update = (next: string) =>
+                  setSettings((current) => ({
+                    ...current,
+                    [platform]: { ...current[platform], [destination.key]: next },
+                  }))
+                return (
+                  <div key={platform} className="flex min-w-0 flex-col gap-1.5">
+                    <Label htmlFor={`social-destination-${platform}`}>
+                      {platformLabel(platform)} · {destination.label}
+                    </Label>
+                    {channels.length > 0 ? (
+                      <select
+                        id={`social-destination-${platform}`}
+                        value={value}
+                        onChange={(event) => update(event.target.value)}
+                        disabled={busy}
+                        className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-sm"
+                      >
+                        <option value="">Choose a {destination.label.toLowerCase()}</option>
+                        {channels.map((channel) => {
+                          const optionValue = destination.fromChannel(channel)
+                          if (!optionValue) return null
+                          return (
+                            <option key={channel.id} value={optionValue}>
+                              {channel.name || channel.username || optionValue}
+                            </option>
+                          )
+                        })}
+                      </select>
+                    ) : (
+                      <Input
+                        id={`social-destination-${platform}`}
+                        value={value}
+                        onChange={(event) => update(event.target.value)}
+                        placeholder={destination.placeholder}
+                        disabled={busy}
+                      />
+                    )}
+                    <p className="text-[11px] text-muted-foreground">
+                      Choose from the connected account, or paste the exact {destination.label.toLowerCase()}.
+                    </p>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        ) : null}
+
         {platforms.length > 0 ? (
           <div className="rounded-2xl border border-border bg-background p-3">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -302,7 +395,7 @@ export function SocialComposer({
                 </button>
               ))}
             </div>
-            {overrideTab ? (
+            {overrideTab && overrideDefinition ? (
               <div className="mt-3">
                 <Textarea
                   value={overrides[overrideTab] ?? ""}
@@ -310,13 +403,18 @@ export function SocialComposer({
                     setOverrides((current) => ({ ...current, [overrideTab]: event.target.value }))
                   }
                   rows={3}
-                  maxLength={SOCIAL_PLATFORM_DEFINITIONS[overrideTab].maxTextLength}
-                  placeholder={`Leave empty to use the main caption. ${platformLabel(overrideTab)} allows ${SOCIAL_PLATFORM_DEFINITIONS[overrideTab].maxTextLength.toLocaleString()} characters.`}
+                  maxLength={overrideLimit}
+                  placeholder={`Leave empty to use ${overrideDefinition.textLabel ? `the first line as the ${overrideDefinition.textLabel}` : "the main caption"}. ${platformLabel(overrideTab)} allows ${overrideLimit.toLocaleString()} characters.`}
                   disabled={busy}
                 />
+                {overrideDefinition.textLabel ? (
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    The main caption becomes the {platformLabel(overrideTab)} description; this field is the{" "}
+                    {overrideDefinition.textLabel}.
+                  </p>
+                ) : null}
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  {(overrides[overrideTab] ?? caption).length.toLocaleString()} /{" "}
-                  {SOCIAL_PLATFORM_DEFINITIONS[overrideTab].maxTextLength.toLocaleString()}
+                  {(overrides[overrideTab] ?? caption).length.toLocaleString()} / {overrideLimit.toLocaleString()}
                 </p>
               </div>
             ) : null}
@@ -325,13 +423,13 @@ export function SocialComposer({
 
         <div className="flex flex-col gap-2">
           <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <ImagePlus className="size-3.5" /> Images
+            <ImagePlus className="size-3.5" /> Media
           </p>
           <div className="flex gap-2">
             <Input
               value={mediaInput}
               onChange={(event) => setMediaInput(event.target.value)}
-              placeholder="https://…"
+              placeholder="https://… (image or video)"
               disabled={busy}
             />
             <Button type="button" variant="outline" onClick={addMedia} disabled={busy}>
@@ -346,7 +444,7 @@ export function SocialComposer({
                   <button
                     type="button"
                     onClick={() => setMedia((current) => current.filter((item) => item !== url))}
-                    aria-label="Remove image"
+                    aria-label="Remove media"
                     className="rounded p-1 hover:bg-muted"
                   >
                     <X className="size-3.5" />
@@ -354,6 +452,11 @@ export function SocialComposer({
                 </li>
               ))}
             </ul>
+          ) : null}
+          {videoPlatforms.length > 0 ? (
+            <p className="text-[11px] text-muted-foreground">
+              {videoPlatforms.map(platformLabel).join(" and ")} publish video. Add one public video URL.
+            </p>
           ) : null}
         </div>
 
@@ -424,7 +527,7 @@ export function SocialComposer({
           <DialogHeader>
             <DialogTitle>{confirm?.mode === "schedule" ? "Schedule this post?" : "Publish this post now?"}</DialogTitle>
             <DialogDescription>
-              Review the exact accounts, caption, images and time. This is the final confirmation.
+              Review the exact accounts, destinations, caption, media and time. This is the final confirmation.
             </DialogDescription>
           </DialogHeader>
           <dl className="flex flex-col gap-2 text-sm">
@@ -437,8 +540,8 @@ export function SocialComposer({
               <dd className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words">{caption}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Images</dt>
-              <dd className="break-all">{media.length > 0 ? media.join(", ") : "No images"}</dd>
+              <dt className="text-xs text-muted-foreground">Media</dt>
+              <dd className="break-all">{media.length > 0 ? media.join(", ") : "No media"}</dd>
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Time</dt>

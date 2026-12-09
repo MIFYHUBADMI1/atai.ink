@@ -1,5 +1,10 @@
 import { normalizeSocialPlatform } from "./platforms"
-import type { SocialAccountStatus, SocialPlatform, SocialPostTarget } from "@/lib/types/social"
+import type {
+  SocialAccountChannel,
+  SocialAccountStatus,
+  SocialPlatform,
+  SocialPostTarget,
+} from "@/lib/types/social"
 
 function recordOf(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null
@@ -37,7 +42,25 @@ export interface NormalizedSocialAccount {
   handle?: string
   displayName?: string
   avatarUrl?: string
+  channels?: SocialAccountChannel[]
   status: SocialAccountStatus
+}
+
+function channelsFrom(record: Record<string, unknown>): SocialAccountChannel[] | undefined {
+  const channels: SocialAccountChannel[] = []
+  for (const item of arrayFrom(record.channels)) {
+    const channel = recordOf(item)
+    if (!channel) continue
+    const id = stringAt(channel, ["id", "channelId", "channel_id"])
+    if (!id) continue
+    channels.push({
+      id,
+      ...(stringAt(channel, ["name", "title"]) ? { name: stringAt(channel, ["name", "title"]) } : {}),
+      ...(stringAt(channel, ["username", "handle"]) ? { username: stringAt(channel, ["username", "handle"]) } : {}),
+      ...(stringAt(channel, ["address", "url"]) ? { address: stringAt(channel, ["address", "url"]) } : {}),
+    })
+  }
+  return channels.length > 0 ? channels : undefined
 }
 
 export function normalizeSocialAccounts(raw: unknown): NormalizedSocialAccount[] {
@@ -50,12 +73,14 @@ export function normalizeSocialAccounts(raw: unknown): NormalizedSocialAccount[]
       stringAt(record, ["type", "platform", "socialAccountType", "social_account_type", "network"]),
     )
     if (!platform) continue
+    const channels = channelsFrom(record)
     accounts.push({
       platform,
       bundleAccountId: stringAt(record, ["id", "_id", "socialAccountId", "social_account_id", "accountId"]),
       handle: stringAt(record, ["username", "handle", "accountName", "account_name"]),
       displayName: stringAt(record, ["name", "displayName", "display_name", "title"]),
       avatarUrl: stringAt(record, ["avatarUrl", "avatar_url", "profileImage", "profile_image", "picture"]),
+      ...(channels ? { channels } : {}),
       status: record.status === "disconnected" || record.connected === false ? "disconnected" : "connected",
     })
   }

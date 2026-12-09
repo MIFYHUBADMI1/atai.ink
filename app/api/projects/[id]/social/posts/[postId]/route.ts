@@ -23,6 +23,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       caption: parsed.data.caption,
       platforms: parsed.data.platforms,
       overrides: parsed.data.overrides as never,
+      settings: parsed.data.settings as never,
       mediaUrls: parsed.data.mediaUrls,
     })
     return ok({ post })

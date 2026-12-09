@@ -24,6 +24,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       caption: parsed.data.caption,
       platforms: parsed.data.platforms,
       overrides: parsed.data.overrides as never,
+      settings: parsed.data.settings as never,
       mediaUrls: parsed.data.mediaUrls,
       scheduledFor: scheduledForMs(parsed.data.scheduledFor),
       idempotencyKey: parsed.data.idempotencyKey,

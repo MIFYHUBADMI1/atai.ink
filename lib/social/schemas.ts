@@ -3,6 +3,14 @@ import { SOCIAL_PLATFORMS } from "@/lib/types/social"
 
 const platform = z.enum(SOCIAL_PLATFORMS)
 const overrides = z.record(z.string(), z.string().max(10_000)).optional()
+const platformSettings = z
+  .object({
+    boardName: z.string().max(200).optional(),
+    subreddit: z.string().max(200).optional(),
+    channelId: z.string().max(200).optional(),
+  })
+  .strip()
+const settings = z.record(z.string(), platformSettings).optional()
 
 export const SocialPostSchema = z
   .object({
@@ -10,6 +18,7 @@ export const SocialPostSchema = z
     caption: z.string().max(10_000),
     platforms: z.array(platform).min(1).max(SOCIAL_PLATFORMS.length),
     overrides,
+    settings,
     mediaUrls: z.array(z.string().max(2_048)).max(10).optional(),
     scheduledFor: z.union([z.string(), z.number()]).optional(),
     idempotencyKey: z.string().min(8).max(200).optional(),
@@ -21,6 +30,7 @@ export const SocialPostPatchSchema = z
     caption: z.string().max(10_000).optional(),
     platforms: z.array(platform).min(1).max(SOCIAL_PLATFORMS.length).optional(),
     overrides,
+    settings,
     mediaUrls: z.array(z.string().max(2_048)).max(10).optional(),
   })
   .strip()

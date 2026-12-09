@@ -29,6 +29,22 @@ the founder's record automatically). `social-account.*`, `team.created` and
 failed and its open posts `needs_attention`. Unknown event types and unknown
 teams are ignored.
 
+## Platforms
+
+The catalog supports all 15 bundle.social publishing networks: LinkedIn, X,
+Facebook, Instagram, YouTube, TikTok, Threads, Pinterest, Reddit, Discord,
+Slack, Bluesky, Mastodon, Google Business and Snapchat. The provider enum for
+X is `TWITTER`; Google Business is `GOOGLE_BUSINESS`. Media is uploaded once and
+shared by every selected platform.
+
+YouTube, TikTok, Pinterest and Snapchat need media. YouTube and TikTok accept
+one video; Pinterest accepts one image/video or a 2–5 image carousel; Snapchat
+accepts one image/video. Pinterest, Reddit, Discord and Slack also need a
+destination. Atai reads the connected account's `channels` during sync and the
+composer offers them; the stored post carries `settings.<platform>` so a retry
+uses the same board, subreddit or channel. A publish without one is rejected
+before the charge; a draft may be saved without it.
+
 ## Teams and accounts
 
 One social workspace maps to one bundle team. The workspace owner is either a

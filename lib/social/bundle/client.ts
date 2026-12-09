@@ -214,10 +214,15 @@ export async function disconnectSocialAccount(input: { teamId: string; type: Soc
   })
 }
 
-export async function uploadFromUrl(input: { teamId: string; url: string }): Promise<{ uploadId: string }> {
+export async function uploadFromUrl(input: {
+  teamId: string
+  url: string
+  timeoutMs?: number
+}): Promise<{ uploadId: string }> {
   const response = await bundleSocialRequest<unknown>("/upload/from-url", {
     method: "POST",
     body: { teamId: input.teamId, url: input.url },
+    timeoutMs: input.timeoutMs,
   })
   const record = response && typeof response === "object" ? (response as Record<string, unknown>) : {}
   const uploadId =
@@ -236,13 +241,26 @@ export async function uploadFromUrl(input: { teamId: string; url: string }): Pro
   return { uploadId }
 }
 
+export interface ProviderPostData {
+  text?: string
+  uploadIds?: string[]
+  type?: string
+  title?: string
+  description?: string
+  privacy?: string
+  boardName?: string
+  sr?: string
+  channelId?: string
+  topicType?: string
+}
+
 export async function createPost(input: {
   teamId: string
   title: string
   status: "SCHEDULED"
   postDate: string
   socialAccountTypes: SocialPlatform[]
-  data: Partial<Record<SocialPlatform, { text: string; uploadIds?: string[] }>>
+  data: Partial<Record<SocialPlatform, ProviderPostData>>
   referenceKey: string
 }): Promise<unknown> {
   return bundleSocialRequest<unknown>("/post/", {
