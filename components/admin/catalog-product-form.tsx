@@ -76,6 +76,61 @@ function optionalText(value: string): string | undefined {
   return trimmed ? trimmed : undefined
 }
 
+const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+/** The server has rules the browser's `required` attributes cannot express. */
+function formProblems(form: FormState, editing: boolean): string[] {
+  const problems: string[] = []
+  if (!form.name.trim()) problems.push("Name is required.")
+  if (!form.description.trim()) problems.push("Description is required.")
+  if (!form.changeSummary.trim()) problems.push("Change summary is required.")
+  if (!/^[A-Z]{3}$/.test(form.currency.trim())) {
+    problems.push("Currency must be a three-letter ISO code, such as USD.")
+  }
+  if (!editing) {
+    if (!form.slug.trim()) problems.push("Slug is required.")
+    else if (!SLUG_PATTERN.test(form.slug.trim())) {
+      problems.push("Slug must be lowercase words separated by hyphens, for example studio-pro.")
+    }
+  }
+
+  if (form.type === "subscription") {
+    if (form.saleMode !== "contact" && !form.monthly) {
+      problems.push("A purchasable subscription needs monthly billing.")
+    }
+    if (form.saleMode === "self_serve" && minor(form.priceUsd) === null) {
+      problems.push("A self-serve subscription needs a monthly price.")
+    }
+    if (form.saleMode !== "contact" && integer(form.monthlyGrant) === null) {
+      problems.push("A subscription needs a monthly credit grant.")
+    }
+    if (form.annual && minor(form.annualPriceUsd) === null) {
+      problems.push("Annual billing needs an annual price.")
+    }
+  }
+
+  if (form.type === "credit_pack") {
+    if ((integer(form.oneTimeGrant) ?? 0) <= 0) {
+      problems.push("A credit pack needs a positive one-time credit grant.")
+    }
+    if ((minor(form.priceUsd) ?? 0) <= 0) {
+      problems.push("A credit pack needs a positive price.")
+    }
+  }
+
+  if (form.type === "infrastructure") {
+    if (!form.storageLabel.trim()) problems.push("Storage label is required.")
+    if (minor(form.priceUsd) === null) {
+      problems.push("Infrastructure needs an explicit price. Use 0 for credit-funded products.")
+    }
+    if (form.purchaseModel === "credit_funded" && integer(form.creditCharge) === null) {
+      problems.push("Credit-funded infrastructure needs an Atai credit charge.")
+    }
+  }
+
+  return problems
+}
+
 function formFromProduct(
   product: CatalogProductView | null,
   initialType: CatalogProductType,
@@ -182,6 +237,11 @@ export function CatalogProductForm({
     setBusy(true)
     setError(null)
     try {
+      const problems = formProblems(form, editing)
+      if (problems.length > 0) {
+        setError(problems.join(" "))
+        return
+      }
       const intervals =
         form.type === "subscription"
           ? [form.monthly ? "monthly" : null, form.annual ? "annual" : null].filter(
@@ -316,6 +376,8 @@ export function CatalogProductForm({
                 value={form.slug}
                 onChange={(event) => set("slug", event.target.value)}
                 placeholder="studio-pro"
+                pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+                title="Lowercase words separated by hyphens, for example studio-pro"
                 required
               />
             </FormField>
@@ -361,12 +423,26 @@ export function CatalogProductForm({
             required
           />
         </FormField>
-        <FormField label="Monthly price (USD)">
+        <FormField
+          label="Monthly price (USD)"
+          hint={
+            form.type === "credit_pack"
+              ? "Required for a credit pack."
+              : form.type === "subscription" && form.saleMode === "self_serve"
+                ? "Required for a self-serve subscription."
+                : "Use 0 for a free or credit-funded product."
+          }
+        >
           <Input
             value={form.priceUsd}
             onChange={(event) => set("priceUsd", event.target.value)}
             inputMode="decimal"
             placeholder="125.00"
+            required={
+              form.type === "credit_pack" ||
+              form.type === "infrastructure" ||
+              (form.type === "subscription" && form.saleMode === "self_serve")
+            }
           />
         </FormField>
 
@@ -398,6 +474,7 @@ export function CatalogProductForm({
                 inputMode="decimal"
                 disabled={!form.annual}
                 placeholder="1200.00"
+                required={form.annual}
               />
             </FormField>
             <FormField label="Monthly credit grant">
@@ -405,6 +482,7 @@ export function CatalogProductForm({
                 value={form.monthlyGrant}
                 onChange={(event) => set("monthlyGrant", event.target.value)}
                 inputMode="numeric"
+                required={form.saleMode !== "contact"}
               />
             </FormField>
             <FormField label="Annual total credits">
@@ -443,6 +521,7 @@ export function CatalogProductForm({
               value={form.oneTimeGrant}
               onChange={(event) => set("oneTimeGrant", event.target.value)}
               inputMode="numeric"
+              required
             />
           </FormField>
         ) : null}
@@ -524,6 +603,7 @@ export function CatalogProductForm({
                 value={form.creditCharge}
                 onChange={(event) => set("creditCharge", event.target.value)}
                 inputMode="numeric"
+                required={form.purchaseModel === "credit_funded"}
               />
             </FormField>
           </>
