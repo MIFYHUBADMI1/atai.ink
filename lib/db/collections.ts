@@ -28,6 +28,12 @@ import type { BusinessKnowledgeChunkDoc, BusinessKnowledgeDocumentDoc } from "@/
 import type { SeoSuggestionDoc } from "@/lib/types/seo-suggestion"
 import type { CofounderConversationMongoDoc, PendingActionRecord } from "@/lib/cofounder/types"
 import type { AssistantConversationMongoDoc } from "@/lib/types/assistant-conversation"
+import type {
+  SocialAccountDoc,
+  SocialPostDoc,
+  SocialUploadDoc,
+  SocialWorkspaceDoc,
+} from "@/lib/types/social"
 import type { CofounderModelTierDoc } from "@/lib/cofounder/models"
 import type { AutonomousAgentDoc, AgentRunDoc } from "@/lib/types/autonomous-agents"
 import type { CronRunDoc } from "@/lib/types/cron"
@@ -351,6 +357,20 @@ export async function connectedApplicationsCol() {
 }
 export async function businessMembersCol() {
   return (await getDbCached()).collection<BusinessMemberDoc>("business_members")
+}
+
+/** Social publishing: one workspace per business or project. */
+export async function socialWorkspacesCol() {
+  return (await getDbCached()).collection<SocialWorkspaceDoc>("social_workspaces")
+}
+export async function socialAccountsCol() {
+  return (await getDbCached()).collection<SocialAccountDoc>("social_accounts")
+}
+export async function socialPostsCol() {
+  return (await getDbCached()).collection<SocialPostDoc>("social_posts")
+}
+export async function socialUploadsCol() {
+  return (await getDbCached()).collection<SocialUploadDoc>("social_uploads")
 }
 
 /** Business knowledge base: one row per source document. */
@@ -1366,6 +1386,54 @@ async function runEnsureIndexes(): Promise<void> {
     seoSuggestions.createIndex(
       { businessId: 1, createdAt: -1 },
       { name: "seo_suggestion_files_business_created" },
+    ),
+  ])
+
+  // Social publishing. One workspace per owner; one account per platform per
+  // workspace; one post per client idempotency key. A provider id is sparse
+  // until the post is accepted.
+  const [socialWorkspaces, socialAccounts, socialPosts, socialUploads] = await Promise.all([
+    socialWorkspacesCol(),
+    socialAccountsCol(),
+    socialPostsCol(),
+    socialUploadsCol(),
+  ])
+  await batchedIndexCreation([
+    socialWorkspaces.createIndex(
+      { ownerType: 1, ownerId: 1 },
+      { unique: true, name: "social_workspaces_owner_unique" },
+    ),
+    socialWorkspaces.createIndex(
+      { bundleTeamId: 1 },
+      { unique: true, sparse: true, name: "social_workspaces_team_unique" },
+    ),
+    socialWorkspaces.createIndex({ status: 1 }, { name: "social_workspaces_status" }),
+    socialAccounts.createIndex(
+      { workspaceId: 1, platform: 1 },
+      { unique: true, name: "social_accounts_workspace_platform_unique" },
+    ),
+    socialAccounts.createIndex(
+      { bundleAccountId: 1 },
+      { unique: true, sparse: true, name: "social_accounts_bundle_unique" },
+    ),
+    socialAccounts.createIndex({ workspaceId: 1 }, { name: "social_accounts_workspace" }),
+    socialPosts.createIndex({ referenceKey: 1 }, { unique: true, name: "social_posts_reference_unique" }),
+    socialPosts.createIndex(
+      { workspaceId: 1, idempotencyKey: 1 },
+      { unique: true, name: "social_posts_idempotency_unique" },
+    ),
+    socialPosts.createIndex(
+      { workspaceId: 1, status: 1, scheduledFor: 1 },
+      { name: "social_posts_workspace_status_schedule" },
+    ),
+    socialPosts.createIndex(
+      { bundlePostId: 1 },
+      { unique: true, sparse: true, name: "social_posts_bundle_unique" },
+    ),
+    socialPosts.createIndex({ workspaceId: 1, createdAt: -1 }, { name: "social_posts_workspace_time" }),
+    socialUploads.createIndex(
+      { workspaceId: 1, url: 1 },
+      { unique: true, name: "social_uploads_workspace_url_unique" },
     ),
   ])
 }

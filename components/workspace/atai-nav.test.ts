@@ -22,9 +22,11 @@ describe("workspace nav gating", () => {
     expect(items.filter((i) => i.requires === "business").map((i) => i.label)).toEqual(["Runtime"])
   })
 
-  it("opens every grow and intelligence section for a connected business", () => {
-    const gated = [...workspaceGrowNav("p1"), ...workspaceIntelligenceNav("p1")]
+  it("opens Social for every project and keeps the rest of grow gated", () => {
+    const grow = workspaceGrowNav("p1")
+    expect(grow.filter((i) => !i.requires).map((i) => i.label)).toEqual(["Social"])
 
+    const gated = [...grow.filter((i) => i.requires), ...workspaceIntelligenceNav("p1")]
     expect(gated.length).toBeGreaterThan(0)
     expect(gated.every((i) => i.requires === "business")).toBe(true)
   })

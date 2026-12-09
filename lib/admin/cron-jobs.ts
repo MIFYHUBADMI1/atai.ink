@@ -5,6 +5,7 @@ export type CronCategory =
   | "Builders"
   | "Notifications"
   | "Agents"
+  | "Social"
 
 export interface CronJobDefinition {
   /** Stable id stored on every run; never rename it without a migration. */
@@ -162,6 +163,17 @@ export const CRON_JOBS: readonly CronJobDefinition[] = [
     description: "Queues due autonomous agents and executes their read-only runs.",
     whatToCheck: "Open Agents and inspect paused agents for credits, plus failed runs and their reports. A plan downgrade also blocks new runs.",
     adminHref: "/agents",
+  },
+  {
+    id: "social.status",
+    path: "/api/admin/social/status-sweep",
+    name: "Sync social post statuses",
+    schedule: "45 8 * * *",
+    expectedEveryMs: DAY,
+    category: "Social",
+    description: "Refreshes queued and scheduled social posts, retries deferred team deletions and settles missing posts.",
+    whatToCheck: "Open Social publishing costs and the provider dashboard. Inspect posts stuck in queued/processing and workspaces marked delete_pending.",
+    adminHref: "/admin/billing/configuration#social",
   },
 ] as const
 

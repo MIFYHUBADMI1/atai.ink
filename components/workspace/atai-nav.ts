@@ -17,6 +17,7 @@ import {
   Pencil,
   Server,
   Settings,
+  Share2,
   Sparkles,
   LineChart,
   Swords,
@@ -78,6 +79,7 @@ export function workspaceIntelligenceNav(projectId: string): AtaiNavItem[] {
 
 export function workspaceGrowNav(projectId: string): AtaiNavItem[] {
   return [
+    { href: `/project/${projectId}/social`, label: "Social", icon: Share2, kind: "link", tour: "nav-project-social" },
     { href: `/project/${projectId}/market`, label: "Market & grow", icon: TrendingUp, kind: "link", tour: "nav-project-market", requires: "business" },
     { href: `/project/${projectId}/ads`, label: "Ads & Growth", icon: Megaphone, kind: "link", tour: "nav-project-ads", requires: "business" },
     { href: `/project/${projectId}/campaigns`, label: "Campaigns", icon: Target, kind: "link", tour: "nav-project-campaigns", requires: "business" },

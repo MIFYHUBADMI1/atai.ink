@@ -95,6 +95,7 @@ export const PUBLIC_API_PREFIXES = [
   "/api/auth/github",
   "/api/auth/google",
   "/api/billing/webhook",
+  "/api/webhooks/bundle-social",
   "/api/internal/", // Internal server-to-server APIs (authenticated via x-internal-key header)
   // Intentionally-anonymous surfaces: the handlers are built for logged-out
   // visitors (getCurrentUser().catch(() => null), pricing shown on public

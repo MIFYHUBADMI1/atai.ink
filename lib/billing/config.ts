@@ -350,6 +350,8 @@ export type LedgerTransactionType =
   | "fork_royalty"
   | "ai_collaboration"
   | "builder_task"
+  | "social_post_charge"
+  | "social_post_refund"
   | "ad_campaign_charge"
   | "ad_campaign_refund"
   | "growth_package_purchase"

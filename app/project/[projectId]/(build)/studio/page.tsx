@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { Share2 } from "lucide-react"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
 import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { MarketStudio } from "@/components/marketing/market-studio"
@@ -119,15 +120,23 @@ export default async function ProjectStudioPage({
           <div>
             <h2 className="text-2xl font-semibold tracking-tight">Marketing Studio</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Drafts and plans for {project.name}. Nothing here is published or sent anywhere.
+              Drafts and plans for {project.name}. Publishing to social accounts happens in Social, with an explicit confirmation.
             </p>
           </div>
-          <Link
-            href={`/project/${project.id}/market`}
-            className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-          >
-            ← Market &amp; grow
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href={`/project/${project.id}/social`}
+              className="inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline"
+            >
+              <Share2 className="size-3.5" /> Social publishing
+            </Link>
+            <Link
+              href={`/project/${project.id}/market`}
+              className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            >
+              ← Market &amp; grow
+            </Link>
+          </div>
         </div>
 
         <StudioNav projectId={project.id} active={tab} />

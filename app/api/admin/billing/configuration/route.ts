@@ -14,6 +14,8 @@ import {
   getMirrorPipelineCosts,
   getExistingBusinessCosts,
   getSeoAuditCosts,
+  getSocialCosts,
+  DEFAULT_SOCIAL_COSTS,
   getBuilderCosts,
   DEFAULT_SEO_AUDIT_COSTS,
   DEFAULT_BUILDER_COSTS,
@@ -50,6 +52,7 @@ export async function GET() {
     const mirrorPipelineCosts = await getMirrorPipelineCosts()
     const existingBusinessCosts = await getExistingBusinessCosts()
     const seoAuditCosts = await getSeoAuditCosts()
+    const socialCosts = await getSocialCosts()
     const builderCosts = await getBuilderCosts()
     const agentCosts = await getAgentCosts()
     const deploymentCosts = await getDeploymentCosts()
@@ -136,6 +139,12 @@ export async function GET() {
       seoAuditCosts: {
         auditCost: seoAuditCosts.auditCost,
         defaults: DEFAULT_SEO_AUDIT_COSTS,
+      },
+
+      // ── Social publishing (runtime-configurable) ──
+      socialCosts: {
+        postCost: socialCosts.postCost,
+        defaults: DEFAULT_SOCIAL_COSTS,
       },
 
       // ── Coding-agent prompt/task costs (runtime-configurable) ──
@@ -281,6 +290,11 @@ const PatchSchema = z.object({
       auditCost: z.number().int().min(0).max(100_000).optional(),
     })
     .optional(),
+  social: z
+    .object({
+      postCost: z.number().int().min(0).max(100_000).optional(),
+    })
+    .optional(),
   builder: z
     .object({
       promptCost: z.number().int().min(0).max(100_000).optional(),
@@ -353,7 +367,7 @@ export async function PATCH(req: Request) {
     }
     if (
       !parsed.data.collaborate && !parsed.data.buildTiers && !parsed.data.mirrorPipeline &&
-      !parsed.data.existingBusiness && !parsed.data.seoAudit && !parsed.data.builder && !parsed.data.agents && !parsed.data.deployment && !parsed.data.visualPricing && !parsed.data.forkPricing && !parsed.data.infrastructurePrices &&
+      !parsed.data.existingBusiness && !parsed.data.seoAudit && !parsed.data.social && !parsed.data.builder && !parsed.data.agents && !parsed.data.deployment && !parsed.data.visualPricing && !parsed.data.forkPricing && !parsed.data.infrastructurePrices &&
       !parsed.data.rewards && !parsed.data.runtimePricing
     ) {
       return fail("VALIDATION", "No configuration changes provided.", 422)
@@ -365,6 +379,7 @@ export async function PATCH(req: Request) {
       ...(parsed.data.mirrorPipeline ? { mirrorPipeline: parsed.data.mirrorPipeline } : {}),
       ...(parsed.data.existingBusiness ? { existingBusiness: parsed.data.existingBusiness } : {}),
       ...(parsed.data.seoAudit ? { seoAudit: parsed.data.seoAudit } : {}),
+      ...(parsed.data.social ? { social: parsed.data.social } : {}),
       ...(parsed.data.builder ? { builder: parsed.data.builder } : {}),
       ...(parsed.data.agents ? { agents: parsed.data.agents } : {}),
       ...(parsed.data.deployment ? { deployment: parsed.data.deployment } : {}),
@@ -383,6 +398,7 @@ export async function PATCH(req: Request) {
       mirrorPipeline: updated.mirrorPipeline,
       existingBusiness: updated.existingBusiness,
       seoAudit: updated.seoAudit,
+      social: updated.social,
       builder: updated.builder,
       agents: updated.agents,
       deployment: updated.deployment,
@@ -398,6 +414,7 @@ export async function PATCH(req: Request) {
       mirrorPipelineCosts: updated.mirrorPipeline,
       existingBusinessCosts: updated.existingBusiness,
       seoAuditCosts: updated.seoAudit,
+      socialCosts: updated.social,
       builderCosts: updated.builder,
       agentCosts: updated.agents,
       deploymentCosts: updated.deployment,

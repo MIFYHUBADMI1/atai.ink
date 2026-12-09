@@ -357,7 +357,7 @@ export const CAPABILITY_DEFINITIONS: readonly CapabilityDefinition[] = [
     group: "Grow",
     kind: "toggle",
     enforcement: { type: "operation", op: "publishSocial" },
-    availability: "not_launched",
+    availability: "launched",
   },
   {
     key: "growth.content",

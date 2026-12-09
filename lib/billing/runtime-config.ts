@@ -117,6 +117,16 @@ export const DEFAULT_BUILDER_COSTS: BuilderCosts = {
   taskCost: 25,
 }
 
+const SocialCostsSchema = z.object({
+  /** Credits charged when a social post is scheduled or published. */
+  postCost: z.number().int().min(0).max(100_000),
+})
+export type SocialCosts = z.infer<typeof SocialCostsSchema>
+
+export const DEFAULT_SOCIAL_COSTS: SocialCosts = {
+  postCost: 100,
+}
+
 const AgentCostsSchema = z.object({
   /** Credits charged for one autonomous agent run. */
   runCost: z.number().int().min(0).max(1_000_000),
@@ -330,6 +340,7 @@ const BillingSettingsSchema = z.object({
   mirrorPipeline: MirrorPipelineCostsSchema,
   existingBusiness: ExistingBusinessCostsSchema,
   seoAudit: SeoAuditCostsSchema,
+  social: SocialCostsSchema,
   builder: BuilderCostsSchema,
   agents: AgentCostsSchema,
   deployment: DeploymentCostsSchema,
@@ -352,6 +363,7 @@ interface SettingsDoc {
   mirrorPipeline?: Partial<MirrorPipelineCosts>
   existingBusiness?: Partial<ExistingBusinessCosts>
   seoAudit?: Partial<SeoAuditCosts>
+  social?: Partial<SocialCosts>
   builder?: Partial<BuilderCosts>
   agents?: Partial<AgentCosts>
   deployment?: Partial<DeploymentCosts>
@@ -385,6 +397,7 @@ async function loadSettings(): Promise<BillingSettings> {
     mirrorPipeline: { ...DEFAULT_MIRROR_PIPELINE_COSTS },
     existingBusiness: { ...DEFAULT_EXISTING_BUSINESS_COSTS },
     seoAudit: { ...DEFAULT_SEO_AUDIT_COSTS },
+    social: { ...DEFAULT_SOCIAL_COSTS },
     builder: { ...DEFAULT_BUILDER_COSTS },
     agents: { ...DEFAULT_AGENT_COSTS },
     deployment: { ...DEFAULT_DEPLOYMENT_COSTS },
@@ -406,6 +419,7 @@ async function loadSettings(): Promise<BillingSettings> {
         mirrorPipeline: { ...DEFAULT_MIRROR_PIPELINE_COSTS, ...(doc.mirrorPipeline ?? {}) },
         existingBusiness: { ...DEFAULT_EXISTING_BUSINESS_COSTS, ...(doc.existingBusiness ?? {}) },
         seoAudit: { ...DEFAULT_SEO_AUDIT_COSTS, ...(doc.seoAudit ?? {}) },
+        social: { ...DEFAULT_SOCIAL_COSTS, ...(doc.social ?? {}) },
         builder: { ...DEFAULT_BUILDER_COSTS, ...(doc.builder ?? {}) },
         agents: { ...DEFAULT_AGENT_COSTS, ...(doc.agents ?? {}) },
         deployment: { ...DEFAULT_DEPLOYMENT_COSTS, ...(doc.deployment ?? {}) },
@@ -469,6 +483,12 @@ export async function getExistingBusinessCosts(): Promise<ExistingBusinessCosts>
 export async function getSeoAuditCosts(): Promise<SeoAuditCosts> {
   const settings = await loadSettings()
   return settings.seoAudit
+}
+
+/** Current social publishing per-post cost (DB override over code defaults). */
+export async function getSocialCosts(): Promise<SocialCosts> {
+  const settings = await loadSettings()
+  return settings.social
 }
 
 /** Current coding-agent prompt/task costs (DB override over code defaults). */
@@ -589,6 +609,7 @@ export async function updateBillingSettings(
     mirrorPipeline?: Partial<MirrorPipelineCosts>
     existingBusiness?: Partial<ExistingBusinessCosts>
     seoAudit?: Partial<SeoAuditCosts>
+    social?: Partial<SocialCosts>
     builder?: Partial<BuilderCosts>
     agents?: Partial<AgentCosts>
     deployment?: Partial<DeploymentCosts>
@@ -607,6 +628,7 @@ export async function updateBillingSettings(
     mirrorPipeline: { ...current.mirrorPipeline, ...(patch.mirrorPipeline ?? {}) },
     existingBusiness: { ...current.existingBusiness, ...(patch.existingBusiness ?? {}) },
     seoAudit: { ...current.seoAudit, ...(patch.seoAudit ?? {}) },
+    social: { ...current.social, ...(patch.social ?? {}) },
     builder: { ...current.builder, ...(patch.builder ?? {}) },
     agents: { ...current.agents, ...(patch.agents ?? {}) },
     deployment: { ...current.deployment, ...(patch.deployment ?? {}) },

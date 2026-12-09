@@ -104,6 +104,7 @@ export const PROJECT_CREDIT_REVERSAL_TYPES = [
   "build_refund",
   "other_reversal",
   "refund_reversal",
+  "social_post_refund",
 ] as const
 
 /** Credit types that fund the ACCOUNT (never netted against project spend).

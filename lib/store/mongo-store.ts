@@ -628,6 +628,17 @@ export class MongoStore implements DataStore {
         deleted = true
       })
       logger.info("store.deleteProject", "result", { id, deleted })
+      if (deleted) {
+        try {
+          const { deleteSocialWorkspaceForOwner } = await import("@/lib/social/deletion")
+          await deleteSocialWorkspaceForOwner({ ownerType: "project", ownerId: id })
+        } catch (error) {
+          logger.warn("store.deleteProject", "social workspace cleanup failed", {
+            id,
+            message: error instanceof Error ? error.message : String(error),
+          })
+        }
+      }
       // Invalidate any cached reads for this project + user.
       this.cache.delete(`proj:${id}`)
       this.cache.delete(`projs:${userId}`)

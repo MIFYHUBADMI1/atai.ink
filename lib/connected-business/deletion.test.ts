@@ -28,6 +28,10 @@ vi.mock("@/lib/db/collections", async () => {
   const assistantConversations = fakeCollection()
   const knowledgeDocuments = fakeCollection()
   const knowledgeChunks = fakeCollection()
+  const socialWorkspaces = fakeCollection()
+  const socialAccounts = fakeCollection()
+  const socialPosts = fakeCollection()
+  const socialUploads = fakeCollection()
   return {
     businessesCol: async () => businesses,
     connectedApplicationsCol: async () => applications,
@@ -44,6 +48,10 @@ vi.mock("@/lib/db/collections", async () => {
     assistantConversationsCol: async () => assistantConversations,
     businessKnowledgeDocumentsCol: async () => knowledgeDocuments,
     businessKnowledgeChunksCol: async () => knowledgeChunks,
+    socialWorkspacesCol: async () => socialWorkspaces,
+    socialAccountsCol: async () => socialAccounts,
+    socialPostsCol: async () => socialPosts,
+    socialUploadsCol: async () => socialUploads,
     __fakes: {
       businesses,
       applications,
@@ -60,6 +68,10 @@ vi.mock("@/lib/db/collections", async () => {
       assistantConversations,
       knowledgeDocuments,
       knowledgeChunks,
+      socialWorkspaces,
+      socialAccounts,
+      socialPosts,
+      socialUploads,
     },
   }
 })
@@ -83,6 +95,10 @@ interface Fakes {
   assistantConversations: { docs: Record<string, unknown>[] }
   knowledgeDocuments: { docs: Record<string, unknown>[] }
   knowledgeChunks: { docs: Record<string, unknown>[] }
+  socialWorkspaces: { docs: Record<string, unknown>[] }
+  socialAccounts: { docs: Record<string, unknown>[] }
+  socialPosts: { docs: Record<string, unknown>[] }
+  socialUploads: { docs: Record<string, unknown>[] }
 }
 
 const fakes = (db as unknown as { __fakes: Fakes }).__fakes

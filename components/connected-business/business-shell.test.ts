@@ -10,6 +10,7 @@ describe("business workspace navigation", () => {
       "Applications",
       "SEO & conversion",
       "Analytics",
+      "Social",
       "Knowledge",
       "Builder",
       "Plan",

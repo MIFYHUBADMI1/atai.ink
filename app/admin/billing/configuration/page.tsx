@@ -7,7 +7,7 @@ import {
   Loader2, AlertTriangle, Shield, Settings, Coins, DollarSign, Package,
   RefreshCw, CreditCard, Webhook, Key, ArrowRight, CheckCircle2, XCircle,
   TrendingUp, Star, Zap, MessageSquare, Brain, Hammer, Globe, Rocket, GitFork, Database, Gift, Sparkles,
-  Building2, SearchCheck, Code2, Bot,
+  Building2, SearchCheck, Code2, Bot, Share2,
 } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -101,6 +101,10 @@ interface BillingConfig {
   seoAuditCosts: {
     auditCost: number
     defaults: { auditCost: number }
+  }
+  socialCosts: {
+    postCost: number
+    defaults: { postCost: number }
   }
   builderCosts: {
     promptCost: number
@@ -571,6 +575,79 @@ function SeoAuditCostsCard({
           <Button size="sm" onClick={save} disabled={!valid || !dirty || saving}>
             {saving ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
             Save
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+// ── Social publishing — editable card ───────────────────────────────────────
+
+function SocialPublishingCostsCard({
+  costs,
+  onSaved,
+}: {
+  costs: BillingConfig["socialCosts"]
+  onSaved: () => void
+}) {
+  const [postCost, setPostCost] = useState(String(costs.postCost))
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    setPostCost(String(costs.postCost))
+  }, [costs.postCost])
+
+  const postNum = Number(postCost)
+  const valid = Number.isInteger(postNum) && postNum >= 0 && postNum <= 100_000
+  const dirty = postNum !== costs.postCost
+
+  async function save() {
+    if (!valid || !dirty || saving) return
+    setSaving(true)
+    try {
+      await patchJson("/api/admin/billing/configuration", { social: { postCost: postNum } })
+      toast.success("Social publishing repriced.")
+      onSaved()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not update social publishing pricing.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Card>
+      <CardContent className="py-5">
+        <div className="mb-1 flex items-center gap-2">
+          <Share2 className="size-4 text-primary" />
+          <p className="font-medium">Social publishing</p>
+          <Badge variant="secondary" className="ml-auto text-[10px]">Runtime-editable</Badge>
+        </div>
+        <p className="mb-4 text-xs text-muted-foreground">
+          Charged once when a founder schedules or publishes a social post, on either surface. A definite provider
+          rejection and a cancel before processing refund the charge; a timeout is reconciled before any refund.
+          Default {costs.defaults.postCost} credits.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="social-post-cost" className="text-xs text-muted-foreground">Per post</label>
+          <input
+            id="social-post-cost"
+            type="number"
+            min={0}
+            max={100000}
+            step={1}
+            value={postCost}
+            onChange={(e) => setPostCost(e.target.value)}
+            className="w-28 rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+          <span className="text-xs text-muted-foreground">credits</span>
+        </div>
+        {!valid ? <p className="mt-2 text-xs text-destructive">Use a whole number between 0 and 100,000.</p> : null}
+        <div className="mt-4">
+          <Button size="sm" onClick={save} disabled={!valid || !dirty || saving}>
+            {saving ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+            Save pricing
           </Button>
         </div>
       </CardContent>
@@ -1412,6 +1489,7 @@ export default function AdminConfigurationPage() {
             ["#infrastructure", "Infrastructure"],
             ["#business", "Connecting a business"],
             ["#seo-audit", "SEO & site analysis"],
+            ["#social", "Social publishing"],
             ["#builders", "Coding-agent prompts"],
             ["#agents", "Autonomous agents"],
             ["#deployment", "Deployment"],
@@ -1579,6 +1657,13 @@ export default function AdminConfigurationPage() {
           <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-4">SEO &amp; Site Analysis</p>
           {config?.seoAuditCosts && (
             <SeoAuditCostsCard costs={config.seoAuditCosts} onSaved={() => mutate()} />
+          )}
+        </section>
+
+        <section id="social" className="mt-8 scroll-mt-24">
+          <p className="mb-4 font-mono text-xs uppercase tracking-widest text-muted-foreground">Social Publishing</p>
+          {config?.socialCosts && (
+            <SocialPublishingCostsCard costs={config.socialCosts} onSaved={() => mutate()} />
           )}
         </section>
 

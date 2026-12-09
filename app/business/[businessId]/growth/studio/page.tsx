@@ -1,6 +1,6 @@
 import Link from "next/link"
 
-import { FileText, PenLine } from "lucide-react"
+import { FileText, PenLine, Share2 } from "lucide-react"
 
 import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { MarketStudio } from "@/components/marketing/market-studio"
@@ -39,13 +39,24 @@ export default async function BusinessStudioPage({
       <PageHero
         eyebrow="Studio"
         title="Create & publish"
-        description="Draft posts, pages and emails in your own voice, grounded in the copy Atai read from your site. Nothing is published or sent automatically."
+        description="Draft posts, pages and emails in your own voice, grounded in the copy Atai read from your site. Publishing to social accounts happens in Social, with an explicit confirmation."
         actions={
           <Link
             href={`/business/${business.id}/onboarding`}
             className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
           >
             ← Back to Getting started
+          </Link>
+        }
+      />
+
+      <SectionCard
+        icon={Share2}
+        title="Social publishing"
+        description="Connect LinkedIn, X, Facebook, Instagram, Threads, Bluesky or Mastodon, then schedule or publish a post from the Studio drafts you already wrote."
+        actions={
+          <Link href={`/business/${business.id}/social`} className={buttonVariants({ size: "sm" })}>
+            Open Social
           </Link>
         }
       />

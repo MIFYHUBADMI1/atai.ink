@@ -130,6 +130,7 @@ describe("proxy — intentionally-anonymous public surfaces", () => {
     // presence made every emailed code fail with 401 and locked founders out
     // of sign-in. The route carries its own IP + per-user attempt limits.
     "/api/auth/session-verification",
+    "/api/webhooks/bundle-social",
   ])("admits cookieless %s", (pathname) => {
     const result = proxy(runtimeRequest(pathname))
     expect(result.headers.get("x-middleware-Next")).toBe("1")

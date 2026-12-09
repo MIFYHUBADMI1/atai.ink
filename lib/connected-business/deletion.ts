@@ -23,6 +23,7 @@ import { deleteBusiness } from "@/lib/business/service"
 import type { Actor } from "@/lib/business/permissions"
 import { logger } from "@/lib/logging/logger"
 import { store } from "@/lib/store/store"
+import { deleteSocialWorkspaceForOwner } from "@/lib/social/deletion"
 
 /**
  * Permanently delete a connected business and everything that makes it exist.
@@ -85,6 +86,8 @@ export async function deleteConnectedBusiness(input: {
     { "parameters.businessId": input.businessId, status: { $in: ["pending", "approved"] } },
     { $set: { status: "expired", expiresAt: Date.now() } },
   )
+
+  await deleteSocialWorkspaceForOwner({ ownerType: "business", ownerId: input.businessId })
 
   const { releasedClaims } = await deleteBusiness({ businessId: input.businessId, actor: input.actor })
 

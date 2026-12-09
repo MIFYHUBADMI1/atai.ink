@@ -301,11 +301,10 @@ export function checkEntitlement(
       if (!set.availability.marketingAutomation) return deny("MARKETING_AUTOMATION_NOT_LAUNCHED", "Marketing automation is not yet available.")
       return allow()
     }
-    case "publishSocial": {
-      if (!set.marketing.socialPublish) return deny("SOCIAL_PUBLISH_UNAVAILABLE", "Social publishing requires Scale.")
-      if (!set.availability.marketingAutomation) return deny("SOCIAL_PUBLISH_NOT_LAUNCHED", "Social publishing is not yet available.")
-      return allow()
-    }
+    case "publishSocial":
+      return set.marketing.socialPublish
+        ? allow()
+        : deny("SOCIAL_PUBLISH_UNAVAILABLE", "Social publishing requires Premium Starter or higher.")
     case "useSEO":
       return set.marketing.seo ? allow() : deny("SEO_UNAVAILABLE", "SEO requires Premium Starter or higher.")
     case "accessMarketingStudio":

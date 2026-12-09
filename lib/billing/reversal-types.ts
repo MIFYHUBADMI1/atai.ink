@@ -38,6 +38,7 @@ export const CREDIT_BACK_REVERSAL_TRANSACTION_TYPES = [
   "other_reversal",
   "build_release",
   "build_refund",
+  "social_post_refund",
 ] as const
 
 /** Reversal rows whose authoritative direction is `debit` — credits clawed back
