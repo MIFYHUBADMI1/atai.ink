@@ -5,6 +5,9 @@ vi.mock("@/lib/billing/entitlements/require", () => ({
   authorizeSeo: vi.fn(async () => null),
   entitlementDenial: (check: unknown) => check ?? null,
 }))
+vi.mock("@/lib/business/access", () => ({
+  requireBusinessAccess: vi.fn(async () => ({ role: "owner" })),
+}))
 
 
 const mocks = vi.hoisted(() => ({
@@ -36,6 +39,7 @@ vi.mock("@/components/connected-business/seo-journey", () => ({
 }))
 
 import { emptyProductSummary } from "@/lib/analytics/product/summary"
+import { requireBusinessAccess } from "@/lib/business/access"
 
 import BusinessSeoConversionAuditPage from "./page"
 
@@ -72,6 +76,7 @@ describe("SEO & conversion audit page header", () => {
     vi.clearAllMocks()
     mocks.businessPageContext.mockResolvedValue({
       user: { id: "u1", featurePreferences: {} },
+      actor: { kind: "user", id: "u1" },
       business: { id: "biz_1", name: "Study" },
       project: {
         id: "anchor_1",
@@ -124,6 +129,16 @@ describe("SEO & conversion audit page header", () => {
     expect(html).not.toContain('href="/business/biz_1/settings"')
     expect(html).not.toContain('href="/business/biz_1/')
     expect(html).not.toContain("Download fix brief")
+  })
+
+  it("hides the audit trigger from a read-only member", async () => {
+    vi.mocked(requireBusinessAccess).mockRejectedValueOnce(new Error("forbidden"))
+
+    const html = await render()
+
+    expect(html).not.toContain("Run the audit")
+    expect(html).toContain("Ask SEO specialist")
+    expect(html).toContain('data-testid="journey"')
   })
 
   it("reads as a workspace header, not a marketing hero", async () => {

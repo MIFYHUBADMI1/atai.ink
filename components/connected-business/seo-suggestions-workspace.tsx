@@ -145,6 +145,7 @@ export function SeoSuggestionsWorkspace({
   pages,
   kpis,
   footer,
+  canRequest = true,
 }: {
   businessId: string
   suggestions: SeoSuggestionSummary[]
@@ -162,6 +163,7 @@ export function SeoSuggestionsWorkspace({
   pages: Array<{ path: string }>
   kpis: SuggestionKpis
   footer: ReactNode
+  canRequest?: boolean
 }) {
   const [tab, setTab] = useState<"site" | "page">("site")
   const busy = busyRequest !== null
@@ -169,18 +171,28 @@ export function SeoSuggestionsWorkspace({
   return (
     <div className="flex flex-col gap-5">
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <ActionHub
-          tab={tab}
-          onTab={setTab}
-          busy={busy}
-          busyKey={busyRequest}
-          draft={draft}
-          onClearDraft={onClearDraft}
-          customRequest={customRequest}
-          onCustomRequest={onCustomRequest}
-          onRequest={onRequest}
-          pages={pages}
-        />
+        {canRequest ? (
+          <ActionHub
+            tab={tab}
+            onTab={setTab}
+            busy={busy}
+            busyKey={busyRequest}
+            draft={draft}
+            onClearDraft={onClearDraft}
+            customRequest={customRequest}
+            onCustomRequest={onCustomRequest}
+            onRequest={onRequest}
+            pages={pages}
+          />
+        ) : (
+          <section className="min-w-0 rounded-xl border border-border bg-card p-4">
+            <h3 className="text-sm font-semibold tracking-tight">Suggestion files</h3>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              Only the owner can ask the SEO Specialist for a new suggestion file. You can still read every saved file
+              and use the evidence on this page.
+            </p>
+          </section>
+        )}
 
         <div className="flex min-w-0 flex-col gap-3">
           {suggestionsError ? (

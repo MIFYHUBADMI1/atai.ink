@@ -72,6 +72,14 @@ describe("SeoSuggestionsWorkspace", () => {
     expect(html.split("Improve homepage SEO").length - 1).toBeLessThanOrEqual(3)
   })
 
+  it("shows saved files to a read-only member without the request hub", () => {
+    const html = render({ canRequest: false })
+
+    expect(html).not.toContain("Ask the SEO Specialist")
+    expect(html).toContain("Only the owner can ask the SEO Specialist for a new suggestion file.")
+    expect(html).toContain("Improve homepage SEO")
+  })
+
   it("uses a modern command bar with the price badge and an inline Generate", () => {
     const html = render()
     expect(html).toContain("Cost: 20 credits")

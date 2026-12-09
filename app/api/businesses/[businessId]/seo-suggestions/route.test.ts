@@ -83,7 +83,7 @@ describe("business SEO suggestion routes", () => {
     expect(mocks.resolveBusinessAnchor).toHaveBeenCalledWith({
       businessId: BUSINESS_ID,
       actor: { kind: "user", id: "member-1" },
-      permission: "growth.read",
+      permission: "growth.publish",
     })
     expect(mocks.requestSeoSuggestion).toHaveBeenCalledWith({
       businessId: BUSINESS_ID,

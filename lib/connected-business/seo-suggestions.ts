@@ -476,7 +476,7 @@ export async function requestSeoSuggestion(input: RequestSeoSuggestionInput): Pr
   const anchor = await resolveBusinessAnchor({
     businessId: input.businessId,
     actor: input.actor,
-    permission: "growth.read",
+    permission: "growth.publish",
   })
   const verifiedHostname = await verifiedHostnameForBusiness(input.businessId)
   const project = await store.getProject(anchor.projectId)

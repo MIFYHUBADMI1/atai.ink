@@ -2,6 +2,7 @@ import { redirect } from "next/navigation"
 import Link from "next/link"
 import { ShieldQuestion } from "lucide-react"
 
+import { requireBusinessAccess } from "@/lib/business/access"
 import { OnboardingHero } from "@/components/connected-business/onboarding-hero"
 import { OnboardingRoadmapView } from "@/components/connected-business/onboarding-roadmap"
 import { EmptyPanel } from "@/components/connected-business/page-ui"
@@ -38,6 +39,29 @@ export default async function BusinessOnboardingPage({
   const { user, business, anchor, project, actor } = await businessPageContext(businessId, "business.read")
 
   if (!anchor || !project) redirect(`/business/${business.id}`)
+
+  const canManageSetup = await requireBusinessAccess({
+    businessId: business.id,
+    actor,
+    permission: "business.manage",
+  })
+    .then(() => true)
+    .catch(() => false)
+
+  if (!canManageSetup) {
+    return (
+      <EmptyPanel
+        icon={ShieldQuestion}
+        title="Setup is managed by the owner"
+        description="You can read the business, its applications and its reports. Only the owner can install analytics, issue keys or mark setup steps complete."
+        action={
+          <Link href={`/business/${business.id}`} className={buttonVariants()}>
+            Back to overview
+          </Link>
+        }
+      />
+    )
+  }
 
   const domains = await listProjectDomains(anchor.projectId)
   const view = buildIntakeView(project, domains)

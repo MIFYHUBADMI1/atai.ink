@@ -138,7 +138,7 @@ async function post(req: Request, context: { params: Promise<{ businessId: strin
     const anchor = await resolveBusinessAnchor({
       businessId,
       actor: actorOf(user),
-      permission: "growth.read",
+      permission: "growth.publish",
     })
 
     if (!isSeoAuditEnabledForUser(user.id, user.featurePreferences)) {

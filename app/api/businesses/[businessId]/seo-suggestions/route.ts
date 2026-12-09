@@ -58,7 +58,7 @@ async function post(req: Request, context: { params: Promise<{ businessId: strin
     })
 
     const { businessId } = await context.params
-    await resolveBusinessAnchor({ businessId, actor: actorOf(user), permission: "growth.read" })
+    await resolveBusinessAnchor({ businessId, actor: actorOf(user), permission: "growth.publish" })
 
     const parsed = BodySchema.safeParse(await req.json().catch(() => ({})))
     if (!parsed.success) return fail("VALIDATION", "Check the suggestion request and try again.", 422)

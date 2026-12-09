@@ -50,7 +50,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ busines
     const { project } = await resolveBusinessAnchorProject({
       businessId,
       actor: actorOf(user),
-      permission: "growth.read",
+      permission: "growth.publish",
     })
 
     const body = await readJsonBody(req, 4096)

@@ -18,9 +18,11 @@ import type { SeoBriefInput } from "@/lib/connected-business/seo-fix-brief"
 export function SeoAuditHeroActions({
   hasAudit,
   briefInput,
+  canRun = true,
 }: {
   hasAudit: boolean
   briefInput?: SeoBriefInput | null
+  canRun?: boolean
 }) {
   function focusAuditRunner() {
     if (typeof window === "undefined") return
@@ -33,10 +35,12 @@ export function SeoAuditHeroActions({
       <SeoSpecialistTrigger />
       {briefInput ? <SeoCopyFindingsButton input={briefInput} businessId={briefInput.journey.businessId} /> : null}
       {briefInput ? <SeoBriefDownloadButton input={briefInput} businessId={briefInput.journey.businessId} /> : null}
-      <Button type="button" size="sm" onClick={focusAuditRunner}>
-        <SearchCheck className="size-3.5" aria-hidden />
-        {hasAudit ? "Re-run the audit" : "Run the audit"}
-      </Button>
+      {canRun ? (
+        <Button type="button" size="sm" onClick={focusAuditRunner}>
+          <SearchCheck className="size-3.5" aria-hidden />
+          {hasAudit ? "Re-run the audit" : "Run the audit"}
+        </Button>
+      ) : null}
     </div>
   )
 }

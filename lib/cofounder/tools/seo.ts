@@ -58,7 +58,7 @@ async function buildBusinessTarget(ctx: ToolContext, businessId: string): Promis
     const anchor = await resolveBusinessAnchor({
       businessId,
       actor: { kind: "user", id: ctx.user.id },
-      permission: "growth.read",
+      permission: "growth.publish",
     })
     const project = await store.getProject(anchor.projectId)
     if (!project) {

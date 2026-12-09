@@ -815,12 +815,14 @@ export function SeoConversionJourney({
   reading,
   assessment,
   auditPanel,
+  canRun = true,
 }: {
   businessId: string
   journey: SeoJourneyView
   reading: IntakeWebsiteReading | null
   assessment: BusinessAssessment | null
   auditPanel: SeoPanelState
+  canRun?: boolean
 }) {
   const [active, setActive] = useState<SeoJourneyStageId>(() =>
     journey.analysis || journey.analysisRaw ? "understand" : "discover",
@@ -898,7 +900,7 @@ export function SeoConversionJourney({
   const budgetRequired = budgetOverride?.required ?? auditPanel.cost
   const budgetAvailable = budgetOverride?.available ?? auditPanel.available
   const deepShortfall = Math.max(0, budgetRequired - budgetAvailable)
-  const deepDisabled = !auditPanel.enabled || !auditPanel.ready || deepBusy
+  const deepDisabled = !canRun || !auditPanel.enabled || !auditPanel.ready || deepBusy
   const budgetCost: SeoBudgetCost = {
     steps: auditPanel.costBreakdown
       ? [
@@ -1467,6 +1469,10 @@ export function SeoConversionJourney({
     if (action.type === "run_audit") {
       // Only the founder's own confirmation dispatches this; the cost guard is
       // the same one the button uses.
+      if (!canRun) {
+        toast.error("Only the owner can run a new audit.")
+        return
+      }
       if (!auditPanel.enabled) {
         toast.error("SEO audits are switched off for this account.")
         return
@@ -1488,6 +1494,10 @@ export function SeoConversionJourney({
       return
     }
     if (action.type === "create_suggestion") {
+      if (!canRun) {
+        toast.error("Only the owner can ask for a new suggestion file.")
+        return
+      }
       void requestSuggestion({
         scope: action.scope,
         ...(action.pagePath ? { pagePath: action.pagePath } : {}),
@@ -1538,7 +1548,9 @@ export function SeoConversionJourney({
                   className="w-full sm:w-auto"
                   aria-label={`${auditPanel.latest ? "Re-run" : "Run"} deep SEO audit and reading of ${siteName}`}
                   title={
-                    !auditPanel.enabled
+                    !canRun
+                      ? "Only the owner can run a new audit."
+                      : !auditPanel.enabled
                       ? "SEO audits are switched off."
                       : !auditPanel.ready
                         ? auditPanel.notReadyMessage
@@ -1570,7 +1582,7 @@ export function SeoConversionJourney({
                     size="sm"
                     variant="outline"
                     onClick={() => void retryReport()}
-                    disabled={reportBusy || !auditPanel.ready}
+                    disabled={!canRun || reportBusy || !auditPanel.ready}
                     className="w-full sm:w-auto"
                     aria-label={`Retry only the AI report for ${siteName}`}
                   >
@@ -1772,7 +1784,7 @@ export function SeoConversionJourney({
                       type="button"
                       size="sm"
                       onClick={() => void retryReport()}
-                      disabled={reportBusy || !auditPanel.ready}
+                      disabled={!canRun || reportBusy || !auditPanel.ready}
                     >
                       {reportBusy ? (
                         <Loader2 className="mr-2 size-3.5 animate-spin" aria-hidden />
@@ -1908,6 +1920,7 @@ export function SeoConversionJourney({
           customRequest={customRequest}
           onCustomRequest={setCustomRequest}
           onRequest={(input) => void requestSuggestion(input)}
+          canRequest={canRun}
           onSelect={selectSuggestion}
           pages={journey.diagnosis.pages}
           kpis={{

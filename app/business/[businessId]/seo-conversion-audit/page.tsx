@@ -7,6 +7,7 @@ import { SeoConversionJourney } from "@/components/connected-business/seo-journe
 import { SeoSpecialistProvider } from "@/components/connected-business/seo-specialist-panel"
 import type { SeoPanelState } from "@/components/marketing/seo-audit-panel"
 import { authorizeSeo, entitlementDenial } from "@/lib/billing/entitlements/require"
+import { requireBusinessAccess } from "@/lib/business/access"
 import { formatTimestamp } from "@/lib/client/format"
 import { cn } from "@/lib/utils"
 import type { SeoBriefInput } from "@/lib/connected-business/seo-fix-brief"
@@ -49,7 +50,7 @@ export default async function BusinessSeoConversionAuditPage({
   params: Promise<{ businessId: string }>
 }) {
   const { businessId } = await params
-  const { user, business, project } = await businessPageContext(businessId, "growth.read")
+  const { user, actor, business, project } = await businessPageContext(businessId, "growth.read")
 
   if (!project) return <NotConnected businessId={business.id} what="the first read and SEO audit" />
 
@@ -63,6 +64,14 @@ export default async function BusinessSeoConversionAuditPage({
       />
     )
   }
+
+  const canRun = await requireBusinessAccess({
+    businessId: business.id,
+    actor,
+    permission: "growth.publish",
+  })
+    .then(() => true)
+    .catch(() => false)
 
   const seoEnabled = isSeoAuditEnabledForUser(user.id, user.featurePreferences)
 
@@ -262,7 +271,7 @@ export default async function BusinessSeoConversionAuditPage({
                 )}
               </div>
             </div>
-            <SeoAuditHeroActions hasAudit={Boolean(seoLatest)} briefInput={briefInput} />
+            <SeoAuditHeroActions hasAudit={Boolean(seoLatest)} briefInput={briefInput} canRun={canRun} />
           </div>
         </div>
       </header>
@@ -273,6 +282,7 @@ export default async function BusinessSeoConversionAuditPage({
         reading={reading}
         assessment={assessment}
         auditPanel={auditPanel}
+        canRun={canRun}
       />
     </div>
     </SeoSpecialistProvider>

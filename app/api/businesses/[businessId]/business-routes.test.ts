@@ -136,7 +136,7 @@ beforeEach(() => {
 
 describe.each([
   ["intake GET", () => intake.GET(new Request("http://localhost"), params({ businessId: "biz_1" })), "growth.read"],
-  ["intake POST", () => intake.POST(post(), params({ businessId: "biz_1" })), "growth.read"],
+  ["intake POST", () => intake.POST(post(), params({ businessId: "biz_1" })), "growth.publish"],
   ["reading GET", () => reading.GET(new Request("http://localhost"), params({ businessId: "biz_1" })), "growth.read"],
   ["domains GET", () => domains.GET(new Request("http://localhost"), params({ businessId: "biz_1" })), "growth.read"],
   ["domains POST", () => domains.POST(post({ url: "https://acme.com" }), params({ businessId: "biz_1" })), "apps.manage"],
