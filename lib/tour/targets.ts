@@ -37,6 +37,7 @@ export const TOUR_TARGETS = {
   "nav-business-applications": { label: "Applications", shell: "workspace", risk: "none" },
   "nav-business-seo": { label: "SEO & conversion", shell: "workspace", risk: "none" },
   "nav-business-analytics": { label: "Analytics", shell: "workspace", risk: "none" },
+  "nav-business-studio": { label: "Studio", shell: "workspace", risk: "none" },
   "nav-business-social": { label: "Social", shell: "workspace", risk: "none" },
   "nav-business-knowledge": { label: "Knowledge", shell: "workspace", risk: "none" },
   "nav-business-builder": { label: "Builder", shell: "workspace", risk: "none" },

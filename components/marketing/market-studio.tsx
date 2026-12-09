@@ -183,11 +183,20 @@ export function MarketStudio({
   projectId,
   projectName,
   enabled,
+  apiBase,
+  socialApiBase,
+  socialHref,
 }: {
   projectId: string
   projectName: string
   enabled: boolean
+  /** Business workspaces resolve their anchor project on the server. */
+  apiBase?: string
+  socialApiBase?: string
+  socialHref?: string
 }) {
+  const studioApi = apiBase ?? `/api/projects/${encodeURIComponent(projectId)}/market/studio`
+  const socialApi = socialApiBase ?? `/api/projects/${encodeURIComponent(projectId)}/social`
   const [state, setState] = useState<StudioState | null>(null)
   const [loadingState, setLoadingState] = useState(true)
   const [stateError, setStateError] = useState<string | null>(null)
@@ -228,9 +237,7 @@ export function MarketStudio({
     async (quiet: boolean) => {
       if (!quiet) setLoadingState(true)
       try {
-        const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/market/studio`, {
-          cache: "no-store",
-        })
+        const res = await fetch(studioApi, { cache: "no-store" })
         const json = await res.json()
         if (!res.ok || !json?.ok) {
           throw new Error(json?.error?.message || "Couldn't load the content studio.")
@@ -251,7 +258,7 @@ export function MarketStudio({
         if (!quiet) setLoadingState(false)
       }
     },
-    [projectId],
+    [studioApi],
   )
 
   useEffect(() => {
@@ -327,7 +334,7 @@ export function MarketStudio({
     setSuggesting(true)
     setError(null)
     try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/market/studio`, {
+      const res = await fetch(studioApi, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -404,7 +411,7 @@ export function MarketStudio({
         if (script.trim()) payload.script = script.trim()
       }
 
-      const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/market/studio`, {
+      const res = await fetch(studioApi, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
@@ -446,10 +453,7 @@ export function MarketStudio({
     setOpeningId(id)
     setError(null)
     try {
-      const res = await fetch(
-        `/api/projects/${encodeURIComponent(projectId)}/market/studio?contentId=${encodeURIComponent(id)}`,
-        { cache: "no-store" },
-      )
+      const res = await fetch(`${studioApi}?contentId=${encodeURIComponent(id)}`, { cache: "no-store" })
       const json = await res.json().catch(() => null)
       if (!res.ok || !json?.ok) throw new Error(json?.error?.message || "Couldn't open this asset.")
       setResult(json.data as MarketItem)
@@ -464,10 +468,7 @@ export function MarketStudio({
     setDeletingId(id)
     setError(null)
     try {
-      const res = await fetch(
-        `/api/projects/${encodeURIComponent(projectId)}/market/studio?contentId=${encodeURIComponent(id)}`,
-        { method: "DELETE" },
-      )
+      const res = await fetch(`${studioApi}?contentId=${encodeURIComponent(id)}`, { method: "DELETE" })
       const json = await res.json().catch(() => null)
       if (!res.ok || !json?.ok) throw new Error(json?.error?.message || "Couldn't delete this asset.")
       setState((current) =>
@@ -486,7 +487,7 @@ export function MarketStudio({
     setPolling(true)
     setError(null)
     try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/market/studio`, {
+      const res = await fetch(studioApi, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ action: "pollVideo", contentId: result.id }),
@@ -1069,7 +1070,13 @@ export function MarketStudio({
           </div>
 
           {result ? (
-            <StudioSocialPublisher projectId={projectId} projectName={projectName} content={result} />
+            <StudioSocialPublisher
+              projectId={projectId}
+              projectName={projectName}
+              content={result}
+              apiBase={socialApi}
+              socialHref={socialHref}
+            />
           ) : null}
 
           {/* History */}

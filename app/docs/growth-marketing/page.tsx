@@ -34,7 +34,7 @@ function loadGuide(): string {
 export const metadata: Metadata = {
   title: "Growth & marketing playbook | Atai Documentation",
   description:
-    "How to grow a business on Atai: the growth overview, Content Studio, SEO audit, ads & campaigns, market and competitor research, referrals, and learning resources — in plain language.",
+    "How to grow a business on Atai: the growth overview, Content Studio, social publishing to 15 networks, SEO audit, ads & campaigns, market and competitor research, referrals, and learning resources — in plain language.",
   keywords: [
     "Atai growth",
     "Atai marketing",
@@ -53,7 +53,7 @@ export const metadata: Metadata = {
     siteName: "Atai",
     title: "Growth & marketing playbook | Atai",
     description:
-      "Research the market, publish content, run ads, audit SEO, and learn what to do next — the complete Atai growth playbook.",
+      "Research the market, create in Studio, publish to social, run ads, audit SEO, and learn what to do next — the complete Atai growth playbook.",
     images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "Atai growth playbook" }],
   },
   twitter: {
@@ -78,10 +78,10 @@ export default function GrowthMarketingPage() {
     mainEntityOfPage: { "@type": "WebPage", "@id": canonical },
     headline: "Growth & marketing playbook",
     description:
-      "How to grow a business on Atai: growth overview, Studio, SEO audit, ads & campaigns, market research, referrals, learning, and feature gating.",
+      "How to grow a business on Atai: growth overview, Studio, social publishing, SEO audit, ads & campaigns, market research, referrals, learning, and feature gating.",
     image: [`${SITE_URL}/og-image.png`],
     datePublished: "2026-11-14",
-    dateModified: "2026-11-14",
+    dateModified: "2026-12-06",
     author: { "@type": "Organization", name: "Atai", url: SITE_URL },
     publisher: {
       "@type": "Organization",

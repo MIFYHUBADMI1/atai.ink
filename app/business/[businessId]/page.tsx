@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Globe, Rocket, ShieldQuestion } from "lucide-react"
+import { Globe, PenLine, Rocket, ShieldQuestion } from "lucide-react"
 
 import { BusinessSummaryHeader } from "@/components/connected-business/business-summary-header"
 import {
@@ -168,6 +168,19 @@ export default async function BusinessOverviewPage({
               summary={analyticsSummary}
               comparison={analyticsComparison}
               href={`/business/${business.id}/analytics`}
+            />
+          ) : null}
+
+          {canReadGrowth ? (
+            <SectionCard
+              icon={PenLine}
+              title="Studio"
+              description="Create copy, emails, social posts, images, voiceovers and videos in your own voice. Publish any result to your connected social accounts from the result panel."
+              actions={
+                <Link href={`/business/${business.id}/growth/studio`} className={buttonVariants({ size: "sm" })}>
+                  Open Studio
+                </Link>
+              }
             />
           ) : null}
         </>

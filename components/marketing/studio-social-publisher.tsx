@@ -21,12 +21,18 @@ export function StudioSocialPublisher({
   projectId,
   projectName,
   content,
+  apiBase,
+  socialHref,
 }: {
   projectId: string
   projectName: string
   content: StudioContent
+  /** Business workspaces pass their business-addressed social API. */
+  apiBase?: string
+  socialHref?: string
 }) {
-  const apiBase = `/api/projects/${encodeURIComponent(projectId)}/social`
+  const resolvedApiBase = apiBase ?? `/api/projects/${encodeURIComponent(projectId)}/social`
+  const resolvedSocialHref = socialHref ?? `/project/${projectId}/social`
   const [snapshot, setSnapshot] = useState<SocialWorkspaceSnapshot | null>(null)
   const [drafts, setDrafts] = useState<SocialDraftView[]>([])
   const [busy, setBusy] = useState(false)
@@ -36,7 +42,7 @@ export function StudioSocialPublisher({
     setBusy(true)
     setError(null)
     try {
-      const response = await fetch(apiBase, { cache: "no-store" })
+      const response = await fetch(resolvedApiBase, { cache: "no-store" })
       const json = (await response.json()) as {
         ok?: boolean
         data?: SocialWorkspaceSnapshot
@@ -45,7 +51,7 @@ export function StudioSocialPublisher({
       if (!response.ok || !json.ok || !json.data) throw new Error(json.error?.message ?? "Could not load social accounts.")
       setSnapshot(json.data)
       if (json.data.enabled) {
-        const draftsResponse = await fetch(`${apiBase}/drafts`, { cache: "no-store" })
+        const draftsResponse = await fetch(`${resolvedApiBase}/drafts`, { cache: "no-store" })
         const draftsJson = (await draftsResponse.json().catch(() => null)) as {
           ok?: boolean
           data?: { drafts?: SocialDraftView[] }
@@ -57,7 +63,7 @@ export function StudioSocialPublisher({
     } finally {
       setBusy(false)
     }
-  }, [apiBase])
+  }, [resolvedApiBase])
 
   useEffect(() => {
     void load()
@@ -66,7 +72,7 @@ export function StudioSocialPublisher({
   const refresh = useCallback(async () => {
     setBusy(true)
     try {
-      const response = await fetch(`${apiBase}/sync`, { method: "POST" })
+      const response = await fetch(`${resolvedApiBase}/sync`, { method: "POST" })
       const json = (await response.json()) as {
         ok?: boolean
         data?: SocialWorkspaceSnapshot
@@ -79,7 +85,7 @@ export function StudioSocialPublisher({
     } finally {
       setBusy(false)
     }
-  }, [apiBase])
+  }, [resolvedApiBase])
 
   if (content.kind === "voice") return null
 
@@ -113,7 +119,7 @@ export function StudioSocialPublisher({
             <RefreshCw className="size-3.5" /> Refresh accounts
           </Button>
           <Link
-            href={`/project/${projectId}/social`}
+            href={resolvedSocialHref}
             className="text-xs font-medium text-primary underline-offset-4 hover:underline"
           >
             Open Social
@@ -136,7 +142,7 @@ export function StudioSocialPublisher({
       ) : (
         <div className="flex flex-col gap-5">
           <SocialAccounts
-            apiBase={apiBase}
+            apiBase={resolvedApiBase}
             accounts={snapshot.accounts}
             planIncluded={snapshot.planIncluded}
             busy={busy}
@@ -145,7 +151,7 @@ export function StudioSocialPublisher({
           {snapshot.planIncluded ? (
             <SocialComposer
               key={content.id}
-              apiBase={apiBase}
+              apiBase={resolvedApiBase}
               accounts={snapshot.accounts}
               drafts={drafts}
               cost={snapshot.cost}

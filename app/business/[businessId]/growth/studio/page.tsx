@@ -39,7 +39,7 @@ export default async function BusinessStudioPage({
       <PageHero
         eyebrow="Studio"
         title="Create & publish"
-        description="Draft posts, pages and emails in your own voice, grounded in the copy Atai read from your site. Publishing to social accounts happens in Social, with an explicit confirmation."
+        description="Draft posts, pages, images and videos in your own voice, grounded in the copy Atai read from your site. Publish a result to your connected social accounts from the result panel, with an explicit confirmation."
         actions={
           <Link
             href={`/business/${business.id}/onboarding`}
@@ -53,7 +53,7 @@ export default async function BusinessStudioPage({
       <SectionCard
         icon={Share2}
         title="Social publishing"
-        description="Connect LinkedIn, X, Facebook, Instagram, Threads, Bluesky or Mastodon, then schedule or publish a post from the Studio drafts you already wrote."
+        description="Connect any of the 15 supported networks, then schedule or publish a Studio creation without leaving the Studio. The Social page keeps the full account and post history."
         actions={
           <Link href={`/business/${business.id}/social`} className={buttonVariants({ size: "sm" })}>
             Open Social
@@ -73,7 +73,14 @@ export default async function BusinessStudioPage({
       />
 
       {isStudioWorkspaceEnabled(user.id) ? (
-        <MarketStudio projectId={anchor.projectId} projectName={business.name} enabled />
+        <MarketStudio
+          projectId={anchor.projectId}
+          projectName={business.name}
+          enabled
+          apiBase={`/api/businesses/${business.id}/content-studio`}
+          socialApiBase={`/api/businesses/${business.id}/social`}
+          socialHref={`/business/${business.id}/social`}
+        />
       ) : (
         <SectionCard icon={PenLine} title="Not enabled yet">
           <p className="text-sm leading-6 text-muted-foreground">

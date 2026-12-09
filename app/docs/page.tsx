@@ -19,7 +19,7 @@ const DOC_SECTIONS = [
   ["database-manager", "Database Manager"],
   ["workspace", "Working With Your App"],
   ["publishing", "Publishing & Domains"],
-  ["growth", "Growth & Analytics"],
+  ["growth", "Growth, Studio & Analytics"],
   ["credits", "Credits & Billing"],
   ["appearance", "Themes & Appearance"],
   ["account", "Account & Settings"],
@@ -31,7 +31,7 @@ const DOC_SECTIONS = [
 export const metadata: Metadata = {
   title: "Atai Documentation | Guides, Tutorials & Help",
   description:
-    "Complete guide to Atai. Learn how to turn websites and ideas into working applications, connect a business you already run, work with your AI co-founder and coding agents, publish to custom domains, grow with analytics, and get the most out of every feature.",
+    "Complete guide to Atai. Learn how to turn websites and ideas into working applications, connect a business you already run, create in Studio, publish to 15 social networks, work with your AI co-founder and coding agents, publish to custom domains, grow with analytics, and get the most out of every feature.",
   keywords: [
     "Atai documentation",
     "how to use Atai",
@@ -46,6 +46,9 @@ export const metadata: Metadata = {
     "publish a website",
     "custom domains",
     "AI credits and billing",
+    "Content Studio",
+    "social publishing",
+    "schedule social posts",
   ],
   alternates: { canonical: "/docs", types: { "text/plain": [{ url: "/llms.txt" }] } },
   robots: { index: true, follow: true },
@@ -74,7 +77,7 @@ const jsonLd = [
     headline: "Atai Documentation",
     name: "Atai Documentation",
     description:
-      "Complete guide to Atai: how to turn an idea or website into a working application, connect a business you already run, plan with AI co-founders and teams, build, publish to a custom domain, manage credits, and operate and grow a business.",
+      "Complete guide to Atai: how to turn an idea or website into a working application, connect a business you already run, create and publish in Studio, plan with AI co-founders and teams, build, publish to a custom domain, manage credits, and operate and grow a business.",
     url: `${SITE_URL}/docs`,
     mainEntityOfPage: { "@type": "WebPage", "@id": `${SITE_URL}/docs` },
     author: { "@type": "Organization", name: "Atai", url: SITE_URL },

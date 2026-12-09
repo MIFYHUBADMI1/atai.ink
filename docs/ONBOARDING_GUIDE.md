@@ -366,7 +366,7 @@ Your dashboard is your command center: it shows your businesses, recent activity
 
 Each business has a workspace — the home page for that project. It shows the current state, build controls, a preview, and your publishing history. When you're not sure where to go, start here.
 
-A **connected business** has its own workspace at `/business/BUSINESS_ID` with **Overview, Applications, Co-founder reads, Growth, Builder, Plan, Money, Settings** and **Connection**. It never sends you back into the build toolchain.
+A **connected business** has its own workspace at `/business/BUSINESS_ID` with **Overview, Getting started, Applications, Studio, Social, SEO & conversion, Analytics, Knowledge, Builder, Plan, Money, Settings** and **Connection**. It never sends you back into the build toolchain. The Studio is the same one a built app uses, not a cut-down copy.
 
 ### The Database Manager
 
@@ -416,7 +416,7 @@ Building the product is half the work; getting customers is the other half. Atai
 
 Your starting point. It brings together market research, competitors, launch status, and a short list of recommended next steps. If you're not sure what to do this week, start here.
 
-For a **connected business**, the Growth page reuses the assessment you already paid for: it shows what to fix first, the pages Atai actually read, and the growth tools for a business Atai does not host.
+For a **connected business**, the workspace reuses the assessment you already paid for. **Studio** creates the content, **Social** connects the accounts, **SEO & conversion** checks the proved address, and **Analytics** shows what visitors actually did.
 
 ### Product analytics
 
@@ -430,14 +430,19 @@ Product analytics shows what visitors actually do inside your app — sessions, 
 
 ### Content Studio
 
-Where you create the content that brings people in:
+Where you create the content that brings people in. It is one Studio in both a built-app workspace and a connected-business workspace.
 
+- **Create** — generate copy, emails, social posts, timelines, blog drafts, briefs, images, voiceovers and videos.
 - **Brand** — set a consistent voice and look.
 - **Calendar** — plan and schedule posts.
 - **Library** — keep reusable copy and assets.
 - **Campaigns / Promote** — turn content into a coordinated push.
 
-A simple routine: draft in Studio, then promote your best pieces.
+After a result, **Publish this creation** shows your connected social accounts, lets you choose platforms, and asks you to confirm before anything is posted or scheduled. The supported networks are LinkedIn, X, Facebook, Instagram, YouTube, TikTok, Threads, Pinterest, Reddit, Discord, Slack, Bluesky, Mastodon, Google Business and Snapchat.
+
+A generated image is attached automatically and uploaded to bundle.social on the server. A generated video attaches when the provider exposes a public URL. A draft keeps public media URLs but not inline image data.
+
+A simple routine: draft in Studio, publish or schedule the best pieces, then promote them.
 
 ### SEO audit
 

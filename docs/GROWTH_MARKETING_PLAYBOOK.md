@@ -18,11 +18,11 @@ If you only remember one thing: **consistency beats intensity.** Three small act
 
 ## 2. Where the growth tools live
 
-Open your project first. The growth tools appear in your project's menu (**Growth**, **Studio**, **SEO**, **Ads**, **Campaigns**). They work on that specific project, so always start by opening the project you want to grow.
+Open your project first. The growth tools appear in your project's menu (**Growth**, **Studio**, **Social**, **SEO**, **Ads**, **Campaigns**). They work on that specific project, so always start by opening the project you want to grow.
 
 If you're not sure where to begin, open the **growth overview** — it points you to the right next step.
 
-If you **connected an existing business** rather than building one, open **Business → Growth**. It reuses the assessment Atai already wrote for your site, shows what to fix first, and offers the same tools against the address you proved.
+If you **connected an existing business** rather than building one, open its workspace. The rail includes **Studio**, **Social**, **SEO & conversion** and **Analytics**, all against the address you proved. The Studio is the same component the built-app workspace uses; it is not a second, cut-down version.
 
 Two things worth knowing before you start:
 
@@ -133,7 +133,22 @@ You don't have to publish that sentence word for word. But if you can't fill in 
 
 ## 7. Content Studio
 
-Content Studio is where you create the content that brings people in. It has four parts.
+Content Studio is where you create the content that brings people in. The Studio workspace has Brand, Calendar, Library and Campaigns; the **Create** tab is where you generate a result and publish it.
+
+### Create and publish
+
+The Create tab produces copy, emails, social posts, timelines, blog drafts, briefs, images, voiceovers and videos. Pick a format, describe what you need, and Atai generates it through your project's own runtime and credit balance.
+
+After a result, the panel offers **Publish this creation**. It shows the social accounts you have connected, lets you choose platforms, and asks you to confirm before anything is scheduled or posted. It is the same composer used on the Social page, so destination fields, per-platform overrides and scheduling behave identically.
+
+The 15 supported networks are LinkedIn, X, Facebook, Instagram, YouTube, TikTok, Threads, Pinterest, Reddit, Discord, Slack, Bluesky, Mastodon, Google Business and Snapchat.
+
+A few details worth knowing:
+
+- **Generated images attach automatically.** The image is uploaded to bundle.social on the server; the browser never has to post the image data itself.
+- **Generated videos attach when the provider exposes a public URL.** If a video is still processing, Studio says so instead of publishing a caption with no video.
+- **Voiceovers are not sent to social.** They are audio assets; use them where the network accepts audio, or keep them for another channel.
+- **A draft keeps public media URLs but not inline image data.** Publish or schedule when you want the image attached.
 
 ### Brand
 

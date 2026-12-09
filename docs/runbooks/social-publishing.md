@@ -48,6 +48,11 @@ before the charge; a draft may be saved without it.
 ## Marketing Studio
 
 Studio's Create tab (`/project/<id>/studio?tab=create`) is the other entry point.
+A connected business has the same Studio at `/business/<id>/growth/studio`
+(nav: **Studio**). Its API is `/api/businesses/<id>/content-studio`, which
+resolves the anchor project and calls the same Studio handlers; publishing uses
+the business social workspace (`/api/businesses/<id>/social`), so the accounts
+shown in the business Studio are the ones on the business Social page.
 After a generation, the result panel shows the connected accounts and the same
 composer used on `/project/<id>/social`. Publishing goes through
 `POST /api/projects/<id>/social/from-content`, which reloads the creation by id

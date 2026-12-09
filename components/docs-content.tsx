@@ -63,7 +63,7 @@ const sectionMeta = [
   { id: "database-manager", label: "Database Manager", icon: Database, keywords: ["database", "tables", "records", "fields", "schema", "data", "crud", "create", "edit", "delete"] },
   { id: "workspace", label: "Working With Your Product", icon: Puzzle, keywords: ["workspace", "preview", "source code", "instruction bar", "database manager", "edit", "changes"] },
   { id: "publishing", label: "Publishing & Domains", icon: Upload, keywords: ["publish", "domain", "subdomain", "dns", "deploy", "live", "url", "https", "custom domain"] },
-  { id: "growth", label: "Growth & Analytics", icon: Megaphone, keywords: ["growth", "analytics", "seo", "audit", "product analytics", "customers", "priorities", "studio", "ads", "campaigns", "competition"] },
+  { id: "growth", label: "Growth, Studio & Analytics", icon: Megaphone, keywords: ["growth", "analytics", "seo", "audit", "product analytics", "customers", "priorities", "studio", "social", "social publishing", "linkedin", "instagram", "youtube", "tiktok", "ads", "campaigns", "competition"] },
   { id: "credits", label: "Credits & Billing", icon: CreditCard, keywords: ["credits", "billing", "payment", "price", "cost", "top up", "dodo", "free"] },
   { id: "appearance", label: "Themes & Appearance", icon: Settings, keywords: ["theme", "dark", "light", "glass", "glassmorphism", "appearance", "system", "colour", "color"] },
   { id: "account", label: "Account & Settings", icon: Settings, keywords: ["account", "profile", "password", "security", "settings", "referral", "refer", "earn"] },
@@ -928,10 +928,10 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
 
           {/* ─── GROWTH & ANALYTICS ─── */}
           <section id="growth" style={{ opacity: isVisible("growth") ? 1 : 0.25, transition: "opacity 0.2s" }}>
-            <SectionHeader icon={Megaphone} title="Growth & Analytics" />
+            <SectionHeader icon={Megaphone} title="Growth, Studio & Analytics" />
             <div className="space-y-6 text-muted-foreground leading-7">
               <p>
-                Growth is where the read of your business turns into customers. A connected business has a <strong className="text-foreground">Growth</strong> page that reuses the assessment you already paid for. A built app has the same growth tools inside its workspace.
+                Growth is where the read of your business turns into customers. A connected business has <strong className="text-foreground">Studio</strong>, <strong className="text-foreground">Social</strong>, <strong className="text-foreground">SEO &amp; conversion</strong> and <strong className="text-foreground">Analytics</strong> inside its own workspace, all reusing the assessment you already paid for. A built app has the same growth tools inside its project workspace.
               </p>
 
               <h3 className="text-lg font-semibold text-foreground">What you will find</h3>
@@ -942,7 +942,9 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
                   { title: "SEO audit", body: "Audits the address Atai may audit — your proved domain or your deployed app — and returns a prioritized list of fixes. The price is quoted before it runs and refunded if it fails." },
                   { title: "Suggestion files", body: `Ask the SEO Specialist for a full fix file on one page, the whole site, or a focused question. Each file is one message at ${billing.aiMessageCosts.seoSpecialist} credits, quoted before it starts. A retry is a new message, and a run that produces nothing usable is refunded automatically — a failed attempt never costs you twice.` },
                   { title: "Product analytics", body: "Only once your app reports events. Install the snippet, use a publishable key, or call atai.analytics in @atai-group/sdk 1.1.1; Atai then shows sessions, pages, journeys, time on page, entry and exit pages, referrer addresses, conversions and where people stop. Each list is a ranked bar with its share, and when no external referrers exist the card says so instead of showing an empty table. No numbers are invented." },
-                  { title: "Studio, ads and campaigns", body: "Draft content, plan campaigns, and prepare ad work. Atai drafts; you approve, publish, and pay on the ad platform yourself." },
+                  { title: "Studio", body: "Create copy, emails, social posts, timelines, images, voiceovers and videos in your own voice, grounded in the business Atai read. The same Studio appears in a connected-business workspace and a built-app workspace — it is one component, not two products." },
+                  { title: "Social publishing", body: "Connect any of the 15 supported networks — LinkedIn, X, Facebook, Instagram, YouTube, TikTok, Threads, Pinterest, Reddit, Discord, Slack, Bluesky, Mastodon, Google Business and Snapchat. After a Studio result, choose accounts, adjust the caption, add a destination where the network needs one, then publish or schedule. Nothing is posted until you confirm it." },
+                  { title: "Ads and campaigns", body: "Plan campaigns and prepare ad work. Atai drafts; you approve, publish, and pay on the ad platform yourself." },
                   { title: "Competitor research", body: "Live web research on the names you give, saved as a report with its evidence." },
                 ].map(({ title, body }) => (
                   <div key={title} className="rounded-lg border border-border bg-card p-4">
@@ -968,8 +970,8 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
 
               <h3 className="text-lg font-semibold text-foreground mt-8">Where it lives</h3>
               <ul className="space-y-2">
-                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Connected business: <strong className="text-foreground">Business → Growth</strong>.</li>
-                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Built app: <strong className="text-foreground">Market &amp; grow</strong>, <strong className="text-foreground">Studio</strong>, <strong className="text-foreground">Ads</strong>, <strong className="text-foreground">Campaigns</strong> and <strong className="text-foreground">Competition</strong> in the workspace.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Connected business: <strong className="text-foreground">Studio</strong>, <strong className="text-foreground">Social</strong>, <strong className="text-foreground">SEO &amp; conversion</strong> and <strong className="text-foreground">Analytics</strong> in the business rail.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Built app: <strong className="text-foreground">Market &amp; grow</strong>, <strong className="text-foreground">Studio</strong>, <strong className="text-foreground">Social</strong>, <strong className="text-foreground">Ads</strong>, <strong className="text-foreground">Campaigns</strong> and <strong className="text-foreground">Competition</strong> in the workspace.</li>
                 <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Deeper guidance: the <Link href="/docs/growth-marketing" className="text-primary underline">Growth &amp; Marketing playbook</Link>.</li>
               </ul>
             </div>
