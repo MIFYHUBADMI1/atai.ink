@@ -1,5 +1,6 @@
 import {
   buildEntitlementSet,
+  multiBusinessAnalyticsIncluded,
   type BuildCounts,
 } from "@/lib/billing/entitlements/catalog"
 import type {
@@ -98,6 +99,8 @@ function accessValue(set: EntitlementSet, definition: CapabilityDefinition): boo
       return set.bi.competitionMonitoring
     case "accessBI":
       return set.bi.financial
+    case "accessMultiBusinessAnalytics":
+      return multiBusinessAnalyticsIncluded(set)
     case "useKnowledgeBase":
       return set.bi.knowledgeBase
     case "accessLearningPath":
@@ -227,6 +230,9 @@ function applyAccess(set: EntitlementSet, op: EntitlementOp, included: boolean):
     case "accessBI":
       set.bi.financial = included
       set.bi.analytics = included
+      break
+    case "accessMultiBusinessAnalytics":
+      set.bi.multiBusiness = included
       break
     case "useKnowledgeBase":
       set.bi.knowledgeBase = included

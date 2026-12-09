@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { BarChart3, Pause, Play, RefreshCw } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { BusinessAnalyticsView } from "@/components/connected-business/business-analytics"
 import { Chip, SectionCard } from "@/components/connected-business/page-ui"
@@ -147,12 +147,14 @@ export function PortfolioAnalyticsLive({
   exportHref,
   applications,
   windows,
+  comparisonPanel,
 }: {
   initial: PortfolioAnalyticsLiveData
   endpoint: string
   exportHref: string
   applications: PortfolioApplication[]
   windows: AnalyticsWindowLink[]
+  comparisonPanel?: ReactNode
 }) {
   const [data, setData] = useState(initial)
   const [apps, setApps] = useState(applications)
@@ -358,6 +360,8 @@ export function PortfolioAnalyticsLive({
           }
         />
       )}
+
+      {comparisonPanel}
 
       <PortfolioApplicationsTable
         applications={apps}

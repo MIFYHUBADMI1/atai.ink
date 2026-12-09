@@ -239,4 +239,26 @@ describe("feature ladder", () => {
     expect(checkEntitlement(set, "accessAds").allowed).toBe(true)
     expect(checkEntitlement(set, "useCompetitionIntel").allowed).toBe(true)
   })
+
+  it("Scale unlocks multi-business analytics while Growth does not", () => {
+    expect(checkEntitlement(buildEntitlementSet("growth", zero), "accessMultiBusinessAnalytics").allowed).toBe(false)
+    expect(checkEntitlement(buildEntitlementSet("scale", zero), "accessMultiBusinessAnalytics").allowed).toBe(true)
+    expect(checkEntitlement(buildEntitlementSet("enterprise", zero), "accessMultiBusinessAnalytics").allowed).toBe(true)
+  })
+
+  it("keeps a pre-launch Scale snapshot that bought the full BI suite", () => {
+    const legacyScale = buildEntitlementSet("scale", zero)
+    legacyScale.bi.multiBusiness = false
+    delete legacyScale.access
+    expect(checkEntitlement(legacyScale, "accessMultiBusinessAnalytics").allowed).toBe(true)
+  })
+
+  it("honours an explicit admin decision against multi-business analytics", () => {
+    const scale = buildEntitlementSet("scale", zero)
+    scale.access = { accessMultiBusinessAnalytics: false }
+    expect(checkEntitlement(scale, "accessMultiBusinessAnalytics")).toMatchObject({
+      allowed: false,
+      code: "CAPABILITY_NOT_INCLUDED",
+    })
+  })
 })

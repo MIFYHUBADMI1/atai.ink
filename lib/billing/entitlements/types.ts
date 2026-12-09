@@ -34,6 +34,7 @@ export type EntitlementOp =
   | "useKnowledgeBase"
   | "accessLearningPath"
   | "accessBI"
+  | "accessMultiBusinessAnalytics"
   | "accessAds"
 
 export type AICofounderTier = "limited" | "core" | "advanced" | "premium"

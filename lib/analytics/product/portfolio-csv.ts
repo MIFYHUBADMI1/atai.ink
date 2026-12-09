@@ -13,7 +13,7 @@ export interface PortfolioCsvApplication {
   kind: "business" | "project"
 }
 
-function cell(value: string | number | null | undefined): string {
+export function csvCell(value: string | number | null | undefined): string {
   let text = value === null || value === undefined ? "" : String(value)
   // Spreadsheet formula injection: an application name is founder-controlled.
   if (typeof value === "string" && /^[=+\-@\t\r]/.test(text)) text = `'${text}`
@@ -38,18 +38,18 @@ function row(
   summary: ProductSummary,
 ): string {
   return [
-    cell(name),
-    cell(kind),
-    cell(projectId),
-    cell(summary.sessions),
-    cell(summary.visitors),
-    cell(summary.pageViews),
-    cell(summary.totalEvents),
-    cell(Math.round(summary.bounceRate * 100)),
-    cell(Math.round(summary.conversionRate * 10_000) / 100),
-    cell(revenueCell(summary)),
-    cell(lastEventCell(summary)),
-    cell(summary.sampled ? "yes" : "no"),
+    csvCell(name),
+    csvCell(kind),
+    csvCell(projectId),
+    csvCell(summary.sessions),
+    csvCell(summary.visitors),
+    csvCell(summary.pageViews),
+    csvCell(summary.totalEvents),
+    csvCell(Math.round(summary.bounceRate * 100)),
+    csvCell(Math.round(summary.conversionRate * 10_000) / 100),
+    csvCell(revenueCell(summary)),
+    csvCell(lastEventCell(summary)),
+    csvCell(summary.sampled ? "yes" : "no"),
   ].join(",")
 }
 

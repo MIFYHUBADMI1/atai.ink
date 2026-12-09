@@ -50,6 +50,7 @@ describe("capability registry", () => {
       "useSEO",
       "accessAds",
       "accessBI",
+      "accessMultiBusinessAnalytics",
       "accessLearningPath",
       "useCompetitionIntel",
       "useMarketingAutomation",
@@ -128,6 +129,72 @@ describe("compileCapabilities", () => {
     expect(checkEntitlement(set, "useRuntime").allowed).toBe(true)
     expect(checkEntitlement(set, "useSEO").allowed).toBe(true)
     expect(checkEntitlement(set, "buildProduction").allowed).toBe(true)
+  })
+
+  it("compiles multi-business analytics as an enforced capability", () => {
+    const compiled = compileCapabilities({
+      planId: "scale",
+      selections: withValues({
+        "analytics.product": true,
+        "analytics.multi_business": true,
+      }),
+    })
+
+    expect(compiled.entitlement.bi.analytics).toBe(true)
+    expect(compiled.entitlement.bi.multiBusiness).toBe(true)
+    expect(compiled.entitlement.access?.accessMultiBusinessAnalytics).toBe(true)
+    expect(checkEntitlement(compiled.entitlement, "accessMultiBusinessAnalytics").allowed).toBe(true)
+    expect(compiled.warnings.map((warning) => warning.key)).not.toContain("analytics.multi_business")
+  })
+
+  it("keeps multi-business analytics off when the plan does not grant it", () => {
+    const compiled = compileCapabilities({
+      planId: "growth",
+      selections: withValues({
+        "analytics.product": true,
+        "analytics.multi_business": false,
+      }),
+    })
+
+    expect(compiled.entitlement.bi.multiBusiness).toBe(false)
+    expect(compiled.entitlement.access?.accessMultiBusinessAnalytics).toBe(false)
+    expect(checkEntitlement(compiled.entitlement, "accessMultiBusinessAnalytics").allowed).toBe(false)
+  })
+
+  it("does not treat multi-business analytics as a substitute for product analytics", () => {
+    const compiled = compileCapabilities({
+      planId: "scale",
+      selections: withValues({
+        "analytics.product": false,
+        "analytics.multi_business": true,
+      }),
+    })
+
+    expect(compiled.entitlement.bi.multiBusiness).toBe(true)
+    expect(compiled.entitlement.bi.analytics).toBe(false)
+    expect(checkEntitlement(compiled.entitlement, "accessMultiBusinessAnalytics").allowed).toBe(false)
+  })
+
+  it("derives the pre-launch Scale fallback as included", () => {
+    const base = compileCapabilities({ planId: "scale", selections: emptyCapabilitySelections() }).entitlement
+    const legacy = {
+      ...base,
+      bi: { ...base.bi, analytics: true, multiBusiness: false },
+    }
+    delete legacy.access
+    expect(select(capabilitiesFromEntitlementSet(legacy)).get("analytics.multi_business")).toBe(true)
+  })
+
+  it("round-trips multi-business analytics through an entitlement snapshot", () => {
+    const compiled = compileCapabilities({
+      planId: "scale",
+      selections: withValues({
+        "analytics.product": true,
+        "analytics.multi_business": true,
+      }),
+    })
+    const derived = capabilitiesFromEntitlementSet(compiled.entitlement)
+    expect(select(derived).get("analytics.multi_business")).toBe(true)
   })
 
   it("denies runtime and SDK when the plan excludes them", () => {

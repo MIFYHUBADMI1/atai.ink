@@ -355,6 +355,10 @@ export async function authorizeBI(userId: string): Promise<EntitlementCheck | nu
   return checkOperation(userId, "accessBI")
 }
 
+export async function authorizeMultiBusinessAnalytics(userId: string): Promise<EntitlementCheck | null> {
+  return checkOperation(userId, "accessMultiBusinessAnalytics")
+}
+
 export async function authorizeLearningPath(userId: string): Promise<EntitlementCheck | null> {
   return checkOperation(userId, "accessLearningPath")
 }

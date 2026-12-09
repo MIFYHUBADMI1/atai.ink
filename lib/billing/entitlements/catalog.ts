@@ -121,6 +121,21 @@ export function buildEntitlementSet(
   }
 }
 
+
+/**
+ * The multi-business capability, including the pre-launch Scale/Enterprise
+ * snapshots that were compiled while the capability was still copy-only.
+ * An explicit compiled decision always wins; this only fills the missing case.
+ */
+export function multiBusinessAnalyticsIncluded(set: EntitlementSet): boolean {
+  if (set.bi.multiBusiness && set.bi.analytics) return true
+  return (
+    set.access?.accessMultiBusinessAnalytics === undefined &&
+    set.bi.analytics &&
+    (set.commercialPlanId === "scale" || set.commercialPlanId === "enterprise")
+  )
+}
+
 function allow(): EntitlementCheck {
   return { allowed: true }
 }
@@ -266,6 +281,13 @@ export function checkEntitlement(
       return set.education.paths ? allow() : deny("LEARNING_PATHS_UNAVAILABLE", "Learning paths require Growth or higher.")
     case "accessBI":
       return set.bi.financial ? allow() : deny("BI_UNAVAILABLE", "Business intelligence requires Premium Starter or higher.")
+    case "accessMultiBusinessAnalytics":
+      return multiBusinessAnalyticsIncluded(set)
+        ? allow()
+        : deny(
+            "MULTI_BUSINESS_ANALYTICS_UNAVAILABLE",
+            "Multi-business analytics requires Scale or higher.",
+          )
     case "accessAds":
       return set.marketing.ads ? allow() : deny("ADS_UNAVAILABLE", "Advertising requires Growth or higher.")
     default:

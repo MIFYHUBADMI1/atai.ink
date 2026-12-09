@@ -10,7 +10,8 @@ import {
   type ProductSummary,
 } from "./summary"
 import type { PortfolioAnalyticsSummary } from "./portfolio-summary"
-import type { PortfolioProjectAnalytics } from "./portfolio-types"
+import type { MultiBusinessComparison, PortfolioProjectAnalytics } from "./portfolio-types"
+import { MAX_COMPARISON_BUSINESSES, buildMultiBusinessComparison } from "./multi-business"
 import { defaultFunnel } from "./page-params"
 import { buildPageDiagnostics, type ProductPageDiagnostic } from "./page-diagnostics"
 import {
@@ -440,6 +441,52 @@ export async function getPortfolioAnalyticsBundle(
     windowDays: currentRead.windowDays,
     projectsWithData: current.byProject.length,
   }
+}
+
+/**
+ * Compare a chosen set of businesses against each other and their own previous
+ * window. The aggregate is read from the same selected ids, so the totals and
+ * the rows describe one portfolio slice rather than the whole account.
+ */
+export async function getMultiBusinessComparison(
+  projectIds: string[],
+  options: { windowDays?: number; now?: number } = {},
+): Promise<MultiBusinessComparison> {
+  const ids = [...new Set(projectIds.filter(Boolean))].slice(0, MAX_COMPARISON_BUSINESSES)
+  const days = clampWindow(options.windowDays ?? DEFAULT_WINDOW_DAYS)
+  const now = options.now ?? Date.now()
+
+  if (ids.length === 0) {
+    const empty = emptyProductSummary(days)
+    return buildMultiBusinessComparison({
+      projectIds: [],
+      current: empty,
+      previous: empty,
+      currentByProject: new Map(),
+      previousByProject: new Map(),
+      sampled: false,
+      since: now - days * DAY_MS,
+      until: now,
+    })
+  }
+
+  const [currentRead, previousRead] = await Promise.all([
+    readPortfolioProductEvents(ids, { windowDays: days, now }),
+    readPortfolioProductEvents(ids, { windowDays: days, now: now - days * DAY_MS }),
+  ])
+  const current = summarisePortfolioRead(currentRead)
+  const previous = summarisePortfolioRead(previousRead)
+
+  return buildMultiBusinessComparison({
+    projectIds: ids,
+    current: current.summary,
+    previous: previous.summary,
+    currentByProject: new Map(current.byProject.map((row) => [row.projectId, row.summary])),
+    previousByProject: new Map(previous.byProject.map((row) => [row.projectId, row.summary])),
+    sampled: currentRead.sampled || previousRead.sampled,
+    since: currentRead.since,
+    until: currentRead.until,
+  })
 }
 
 export interface ProductAnalyticsReport {

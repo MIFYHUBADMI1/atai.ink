@@ -388,9 +388,8 @@ export const CAPABILITY_DEFINITIONS: readonly CapabilityDefinition[] = [
     description: "Compare analytics across several businesses.",
     group: "Grow",
     kind: "toggle",
-    enforcement: { type: "copy_only" },
-    availability: "gated",
-    copyOnly: true,
+    enforcement: { type: "operation", op: "accessMultiBusinessAnalytics" },
+    availability: "launched",
   },
   {
     key: "analytics.customer_insights",

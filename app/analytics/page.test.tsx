@@ -2,17 +2,12 @@ import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-vi.mock("@/lib/billing/entitlements/require", () => ({
-  authorizeBI: vi.fn(async () => null),
-  entitlementDenial: (check: unknown) => check ?? null,
-}))
-
-
 const mocks = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),
   userHasRealBusiness: vi.fn(),
   listAnalyticsApplications: vi.fn(),
   getPortfolioAnalyticsBundle: vi.fn(),
+  getMultiBusinessComparison: vi.fn(),
 }))
 
 vi.mock("@/lib/auth/session", () => ({ getCurrentUser: mocks.getCurrentUser }))
@@ -22,6 +17,7 @@ vi.mock("@/lib/analytics/product/portfolio-applications", () => ({
 }))
 vi.mock("@/lib/analytics/product/service", () => ({
   getPortfolioAnalyticsBundle: mocks.getPortfolioAnalyticsBundle,
+  getMultiBusinessComparison: mocks.getMultiBusinessComparison,
 }))
 vi.mock("@/components/dashboard/dashboard-shell", () => ({
   DashboardShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -33,6 +29,20 @@ vi.mock("@/components/analytics/portfolio-analytics-live", () => ({
 }))
 
 import { emptyProductSummary } from "@/lib/analytics/product/summary"
+
+const entitlement = vi.hoisted(() => ({
+  authorizeMultiBusinessAnalytics: vi.fn(async () => null),
+}))
+vi.mock("@/lib/billing/entitlements/require", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/billing/entitlements/require")>()
+  return {
+    ...actual,
+    authorizeBI: vi.fn(async () => null),
+    authorizeMultiBusinessAnalytics: entitlement.authorizeMultiBusinessAnalytics,
+    entitlementDenial: (check: { allowed?: boolean } | null) =>
+      check && check.allowed === false ? check : null,
+  }
+})
 
 import AnalyticsPage from "./page"
 
@@ -91,6 +101,8 @@ describe("Analytics portfolio page", () => {
     mocks.userHasRealBusiness.mockResolvedValue(true)
     mocks.listAnalyticsApplications.mockResolvedValue(applications)
     mocks.getPortfolioAnalyticsBundle.mockResolvedValue(bundle)
+    mocks.getMultiBusinessComparison.mockResolvedValue(null)
+    entitlement.authorizeMultiBusinessAnalytics.mockResolvedValue(null)
   })
 
   it("renders the portfolio header and passes the applications to the live view", async () => {
@@ -111,6 +123,24 @@ describe("Analytics portfolio page", () => {
       ["anchor_1", "proj_1"],
       expect.objectContaining({ windowDays: 7, compare: true }),
     )
+    expect(mocks.getMultiBusinessComparison).toHaveBeenCalledWith(
+      expect.arrayContaining(["anchor_1", "proj_1"]),
+      { windowDays: 7 },
+    )
+  })
+
+  it("does not read a comparison when the plan does not include it", async () => {
+    entitlement.authorizeMultiBusinessAnalytics.mockResolvedValue({
+      allowed: false,
+      code: "MULTI_BUSINESS_ANALYTICS_UNAVAILABLE",
+      reason: "Multi-business analytics requires Scale or higher.",
+    })
+
+    const html = await render()
+
+    expect(html).toContain('data-testid="portfolio-live"')
+    expect(entitlement.authorizeMultiBusinessAnalytics).toHaveBeenCalledWith("u1")
+    expect(mocks.getMultiBusinessComparison).not.toHaveBeenCalled()
   })
 
   it("explains the lock before it reads any analytics", async () => {

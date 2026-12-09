@@ -51,6 +51,17 @@ describe("CapabilityEditor", () => {
     expect(html).toContain("no server enforcement yet")
   })
 
+  it("does not mark multi-business analytics as needing wiring", () => {
+    const value = emptyCapabilitySelections().map((selection) =>
+      selection.key === "analytics.multi_business" ? { ...selection, value: true } : selection,
+    )
+    const html = renderToStaticMarkup(
+      <CapabilityEditor planId="prod_subscription_scale" value={value} onChange={() => undefined} />,
+    )
+    expect(html).toContain("Multi-business analytics")
+    expect(html).not.toContain("no server enforcement yet")
+  })
+
   it("does not mark priority compute as needing wiring", () => {
     const value = emptyCapabilitySelections().map((selection) =>
       selection.key === "hosting.compute_priority" ? { ...selection, value: true } : selection,

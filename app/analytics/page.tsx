@@ -5,15 +5,26 @@ import { BarChart3, Download, Layers } from "lucide-react"
 
 import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { PortfolioAnalyticsLive } from "@/components/analytics/portfolio-analytics-live"
+import { MultiBusinessComparisonPanel } from "@/components/analytics/multi-business-comparison"
 import { Chip, SectionCard } from "@/components/connected-business/page-ui"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
 import { buttonVariants } from "@/components/ui/button"
 import { listAnalyticsApplications } from "@/lib/analytics/product/portfolio-applications"
-import { getPortfolioAnalyticsBundle } from "@/lib/analytics/product/service"
+import { getMultiBusinessComparison, getPortfolioAnalyticsBundle } from "@/lib/analytics/product/service"
+import {
+  MAX_COMPARISON_BUSINESSES,
+  MIN_COMPARISON_BUSINESSES,
+  defaultComparisonProjectIds,
+  parseComparisonProjectIds,
+} from "@/lib/analytics/product/multi-business"
 import { parseFunnelSteps } from "@/lib/analytics/product/http"
 import { defaultFunnel, parseAnalyticsWindow, parseRetention } from "@/lib/analytics/product/page-params"
 import { getCurrentUser } from "@/lib/auth/session"
-import { authorizeBI, entitlementDenial } from "@/lib/billing/entitlements/require"
+import {
+  authorizeBI,
+  authorizeMultiBusinessAnalytics,
+  entitlementDenial,
+} from "@/lib/billing/entitlements/require"
 import { userHasRealBusiness } from "@/lib/dashboard/business-access"
 
 export const metadata: Metadata = {
@@ -31,7 +42,14 @@ function parseTimelineLimit(raw?: string): number {
 export default async function AnalyticsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ windowDays?: string; funnel?: string; retention?: string; timeline?: string; scope?: string }>
+  searchParams: Promise<{
+    windowDays?: string
+    funnel?: string
+    retention?: string
+    timeline?: string
+    scope?: string
+    compare?: string
+  }>
 }) {
   const user = await getCurrentUser()
   if (!user) redirect("/login?next=/analytics")
@@ -68,7 +86,13 @@ export default async function AnalyticsPage({
     )
   }
 
-  const planDenied = entitlementDenial(await authorizeBI(user.id))
+  const [biCheck, multiBusinessCheck] = await Promise.all([
+    authorizeBI(user.id),
+    authorizeMultiBusinessAnalytics(user.id),
+  ])
+  const planDenied = entitlementDenial(biCheck)
+  const multiBusinessDenied = entitlementDenial(multiBusinessCheck)
+  const canCompare = !multiBusinessDenied
   if (planDenied) {
     return (
       <DashboardShell title="Analytics">
@@ -98,6 +122,19 @@ export default async function AnalyticsPage({
     scope,
   })
 
+  const requestedSelection = canCompare
+    ? parseComparisonProjectIds(query.compare, applications.projectIds)
+    : []
+  const initialSelection = canCompare
+    ? requestedSelection.length >= MIN_COMPARISON_BUSINESSES
+      ? requestedSelection.slice(0, MAX_COMPARISON_BUSINESSES)
+      : defaultComparisonProjectIds(applications.applications, bundle.byProject)
+    : []
+  const initialComparison =
+    canCompare && initialSelection.length >= MIN_COMPARISON_BUSINESSES
+      ? await getMultiBusinessComparison(initialSelection, { windowDays }).catch(() => null)
+      : null
+
   const effectiveFunnel = funnelSteps ?? defaultFunnel(bundle.summary)
   const liveParams = new URLSearchParams({
     windowDays: String(windowDays),
@@ -108,10 +145,13 @@ export default async function AnalyticsPage({
   })
   const liveEndpoint = `/api/analytics/portfolio?${liveParams.toString()}`
   const exportHref = `/api/analytics/portfolio?format=csv&windowDays=${windowDays}`
-  const windows = [7, 30, 90].map((days) => ({
-    days,
-    href: `/analytics?windowDays=${days}`,
-  }))
+  const windows = [7, 30, 90].map((days) => {
+    const params = new URLSearchParams({ windowDays: String(days) })
+    if (initialSelection.length >= MIN_COMPARISON_BUSINESSES) {
+      params.set("compare", initialSelection.join(","))
+    }
+    return { days, href: `/analytics?${params.toString()}` }
+  })
 
   const applicationCount = applications.applications.length
   const siteLabel = `${applicationCount} application${applicationCount === 1 ? "" : "s"}`
@@ -200,6 +240,16 @@ export default async function AnalyticsPage({
             exportHref={exportHref}
             applications={applications.applications}
             windows={windows}
+            comparisonPanel={
+              <MultiBusinessComparisonPanel
+                applications={applications.applications}
+                initialSelection={initialSelection}
+                initialData={initialComparison}
+                canCompare={canCompare}
+                denialMessage={multiBusinessDenied?.message}
+                windowDays={windowDays}
+              />
+            }
           />
         )}
       </div>
