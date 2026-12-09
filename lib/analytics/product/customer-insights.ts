@@ -150,6 +150,15 @@ export interface CustomerDeviceRetention {
   week2Retention: number | null
 }
 
+export interface CustomerRepeatAction {
+  name: string
+  repeatPeople: number
+  otherPeople: number
+  repeatAdoption: number
+  otherAdoption: number
+  lift: number
+}
+
 export interface CustomerInsights {
   window: CustomerInsightWindow
   windowDays: number
@@ -189,6 +198,11 @@ export interface CustomerInsights {
   segments: CustomerSegmentSummary[]
   peopleBySegment: Record<CustomerSegmentKey, CustomerPerson[]>
   activation: CustomerActivationCorrelation | null
+  engagement: {
+    repeatPeople: number
+    oneSessionPeople: number
+    topRepeatActions: CustomerRepeatAction[]
+  }
   friction: {
     rageClicks: CustomerFrictionItem[]
     deadClicks: CustomerFrictionItem[]
@@ -900,6 +914,34 @@ export function buildCustomerInsights(
     }
   })
 
+  const repeatGroup = people.filter((person) => person.sessions >= 2)
+  const otherGroup = people.filter((person) => person.sessions < 2)
+  const repeatKeys = new Set(repeatGroup.map((person) => person.key))
+  const actionPeople = new Map<string, { repeat: number; other: number }>()
+  for (const person of peopleMap.values()) {
+    const bucket = repeatKeys.has(person.key) ? "repeat" : "other"
+    for (const name of person.actionCounts.keys()) {
+      const entry = actionPeople.get(name) ?? { repeat: 0, other: 0 }
+      entry[bucket] += 1
+      actionPeople.set(name, entry)
+    }
+  }
+  const repeatActions: CustomerRepeatAction[] = [...actionPeople.entries()]
+    .map(([name, counts]) => {
+      const repeatAdoption = share(counts.repeat, repeatGroup.length)
+      const otherAdoption = share(counts.other, otherGroup.length)
+      return {
+        name,
+        repeatPeople: counts.repeat,
+        otherPeople: counts.other,
+        repeatAdoption,
+        otherAdoption,
+        lift: Math.round((repeatAdoption - otherAdoption) * 10_000) / 10_000,
+      }
+    })
+    .sort((a, b) => b.repeatPeople - a.repeatPeople || b.lift - a.lift || a.name.localeCompare(b.name))
+    .slice(0, 5)
+
   const rageClicks = frictionFor(rows, "rageClick")
   const deadClicks = frictionFor(rows, "deadClick")
   const forms = formFriction(rows)
@@ -970,6 +1012,11 @@ export function buildCustomerInsights(
     segments,
     peopleBySegment,
     activation,
+    engagement: {
+      repeatPeople: repeatGroup.length,
+      oneSessionPeople: otherGroup.length,
+      topRepeatActions: repeatActions,
+    },
     friction: { rageClicks, deadClicks, forms, lowAdoption, retentionByDevice },
     insights,
   }

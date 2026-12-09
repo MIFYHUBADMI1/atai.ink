@@ -10,6 +10,7 @@ import {
   Flame,
   Gauge,
   Mail,
+  MessageSquare,
   MousePointerClick,
   RefreshCw,
   Repeat2,
@@ -154,6 +155,7 @@ export interface CustomerInsightsViewProps {
   onPerson: (key: string) => void
   onClosePerson: () => void
   onCopyAtRisk: () => void
+  onCopyMessage: () => void
   onClose?: () => void
 }
 
@@ -178,6 +180,7 @@ export function CustomerInsightsView({
   onPerson,
   onClosePerson,
   onCopyAtRisk,
+  onCopyMessage,
   onClose,
 }: CustomerInsightsViewProps) {
   return (
@@ -317,6 +320,7 @@ export function CustomerInsightsView({
               onSegment={onSegment}
               onPerson={onPerson}
               onCopyAtRisk={onCopyAtRisk}
+              onCopyMessage={onCopyMessage}
               exportHref={atRiskExportHref}
               cofounderHref={cofounderHref}
             />
@@ -400,6 +404,8 @@ function OverviewTab({
         <LifecycleFunnel data={data} />
         <ActivationCard data={data} cofounderHref={cofounderHref} />
       </div>
+
+      <RepeatFeaturesCard data={data} />
 
       <div>
         <div className="flex flex-wrap items-end justify-between gap-2">
@@ -545,6 +551,7 @@ function DiagnosticsTab({
   onSegment,
   onPerson,
   onCopyAtRisk,
+  onCopyMessage,
   exportHref,
   cofounderHref,
 }: {
@@ -553,6 +560,7 @@ function DiagnosticsTab({
   onSegment: (value: CustomerInsightSegment) => void
   onPerson: (key: string) => void
   onCopyAtRisk: () => void
+  onCopyMessage: () => void
   exportHref: string
   cofounderHref: (prompt: string) => string
 }) {
@@ -583,6 +591,14 @@ function DiagnosticsTab({
               >
                 <Copy className="size-3.5" aria-hidden />
                 Copy at-risk IDs
+              </button>
+              <button
+                type="button"
+                onClick={onCopyMessage}
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                <MessageSquare className="size-3.5" aria-hidden />
+                Copy check-in message
               </button>
               <Link href={exportHref} className={buttonVariants({ variant: "outline", size: "sm" })}>
                 <Download className="size-3.5" aria-hidden />
@@ -669,6 +685,54 @@ function Kpi({
       </div>
       <p className="mt-0.5 text-xl font-semibold tabular-nums tracking-tight">{value}</p>
       <p className="truncate text-[11px] text-muted-foreground" title={hint}>{hint}</p>
+    </div>
+  )
+}
+
+function RepeatFeaturesCard({ data }: { data: CustomerInsights }) {
+  const engagement = data.engagement
+  return (
+    <div className="rounded-xl border border-border/80 bg-card p-4">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold tracking-tight">What repeat users do</h3>
+          <p className="text-xs text-muted-foreground">
+            Core actions ranked by adoption among people with 2+ sessions. The lift compares them with one-session people.
+          </p>
+        </div>
+        <Chip tone="muted">
+          {formatNumber(engagement.repeatPeople)} repeat · {formatNumber(engagement.oneSessionPeople)} one-session
+        </Chip>
+      </div>
+      {engagement.topRepeatActions.length === 0 ? (
+        <p className="mt-3 text-sm text-muted-foreground">
+          Not enough repeat users yet. Send core-action events so this card can separate habit-forming features from one-off
+          visits.
+        </p>
+      ) : (
+        <div className="mt-3 flex flex-col gap-2">
+          {engagement.topRepeatActions.map((action) => (
+            <div key={action.name} className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
+              <code className="w-full shrink-0 truncate rounded bg-muted px-2 py-1 text-[11px] sm:w-40" title={action.name}>
+                {action.name}
+              </code>
+              <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-primary/60"
+                  style={{ width: `${Math.max(2, action.repeatAdoption * 100)}%` }}
+                />
+              </div>
+              <span className="w-24 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">
+                {formatNumber(action.repeatPeople)} repeat · {percent(action.repeatAdoption)}
+              </span>
+              <Chip tone={action.lift > 0.1 ? "success" : "muted"}>
+                {action.lift > 0 ? "+" : ""}
+                {Math.round(action.lift * 100)} pts
+              </Chip>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

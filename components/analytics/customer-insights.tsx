@@ -176,6 +176,25 @@ export function CustomerInsightsPanel({
     }
   }, [data])
 
+  const copyMessage = useCallback(async () => {
+    const message = [
+      "Hi {{first_name}},",
+      "",
+      "I'm the founder of {{product}}. I noticed you haven't been back in a while, and I'd love to understand what got in the way.",
+      "Was there something missing, confusing or not worth coming back for?",
+      "",
+      "If you have two minutes, reply and tell me. I read every message.",
+      "",
+      "— {{founder_name}}",
+    ].join("\n")
+    try {
+      await navigator.clipboard.writeText(message)
+      toast.success("Check-in message copied. Replace the placeholders and send it in your own tool.")
+    } catch {
+      toast.error("The browser blocked clipboard access.")
+    }
+  }, [])
+
   const cofounderHref = useCallback(
     (prompt: string) => {
       const params = new URLSearchParams({ prompt })
@@ -276,6 +295,7 @@ export function CustomerInsightsPanel({
               onPerson={(key) => void openPerson(key)}
               onClosePerson={closePerson}
               onCopyAtRisk={() => void copyAtRisk()}
+              onCopyMessage={() => void copyMessage()}
               onClose={() => handleOpenChange(false)}
             />
           ) : (

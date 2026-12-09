@@ -75,6 +75,7 @@ function view(overrides: Partial<Parameters<typeof CustomerInsightsView>[0]> = {
       onPerson={vi.fn()}
       onClosePerson={vi.fn()}
       onCopyAtRisk={vi.fn()}
+      onCopyMessage={vi.fn()}
       {...overrides}
     />,
   )
@@ -87,6 +88,7 @@ describe("CustomerInsightsView", () => {
     expect(html).toContain("Active people")
     expect(html).toContain("DAU / MAU")
     expect(html).toContain("Aha! moment")
+    expect(html).toContain("What repeat users do")
     expect(html).toContain("Slipping away")
     expect(html).toContain("Draft win-back campaign")
     expect(html).not.toContain("Page views")
@@ -104,6 +106,7 @@ describe("CustomerInsightsView", () => {
     const html = view({ tab: "diagnostics", segment: "at_risk" })
     expect(html).toContain("Insights &amp; recommendations")
     expect(html).toContain("Copy at-risk IDs")
+    expect(html).toContain("Copy check-in message")
     expect(html).toContain("Export at-risk list")
     expect(html).toContain("Draft check-in")
     expect(html).toContain("does not receive your customers")
@@ -151,6 +154,7 @@ describe("CustomerInsightsView", () => {
         onPerson={vi.fn()}
         onClosePerson={vi.fn()}
         onCopyAtRisk={vi.fn()}
+        onCopyMessage={vi.fn()}
       />,
     )).toContain("Loading customer insights")
 

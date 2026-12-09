@@ -109,6 +109,9 @@ describe("customer insights", () => {
     expect(insights.peopleBySegment.new.map((person) => person.id)).toEqual(["new"])
     expect(insights.identity.identifiedPeople).toBe(4)
     expect(insights.identity.usesUserIds).toBe(true)
+    expect(insights.engagement.repeatPeople).toBe(3)
+    expect(insights.engagement.oneSessionPeople).toBe(1)
+    expect(insights.engagement.topRepeatActions.map((action) => action.name)).toContain("invite")
   })
 
   it("marks new versus returning from the previous window", () => {
