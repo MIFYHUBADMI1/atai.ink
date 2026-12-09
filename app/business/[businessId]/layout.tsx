@@ -83,6 +83,14 @@ export default async function BusinessLayout({
     .then(() => true)
     .catch(() => false)
 
+  const canPublishGrowth = await requireBusinessAccess({
+    businessId,
+    actor: userActor(user.id),
+    permission: "growth.publish",
+  })
+    .then(() => true)
+    .catch(() => false)
+
   return (
     <BusinessShell
       businessId={business.id}
@@ -90,6 +98,7 @@ export default async function BusinessLayout({
       businessLogoUrl={business.logoUrl ?? null}
       status={business.status}
       showBuilder={canManageIntegrations}
+      showStudio={canPublishGrowth}
     >
       {children}
     </BusinessShell>

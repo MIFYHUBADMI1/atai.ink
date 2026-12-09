@@ -66,6 +66,13 @@ export default async function BusinessOverviewPage({
   })
     .then(() => true)
     .catch(() => false)
+  const canPublishGrowth = await requireBusinessAccess({
+    businessId: business.id,
+    actor: userActor(user.id),
+    permission: "growth.publish",
+  })
+    .then(() => true)
+    .catch(() => false)
   const canManageIntegrations = await requireBusinessAccess({
     businessId: business.id,
     actor: userActor(user.id),
@@ -171,7 +178,7 @@ export default async function BusinessOverviewPage({
             />
           ) : null}
 
-          {canReadGrowth ? (
+          {canPublishGrowth ? (
             <SectionCard
               icon={PenLine}
               title="Studio"

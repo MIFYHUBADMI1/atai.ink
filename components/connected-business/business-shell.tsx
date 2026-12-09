@@ -98,6 +98,7 @@ function BusinessSidebarBody({
   status,
   pathname,
   showBuilder,
+  showStudio,
   onNavigate,
 }: {
   businessId: string
@@ -106,10 +107,14 @@ function BusinessSidebarBody({
   status: BusinessStatus
   pathname: string
   showBuilder: boolean
+  showStudio: boolean
   onNavigate?: () => void
 }) {
   const root = `/business/${businessId}`
-  const nav = BUSINESS_NAV.filter((item) => item.href !== "/builder" || showBuilder)
+  const nav = BUSINESS_NAV.filter(
+    (item) =>
+      (item.href !== "/builder" || showBuilder) && (item.href !== "/growth/studio" || showStudio),
+  )
 
   return (
     <div className="flex h-full flex-col text-foreground">
@@ -192,6 +197,7 @@ export function BusinessShell({
   businessLogoUrl,
   status,
   showBuilder = true,
+  showStudio = true,
   children,
 }: {
   businessId: string
@@ -199,6 +205,7 @@ export function BusinessShell({
   businessLogoUrl?: string | null
   status: BusinessStatus
   showBuilder?: boolean
+  showStudio?: boolean
   children: React.ReactNode
 }) {
   const pathname = usePathname()
@@ -238,6 +245,7 @@ export function BusinessShell({
             status={status}
             pathname={pathname}
             showBuilder={showBuilder}
+            showStudio={showStudio}
           />
         </aside>
 
@@ -271,6 +279,7 @@ export function BusinessShell({
                 status={status}
                 pathname={pathname}
                 showBuilder={showBuilder}
+                showStudio={showStudio}
                 onNavigate={() => setMobileOpen(false)}
               />
             </aside>
