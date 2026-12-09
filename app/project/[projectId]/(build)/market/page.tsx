@@ -11,6 +11,7 @@ import { getProductAnalytics } from "@/lib/analytics/product/service"
 import { emptyProductSummary } from "@/lib/analytics/product/summary"
 import { getGrowthOverview } from "@/lib/marketing/growth-overview"
 import { isGrowthOverviewEnabledForUser, isMarketStudioEnabled, isSeoAuditEnabledForUser } from "@/lib/marketing/feature-flags"
+import { marketingStudioDenial } from "@/lib/marketing/studio/access"
 import { getLaunchKitPanelData } from "@/lib/marketing/launch-kit-panel-data"
 import { getSeoAuditAffordability } from "@/lib/marketing/seo/credits"
 import { getLatestSeoAudit } from "@/lib/marketing/seo/service"
@@ -51,7 +52,8 @@ export default async function ProjectMarketPage({ params }: { params: Promise<{ 
   const overview = await getGrowthOverview({ user, project })
 
   const studioEnabled = isMarketStudioEnabled()
-  const launchKit = studioEnabled ? await getLaunchKitPanelData(user.id, project.id) : null
+  const studioPlanDenied = await marketingStudioDenial(user.id)
+  const launchKit = studioEnabled && !studioPlanDenied ? await getLaunchKitPanelData(user.id, project.id) : null
 
   const seoEnabled = isSeoAuditEnabledForUser(user.id, user.featurePreferences)
   const deployed = project.deployment?.status === "success" && Boolean(project.deployment?.productionUrl)
@@ -80,21 +82,31 @@ export default async function ProjectMarketPage({ params }: { params: Promise<{ 
           <GrowthOverviewView overview={overview} />
         </div>
         <div data-tour="studio" data-atai-tour="market-studio">
-          <Link
-            href={`/project/${project.id}/studio`}
-            className="group flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-row sm:items-center sm:justify-between sm:p-5"
-          >
-            <span className="flex min-w-0 flex-col gap-1">
-              <span className="text-base font-semibold tracking-tight sm:text-lg">AI Marketing Studio</span>
-              <span className="text-sm leading-6 text-muted-foreground">
-                Draft social posts, emails, website copy, blog articles and strategy briefs, save them in your content
-                library, and plan when to use them. Drafts are never published automatically.
+          {studioPlanDenied ? (
+            <div className="rounded-2xl border border-border bg-card p-5">
+              <p className="text-base font-semibold tracking-tight">AI Marketing Studio is not included on this plan</p>
+              <p className="mt-1 text-sm leading-6 text-muted-foreground">{studioPlanDenied.message}</p>
+              <Link href="/pricing" className="mt-3 inline-flex text-sm font-medium text-primary hover:underline">
+                See plans →
+              </Link>
+            </div>
+          ) : (
+            <Link
+              href={`/project/${project.id}/studio`}
+              className="group flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-row sm:items-center sm:justify-between sm:p-5"
+            >
+              <span className="flex min-w-0 flex-col gap-1">
+                <span className="text-base font-semibold tracking-tight sm:text-lg">AI Marketing Studio</span>
+                <span className="text-sm leading-6 text-muted-foreground">
+                  Draft social posts, emails, website copy, blog articles and strategy briefs, save them in your content
+                  library, and plan when to use them. Drafts are never published automatically.
+                </span>
               </span>
-            </span>
-            <span className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-primary">
-              Open studio <span aria-hidden>→</span>
-            </span>
-          </Link>
+              <span className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-primary">
+                Open studio <span aria-hidden>→</span>
+              </span>
+            </Link>
+          )}
         </div>
         <div data-tour="seo" data-atai-tour="market-seo">
           <SeoAuditPanel

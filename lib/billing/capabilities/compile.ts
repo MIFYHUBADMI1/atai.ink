@@ -93,6 +93,8 @@ function accessValue(set: EntitlementSet, definition: CapabilityDefinition): boo
       return !set.planningOnly
     case "useSEO":
       return set.marketing.seo
+    case "accessMarketingStudio":
+      return set.marketing.content
     case "accessAds":
       return set.marketing.ads
     case "useCompetitionIntel":
@@ -232,6 +234,9 @@ function applyAccess(set: EntitlementSet, op: EntitlementOp, included: boolean):
   switch (op) {
     case "useSEO":
       set.marketing.seo = included
+      break
+    case "accessMarketingStudio":
+      set.marketing.content = included
       break
     case "accessAds":
       set.marketing.ads = included

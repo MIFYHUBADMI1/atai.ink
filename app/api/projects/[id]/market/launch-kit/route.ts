@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth/session"
 import { fail, handleRouteError } from "@/lib/api/respond"
 import { checkProjectOwnership } from "@/lib/runtime/ownership"
 import { isMarketStudioEnabled } from "@/lib/marketing/feature-flags"
+import { marketingStudioDenial } from "@/lib/marketing/studio/access"
 import { capabilityAvailability } from "@/lib/runtime/router/adapters/availability"
 import { store } from "@/lib/store/store"
 import { logger } from "@/lib/logging/logger"
@@ -48,6 +49,8 @@ async function post(req: Request, { params }: { params: Promise<{ id: string }> 
     if (!isMarketStudioEnabled()) {
       return fail("FEATURE_DISABLED", "The AI content studio isn't available right now.", 403)
     }
+    const planDenial = await marketingStudioDenial(user.id)
+    if (planDenial) return fail("PLAN_LIMIT", planDenial.message, 402)
 
     const textReady = Boolean(capabilityAvailability()["ai.text"]?.configured)
     if (!textReady) {

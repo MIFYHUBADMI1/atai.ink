@@ -98,6 +98,7 @@ import {
   authorizeKnowledgeBase,
   authorizeLearningPath,
   authorizeMarketingAutomation,
+  authorizeMarketingStudio,
   authorizePlaybooks,
   authorizeProductionWork,
   authorizeSeo,
@@ -279,6 +280,7 @@ describe("feature guards", () => {
   it("maps each paid feature to its plan operation", async () => {
     const cases = [
       [authorizeSeo, "useSEO"],
+      [authorizeMarketingStudio, "accessMarketingStudio"],
       [authorizeAds, "accessAds"],
       [authorizeBI, "accessBI"],
       [authorizeMultiBusinessAnalytics, "accessMultiBusinessAnalytics"],

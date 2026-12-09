@@ -52,6 +52,7 @@ describe("capability registry", () => {
       "useRuntime",
       "useSdk",
       "useSEO",
+      "accessMarketingStudio",
       "accessAds",
       "accessBI",
       "accessMultiBusinessAnalytics",

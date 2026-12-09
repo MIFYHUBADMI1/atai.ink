@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   cost: vi.fn(() => 10),
   generateMarketingDraft: vi.fn(),
   createPendingAction: vi.fn(),
+  planDenial: vi.fn(),
 }))
 
 vi.mock("@/lib/marketing/feature-flags", () => ({
@@ -32,6 +33,9 @@ vi.mock("@/lib/marketing/studio/service", () => ({
 }))
 vi.mock("@/lib/cofounder/pending-actions", () => ({
   createPendingAction: mocks.createPendingAction,
+}))
+vi.mock("@/lib/marketing/studio/access", () => ({
+  marketingStudioDenial: mocks.planDenial,
 }))
 
 import { store } from "@/lib/store/store"
@@ -61,6 +65,7 @@ let getProjectSpy: ReturnType<typeof vi.spyOn>
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.flagEnabled.mockReturnValue(true)
+  mocks.planDenial.mockResolvedValue(null)
   mocks.generationConfigured.mockReturnValue(true)
   mocks.cost.mockReturnValue(10)
   mocks.affordability.mockReturnValue({ cost: 10, available: 100, affordable: true })

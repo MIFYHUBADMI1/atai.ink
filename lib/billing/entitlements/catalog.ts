@@ -308,6 +308,10 @@ export function checkEntitlement(
     }
     case "useSEO":
       return set.marketing.seo ? allow() : deny("SEO_UNAVAILABLE", "SEO requires Premium Starter or higher.")
+    case "accessMarketingStudio":
+      return set.marketing.content
+        ? allow()
+        : deny("MARKETING_STUDIO_UNAVAILABLE", "Marketing Studio requires Premium Starter or higher.")
     case "useKnowledgeBase": {
       if (!set.bi.knowledgeBase) return deny("KNOWLEDGE_BASE_UNAVAILABLE", "Knowledge base requires Scale or higher.")
       if (!set.availability.knowledgeBase) return deny("KNOWLEDGE_BASE_NOT_LAUNCHED", "Knowledge base is not yet available.")

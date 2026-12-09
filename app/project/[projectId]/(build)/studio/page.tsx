@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
+import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { MarketStudio } from "@/components/marketing/market-studio"
 import { StudioNav, isStudioTab, type StudioTab } from "@/components/marketing/studio-nav"
 import { StudioLibrary } from "@/components/marketing/studio-library"
@@ -9,6 +10,7 @@ import { ProjectComingSoon } from "@/components/workspace/project-coming-soon"
 import { getCurrentUser } from "@/lib/auth/session"
 import { readValuePropositionText } from "@/lib/analysis/plan-sections"
 import { isStudioWorkspaceEnabled } from "@/lib/marketing/feature-flags"
+import { marketingStudioDenial } from "@/lib/marketing/studio/access"
 import { getBrandProfile } from "@/lib/marketing/studio/brand"
 import { listPlannedContent, searchContentItems } from "@/lib/marketing/studio/library"
 import { requireOwnedProject } from "@/lib/workspace/require-owned-project"
@@ -49,6 +51,19 @@ export default async function ProjectStudioPage({
 
   const project = await requireOwnedProject(projectId, `/project/${projectId}/studio`)
   const user = await getCurrentUser()
+
+  const planDenied = await marketingStudioDenial(project.userId)
+  if (planDenied) {
+    return (
+      <DashboardShell title={project.name} projectId={project.id}>
+        <PlanFeatureGate
+          title="Marketing Studio is not included on this plan"
+          description={planDenied.message}
+          requiredPlan="Premium Starter"
+        />
+      </DashboardShell>
+    )
+  }
 
   if (!user || !isStudioWorkspaceEnabled(user.id)) {
     return (

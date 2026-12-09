@@ -35,6 +35,7 @@ export type EntitlementOp =
   | "useMarketingAutomation"
   | "publishSocial"
   | "useSEO"
+  | "accessMarketingStudio"
   | "useKnowledgeBase"
   | "accessLearningPath"
   | "accessPlaybooks"

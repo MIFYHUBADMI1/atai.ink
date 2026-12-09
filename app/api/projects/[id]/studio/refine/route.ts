@@ -42,7 +42,7 @@ async function post(req: Request, { params }: { params: Promise<{ id: string }> 
   try {
     const { id } = await params
     projectId = id
-    const guard = await requireStudioProject(id)
+    const guard = await requireStudioProject(id, { requirePlan: true })
     if (!guard.ok) return guard.response
     userId = guard.user.id
 

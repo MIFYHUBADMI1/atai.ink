@@ -373,6 +373,10 @@ export async function authorizeSeo(userId: string): Promise<EntitlementCheck | n
   return checkOperation(userId, "useSEO")
 }
 
+export async function authorizeMarketingStudio(userId: string): Promise<EntitlementCheck | null> {
+  return checkOperation(userId, "accessMarketingStudio")
+}
+
 export async function authorizeAds(userId: string): Promise<EntitlementCheck | null> {
   return checkOperation(userId, "accessAds")
 }

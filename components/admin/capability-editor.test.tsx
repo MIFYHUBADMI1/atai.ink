@@ -40,15 +40,15 @@ describe("CapabilityEditor", () => {
     expect(html).toContain("360,000 monthly credits")
   })
 
-  it("warns about capabilities with no server enforcement", () => {
+  it("does not mark Marketing Studio as needing wiring", () => {
     const value = emptyCapabilitySelections().map((selection) =>
       selection.key === "growth.content" ? { ...selection, value: true } : selection,
     )
     const html = renderToStaticMarkup(
       <CapabilityEditor planId="prod_subscription_growth" value={value} onChange={() => undefined} />,
     )
-    expect(html).toContain("Needs wiring")
-    expect(html).toContain("no server enforcement yet")
+    expect(html).toContain("Marketing Studio")
+    expect(html).not.toContain("no server enforcement yet")
   })
 
   it("does not mark multi-business analytics as needing wiring", () => {

@@ -6,7 +6,7 @@ import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { MarketStudio } from "@/components/marketing/market-studio"
 import { PageHero, SectionCard } from "@/components/connected-business/page-ui"
 import { buttonVariants } from "@/components/ui/button"
-import { authorizeSeo, entitlementDenial } from "@/lib/billing/entitlements/require"
+import { marketingStudioDenial } from "@/lib/marketing/studio/access"
 import { businessPageContext } from "@/lib/connected-business/page-context"
 import { NotConnected } from "@/components/connected-business/not-connected"
 import { isStudioWorkspaceEnabled } from "@/lib/marketing/feature-flags"
@@ -23,7 +23,7 @@ export default async function BusinessStudioPage({
 
   if (!anchor) return <NotConnected businessId={business.id} what="the Studio" />
 
-  const planDenied = entitlementDenial(await authorizeSeo(business.ownerId))
+  const planDenied = await marketingStudioDenial(business.ownerId)
   if (planDenied) {
     return (
       <PlanFeatureGate

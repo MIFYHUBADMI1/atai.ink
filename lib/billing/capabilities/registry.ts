@@ -365,9 +365,8 @@ export const CAPABILITY_DEFINITIONS: readonly CapabilityDefinition[] = [
     description: "Draft social posts, email, website copy and content calendars.",
     group: "Grow",
     kind: "toggle",
-    enforcement: { type: "copy_only" },
-    availability: "gated",
-    copyOnly: true,
+    enforcement: { type: "operation", op: "accessMarketingStudio" },
+    availability: "launched",
   },
   {
     key: "analytics.product",

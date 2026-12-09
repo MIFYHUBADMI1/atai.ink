@@ -4,6 +4,7 @@ import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import { checkProjectOwnership } from "@/lib/runtime/ownership"
 import { isMarketStudioEnabled } from "@/lib/marketing/feature-flags"
+import { marketingStudioDenial } from "@/lib/marketing/studio/access"
 import { capabilityAvailability } from "@/lib/runtime/router/adapters/availability"
 import {
   MARKET_CHANNELS,
@@ -147,6 +148,8 @@ async function post(req: Request, { params }: { params: Promise<{ id: string }> 
     if (!isMarketStudioEnabled()) {
       return fail("FEATURE_DISABLED", "The AI content studio isn't available right now.", 403)
     }
+    const planDenial = await marketingStudioDenial(user.id)
+    if (planDenial) return fail("PLAN_LIMIT", planDenial.message, 402)
 
     const parsed = PostSchema.safeParse(await req.json().catch(() => ({})))
     if (!parsed.success) {

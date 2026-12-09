@@ -3,6 +3,7 @@ import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { fail, failInsufficientCredits, handleRouteError, ok } from "@/lib/api/respond"
 import { checkProjectOwnership } from "@/lib/runtime/ownership"
 import { isStudioWorkspaceEnabled } from "@/lib/marketing/feature-flags"
+import { marketingStudioDenial } from "@/lib/marketing/studio/access"
 import { isGenerationConfigured } from "@/lib/marketing/studio/generator"
 import { getStudioAffordability, chargeStudioCredits, refundStudioCredits } from "@/lib/marketing/studio/credits"
 import { generateMarketingDraft, listContentItems, reviseContentItem } from "@/lib/marketing/studio/service"
@@ -87,6 +88,8 @@ async function post(req: Request, { params }: { params: Promise<{ id: string }> 
     if (!isStudioWorkspaceEnabled(user.id)) {
       return fail("FEATURE_DISABLED", "The Marketing Studio isn't available for this account yet.", 403)
     }
+    const planDenial = await marketingStudioDenial(user.id)
+    if (planDenial) return fail("PLAN_LIMIT", planDenial.message, 402)
     if (!isGenerationConfigured()) {
       return fail("AI_UNAVAILABLE", "AI generation isn't connected right now.", 503)
     }

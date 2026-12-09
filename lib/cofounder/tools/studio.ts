@@ -20,6 +20,7 @@ import type { ToolDefinition, PrepareOutcome, ToolOutcome } from "../types"
 import { generateMarketingCopySchema, refineMarketingContentSchema, searchMarketingContentSchema } from "../schemas"
 import { ownedProject } from "./projects"
 import { isStudioEnabledForUser, isStudioWorkspaceEnabled } from "@/lib/marketing/feature-flags"
+import { marketingStudioDenial } from "@/lib/marketing/studio/access"
 import { getStudioCost, getStudioAffordability, chargeStudioCredits, refundStudioCredits } from "@/lib/marketing/studio/credits"
 import { scopedIntentKey } from "@/lib/billing/operation-identity"
 import { generateMarketingDraft, reviseContentItem } from "@/lib/marketing/studio/service"
@@ -42,6 +43,10 @@ export const generateMarketingCopyTool: ToolDefinition = {
   async prepare(input, ctx): Promise<PrepareOutcome> {
     try {
       const parsed = generateMarketingCopySchema.parse(input)
+      const planDenial = await marketingStudioDenial(ctx.user.id)
+      if (planDenial) {
+        return { ok: false, error: { code: "PLAN_LIMIT", message: planDenial.message, fatal: true } }
+      }
       if (!isStudioEnabledForUser(ctx.user.id)) {
         return { ok: false, error: { code: "FEATURE_DISABLED", message: "The Marketing Studio isn't available for this account yet.", fatal: true } }
       }
@@ -84,6 +89,10 @@ export const generateMarketingCopyTool: ToolDefinition = {
       // The approval endpoint re-passes the ORIGINAL stored parameters.
       const parsed = generateMarketingCopySchema.parse(input)
       projectId = parsed.projectId
+      const planDenial = await marketingStudioDenial(ctx.user.id)
+      if (planDenial) {
+        return { success: false, error: { code: "PLAN_LIMIT", message: planDenial.message, fatal: true } }
+      }
       if (!isStudioEnabledForUser(ctx.user.id)) {
         return { success: false, error: { code: "FEATURE_DISABLED", message: "The Marketing Studio isn't available for this account.", fatal: true } }
       }
@@ -193,6 +202,10 @@ export const refineMarketingContentTool: ToolDefinition = {
   async prepare(input, ctx): Promise<PrepareOutcome> {
     try {
       const parsed = refineMarketingContentSchema.parse(input)
+      const planDenial = await marketingStudioDenial(ctx.user.id)
+      if (planDenial) {
+        return { ok: false, error: { code: "PLAN_LIMIT", message: planDenial.message, fatal: true } }
+      }
       if (!isStudioWorkspaceEnabled(ctx.user.id)) {
         return { ok: false, error: { code: "FEATURE_DISABLED", message: "The Marketing Studio isn't available for this account yet.", fatal: true } }
       }
@@ -235,6 +248,10 @@ export const refineMarketingContentTool: ToolDefinition = {
     try {
       const parsed = refineMarketingContentSchema.parse(input)
       projectId = parsed.projectId
+      const planDenial = await marketingStudioDenial(ctx.user.id)
+      if (planDenial) {
+        return { success: false, error: { code: "PLAN_LIMIT", message: planDenial.message, fatal: true } }
+      }
       if (!isStudioWorkspaceEnabled(ctx.user.id)) {
         return { success: false, error: { code: "FEATURE_DISABLED", message: "The Marketing Studio isn't available for this account.", fatal: true } }
       }
