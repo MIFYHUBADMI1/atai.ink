@@ -30,6 +30,7 @@ interface RequestOptions {
   method?: "GET" | "POST" | "DELETE" | "PATCH"
   query?: Record<string, string | number | boolean | undefined>
   body?: unknown
+  formData?: FormData
   timeoutMs?: number
 }
 
@@ -65,10 +66,10 @@ async function oneRequest<T>(path: string, options: RequestOptions): Promise<T> 
     const response = await fetch(url, {
       method: options.method ?? "GET",
       headers: {
-        "content-type": "application/json",
+        ...(options.formData ? {} : { "content-type": "application/json" }),
         "x-api-key": config.apiKey,
       },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: options.formData ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
       signal: controller.signal,
     })
 
@@ -239,6 +240,51 @@ export async function uploadFromUrl(input: {
     })
   }
   return { uploadId }
+}
+
+function mediaFileName(mimeType: string): string {
+  const extension = mimeType.split("/")[1]?.split("+")[0] || "bin"
+  return `atai-social.${extension}`
+}
+
+/** Upload an inline data URL (generated image/video) through the multipart endpoint. */
+export async function uploadFromDataUrl(input: {
+  teamId: string
+  dataUrl: string
+  timeoutMs?: number
+}): Promise<{ uploadId: string; url?: string }> {
+  const match = /^data:([^;,]+)?(;base64)?,(.*)$/is.exec(input.dataUrl)
+  if (!match) {
+    throw new BundleSocialError({ status: 400, code: "INVALID_MEDIA", message: "That media is not a valid data URL." })
+  }
+  const mimeType = match[1] || "application/octet-stream"
+  const bytes = match[2]
+    ? Buffer.from(match[3], "base64")
+    : Buffer.from(decodeURIComponent(match[3]), "utf8")
+  const formData = new FormData()
+  formData.set("teamId", input.teamId)
+  formData.set("file", new Blob([bytes], { type: mimeType }), mediaFileName(mimeType))
+  const response = await bundleSocialRequest<unknown>("/upload/", {
+    method: "POST",
+    formData,
+    timeoutMs: input.timeoutMs,
+  })
+  const record = response && typeof response === "object" ? (response as Record<string, unknown>) : {}
+  const uploadId = idFrom(response)
+  if (!uploadId) {
+    throw new BundleSocialError({
+      status: 502,
+      code: "INVALID_RESPONSE",
+      message: "bundle.social did not return an upload id.",
+      details: response,
+    })
+  }
+  const nested = record.data && typeof record.data === "object" ? (record.data as Record<string, unknown>) : {}
+  const url =
+    (typeof record.url === "string" && record.url) ||
+    (typeof nested.url === "string" && nested.url) ||
+    undefined
+  return { uploadId, ...(url ? { url } : {}) }
 }
 
 export interface ProviderPostData {

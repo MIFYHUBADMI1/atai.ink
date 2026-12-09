@@ -16,6 +16,7 @@ import {
   getPostByReferenceKey,
   listSocialAccounts,
   retryPost,
+  uploadFromDataUrl,
   uploadFromUrl,
 } from "./bundle/client"
 import { socialPublishDenial } from "./access"
@@ -84,7 +85,7 @@ export function toSocialPostView(doc: SocialPostDoc): SocialPostView {
     platforms: doc.platforms,
     ...(doc.overrides ? { overrides: doc.overrides } : {}),
     ...(doc.settings ? { settings: doc.settings } : {}),
-    mediaUrls: doc.mediaUrls,
+    mediaUrls: doc.mediaUrls.map((url) => (url.startsWith("data:") ? "Generated media" : url)),
     ...(doc.scheduledFor ? { scheduledFor: doc.scheduledFor } : {}),
     ...(doc.postedAt ? { postedAt: doc.postedAt } : {}),
     ...(doc.permalink ? { permalink: doc.permalink } : {}),
@@ -403,15 +404,26 @@ function targetsForPlatforms(platforms: SocialPlatform[]): SocialPostTarget[] {
   return platforms.map((platform) => ({ platform, status: "pending" }))
 }
 
-async function uploadMedia(workspace: SocialWorkspaceDoc, mediaUrls: string[]): Promise<string[]> {
-  if (mediaUrls.length === 0) return []
+async function uploadMedia(
+  workspace: SocialWorkspaceDoc,
+  mediaUrls: string[],
+): Promise<{ uploadIds: string[]; mediaUrls: string[] }> {
+  if (mediaUrls.length === 0) return { uploadIds: [], mediaUrls: [] }
   if (!workspace.bundleTeamId) throw new SocialError("SOCIAL_PROVIDER_ERROR", "This workspace has no social team yet.", 502)
   const uploads = await socialUploadsCol()
-  const ids: string[] = []
+  const uploadIds: string[] = []
+  const resolvedMediaUrls: string[] = []
   for (const url of mediaUrls) {
+    if (url.startsWith("data:")) {
+      const uploaded = await uploadFromDataUrl({ teamId: workspace.bundleTeamId, dataUrl: url, timeoutMs: 40_000 })
+      uploadIds.push(uploaded.uploadId)
+      resolvedMediaUrls.push(uploaded.url ?? `bundle-upload://${uploaded.uploadId}`)
+      continue
+    }
     const cached = await uploads.findOne({ workspaceId: workspaceIdOf(workspace), url })
     if (cached) {
-      ids.push(cached.uploadId)
+      uploadIds.push(cached.uploadId)
+      resolvedMediaUrls.push(url)
       continue
     }
     const uploaded = await uploadFromUrl({ teamId: workspace.bundleTeamId, url, timeoutMs: 40_000 })
@@ -428,9 +440,10 @@ async function uploadMedia(workspace: SocialWorkspaceDoc, mediaUrls: string[]): 
       },
       { upsert: true },
     )
-    ids.push(uploaded.uploadId)
+    uploadIds.push(uploaded.uploadId)
+    resolvedMediaUrls.push(url)
   }
-  return ids
+  return { uploadIds, mediaUrls: resolvedMediaUrls }
 }
 
 function applyProviderPost(doc: SocialPostDoc, raw: unknown): SocialPostDoc {
@@ -587,7 +600,7 @@ export async function createSocialPost(scope: SocialScope, input: SocialPostInpu
   }
 
   try {
-    const uploadIds = await uploadMedia(workspace, queued.mediaUrls)
+    const uploadedMedia = await uploadMedia(workspace, queued.mediaUrls)
     if (!workspace.bundleTeamId) throw new SocialError("SOCIAL_PROVIDER_ERROR", "This workspace has no social team yet.", 502)
 
     const raw = await createPost({
@@ -596,12 +609,15 @@ export async function createSocialPost(scope: SocialScope, input: SocialPostInpu
       status: "SCHEDULED",
       postDate: new Date(input.mode === "schedule" && input.scheduledFor ? input.scheduledFor : now()).toISOString(),
       socialAccountTypes: platforms,
-      data: buildProviderPostData(input, uploadIds),
+      data: buildProviderPostData(input, uploadedMedia.uploadIds),
       referenceKey: queued.referenceKey,
     })
 
     const current = (await col.findOne({ id: postId })) ?? queued
-    const applied = applyProviderPost({ ...current, creditsCharged: cost }, raw)
+    const applied = applyProviderPost(
+      { ...current, creditsCharged: cost, mediaUrls: uploadedMedia.mediaUrls },
+      raw,
+    )
     const settled: SocialPostDoc = { ...applied, reconcileState: "settled" }
     await col.updateOne({ id: postId }, { $set: updateSet(settled as unknown as Record<string, unknown>) })
     return toSocialPostView(settled)

@@ -45,6 +45,19 @@ composer offers them; the stored post carries `settings.<platform>` so a retry
 uses the same board, subreddit or channel. A publish without one is rejected
 before the charge; a draft may be saved without it.
 
+## Marketing Studio
+
+Studio's Create tab (`/project/<id>/studio?tab=create`) is the other entry point.
+After a generation, the result panel shows the connected accounts and the same
+composer used on `/project/<id>/social`. Publishing goes through
+`POST /api/projects/<id>/social/from-content`, which reloads the creation by id
+and attaches its media on the server. A generated image is stored as an inline
+data URL, so the route uploads it to bundle.social's multipart endpoint; the
+browser never posts the blob. A generated video is attached only when its
+provider job exposes a public URL, and a draft keeps public URLs but not inline
+image data. The caption starts from the creation body, then the brief, then the
+title.
+
 ## Teams and accounts
 
 One social workspace maps to one bundle team. The workspace owner is either a

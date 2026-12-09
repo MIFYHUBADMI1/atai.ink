@@ -62,6 +62,11 @@ export function SocialComposer({
   businessName,
   editPost,
   onCreated,
+  initialCaption,
+  initialMediaUrls,
+  contentId,
+  presetMediaLabel,
+  presetNote,
 }: {
   apiBase: string
   accounts: SocialAccountView[]
@@ -72,14 +77,21 @@ export function SocialComposer({
   businessName: string
   editPost?: SocialPostView | null
   onCreated: (post: SocialPostView) => void
+  /** Prefill from a Marketing Studio creation. */
+  initialCaption?: string
+  initialMediaUrls?: string[]
+  /** When set, publish/schedule attaches the creation's media on the server. */
+  contentId?: string
+  presetMediaLabel?: string
+  presetNote?: string
 }) {
   const connected = accounts.filter((account) => account.status === "connected")
-  const [caption, setCaption] = useState("")
+  const [caption, setCaption] = useState(initialCaption ?? "")
   const [platforms, setPlatforms] = useState<SocialPlatform[]>([])
   const [overrides, setOverrides] = useState<Partial<Record<SocialPlatform, string>>>({})
   const [settings, setSettings] = useState<Partial<Record<SocialPlatform, SocialPlatformSettings>>>({})
   const [overrideTab, setOverrideTab] = useState<SocialPlatform | null>(null)
-  const [media, setMedia] = useState<string[]>([])
+  const [media, setMedia] = useState<string[]>(initialMediaUrls ?? [])
   const [mediaInput, setMediaInput] = useState("")
   const [schedule, setSchedule] = useState(defaultScheduleValue)
   const [draftPickerOpen, setDraftPickerOpen] = useState(false)
@@ -146,24 +158,30 @@ export function SocialComposer({
     setSaving(true)
     try {
       const editing = Boolean(editingId) && mode === "draft"
-      const response = await fetch(editing ? `${apiBase}/posts/${editingId}` : `${apiBase}/posts`, {
-        method: editing ? "PATCH" : "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(
-          editing
-            ? { caption, platforms, overrides, settings, mediaUrls: media }
-            : {
-                mode,
-                caption,
-                platforms,
-                overrides,
-                settings,
-                mediaUrls: media,
-                scheduledFor: mode === "schedule" ? localDateTimeToIso(schedule) : undefined,
-                idempotencyKey,
-              },
-        ),
-      })
+      const fromContent = Boolean(contentId) && !editing
+      const response = await fetch(
+        fromContent ? `${apiBase}/from-content` : editing ? `${apiBase}/posts/${editingId}` : `${apiBase}/posts`,
+        {
+          method: editing ? "PATCH" : "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(
+            editing
+              ? { caption, platforms, overrides, settings, mediaUrls: media }
+              : {
+                  mode,
+                  caption,
+                  platforms,
+                  overrides,
+                  settings,
+                  ...(fromContent
+                    ? { contentId, ...(media.length > 0 ? { mediaUrls: media } : {}) }
+                    : { mediaUrls: media }),
+                  scheduledFor: mode === "schedule" ? localDateTimeToIso(schedule) : undefined,
+                  idempotencyKey,
+                },
+          ),
+        },
+      )
       const json = (await response.json()) as {
         ok?: boolean
         data?: { post?: SocialPostView }
@@ -192,10 +210,11 @@ export function SocialComposer({
       )
       setConfirm(null)
       setEditingId(null)
-      if (mode !== "draft") {
+      if (mode !== "draft" && !contentId) {
         setCaption("")
         setPlatforms([])
         setOverrides({})
+        setSettings({})
         setMedia([])
       }
     } catch (error) {
@@ -253,7 +272,7 @@ export function SocialComposer({
   return (
     <SectionCard
       icon={PenLine}
-      title={editingId ? "Edit draft" : "Write a post"}
+      title={editingId ? "Edit draft" : contentId ? "Publish this creation" : "Write a post"}
       description={`One caption, optional per-platform overrides, and an explicit confirmation before anything is scheduled or published. ${cost > 0 ? `Each post costs ${cost.toLocaleString()} credits.` : "Posting is free on this plan."}`}
       actions={
         <div className="flex flex-wrap items-center gap-2">
@@ -273,13 +292,23 @@ export function SocialComposer({
               Stop editing
             </Button>
           ) : null}
-          <Button variant="outline" size="sm" onClick={() => setDraftPickerOpen(true)} disabled={busy || drafts.length === 0}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setDraftPickerOpen(true)}
+            disabled={busy || drafts.length === 0 || Boolean(contentId)}
+          >
             <FileText className="size-3.5" /> Use a Studio draft
           </Button>
         </div>
       }
     >
       <div className="flex flex-col gap-4">
+        {presetNote ? (
+          <p className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs leading-5 text-muted-foreground">
+            {presetNote}
+          </p>
+        ) : null}
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="social-caption">Caption</Label>
           <Textarea
@@ -541,7 +570,9 @@ export function SocialComposer({
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Media</dt>
-              <dd className="break-all">{media.length > 0 ? media.join(", ") : "No media"}</dd>
+              <dd className="break-all">
+                {media.length > 0 ? media.join(", ") : presetMediaLabel ?? "No media"}
+              </dd>
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Time</dt>

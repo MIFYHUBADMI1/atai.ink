@@ -42,6 +42,10 @@ function isHttpsUrl(value: string): boolean {
   }
 }
 
+function isMediaUrl(value: string): boolean {
+  return isHttpsUrl(value) || /^data:(image|video)\/[a-z0-9.+-]+(;base64)?,/i.test(value)
+}
+
 export function validateSocialPost(input: SocialPostInput, now = Date.now()): SocialValidationResult {
   const errors: string[] = []
   const caption = input.caption.trim()
@@ -54,7 +58,7 @@ export function validateSocialPost(input: SocialPostInput, now = Date.now()): So
   const mediaUrls = (input.mediaUrls ?? []).map((url) => url.trim()).filter(Boolean)
   if (mediaUrls.length > SOCIAL_MAX_MEDIA) errors.push(`Attach at most ${SOCIAL_MAX_MEDIA} media files.`)
   for (const url of mediaUrls) {
-    if (!isHttpsUrl(url)) errors.push("Every media URL must be a public HTTPS URL.")
+    if (!isMediaUrl(url)) errors.push("Every media URL must be a public HTTPS URL.")
   }
 
   for (const platform of unique) {

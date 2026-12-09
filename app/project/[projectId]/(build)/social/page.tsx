@@ -1,4 +1,5 @@
-import { Share2 } from "lucide-react"
+import Link from "next/link"
+import { PenLine, Share2 } from "lucide-react"
 
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
 import { EmptyPanel } from "@/components/connected-business/page-ui"
@@ -48,6 +49,12 @@ export default async function ProjectSocialPage({
             Write once, confirm the accounts and time, and let Atai hand the post to bundle.social. Atai never stores a
             social password or OAuth token.
           </p>
+          <Link
+            href={`/project/${project.id}/studio?tab=create`}
+            className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-primary underline-offset-4 hover:underline"
+          >
+            <PenLine className="size-3.5" /> Create content in Studio
+          </Link>
         </div>
 
         {!configured ? (

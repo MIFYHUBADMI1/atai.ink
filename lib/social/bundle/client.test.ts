@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { BundleSocialError, createTeam, createPost, getPost, listSocialAccounts } from "./client"
+import { BundleSocialError, createTeam, createPost, getPost, listSocialAccounts, uploadFromDataUrl } from "./client"
 
 const originalKey = process.env.BUNDLE_SOCIAL_API_KEY
 const originalBase = process.env.BUNDLE_SOCIAL_API_BASE_URL
@@ -42,6 +42,19 @@ describe("bundle.social client", () => {
 
     await expect(listSocialAccounts("team_1")).resolves.toMatchObject({ data: { accounts: [{ id: "a1" }] } })
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it("uploads an inline image through the multipart endpoint", async () => {
+    const fetchMock = vi.fn(async () => response({ id: "upload_1", url: "https://cdn.example/image.png" }))
+    vi.stubGlobal("fetch", fetchMock)
+
+    await expect(
+      uploadFromDataUrl({ teamId: "team_1", dataUrl: "data:image/png;base64,aGVsbG8=" }),
+    ).resolves.toEqual({ uploadId: "upload_1", url: "https://cdn.example/image.png" })
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit]
+    expect(String(url)).toBe("https://bundle.example/api/v1/upload/")
+    expect(init.body).toBeInstanceOf(FormData)
+    expect((init.headers as Record<string, string>)["content-type"]).toBeUndefined()
   })
 
   it("throws a typed error with the provider message", async () => {

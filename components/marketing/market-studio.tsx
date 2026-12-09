@@ -31,6 +31,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
+import { findMediaUrl } from "@/lib/marketing/studio/media-url"
+import { StudioSocialPublisher } from "./studio-social-publisher"
 import {
   MARKET_ASPECT_RATIOS,
   MARKET_CHANNELS,
@@ -175,32 +177,6 @@ function appliedFieldLabels(kind: MarketContentKind, proposal: MarketSuggestion)
 
 function formatWhen(ms: number): string {
   return new Date(ms).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })
-}
-
-/** Pull a playable/downloadable URL out of an untrusted provider job payload. */
-function findMediaUrl(value: unknown, depth = 0): string | null {
-  if (depth > 4 || value === null || value === undefined) return null
-  if (typeof value === "string") {
-    if (!/^https?:\/\//i.test(value)) return null
-    return /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(value) || /video/i.test(value) ? value : null
-  }
-  if (Array.isArray(value)) {
-    for (const entry of value) {
-      const found = findMediaUrl(entry, depth + 1)
-      if (found) return found
-    }
-    return null
-  }
-  if (typeof value === "object") {
-    const record = value as Record<string, unknown>
-    for (const key of ["url", "video_url", "download_url", "output", "result", "data"]) {
-      if (key in record) {
-        const found = findMediaUrl(record[key], depth + 1)
-        if (found) return found
-      }
-    }
-  }
-  return null
 }
 
 export function MarketStudio({
@@ -564,7 +540,8 @@ export function MarketStudio({
                 <p className="mt-0.5 max-w-2xl text-xs text-muted-foreground">
                   Create copy, emails, social posts, timelines, images, voiceovers, and videos. Every
                   generation runs through this project&apos;s own runtime and is charged from its credit
-                  balance.
+                  balance. After a result, publish it to your connected social accounts without leaving
+                  the Studio.
                 </p>
               </div>
             </div>
@@ -1090,6 +1067,10 @@ export function MarketStudio({
               </div>
             </div>
           </div>
+
+          {result ? (
+            <StudioSocialPublisher projectId={projectId} projectName={projectName} content={result} />
+          ) : null}
 
           {/* History */}
           <div className="mt-6 border-t border-border pt-5">

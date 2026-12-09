@@ -120,7 +120,7 @@ export default async function ProjectStudioPage({
           <div>
             <h2 className="text-2xl font-semibold tracking-tight">Marketing Studio</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Drafts and plans for {project.name}. Publishing to social accounts happens in Social, with an explicit confirmation.
+              Drafts and plans for {project.name}. Every creation can be published to your connected social accounts from Create, with an explicit confirmation.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">

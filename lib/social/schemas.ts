@@ -25,6 +25,10 @@ export const SocialPostSchema = z
   })
   .strip()
 
+export const SocialPostFromContentSchema = SocialPostSchema.extend({
+  contentId: z.string().min(1).max(120),
+})
+
 export const SocialPostPatchSchema = z
   .object({
     caption: z.string().max(10_000).optional(),
