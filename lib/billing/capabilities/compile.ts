@@ -107,6 +107,8 @@ function accessValue(set: EntitlementSet, definition: CapabilityDefinition): boo
       return set.bi.knowledgeBase
     case "accessLearningPath":
       return set.education.paths
+    case "accessPlaybooks":
+      return set.education.playbooks
     case "useMarketingAutomation":
       return set.marketing.automation
     case "publishSocial":
@@ -253,6 +255,9 @@ function applyAccess(set: EntitlementSet, op: EntitlementOp, included: boolean):
       break
     case "accessLearningPath":
       set.education.paths = included
+      break
+    case "accessPlaybooks":
+      set.education.playbooks = included
       break
     case "useMarketingAutomation":
       set.marketing.automation = included

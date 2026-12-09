@@ -59,6 +59,7 @@ export default function robots(): MetadataRoute.Robots {
     "/market",
     "/competition",
     "/lessons",
+    "/playbooks",
     "/developers/keys",
     "/developers/usage",
     "/developers/calcom",

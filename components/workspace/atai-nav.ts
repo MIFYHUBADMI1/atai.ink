@@ -116,6 +116,7 @@ export function ataiNav(projectId?: string): AtaiNavGroup[] {
         { href: "/ads", label: "Ads & Growth", icon: Megaphone, kind: "link" },
         { href: "/finances", label: "Business finances", icon: Wallet, kind: "link", match: (p) => p === "/finances" },
         { href: "/lessons", label: "Business lessons", icon: GraduationCap, kind: "link" },
+        { href: "/playbooks", label: "Founder playbooks", icon: ListChecks, kind: "link" },
         { href: "/resources", label: "Resources", icon: BookOpen, kind: "link" },
       ],
     },

@@ -57,6 +57,7 @@ describe("capability registry", () => {
       "accessMultiBusinessAnalytics",
       "accessCustomerInsights",
       "accessLearningPath",
+      "accessPlaybooks",
       "useCompetitionIntel",
       "useMarketingAutomation",
       "publishSocial",

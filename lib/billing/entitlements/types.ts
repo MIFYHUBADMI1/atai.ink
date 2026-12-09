@@ -37,6 +37,7 @@ export type EntitlementOp =
   | "useSEO"
   | "useKnowledgeBase"
   | "accessLearningPath"
+  | "accessPlaybooks"
   | "accessBI"
   | "accessMultiBusinessAnalytics"
   | "accessCustomerInsights"

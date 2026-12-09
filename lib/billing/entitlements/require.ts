@@ -393,6 +393,10 @@ export async function authorizeLearningPath(userId: string): Promise<Entitlement
   return checkOperation(userId, "accessLearningPath")
 }
 
+export async function authorizePlaybooks(userId: string): Promise<EntitlementCheck | null> {
+  return checkOperation(userId, "accessPlaybooks")
+}
+
 export async function authorizeKnowledgeBase(userId: string): Promise<EntitlementCheck | null> {
   return checkOperation(userId, "useKnowledgeBase")
 }

@@ -421,9 +421,8 @@ export const CAPABILITY_DEFINITIONS: readonly CapabilityDefinition[] = [
     description: "Stage-specific founder playbooks.",
     group: "Grow",
     kind: "toggle",
-    enforcement: { type: "copy_only" },
-    availability: "gated",
-    copyOnly: true,
+    enforcement: { type: "operation", op: "accessPlaybooks" },
+    availability: "launched",
   },
   {
     key: "knowledge.base",

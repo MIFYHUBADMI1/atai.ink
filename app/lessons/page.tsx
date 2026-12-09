@@ -133,6 +133,16 @@ export default async function LessonsPage() {
             stands — open a project and choose{" "}
             <span className="font-medium text-foreground">Business lessons</span>.
           </p>
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            <Link
+              href="/playbooks"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 text-sm font-medium transition-colors hover:bg-accent"
+            >
+              Open founder playbooks
+              <span aria-hidden>→</span>
+            </Link>
+            <span className="text-xs text-muted-foreground">Stage-specific sequences with a checklist.</span>
+          </div>
         </header>
 
         {!access.full ? (

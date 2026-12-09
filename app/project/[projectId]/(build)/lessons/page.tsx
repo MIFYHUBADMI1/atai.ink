@@ -20,6 +20,7 @@ import { listPublishedLearningPaths } from "@/lib/lessons/paths-store"
 import { computePathProgress, recommendedPathForStage, resolvePathLessons } from "@/lib/lessons/paths"
 import { loadRecentLessonActivity } from "@/lib/lessons/activity-store"
 import { completedLessonRefs } from "@/lib/lessons/activity"
+import { LESSON_STAGE_META } from "@/lib/lessons/types"
 import { requireOwnedProject } from "@/lib/workspace/require-owned-project"
 import { userHasRealBusiness } from "@/lib/dashboard/business-access"
 import { BusinessLockedForProject } from "@/components/workspace/business-locked"
@@ -92,6 +93,12 @@ export default async function ProjectLessonsPage({ params }: { params: Promise<{
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
             What to learn now, for {project.name}
           </h1>
+          <Link
+            href={`/playbooks?stage=${position.stage}`}
+            className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Open the {LESSON_STAGE_META[position.stage].label.toLowerCase()} playbook →
+          </Link>
         </header>
 
         {!access.full ? (

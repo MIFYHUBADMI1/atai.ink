@@ -32,7 +32,7 @@ const EXCLUDED_EXACT = new Set([
   "/", "/about", "/pricing", "/privacy", "/terms", "/refund-policy",
   "/database-terms", "/blog", "/docs", "/developers", "/sdk",
   "/modes-comparison", "/seo", "/explore", "/founder", "/feature-requests",
-  "/resources", "/lessons", "/indexnow", "/new",
+  "/resources", "/lessons", "/playbooks", "/indexnow", "/new",
 ])
 const EXCLUDED_PREFIXES = [
   "/admin", "/login", "/register", "/forgot-password", "/reset-password",

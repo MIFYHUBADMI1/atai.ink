@@ -164,6 +164,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
       "Business intelligence",
       "Custom domains",
       "Ads & competition monitoring",
+      "Stage-specific founder playbooks",
       "Priority builds",
       "Direct support",
     ],
@@ -207,6 +208,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
     notIncluded: [
       "Custom domains",
       "Ads & competition monitoring",
+      "Stage-specific founder playbooks",
       "Priority builds",
       "Direct support",
     ],
@@ -245,6 +247,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
       "Advanced AI co-founder",
       "Expanded teams",
       "Ads & competition monitoring",
+      "Stage-specific founder playbooks",
       "Direct support",
     ],
     notIncluded: [
@@ -289,6 +292,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
       "Premium specialist teams + customization",
       "Autonomous agents (start, scout, optimize)",
       "Full BI suite (financial, analytics, competition, multi-business, customer insights)",
+      "Stage-specific founder playbooks",
       "Priority compute",
       "Premium support",
     ],

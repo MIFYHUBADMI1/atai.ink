@@ -315,6 +315,8 @@ export function checkEntitlement(
     }
     case "accessLearningPath":
       return set.education.paths ? allow() : deny("LEARNING_PATHS_UNAVAILABLE", "Learning paths require Growth or higher.")
+    case "accessPlaybooks":
+      return set.education.playbooks ? allow() : deny("PLAYBOOKS_UNAVAILABLE", "Founder playbooks require Growth or higher.")
     case "accessBI":
       return set.bi.financial ? allow() : deny("BI_UNAVAILABLE", "Business intelligence requires Premium Starter or higher.")
     case "accessMultiBusinessAnalytics":
