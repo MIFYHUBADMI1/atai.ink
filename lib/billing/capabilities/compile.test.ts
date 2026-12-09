@@ -259,11 +259,11 @@ describe("validateCapabilitySelections", () => {
 
   it("warns only for capabilities that are not launched", () => {
     const result = validateCapabilitySelections([
-      { key: "ai.agents", value: true },
+      { key: "growth.marketing_automation", value: true },
       { key: "support.tier", value: "premium" },
       { key: "learning.lessons", value: "full" },
     ])
     expect(result.errors).toHaveLength(0)
-    expect(result.warnings.map((warning) => warning.key)).toEqual(["ai.agents"])
+    expect(result.warnings.map((warning) => warning.key)).toEqual(["growth.marketing_automation"])
   })
 })

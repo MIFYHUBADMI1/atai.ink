@@ -28,6 +28,7 @@ import type { SeoSuggestionDoc } from "@/lib/types/seo-suggestion"
 import type { CofounderConversationMongoDoc, PendingActionRecord } from "@/lib/cofounder/types"
 import type { AssistantConversationMongoDoc } from "@/lib/types/assistant-conversation"
 import type { CofounderModelTierDoc } from "@/lib/cofounder/models"
+import type { AutonomousAgentDoc, AgentRunDoc } from "@/lib/types/autonomous-agents"
 import type { ProjectChatMongoDoc } from "@/lib/types/collab-chat"
 import type { CreditLedgerEntry, BuildAuthorization, PaymentRecord, SubscriptionRecord, EntitlementVersionRecord, PlanCatalogVersionRecord } from "@/lib/billing/billing-types"
 import type { CommercialProductDoc, CommercialProductVersionDoc, DodoProductMappingDoc, CommercialCatalogVersionDoc, CatalogStateDoc, CatalogSnapshotDoc } from "@/lib/billing/catalog/types"
@@ -388,6 +389,16 @@ export async function implementationTaskEventsCol() {
 /** Durable dispatch outbox. Provider work is claimed here, not in the browser request. */
 export async function builderDispatchJobsCol() {
   return (await getDbCached()).collection<BuilderDispatchJobDoc>("builder_dispatch_jobs")
+}
+
+/** Persistent autonomous agents, one row per founder-configured worker. */
+export async function autonomousAgentsCol() {
+  return (await getDbCached()).collection<AutonomousAgentDoc>("autonomous_agents")
+}
+
+/** Durable queue and history for autonomous agent runs. */
+export async function agentRunsCol() {
+  return (await getDbCached()).collection<AgentRunDoc>("agent_runs")
 }
 
 /** Short-lived Lovable MCP OAuth state; deleted on callback. */
@@ -1212,7 +1223,7 @@ async function runEnsureIndexes(): Promise<void> {
   // business_domains; these indexes enforce the model's own invariants. A
   // failure here is logged and retried on a later call, but it does prevent
   // __mirrorIndexesReady from being set for that attempt.
-  const [businesses, applications, members, domains, rollout, notificationPreferences, notificationDeliveries, builderConnections, implementationTasks, implementationTaskEvents, builderDispatchJobs, builderOAuthStates] = await Promise.all([
+  const [businesses, applications, members, domains, rollout, notificationPreferences, notificationDeliveries, builderConnections, implementationTasks, implementationTaskEvents, builderDispatchJobs, builderOAuthStates, autonomousAgents, agentRuns] = await Promise.all([
     businessesCol(),
     connectedApplicationsCol(),
     businessMembersCol(),
@@ -1225,6 +1236,8 @@ async function runEnsureIndexes(): Promise<void> {
     implementationTaskEventsCol(),
     builderDispatchJobsCol(),
     builderOAuthStatesCol(),
+    autonomousAgentsCol(),
+    agentRunsCol(),
   ])
   await batchedIndexCreation([
     businesses.createIndex(
@@ -1292,6 +1305,14 @@ async function runEnsureIndexes(): Promise<void> {
     builderOAuthStates.createIndex({ id: 1 }, { unique: true, name: "builder_oauth_states_id_unique" }),
     builderOAuthStates.createIndex({ state: 1 }, { unique: true, name: "builder_oauth_states_state_unique" }),
     builderOAuthStates.createIndex({ expiresAt: 1 }, { name: "builder_oauth_states_expiry" }),
+    autonomousAgents.createIndex({ id: 1 }, { unique: true, name: "autonomous_agents_id_unique" }),
+    autonomousAgents.createIndex({ userId: 1, updatedAt: -1 }, { name: "autonomous_agents_user_time" }),
+    autonomousAgents.createIndex({ status: 1, nextRunAt: 1 }, { name: "autonomous_agents_due" }),
+    agentRuns.createIndex({ id: 1 }, { unique: true, name: "agent_runs_id_unique" }),
+    agentRuns.createIndex({ agentId: 1, createdAt: -1 }, { name: "agent_runs_agent_time" }),
+    agentRuns.createIndex({ userId: 1, createdAt: -1 }, { name: "agent_runs_user_time" }),
+    agentRuns.createIndex({ status: 1, nextAttemptAt: 1 }, { name: "agent_runs_ready" }),
+    agentRuns.createIndex({ agentId: 1, status: 1 }, { name: "agent_runs_agent_status" }),
   ])
 
   const seoSuggestions = await seoSuggestionsCol()

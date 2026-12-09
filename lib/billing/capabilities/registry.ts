@@ -282,7 +282,7 @@ export const CAPABILITY_DEFINITIONS: readonly CapabilityDefinition[] = [
     group: "AI",
     kind: "toggle",
     enforcement: { type: "operation", op: "useAgent", agent: "start" },
-    availability: "not_launched",
+    availability: "launched",
   },
 
   // ── Operate ──────────────────────────────────────────────────────────────

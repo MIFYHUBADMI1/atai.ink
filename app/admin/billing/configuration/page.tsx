@@ -7,7 +7,7 @@ import {
   Loader2, AlertTriangle, Shield, Settings, Coins, DollarSign, Package,
   RefreshCw, CreditCard, Webhook, Key, ArrowRight, CheckCircle2, XCircle,
   TrendingUp, Star, Zap, MessageSquare, Brain, Hammer, Globe, Rocket, GitFork, Database, Gift, Sparkles,
-  Building2, SearchCheck, Code2,
+  Building2, SearchCheck, Code2, Bot,
 } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -106,6 +106,10 @@ interface BillingConfig {
     promptCost: number
     taskCost: number
     defaults: { promptCost: number; taskCost: number }
+  }
+  agentCosts: {
+    runCost: number
+    defaults: { runCost: number }
   }
   deploymentCosts: {
     deployCost: number
@@ -661,6 +665,78 @@ function BuilderPromptCostsCard({
           <Link href="/admin/builders/prompts" className="text-xs font-medium text-primary underline-offset-4 hover:underline">
             Open prompt audit
           </Link>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+// ── Autonomous agents — editable card ───────────────────────────────────────
+
+function AgentCostsCard({
+  costs,
+  onSaved,
+}: {
+  costs: BillingConfig["agentCosts"]
+  onSaved: () => void
+}) {
+  const [runCost, setRunCost] = useState(String(costs.runCost))
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    setRunCost(String(costs.runCost))
+  }, [costs.runCost])
+
+  const runNum = Number(runCost)
+  const valid = Number.isInteger(runNum) && runNum >= 0 && runNum <= 1_000_000
+  const dirty = runNum !== costs.runCost
+
+  async function save() {
+    if (!valid || !dirty || saving) return
+    setSaving(true)
+    try {
+      await patchJson("/api/admin/billing/configuration", { agents: { runCost: runNum } })
+      toast.success("Autonomous-agent pricing updated.")
+      onSaved()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not update agent pricing.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Card>
+      <CardContent className="py-5">
+        <div className="mb-1 flex items-center gap-2">
+          <Bot className="size-4 text-primary" />
+          <p className="font-medium">Autonomous agents</p>
+          <Badge variant="secondary" className="ml-auto text-[10px]">Runtime-editable</Badge>
+        </div>
+        <p className="mb-4 text-xs text-muted-foreground">
+          Charged to the founder once when a Start, Scout or Optimize agent begins a run. A failed run is refunded.
+          Set to 0 to make agent runs free.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="agent-run-cost" className="text-xs text-muted-foreground">One agent run</label>
+          <input
+            id="agent-run-cost"
+            type="number"
+            min={0}
+            max={1000000}
+            step={1}
+            value={runCost}
+            onChange={(e) => setRunCost(e.target.value)}
+            className="w-32 rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+          <span className="text-xs text-muted-foreground">credits</span>
+        </div>
+        {!valid ? <p className="mt-2 text-xs text-destructive">Use a whole number between 0 and 1,000,000.</p> : null}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={save} disabled={!valid || !dirty || saving}>
+            {saving ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+            Save pricing
+          </Button>
         </div>
       </CardContent>
     </Card>
@@ -1337,6 +1413,7 @@ export default function AdminConfigurationPage() {
             ["#business", "Connecting a business"],
             ["#seo-audit", "SEO & site analysis"],
             ["#builders", "Coding-agent prompts"],
+            ["#agents", "Autonomous agents"],
             ["#deployment", "Deployment"],
             ["#visual-pricing", "Visual generation"],
             ["#collaborate", "AI collaboration"],
@@ -1509,6 +1586,13 @@ export default function AdminConfigurationPage() {
           <p className="mb-4 font-mono text-xs uppercase tracking-widest text-muted-foreground">Coding-Agent Prompts</p>
           {config?.builderCosts && (
             <BuilderPromptCostsCard costs={config.builderCosts} onSaved={() => mutate()} />
+          )}
+        </section>
+
+        <section id="agents" className="mt-8 scroll-mt-24">
+          <p className="mb-4 font-mono text-xs uppercase tracking-widest text-muted-foreground">Autonomous Agents</p>
+          {config?.agentCosts && (
+            <AgentCostsCard costs={config.agentCosts} onSaved={() => mutate()} />
           )}
         </section>
 

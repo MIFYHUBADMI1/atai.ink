@@ -102,12 +102,11 @@ describe("entitlement computation", () => {
 })
 
 describe("unlaunched Scale features are gated by availability (hard rule #3)", () => {
-  it("Agent Start capability slot exists but is not advertised as launched", () => {
+  it("Agent Start is launched for Scale", () => {
     const set = buildEntitlementSet("scale", zero)
     expect(set.ai.agents.start).toBe(true)
     const check = checkEntitlement(set, "useAgent", { agent: "start" })
-    expect(check.allowed).toBe(false)
-    expect(check.code).toBe("AGENT_NOT_LAUNCHED")
+    expect(check.allowed).toBe(true)
   })
 
   it("marketing automation slot exists but not launched", () => {
@@ -196,7 +195,7 @@ describe("M-22 operation matrix", () => {
     expect(checkEntitlement(buildEntitlementSet("growth", zero), "useSpecialistTeam").allowed).toBe(true)
   })
 
-  it("Agent access is denied where the plan has no slot and unlaunched where it does", () => {
+  it("Agent access is denied where the plan has no slot and allowed where it does", () => {
     for (const plan of ["explorer", "starter", "growth"] as const) {
       const check = checkEntitlement(buildEntitlementSet(plan, zero), "useAgent", { agent: "start" })
       expect(check.allowed).toBe(false)
@@ -204,8 +203,7 @@ describe("M-22 operation matrix", () => {
     }
     for (const plan of ["scale", "enterprise"] as const) {
       const check = checkEntitlement(buildEntitlementSet(plan, zero), "useAgent", { agent: "start" })
-      expect(check.allowed).toBe(false)
-      expect(check.code).toBe("AGENT_NOT_LAUNCHED")
+      expect(check.allowed).toBe(true)
     }
   })
 })

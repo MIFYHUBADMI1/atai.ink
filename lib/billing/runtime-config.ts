@@ -117,6 +117,16 @@ export const DEFAULT_BUILDER_COSTS: BuilderCosts = {
   taskCost: 25,
 }
 
+const AgentCostsSchema = z.object({
+  /** Credits charged for one autonomous agent run. */
+  runCost: z.number().int().min(0).max(1_000_000),
+})
+export type AgentCosts = z.infer<typeof AgentCostsSchema>
+
+export const DEFAULT_AGENT_COSTS: AgentCosts = {
+  runCost: 250,
+}
+
 const SeoAuditCostsSchema = z.object({
   /** Credits charged for one complete SEO audit: the technical crawl plus the
    *  AI report. The reading and first assessment are priced by the connected
@@ -321,6 +331,7 @@ const BillingSettingsSchema = z.object({
   existingBusiness: ExistingBusinessCostsSchema,
   seoAudit: SeoAuditCostsSchema,
   builder: BuilderCostsSchema,
+  agents: AgentCostsSchema,
   deployment: DeploymentCostsSchema,
   visualPricing: VisualPricingSchema,
   forkPricing: ForkPricingSchema,
@@ -342,6 +353,7 @@ interface SettingsDoc {
   existingBusiness?: Partial<ExistingBusinessCosts>
   seoAudit?: Partial<SeoAuditCosts>
   builder?: Partial<BuilderCosts>
+  agents?: Partial<AgentCosts>
   deployment?: Partial<DeploymentCosts>
   visualPricing?: Partial<VisualPricing>
   forkPricing?: Partial<ForkPricing>
@@ -374,6 +386,7 @@ async function loadSettings(): Promise<BillingSettings> {
     existingBusiness: { ...DEFAULT_EXISTING_BUSINESS_COSTS },
     seoAudit: { ...DEFAULT_SEO_AUDIT_COSTS },
     builder: { ...DEFAULT_BUILDER_COSTS },
+    agents: { ...DEFAULT_AGENT_COSTS },
     deployment: { ...DEFAULT_DEPLOYMENT_COSTS },
     visualPricing: { ...DEFAULT_VISUAL_PRICING_CONFIG },
     forkPricing: { ...DEFAULT_FORK_PRICING },
@@ -394,6 +407,7 @@ async function loadSettings(): Promise<BillingSettings> {
         existingBusiness: { ...DEFAULT_EXISTING_BUSINESS_COSTS, ...(doc.existingBusiness ?? {}) },
         seoAudit: { ...DEFAULT_SEO_AUDIT_COSTS, ...(doc.seoAudit ?? {}) },
         builder: { ...DEFAULT_BUILDER_COSTS, ...(doc.builder ?? {}) },
+        agents: { ...DEFAULT_AGENT_COSTS, ...(doc.agents ?? {}) },
         deployment: { ...DEFAULT_DEPLOYMENT_COSTS, ...(doc.deployment ?? {}) },
         visualPricing: { ...DEFAULT_VISUAL_PRICING_CONFIG, ...(doc.visualPricing ?? {}) },
         forkPricing: { ...DEFAULT_FORK_PRICING, ...(doc.forkPricing ?? {}) },
@@ -461,6 +475,12 @@ export async function getSeoAuditCosts(): Promise<SeoAuditCosts> {
 export async function getBuilderCosts(): Promise<BuilderCosts> {
   const settings = await loadSettings()
   return settings.builder
+}
+
+/** Current autonomous-agent run cost (DB override over the code default). */
+export async function getAgentCosts(): Promise<AgentCosts> {
+  const settings = await loadSettings()
+  return settings.agents
 }
 
 export async function getDeploymentCosts(): Promise<DeploymentCosts> {
@@ -570,6 +590,7 @@ export async function updateBillingSettings(
     existingBusiness?: Partial<ExistingBusinessCosts>
     seoAudit?: Partial<SeoAuditCosts>
     builder?: Partial<BuilderCosts>
+    agents?: Partial<AgentCosts>
     deployment?: Partial<DeploymentCosts>
     visualPricing?: Partial<VisualPricing>
     forkPricing?: Partial<ForkPricing>
@@ -587,6 +608,7 @@ export async function updateBillingSettings(
     existingBusiness: { ...current.existingBusiness, ...(patch.existingBusiness ?? {}) },
     seoAudit: { ...current.seoAudit, ...(patch.seoAudit ?? {}) },
     builder: { ...current.builder, ...(patch.builder ?? {}) },
+    agents: { ...current.agents, ...(patch.agents ?? {}) },
     deployment: { ...current.deployment, ...(patch.deployment ?? {}) },
     visualPricing: { ...current.visualPricing, ...(patch.visualPricing ?? {}) },
     forkPricing: { ...current.forkPricing, ...(patch.forkPricing ?? {}) },

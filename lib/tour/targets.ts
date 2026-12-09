@@ -44,6 +44,7 @@ export const TOUR_TARGETS = {
   "nav-business-connection": { label: "Business connection", shell: "workspace", risk: "none" },
   "nav-finances": { label: "All business finances", shell: "workspace", risk: "none" },
   "nav-analytics": { label: "Portfolio analytics", shell: "workspace", risk: "none" },
+  "nav-agents": { label: "Autonomous agents", shell: "workspace", risk: "none" },
   "nav-notifications": { label: "Notifications", shell: "workspace", risk: "none" },
   "nav-contributions": { label: "Contributions", shell: "workspace", risk: "none" },
   "nav-referrals": { label: "Referrals", shell: "workspace", risk: "none" },

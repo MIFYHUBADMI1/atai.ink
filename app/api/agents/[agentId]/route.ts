@@ -1,0 +1,80 @@
+import "server-only"
+
+import { z } from "zod"
+import { requireUser } from "@/lib/auth/session"
+import { tryConsumeRateLimit } from "@/lib/auth/rate-limit"
+import { fail, handleRouteError, ok } from "@/lib/api/respond"
+import { deleteAgent, getAgentDetailView, updateAgent } from "@/lib/agents/service"
+
+const PatchSchema = z
+  .object({
+    status: z.enum(["active", "paused"]).optional(),
+    schedule: z.enum(["manual", "daily", "weekly"]).optional(),
+    name: z.string().max(120).optional(),
+    objective: z.string().max(2_000).optional(),
+  })
+  .strip()
+
+export async function GET(_req: Request, { params }: { params: Promise<{ agentId: string }> }) {
+  try {
+    const user = await requireUser()
+    const { agentId } = await params
+    const detail = await getAgentDetailView(user.id, agentId)
+    if (!detail) return fail("NOT_FOUND", "We couldn't find that agent.", 404)
+    return ok(detail)
+  } catch (error) {
+    return handleRouteError("api.agents.detail", error)
+  }
+}
+
+export async function PATCH(req: Request, { params }: { params: Promise<{ agentId: string }> }) {
+  try {
+    const user = await requireUser()
+    await tryConsumeRateLimit({
+      action: "agents_update",
+      identifier: user.id,
+      limit: 60,
+      windowMs: 60 * 60 * 1000,
+    })
+    const parsed = PatchSchema.safeParse(await req.json().catch(() => null))
+    if (!parsed.success) return fail("VALIDATION", "Check the agent details and try again.", 422)
+    if (
+      parsed.data.status === undefined &&
+      parsed.data.schedule === undefined &&
+      parsed.data.name === undefined &&
+      parsed.data.objective === undefined
+    ) {
+      return fail("VALIDATION", "No agent changes provided.", 422)
+    }
+    const { agentId } = await params
+    return ok(
+      await updateAgent({
+        userId: user.id,
+        agentId,
+        ...(parsed.data.status ? { status: parsed.data.status } : {}),
+        ...(parsed.data.schedule ? { schedule: parsed.data.schedule } : {}),
+        ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
+        ...(parsed.data.objective !== undefined ? { objective: parsed.data.objective } : {}),
+      }),
+    )
+  } catch (error) {
+    return handleRouteError("api.agents.update", error)
+  }
+}
+
+export async function DELETE(_req: Request, { params }: { params: Promise<{ agentId: string }> }) {
+  try {
+    const user = await requireUser()
+    await tryConsumeRateLimit({
+      action: "agents_delete",
+      identifier: user.id,
+      limit: 20,
+      windowMs: 60 * 60 * 1000,
+    })
+    const { agentId } = await params
+    await deleteAgent(user.id, agentId)
+    return ok({ deleted: true })
+  } catch (error) {
+    return handleRouteError("api.agents.delete", error)
+  }
+}
