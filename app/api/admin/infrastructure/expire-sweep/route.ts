@@ -2,6 +2,7 @@ import { NextRequest } from "next/server"
 import { requireAdmin } from "@/lib/auth/session"
 import { ok, handleRouteError } from "@/lib/api/respond"
 import { runInfrastructureLifecycleSweep } from "@/lib/infrastructure/service"
+import { withCronMonitoring } from "@/lib/admin/cron-monitor"
 
 // Each due project makes one Totalum cap update.
 export const maxDuration = 300
@@ -32,18 +33,13 @@ async function run(request: NextRequest) {
   return ok({ report, via: viaCron ? "cron" : "admin" })
 }
 
-export async function GET(request: NextRequest) {
+const handler = withCronMonitoring("infrastructure.expire", async (request: NextRequest) => {
   try {
     return await run(request)
   } catch (e) {
     return handleRouteError("api.admin.infrastructure.expire-sweep", e)
   }
-}
+})
 
-export async function POST(request: NextRequest) {
-  try {
-    return await run(request)
-  } catch (e) {
-    return handleRouteError("api.admin.infrastructure.expire-sweep", e)
-  }
-}
+export const GET = handler
+export const POST = handler

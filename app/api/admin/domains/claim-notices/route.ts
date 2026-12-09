@@ -2,6 +2,7 @@ import { NextRequest } from "next/server"
 import { ok, handleRouteError } from "@/lib/api/respond"
 import { requireCronOrAdmin } from "@/lib/api/cron-auth"
 import { sendClaimNotices } from "@/lib/domain/claim-notices"
+import { withCronMonitoring } from "@/lib/admin/cron-monitor"
 
 /**
  * Admin/cron: warn a founder before an unverified claim expires, and tell them
@@ -18,18 +19,13 @@ async function run(request: NextRequest) {
   return ok({ report, via })
 }
 
-export async function GET(request: NextRequest) {
+const handler = withCronMonitoring("domains.claim-notices", async (request: NextRequest) => {
   try {
     return await run(request)
   } catch (e) {
     return handleRouteError("api.admin.domains.claim-notices", e)
   }
-}
+})
 
-export async function POST(request: NextRequest) {
-  try {
-    return await run(request)
-  } catch (e) {
-    return handleRouteError("api.admin.domains.claim-notices", e)
-  }
-}
+export const GET = handler
+export const POST = handler

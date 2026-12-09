@@ -5,6 +5,7 @@ import {
   runInfrastructureRenewalSweep,
   runInfrastructureStorageSweep,
 } from "@/lib/infrastructure/service"
+import { withCronMonitoring } from "@/lib/admin/cron-monitor"
 
 // One renewal charge and one storage refresh per due project.
 export const maxDuration = 300
@@ -32,18 +33,13 @@ async function run(request: NextRequest) {
   return ok({ renewal, storage, via: viaCron ? "cron" : "admin" })
 }
 
-export async function GET(request: NextRequest) {
+const handler = withCronMonitoring("infrastructure.renew", async (request: NextRequest) => {
   try {
     return await run(request)
   } catch (e) {
     return handleRouteError("api.admin.infrastructure.billing-sweep", e)
   }
-}
+})
 
-export async function POST(request: NextRequest) {
-  try {
-    return await run(request)
-  } catch (e) {
-    return handleRouteError("api.admin.infrastructure.billing-sweep", e)
-  }
-}
+export const GET = handler
+export const POST = handler

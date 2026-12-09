@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react"
 import {
+  Activity,
   AlertTriangle,
   BarChart3,
   BookOpen,
@@ -67,6 +68,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: "/admin/domains/claims", label: "Business claims", icon: Globe, description: "Who holds each connected business, and the audited support release." },
       { href: "/admin/connected-business", label: "Business rollout", icon: Users, description: "Who sees the connected-business workspace, and the internal test cohort." },
       { href: "/admin/planning-runs", label: "Planning runs", icon: Workflow, description: "Build-planning pipeline observability." },
+      { href: "/admin/cron", label: "Scheduled jobs", icon: Activity, description: "Cron runs, returned values, failures, and the first place to look." },
       { href: "/admin/ads", label: "Advertising", icon: Megaphone, description: "Promotion requests, quotations, and manual execution." },
       { href: "/admin/ads/packages", label: "Ad packages", icon: Package, description: "Promotional package prices, durations, and reach estimates." },
       { href: "/admin/growth-packages", label: "Growth packages", icon: Package, description: "SEO & Visibility package price, post credits, expert-post queue." },

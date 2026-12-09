@@ -2,6 +2,7 @@ import { NextRequest } from "next/server"
 import { ok, handleRouteError } from "@/lib/api/respond"
 import { requireCronOrAdmin } from "@/lib/api/cron-auth"
 import { recheckVerifiedDomains } from "@/lib/domain/recheck"
+import { withCronMonitoring } from "@/lib/admin/cron-monitor"
 
 // One live fetch per domain; the sweep stops starting new checks at 240s.
 export const maxDuration = 300
@@ -24,18 +25,13 @@ async function run(request: NextRequest) {
   return ok({ report, via })
 }
 
-export async function GET(request: NextRequest) {
+const handler = withCronMonitoring("domains.recheck", async (request: NextRequest) => {
   try {
     return await run(request)
   } catch (e) {
     return handleRouteError("api.admin.domains.recheck", e)
   }
-}
+})
 
-export async function POST(request: NextRequest) {
-  try {
-    return await run(request)
-  } catch (e) {
-    return handleRouteError("api.admin.domains.recheck", e)
-  }
-}
+export const GET = handler
+export const POST = handler

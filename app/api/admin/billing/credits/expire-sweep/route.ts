@@ -2,6 +2,7 @@ import { NextRequest } from "next/server"
 import { requireAdmin } from "@/lib/auth/session"
 import { ok, handleRouteError } from "@/lib/api/respond"
 import { sweepExpiredSubscriptionCredits } from "@/lib/billing/credit-sweep"
+import { withCronMonitoring } from "@/lib/admin/cron-monitor"
 
 /**
  * Admin/cron: expire overdue subscription credits across all accounts.
@@ -37,18 +38,13 @@ async function run(request: NextRequest) {
   return ok({ report, via: viaCron ? "cron" : "admin" })
 }
 
-export async function GET(request: NextRequest) {
+const handler = withCronMonitoring("billing.credits.expire", async (request: NextRequest) => {
   try {
     return await run(request)
   } catch (e) {
     return handleRouteError("api.admin.billing.credits.expire-sweep", e)
   }
-}
+})
 
-export async function POST(request: NextRequest) {
-  try {
-    return await run(request)
-  } catch (e) {
-    return handleRouteError("api.admin.billing.credits.expire-sweep", e)
-  }
-}
+export const GET = handler
+export const POST = handler

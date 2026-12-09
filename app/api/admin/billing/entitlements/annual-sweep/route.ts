@@ -2,6 +2,7 @@ import { NextRequest } from "next/server"
 import { requireAdmin } from "@/lib/auth/session"
 import { ok, handleRouteError } from "@/lib/api/respond"
 import { runAnnualGrantSweep } from "@/lib/billing/entitlements/annual-scheduler"
+import { withCronMonitoring } from "@/lib/admin/cron-monitor"
 
 /**
  * Admin: trigger the annual subscription monthly-issuance sweep.
@@ -34,18 +35,13 @@ async function run(request: NextRequest) {
   return ok({ report, via: viaCron ? "cron" : "admin" })
 }
 
-export async function GET(request: NextRequest) {
+const handler = withCronMonitoring("billing.annual-grants", async (request: NextRequest) => {
   try {
     return await run(request)
   } catch (e) {
     return handleRouteError("api.admin.billing.entitlements.annual-sweep", e)
   }
-}
+})
 
-export async function POST(request: NextRequest) {
-  try {
-    return await run(request)
-  } catch (e) {
-    return handleRouteError("api.admin.billing.entitlements.annual-sweep", e)
-  }
-}
+export const GET = handler
+export const POST = handler

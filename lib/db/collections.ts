@@ -29,6 +29,7 @@ import type { CofounderConversationMongoDoc, PendingActionRecord } from "@/lib/c
 import type { AssistantConversationMongoDoc } from "@/lib/types/assistant-conversation"
 import type { CofounderModelTierDoc } from "@/lib/cofounder/models"
 import type { AutonomousAgentDoc, AgentRunDoc } from "@/lib/types/autonomous-agents"
+import type { CronRunDoc } from "@/lib/types/cron"
 import type { ProjectChatMongoDoc } from "@/lib/types/collab-chat"
 import type { CreditLedgerEntry, BuildAuthorization, PaymentRecord, SubscriptionRecord, EntitlementVersionRecord, PlanCatalogVersionRecord } from "@/lib/billing/billing-types"
 import type { CommercialProductDoc, CommercialProductVersionDoc, DodoProductMappingDoc, CommercialCatalogVersionDoc, CatalogStateDoc, CatalogSnapshotDoc } from "@/lib/billing/catalog/types"
@@ -399,6 +400,11 @@ export async function autonomousAgentsCol() {
 /** Durable queue and history for autonomous agent runs. */
 export async function agentRunsCol() {
   return (await getDbCached()).collection<AgentRunDoc>("agent_runs")
+}
+
+/** One row per scheduled-job invocation, including its returned values. */
+export async function cronRunsCol() {
+  return (await getDbCached()).collection<CronRunDoc>("cron_runs")
 }
 
 /** Short-lived Lovable MCP OAuth state; deleted on callback. */
@@ -1223,7 +1229,7 @@ async function runEnsureIndexes(): Promise<void> {
   // business_domains; these indexes enforce the model's own invariants. A
   // failure here is logged and retried on a later call, but it does prevent
   // __mirrorIndexesReady from being set for that attempt.
-  const [businesses, applications, members, domains, rollout, notificationPreferences, notificationDeliveries, builderConnections, implementationTasks, implementationTaskEvents, builderDispatchJobs, builderOAuthStates, autonomousAgents, agentRuns] = await Promise.all([
+  const [businesses, applications, members, domains, rollout, notificationPreferences, notificationDeliveries, builderConnections, implementationTasks, implementationTaskEvents, builderDispatchJobs, builderOAuthStates, autonomousAgents, agentRuns, cronRuns] = await Promise.all([
     businessesCol(),
     connectedApplicationsCol(),
     businessMembersCol(),
@@ -1238,6 +1244,7 @@ async function runEnsureIndexes(): Promise<void> {
     builderOAuthStatesCol(),
     autonomousAgentsCol(),
     agentRunsCol(),
+    cronRunsCol(),
   ])
   await batchedIndexCreation([
     businesses.createIndex(
@@ -1313,6 +1320,11 @@ async function runEnsureIndexes(): Promise<void> {
     agentRuns.createIndex({ userId: 1, createdAt: -1 }, { name: "agent_runs_user_time" }),
     agentRuns.createIndex({ status: 1, nextAttemptAt: 1 }, { name: "agent_runs_ready" }),
     agentRuns.createIndex({ agentId: 1, status: 1 }, { name: "agent_runs_agent_status" }),
+    cronRuns.createIndex({ id: 1 }, { unique: true, name: "cron_runs_id_unique" }),
+    cronRuns.createIndex({ jobId: 1, startedAt: -1 }, { name: "cron_runs_job_time" }),
+    cronRuns.createIndex({ status: 1, startedAt: -1 }, { name: "cron_runs_status_time" }),
+    cronRuns.createIndex({ startedAt: -1 }, { name: "cron_runs_recent" }),
+    cronRuns.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: "cron_runs_ttl" }),
   ])
 
   const seoSuggestions = await seoSuggestionsCol()
