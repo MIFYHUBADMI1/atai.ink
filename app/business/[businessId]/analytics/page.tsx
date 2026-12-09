@@ -3,10 +3,11 @@ import { Download, Globe2, KeyRound } from "lucide-react"
 
 import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { BusinessAnalyticsLive } from "@/components/connected-business/business-analytics-live"
+import { CustomerInsightsPanel } from "@/components/analytics/customer-insights"
 import { NotConnected } from "@/components/connected-business/not-connected"
 import { Chip } from "@/components/connected-business/page-ui"
 import { buttonVariants } from "@/components/ui/button"
-import { authorizeBI, entitlementDenial } from "@/lib/billing/entitlements/require"
+import { authorizeBI, authorizeCustomerInsights, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
 import { auditableSiteUrl, previewSiteUrl } from "@/lib/connected-business/site-url"
 import { businessPageContext } from "@/lib/connected-business/page-context"
@@ -83,6 +84,7 @@ export default async function BusinessAnalyticsPage({
       />
     )
   }
+  const customerInsightsDenied = entitlementDenial(await authorizeCustomerInsights(business.ownerId))
 
   const windowDays = parseWindow(query.windowDays)
   const comparison = await getProductComparison(project.id, windowDays).catch(() => null)
@@ -188,6 +190,16 @@ export default async function BusinessAnalyticsPage({
       {/* Keyed by the active window: a new window is new data, so the live
           component starts from the server's answer instead of keeping the
           previous window's state. */}
+      <CustomerInsightsPanel
+        apiBase={`/api/businesses/${business.id}/customer-insights`}
+        canAccess={!customerInsightsDenied}
+        denialMessage={customerInsightsDenied?.message}
+        businessId={business.id}
+        businessName={business.name}
+        title="Customer insights"
+        description="Cohort retention, activation and churn risk for the people behind this business's visits."
+      />
+
       <BusinessAnalyticsLive
         key={windowDays}
         initial={{ summary, comparison: comparison?.comparison ?? null, funnel, retention, timeline, promotion: promotionImpact }}

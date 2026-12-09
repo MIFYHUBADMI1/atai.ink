@@ -246,6 +246,21 @@ describe("feature ladder", () => {
     expect(checkEntitlement(buildEntitlementSet("enterprise", zero), "accessMultiBusinessAnalytics").allowed).toBe(true)
   })
 
+  it("Scale unlocks customer insights while Growth does not", () => {
+    expect(checkEntitlement(buildEntitlementSet("growth", zero), "accessCustomerInsights").allowed).toBe(false)
+    expect(checkEntitlement(buildEntitlementSet("scale", zero), "accessCustomerInsights").allowed).toBe(true)
+    expect(checkEntitlement(buildEntitlementSet("enterprise", zero), "accessCustomerInsights").allowed).toBe(true)
+  })
+
+  it("honours an explicit admin decision against customer insights", () => {
+    const scale = buildEntitlementSet("scale", zero)
+    scale.access = { accessCustomerInsights: false }
+    expect(checkEntitlement(scale, "accessCustomerInsights")).toMatchObject({
+      allowed: false,
+      code: "CAPABILITY_NOT_INCLUDED",
+    })
+  })
+
   it("keeps a pre-launch Scale snapshot that bought the full BI suite", () => {
     const legacyScale = buildEntitlementSet("scale", zero)
     legacyScale.bi.multiBusiness = false

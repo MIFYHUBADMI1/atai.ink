@@ -6,6 +6,7 @@ import { BarChart3, Download, Layers } from "lucide-react"
 import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { PortfolioAnalyticsLive } from "@/components/analytics/portfolio-analytics-live"
 import { MultiBusinessComparisonPanel } from "@/components/analytics/multi-business-comparison"
+import { CustomerInsightsPanel } from "@/components/analytics/customer-insights"
 import { Chip, SectionCard } from "@/components/connected-business/page-ui"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
 import { buttonVariants } from "@/components/ui/button"
@@ -22,6 +23,7 @@ import { defaultFunnel, parseAnalyticsWindow, parseRetention } from "@/lib/analy
 import { getCurrentUser } from "@/lib/auth/session"
 import {
   authorizeBI,
+  authorizeCustomerInsights,
   authorizeMultiBusinessAnalytics,
   entitlementDenial,
 } from "@/lib/billing/entitlements/require"
@@ -49,6 +51,7 @@ export default async function AnalyticsPage({
     timeline?: string
     scope?: string
     compare?: string
+    customerInsights?: string
   }>
 }) {
   const user = await getCurrentUser()
@@ -86,12 +89,14 @@ export default async function AnalyticsPage({
     )
   }
 
-  const [biCheck, multiBusinessCheck] = await Promise.all([
+  const [biCheck, multiBusinessCheck, customerInsightsCheck] = await Promise.all([
     authorizeBI(user.id),
     authorizeMultiBusinessAnalytics(user.id),
+    authorizeCustomerInsights(user.id),
   ])
   const planDenied = entitlementDenial(biCheck)
   const multiBusinessDenied = entitlementDenial(multiBusinessCheck)
+  const customerInsightsDenied = entitlementDenial(customerInsightsCheck)
   const canCompare = !multiBusinessDenied
   if (planDenied) {
     return (
@@ -207,6 +212,13 @@ export default async function AnalyticsPage({
             ) : null}
           </div>
         </header>
+
+        <CustomerInsightsPanel
+          projectIds={applications.projectIds}
+          canAccess={!customerInsightsDenied}
+          denialMessage={customerInsightsDenied?.message}
+          defaultOpen={query.customerInsights === "1"}
+        />
 
         {applicationCount === 0 ? (
           <SectionCard

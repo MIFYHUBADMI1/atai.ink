@@ -394,12 +394,11 @@ export const CAPABILITY_DEFINITIONS: readonly CapabilityDefinition[] = [
   {
     key: "analytics.customer_insights",
     label: "Customer insights",
-    description: "Deeper customer and cohort insight.",
+    description: "Customer segments, cohort retention, activation correlation and churn diagnostics.",
     group: "Grow",
     kind: "toggle",
-    enforcement: { type: "copy_only" },
-    availability: "gated",
-    copyOnly: true,
+    enforcement: { type: "operation", op: "accessCustomerInsights" },
+    availability: "launched",
   },
   {
     key: "learning.paths",

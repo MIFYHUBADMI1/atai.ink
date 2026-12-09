@@ -32,6 +32,7 @@ import { emptyProductSummary } from "@/lib/analytics/product/summary"
 
 const entitlement = vi.hoisted(() => ({
   authorizeMultiBusinessAnalytics: vi.fn(async () => null),
+  authorizeCustomerInsights: vi.fn(async () => null),
 }))
 vi.mock("@/lib/billing/entitlements/require", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/billing/entitlements/require")>()
@@ -39,6 +40,7 @@ vi.mock("@/lib/billing/entitlements/require", async (importOriginal) => {
     ...actual,
     authorizeBI: vi.fn(async () => null),
     authorizeMultiBusinessAnalytics: entitlement.authorizeMultiBusinessAnalytics,
+    authorizeCustomerInsights: entitlement.authorizeCustomerInsights,
     entitlementDenial: (check: { allowed?: boolean } | null) =>
       check && check.allowed === false ? check : null,
   }
@@ -103,6 +105,7 @@ describe("Analytics portfolio page", () => {
     mocks.getPortfolioAnalyticsBundle.mockResolvedValue(bundle)
     mocks.getMultiBusinessComparison.mockResolvedValue(null)
     entitlement.authorizeMultiBusinessAnalytics.mockResolvedValue(null)
+    entitlement.authorizeCustomerInsights.mockResolvedValue(null)
   })
 
   it("renders the portfolio header and passes the applications to the live view", async () => {
@@ -118,6 +121,7 @@ describe("Analytics portfolio page", () => {
     expect(html).toContain("2 applications")
     expect(html).toContain("Last 7 days")
     expect(html).toContain('href="/api/analytics/portfolio?format=csv&amp;windowDays=7"')
+    expect(html).toContain("Customer insights")
     expect(html).toContain('data-testid="portfolio-live"')
     expect(mocks.getPortfolioAnalyticsBundle).toHaveBeenCalledWith(
       ["anchor_1", "proj_1"],
@@ -138,6 +142,7 @@ describe("Analytics portfolio page", () => {
 
     const html = await render()
 
+    expect(html).toContain("Customer insights")
     expect(html).toContain('data-testid="portfolio-live"')
     expect(entitlement.authorizeMultiBusinessAnalytics).toHaveBeenCalledWith("u1")
     expect(mocks.getMultiBusinessComparison).not.toHaveBeenCalled()

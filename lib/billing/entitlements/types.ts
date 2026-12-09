@@ -35,6 +35,7 @@ export type EntitlementOp =
   | "accessLearningPath"
   | "accessBI"
   | "accessMultiBusinessAnalytics"
+  | "accessCustomerInsights"
   | "accessAds"
 
 export type AICofounderTier = "limited" | "core" | "advanced" | "premium"

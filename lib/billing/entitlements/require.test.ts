@@ -91,6 +91,7 @@ vi.mock("@/lib/db/collections", () => ({
 import {
   authorizeAds,
   authorizeBI,
+  authorizeCustomerInsights,
   authorizeMultiBusinessAnalytics,
   authorizeCustomDomain,
   authorizeInfrastructureTier,
@@ -279,6 +280,7 @@ describe("feature guards", () => {
       [authorizeAds, "accessAds"],
       [authorizeBI, "accessBI"],
       [authorizeMultiBusinessAnalytics, "accessMultiBusinessAnalytics"],
+      [authorizeCustomerInsights, "accessCustomerInsights"],
       [authorizeLearningPath, "accessLearningPath"],
       [authorizeKnowledgeBase, "useKnowledgeBase"],
       [authorizeSocialPublish, "publishSocial"],

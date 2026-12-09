@@ -288,6 +288,13 @@ export function checkEntitlement(
             "MULTI_BUSINESS_ANALYTICS_UNAVAILABLE",
             "Multi-business analytics requires Scale or higher.",
           )
+    case "accessCustomerInsights":
+      return set.bi.customerInsights && set.bi.financial && set.bi.analytics
+        ? allow()
+        : deny(
+            "CUSTOMER_INSIGHTS_UNAVAILABLE",
+            "Customer insights requires Scale or higher.",
+          )
     case "accessAds":
       return set.marketing.ads ? allow() : deny("ADS_UNAVAILABLE", "Advertising requires Growth or higher.")
     default:

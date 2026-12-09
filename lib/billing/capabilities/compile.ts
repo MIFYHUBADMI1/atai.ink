@@ -101,6 +101,8 @@ function accessValue(set: EntitlementSet, definition: CapabilityDefinition): boo
       return set.bi.financial
     case "accessMultiBusinessAnalytics":
       return multiBusinessAnalyticsIncluded(set)
+    case "accessCustomerInsights":
+      return set.bi.customerInsights && set.bi.financial && set.bi.analytics
     case "useKnowledgeBase":
       return set.bi.knowledgeBase
     case "accessLearningPath":
@@ -233,6 +235,9 @@ function applyAccess(set: EntitlementSet, op: EntitlementOp, included: boolean):
       break
     case "accessMultiBusinessAnalytics":
       set.bi.multiBusiness = included
+      break
+    case "accessCustomerInsights":
+      set.bi.customerInsights = included
       break
     case "useKnowledgeBase":
       set.bi.knowledgeBase = included
