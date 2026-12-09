@@ -186,6 +186,7 @@ export function MarketStudio({
   apiBase,
   socialApiBase,
   socialHref,
+  surface = "project",
 }: {
   projectId: string
   projectName: string
@@ -194,7 +195,10 @@ export function MarketStudio({
   apiBase?: string
   socialApiBase?: string
   socialHref?: string
+  /** A connected business has no project runtime identity to explain. */
+  surface?: "project" | "business"
 }) {
+  const businessSurface = surface === "business"
   const studioApi = apiBase ?? `/api/projects/${encodeURIComponent(projectId)}/market/studio`
   const socialApi = socialApiBase ?? `/api/projects/${encodeURIComponent(projectId)}/social`
   const [state, setState] = useState<StudioState | null>(null)
@@ -540,17 +544,19 @@ export function MarketStudio({
                 <h2 className="text-base font-semibold tracking-tight">AI content studio</h2>
                 <p className="mt-0.5 max-w-2xl text-xs text-muted-foreground">
                   Create copy, emails, social posts, timelines, images, voiceovers, and videos. Every
-                  generation runs through this project&apos;s own runtime and is charged from its credit
-                  balance. After a result, publish it to your connected social accounts without leaving
-                  the Studio.
+                  generation runs through {businessSurface ? "your Atai workspace" : "this project's own runtime"} and is
+                  charged from your credit balance. After a result, publish it to your connected social
+                  accounts without leaving the Studio.
                 </p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] text-muted-foreground">
-                <KeyRound aria-hidden className="size-3" />
-                {state?.key.source === "project_api_key" ? "Project API key" : "Workspace session"}
-              </span>
+              {businessSurface ? null : (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] text-muted-foreground">
+                  <KeyRound aria-hidden className="size-3" />
+                  {state?.key.source === "project_api_key" ? "Project API key" : "Workspace session"}
+                </span>
+              )}
               <span
                 className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] text-muted-foreground"
                 title={state?.key.label}
@@ -562,7 +568,7 @@ export function MarketStudio({
               </span>
             </div>
           </div>
-          {state?.key.label ? (
+          {!businessSurface && state?.key.label ? (
             <p className="mt-3 text-[11px] text-muted-foreground">
               Runtime identity: <span className="font-mono">{state.key.label}</span>
             </p>
@@ -991,16 +997,24 @@ export function MarketStudio({
                   </span>
                 ) : (
                   <span className="text-[11px] text-muted-foreground">
-                    Charged from this project&apos;s balance per runtime call.
+                    {businessSurface
+                      ? "Charged from your Atai credits per generation."
+                      : "Charged from this project's balance per runtime call."}
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-muted-foreground">
-                Generation uses this project&apos;s runtime identity automatically.{" "}
-                {state?.key.source === "project_api_key"
-                  ? "Usage is attributed to the selected project API key."
-                  : "No project API key was found, so the workspace session is used. Create a key in the developer page to attribute usage to it."}
-              </p>
+              {businessSurface ? (
+                <p className="text-[11px] text-muted-foreground">
+                  Generation uses your Atai workspace automatically.
+                </p>
+              ) : (
+                <p className="text-[11px] text-muted-foreground">
+                  Generation uses this project&apos;s runtime identity automatically.{" "}
+                  {state?.key.source === "project_api_key"
+                    ? "Usage is attributed to the selected project API key."
+                    : "No project API key was found, so the workspace session is used. Create a key in the developer page to attribute usage to it."}
+                </p>
+              )}
             </form>
 
             {/* Result */}
@@ -1062,6 +1076,7 @@ export function MarketStudio({
                       item={result}
                       polling={polling}
                       onPoll={() => void pollVideo()}
+                      showRuntime={!businessSurface}
                     />
                   )}
                 </div>
@@ -1100,7 +1115,7 @@ export function MarketStudio({
             ) : (state?.items.length ?? 0) === 0 ? (
               <p className="mt-3 rounded-lg bg-muted/20 px-3 py-6 text-center text-xs text-muted-foreground">
                 Nothing created yet. Generate your first asset above — it will be saved here for this
-                project.
+                {businessSurface ? " business." : " project."}
               </p>
             ) : (
               <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -1212,10 +1227,12 @@ function ResultBody({
   item,
   polling,
   onPoll,
+  showRuntime,
 }: {
   item: MarketItem
   polling: boolean
   onPoll: () => void
+  showRuntime: boolean
 }) {
   const videoUrl = item.media?.providerOutput ? findMediaUrl(item.media.providerOutput) : null
   const kindLabel = MARKET_KIND_META[item.kind]?.label ?? item.kind
@@ -1228,7 +1245,7 @@ function ResultBody({
           <p className="mt-0.5 text-[11px] text-muted-foreground">
             {formatWhen(item.createdAt)}
             {item.model ? ` · ${item.model}` : ""}
-            {` · ${item.runtime.keySource === "project_api_key" ? "project API key" : "workspace session"}`}
+            {showRuntime && item.runtime.keySource === "project_api_key" ? " · project API key" : ""}
           </p>
         </div>
         <div className="flex items-center gap-1.5">

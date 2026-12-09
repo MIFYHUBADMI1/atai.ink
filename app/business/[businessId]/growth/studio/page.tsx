@@ -80,6 +80,7 @@ export default async function BusinessStudioPage({
           apiBase={`/api/businesses/${business.id}/content-studio`}
           socialApiBase={`/api/businesses/${business.id}/social`}
           socialHref={`/business/${business.id}/social`}
+          surface="business"
         />
       ) : (
         <SectionCard icon={PenLine} title="Not enabled yet">
