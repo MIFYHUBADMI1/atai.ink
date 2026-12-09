@@ -55,6 +55,19 @@ describe("AnalyticsTeamPanelView", () => {
     expect(html).toContain('aria-label="Close Analytics Team"')
   })
 
+  it("uses the founder-edited team identity and links to its settings", () => {
+    const html = renderPanel({
+      teamName: "Growth Data Desk",
+      teamRole: "Retention analyst",
+      settingsHref: "/business/biz_1/settings#specialist-teams",
+    })
+    expect(html).toContain("Growth Data Desk")
+    expect(html).toContain("Retention analyst")
+    expect(html).toContain('href="/business/biz_1/settings#specialist-teams"')
+    expect(html).toContain('aria-label="Customise this team"')
+    expect(html).toContain("Ask Growth Data Desk")
+  })
+
   it("offers starter chips drawn from the live window", () => {
     const html = renderPanel()
 

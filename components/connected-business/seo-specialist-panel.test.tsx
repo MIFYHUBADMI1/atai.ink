@@ -82,6 +82,18 @@ describe("SeoSpecialistPanelView", () => {
     expect(html).toContain("Close SEO Specialist")
   })
 
+  it("uses the founder-edited team identity and links to its settings", () => {
+    const html = render({
+      teamName: "Search Growth Desk",
+      teamRole: "Local search lead",
+      settingsHref: "/business/biz_1/settings#specialist-teams",
+    })
+    expect(html).toContain("Ask Search Growth Desk")
+    expect(html).toContain("Local search lead")
+    expect(html).toContain('href="/business/biz_1/settings#specialist-teams"')
+    expect(html).toContain('aria-label="Customise this team"')
+  })
+
   it("shows the clicked item as a context card", () => {
     const html = render()
     expect(html).toContain("Looking at · issue · /pricing")

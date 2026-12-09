@@ -18,7 +18,7 @@ const ROOT = process.cwd()
 const BUSINESS_DIR = join(ROOT, "lib/business")
 
 /** Modules that hold no business data: constants, pure helpers, route plumbing. */
-const PURE_MODULES = new Set(["paths.ts", "permissions.ts", "flags.ts", "http.ts"])
+const PURE_MODULES = new Set(["paths.ts", "permissions.ts", "flags.ts", "http.ts", "team-settings.ts"])
 
 /** Test-support modules, not service operations. */
 const TEST_SUPPORT_DIRS = new Set(["testing"])

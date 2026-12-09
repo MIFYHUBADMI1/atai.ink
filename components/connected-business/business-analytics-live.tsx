@@ -122,6 +122,8 @@ export function BusinessAnalyticsLive({
   businessName,
   hostname,
   businessId,
+  team,
+  settingsHref,
   windows = [],
   initialPromotion = false,
   promotionAvailable = false,
@@ -135,6 +137,8 @@ export function BusinessAnalyticsLive({
   businessName: string
   hostname?: string | null
   businessId: string
+  team?: { name: string; role: string } | null
+  settingsHref?: string
   /** 7/30/90-day links rendered as the toolbar's segmented control. */
   windows?: AnalyticsWindowLink[]
   /** The `?promotion=1` state the server rendered from. */
@@ -171,10 +175,16 @@ export function BusinessAnalyticsLive({
     () => (
       <div className="flex flex-wrap items-center gap-2">
         <AnalyticsBriefHeaderButton issueCount={issues.length} onOpen={() => setBriefOpen(true)} />
-        <AnalyticsTeamChat businessId={businessId} hostname={hostname ?? null} summary={data.summary} />
+        <AnalyticsTeamChat
+          businessId={businessId}
+          hostname={hostname ?? null}
+          summary={data.summary}
+          team={team}
+          settingsHref={settingsHref}
+        />
       </div>
     ),
-    [issues.length, businessId, hostname, data.summary],
+    [issues.length, businessId, hostname, data.summary, team, settingsHref],
   )
   const briefContext: AnalyticsBriefContext = {
     businessId,

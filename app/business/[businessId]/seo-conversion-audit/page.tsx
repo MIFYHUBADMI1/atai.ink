@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils"
 import type { SeoBriefInput } from "@/lib/connected-business/seo-fix-brief"
 import { verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
 import { businessPageContext } from "@/lib/connected-business/page-context"
+import { resolveBusinessTeamSettings } from "@/lib/business/team-settings"
 import { buildSeoOptimizationReport } from "@/lib/connected-business/seo-optimization"
 import { buildSeoJourney } from "@/lib/connected-business/seo-journey"
 import { auditableSiteUrl } from "@/lib/connected-business/site-url"
@@ -185,6 +186,7 @@ export default async function BusinessSeoConversionAuditPage({
     },
   }
   const briefInput: SeoBriefInput | null = journey.analysis || journey.analysisRaw ? specialistBrief : null
+  const teams = resolveBusinessTeamSettings(business.teamSettings)
 
   return (
     <SeoSpecialistProvider
@@ -193,6 +195,8 @@ export default async function BusinessSeoConversionAuditPage({
       score={scoreValue}
       briefInput={specialistBrief}
       audit={{ cost: auditPanel.cost, available: auditPanel.available, ready: auditPanel.ready }}
+      team={teams.seoSpecialist}
+      settingsHref={`/business/${business.id}/settings#specialist-teams`}
     >
     <div className="flex flex-col gap-6">
       <header className="rounded-2xl border border-border/80 bg-card px-5 py-4 sm:px-6 sm:py-5">

@@ -332,6 +332,10 @@ export async function authorizeSpecialistTeam(userId: string): Promise<Entitleme
   return checkOperation(userId, "useSpecialistTeam")
 }
 
+export async function authorizeTeamCustomization(userId: string): Promise<EntitlementCheck | null> {
+  return checkOperation(userId, "customizeSpecialistTeam")
+}
+
 export async function authorizeCompetitionIntel(userId: string): Promise<EntitlementCheck | null> {
   return checkOperation(userId, "useCompetitionIntel")
 }

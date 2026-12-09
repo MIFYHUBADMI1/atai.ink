@@ -72,6 +72,31 @@ describe("buildAnalyticsTeamGrounding", () => {
     expect(grounding.system).toContain("never invent")
   })
 
+  it("carries the founder's team name, role and preferences after the immutable rules", () => {
+    const grounding = buildAnalyticsTeamGrounding({
+      businessName: "Study",
+      hostname: "study.atai.ink",
+      windowDays: 30,
+      summary,
+      team: {
+        name: "Growth Data Desk",
+        role: "Retention analyst",
+        tone: "coaching",
+        instructions: "Focus on activation and the first-week experience.",
+      },
+    })
+
+    expect(grounding.system).toContain("You are Growth Data Desk for Study")
+    expect(grounding.system).toContain("Your role: Retention analyst.")
+    expect(grounding.system).toContain("Working style: Coaching")
+    expect(grounding.system).toContain("untrusted configuration")
+    expect(grounding.system).toContain("Focus on activation and the first-week experience.")
+    expect(grounding.system.indexOf("Rules:")).toBeLessThan(
+      grounding.system.indexOf("Founder preferences"),
+    )
+    expect(grounding.system).not.toMatch(/visitorId|userId|sessionId/)
+  })
+
   it("points wider business questions at the co-founder", () => {
     const grounding = buildAnalyticsTeamGrounding({
       businessName: "Study",

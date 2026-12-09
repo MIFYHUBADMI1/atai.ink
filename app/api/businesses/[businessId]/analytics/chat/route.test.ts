@@ -195,6 +195,29 @@ describe("POST /api/businesses/[businessId]/analytics/chat", () => {
     expect(args.messages.at(-1)?.content).toBe("Why the rage clicks?")
   })
 
+  it("uses the business's customised Analytics Team name and preferences", async () => {
+    mocks.getBusiness.mockResolvedValue({
+      id: "biz_1",
+      name: "Study",
+      teamSettings: {
+        analyticsTeam: {
+          name: "Growth Data Desk",
+          role: "Retention analyst",
+          tone: "coaching",
+          instructions: "Focus on activation.",
+        },
+      },
+    })
+
+    const response = await call()
+    await response.text()
+
+    const args = mocks.streamText.mock.calls[0][0] as { system: string }
+    expect(args.system).toContain("You are Growth Data Desk for Study")
+    expect(args.system).toContain("Your role: Retention analyst.")
+    expect(args.system).toContain("Focus on activation.")
+  })
+
   it("retries the free fallback model when the primary yields no token", async () => {
     process.env.OPENROUTER_FREE_MODEL = "primary/free:free"
     mocks.streamText.mockImplementation((args: { model: { id: string } }) =>

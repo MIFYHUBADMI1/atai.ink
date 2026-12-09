@@ -24,6 +24,7 @@ export type EntitlementOp =
   | "registerCustomDomain"
   | "useAICofounder"
   | "useSpecialistTeam"
+  | "customizeSpecialistTeam"
   | "useRuntime"
   | "useSdk"
   | "useAgent"

@@ -13,6 +13,7 @@ import { authorizeSeo, entitlementDenial } from "@/lib/billing/entitlements/requ
 import { getAvailableCredits } from "@/lib/billing/credit-service"
 import { actorOf, requireWorkspace } from "@/lib/business/http"
 import { getBusiness } from "@/lib/business/service"
+import { resolveBusinessTeamSettings } from "@/lib/business/team-settings"
 import { resolveBusinessAnchorProject, verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
 import {
   appendAssistantMessages,
@@ -302,6 +303,7 @@ async function post(req: NextRequest, context: { params: Promise<{ businessId: s
       },
       activeContext: parsed.data.context ?? null,
       score,
+      team: resolveBusinessTeamSettings(business.teamSettings).seoSpecialist,
       analytics: {
         windowDays,
         sessions: journey.evidence.summary.analyticsSessions,

@@ -4,9 +4,11 @@ import { DEFAULT_FALLBACK_MODEL_ID } from "@/lib/analysis/model"
 import { confidenceView } from "@/lib/analytics/product/confidence"
 import { ANALYTICS_CHAT_CREDITS } from "@/lib/analytics/product/team-chat"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
+import type { BusinessTeamProfile } from "@/lib/types/business"
 import { consumeCredits, getAvailableCredits, grantCredits } from "@/lib/billing/credit-service"
 import { ANALYTICS_CHAT_MODEL } from "@/lib/analytics/product/team-chat"
 import { analyticsFixBriefFilename, buildAnalyticsFixBrief } from "@/lib/connected-business/analytics-fix-brief"
+import { teamPreferenceLines } from "@/lib/connected-business/team-prompt"
 import { logger } from "@/lib/logging/logger"
 
 /**
@@ -45,6 +47,8 @@ export function buildAnalyticsTeamGrounding(input: {
   summary: ProductSummary
   /** Business-addressed download for this exact snapshot, when the route has one. */
   briefUrl?: string
+  /** Founder-edited name, role, tone and preferences for this team. */
+  team?: BusinessTeamProfile | null
 }): AnalyticsTeamGrounding {
   const confidence = confidenceView(input.summary)
   const brief = buildAnalyticsFixBrief({
@@ -57,8 +61,10 @@ export function buildAnalyticsTeamGrounding(input: {
     generatedAt: Date.now(),
   })
 
+  const customName = input.team?.name?.trim()
+  const teamName = customName || "Analytics Team"
   const system = [
-    `You are the Analytics Team for ${input.businessName}${input.hostname ? ` (${input.hostname})` : ""}.`,
+    `You are ${customName ? teamName : `the ${teamName}`} for ${input.businessName}${input.hostname ? ` (${input.hostname})` : ""}.`,
     `You answer only from the telemetry snapshot below, covering the last ${input.windowDays} days.`,
     "",
     "Rules:",
@@ -70,6 +76,7 @@ export function buildAnalyticsTeamGrounding(input: {
     "- Keep answers short and structured: a one-line verdict, then at most four bullets, each naming the page or element in backticks.",
     "- Scope: clicks, pages, exits, funnels, forms, scroll, devices, channels, referrers and conversions. For strategy, pricing, positioning, plans, builds, money or anything about the wider business, say the founder's AI co-founder knows the whole business and point them to \"Ask your AI co-founder\" — do not guess.",
     "- Technical SEO is not your scope: for search visibility, crawlability, robots/sitemap, metadata, structured data or a page-by-page SEO diagnosis, say the SEO Specialist on the SEO & Conversion Audit page handles it and the founder should use \"Ask SEO specialist\" there. You may mention the audit exists, but never invent its score or findings.",
+    ...teamPreferenceLines(input.team),
     "",
     "You can also act on the page the founder is looking at. Emit at most ONE action per reply, only when the founder asks you to do it (\"switch to 7 days\", \"refresh\", \"pause\", \"open the brief\", \"export the CSV\", \"copy that\"), as a fenced block on its own lines:",
     "```atai-action",

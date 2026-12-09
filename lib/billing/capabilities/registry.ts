@@ -259,12 +259,11 @@ export const CAPABILITY_DEFINITIONS: readonly CapabilityDefinition[] = [
   {
     key: "ai.team_customization",
     label: "Team customisation",
-    description: "Customise the specialist team for the business.",
+    description: "Customise the names, roles, tone and instructions for the SEO Specialist and Analytics Team.",
     group: "AI",
     kind: "toggle",
-    enforcement: { type: "tier", field: "teamCustomization" },
-    availability: "gated",
-    copyOnly: true,
+    enforcement: { type: "operation", op: "customizeSpecialistTeam" },
+    availability: "launched",
   },
   {
     key: "ai.coding_agents",

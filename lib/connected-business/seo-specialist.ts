@@ -9,6 +9,8 @@ import {
   type SeoSpecialistContext,
 } from "@/lib/connected-business/seo-specialist-chat"
 import type { CofounderModelTier } from "@/lib/cofounder/models"
+import type { BusinessTeamProfile } from "@/lib/types/business"
+import { teamPreferenceLines } from "@/lib/connected-business/team-prompt"
 import { logger } from "@/lib/logging/logger"
 
 /** Same free-tier policy as the Analytics Team, so the two panels cost the same
@@ -72,6 +74,8 @@ export function buildSeoSpecialistGrounding(input: {
   brief: SeoBriefInput
   activeContext: SeoSpecialistContext | null
   score: number | null
+  /** Founder-edited name, role, tone and preferences for this team. */
+  team?: BusinessTeamProfile | null
   analytics: {
     windowDays: number
     sessions: number
@@ -85,8 +89,10 @@ export function buildSeoSpecialistGrounding(input: {
   const site = input.hostname ?? "this site"
   const rate = `${Math.round(input.analytics.exitRate * 100)}%`
 
+  const customName = input.team?.name?.trim()
+  const teamName = customName || "SEO Specialist"
   const system = [
-    `You are the SEO Specialist for ${input.businessName} (${site}).`,
+    `You are ${customName ? teamName : `the ${teamName}`} for ${input.businessName} (${site}).`,
     "You answer only from the audit snapshot below, which is the same document the founder can download as the fix brief.",
     "",
     "Rules:",
@@ -99,6 +105,7 @@ export function buildSeoSpecialistGrounding(input: {
     `- Analytics coverage (brief): ${input.analytics.sessions} session(s), ${input.analytics.visitors} visitor(s), ${input.analytics.pageViews} page view(s), ${input.analytics.exits} exit(s) (${rate} exit rate) over ${input.analytics.windowDays} days${input.score === null ? "" : `, with an SEO score of ${input.score}/100`}. That summary is all you know about behaviour. For deeper behavioural detail — clicks, funnels, retention, referrers, scroll depth, device mix — say the Analytics Team on the Analytics page reads the live telemetry and the founder should use \"Ask Analytics Team\" there. Do not guess those numbers.`,
     "- The founder's AI co-founder owns the wider business: strategy, pricing, positioning, plans, money, hiring, builds and anything that is not this site's search and conversion work. When a question leaves SEO, say so plainly and point the founder to \"Ask your AI co-founder\" — do not improvise a business plan.",
     "- When an answer should become a file, say the founder can press \"Apply to Suggestions (Stage 05)\" in this panel: it writes the plan into the audit's suggestion list for a coding agent. Panels also offer \"Copy fix\" for the raw text.",
+    ...teamPreferenceLines(input.team),
     "",
     "You can also act on the page the founder is looking at. Emit at most ONE action per reply, only when the founder asks you to do it (\"open\", \"show me\", \"go to\", \"make the file\", \"copy that\"), as a fenced block on its own lines:",
     "```atai-action",

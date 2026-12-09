@@ -101,6 +101,7 @@ import {
   authorizeProductionWork,
   authorizeSeo,
   authorizeSocialPublish,
+  authorizeTeamCustomization,
   authorizeStorage,
   authorizeSubdomain,
   entitlementDenial,
@@ -285,6 +286,7 @@ describe("feature guards", () => {
       [authorizeKnowledgeBase, "useKnowledgeBase"],
       [authorizeSocialPublish, "publishSocial"],
       [authorizeMarketingAutomation, "useMarketingAutomation"],
+      [authorizeTeamCustomization, "customizeSpecialistTeam"],
     ] as const
 
     for (const [guard, op] of cases) {

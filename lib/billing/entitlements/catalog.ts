@@ -248,6 +248,12 @@ export function checkEntitlement(
       }
       return allow()
     }
+    case "customizeSpecialistTeam": {
+      if (!set.ai.teamCustomization) {
+        return deny("TEAM_CUSTOMIZATION_UNAVAILABLE", "Team customisation requires Scale or higher.")
+      }
+      return allow()
+    }
     case "useAgent": {
       const which = ctx?.agent ?? "start"
       if (!set.ai.agents[which]) return deny("AGENT_UNAVAILABLE", `Agent ${which} is not available on this plan.`)

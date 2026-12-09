@@ -1,6 +1,7 @@
 "use client"
 
-import { Bot, Copy, FileText, History, Plus, Sparkles, Square, X } from "lucide-react"
+import Link from "next/link"
+import { Bot, Copy, FileText, History, Plus, Settings2, Sparkles, Square, X } from "lucide-react"
 import {
   createContext,
   memo,
@@ -19,7 +20,7 @@ import { useAssistantConversations } from "@/components/connected-business/use-a
 import { CofounderMarkdown } from "@/components/cofounder/markdown"
 import { CofounderWorklog } from "@/components/cofounder/cofounder-worklog"
 import { SeoBriefDownloadButton } from "@/components/connected-business/seo-export-buttons"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
 import { compactChatHistory } from "@/lib/analytics/product/team-chat"
@@ -49,6 +50,11 @@ export interface SeoSpecialistMessage {
 
 export interface SeoSpecialistPanelViewProps {
   hostname?: string | null
+  /** Founder-edited team name and role, when the business has them. */
+  teamName?: string
+  teamRole?: string
+  /** Where to customise this team. Hidden when the caller has no settings page. */
+  settingsHref?: string
   score: number | null
   briefInput: SeoBriefInput
   context: SeoSpecialistContext | null
@@ -128,6 +134,7 @@ function ContextCard({ context }: { context: SeoSpecialistContext }) {
 
 const ChatMessageRow = memo(function ChatMessageRow({
   message,
+  teamName,
   copied,
   applying,
   sending,
@@ -136,6 +143,7 @@ const ChatMessageRow = memo(function ChatMessageRow({
   onApply,
 }: {
   message: SeoSpecialistMessage
+  teamName: string
   copied: boolean
   applying: boolean
   sending: boolean
@@ -157,7 +165,7 @@ const ChatMessageRow = memo(function ChatMessageRow({
     <div className="w-full min-w-0">
       <p className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
         <Bot className="size-3 text-violet-500" aria-hidden />
-        SEO Specialist
+        {teamName}
       </p>
       {message.content ? (
         <>
@@ -194,6 +202,7 @@ export function SeoSpecialistPanelView(props: SeoSpecialistPanelViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const askLabel = props.teamName ? `Ask ${props.teamName}` : "Ask the SEO Specialist"
 
   useEffect(() => {
     const node = scrollRef.current
@@ -227,9 +236,10 @@ export function SeoSpecialistPanelView(props: SeoSpecialistPanelViewProps) {
             <Sparkles className="size-4" aria-hidden />
           </span>
           <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold">Ask SEO Specialist</h2>
+            <h2 className="truncate text-sm font-semibold">Ask {props.teamName ?? "SEO Specialist"}</h2>
             <p className="truncate text-xs text-muted-foreground">
-              Technical SEO, crawlability, and conversion diagnostics for {props.hostname ?? "this site"}
+              {props.teamRole ?? "Technical SEO, crawlability, and conversion diagnostics"} for{" "}
+              {props.hostname ?? "this site"}
             </p>
           </div>
         </div>
@@ -237,6 +247,16 @@ export function SeoSpecialistPanelView(props: SeoSpecialistPanelViewProps) {
           <span className="hidden rounded-full border border-border/80 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground sm:inline">
             {seoSpecialistSnapshotLabel(props.hostname, props.score)}
           </span>
+          {props.settingsHref ? (
+            <Link
+              href={props.settingsHref}
+              aria-label="Customise this team"
+              className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-7 px-2 text-xs")}
+            >
+              <Settings2 className="mr-1 size-3.5" aria-hidden />
+              <span className="hidden sm:inline">Customise</span>
+            </Link>
+          ) : null}
           <Button
             variant="ghost"
             size="sm"
@@ -256,7 +276,12 @@ export function SeoSpecialistPanelView(props: SeoSpecialistPanelViewProps) {
             <Plus className="mr-1 size-3.5" aria-hidden />
             New chat
           </Button>
-          <Button variant="ghost" size="icon-sm" onClick={props.onClose} aria-label="Close SEO Specialist">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={props.onClose}
+            aria-label={`Close ${props.teamName ?? "SEO Specialist"}`}
+          >
             <X className="size-4" aria-hidden />
           </Button>
         </div>
@@ -294,6 +319,7 @@ export function SeoSpecialistPanelView(props: SeoSpecialistPanelViewProps) {
               <ChatMessageRow
                 key={message.id}
                 message={message}
+                teamName={props.teamName ?? "SEO Specialist"}
                 copied={copiedId === message.id}
                 applying={props.applyingId === message.id}
                 sending={props.sending}
@@ -365,8 +391,8 @@ export function SeoSpecialistPanelView(props: SeoSpecialistPanelViewProps) {
                 props.onSend()
               }
             }}
-            placeholder="Ask the SEO Specialist…"
-            aria-label="Ask the SEO Specialist"
+            placeholder={`${askLabel}…`}
+            aria-label={askLabel}
             rows={1}
             className="max-h-36 min-h-6 flex-1 resize-none border-0 p-0 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent"
           />
@@ -447,6 +473,8 @@ export function SeoSpecialistProvider({
   score,
   briefInput,
   audit,
+  team,
+  settingsHref,
   children,
 }: {
   businessId: string
@@ -455,8 +483,11 @@ export function SeoSpecialistProvider({
   briefInput: SeoBriefInput
   /** The page's own price and balance for a fresh audit. */
   audit: { cost: number; available: number; ready: boolean }
+  team?: { name: string; role: string } | null
+  settingsHref?: string
   children: ReactNode
 }) {
+  const teamName = team?.name ?? "SEO Specialist"
   const [open, setOpen] = useState(false)
   const [context, setContext] = useState<SeoSpecialistContext | null>(null)
   const [messages, setMessages] = useState<SeoSpecialistMessage[]>([])
@@ -649,7 +680,7 @@ export function SeoSpecialistProvider({
                 await wait(600 * attempt)
                 continue
               }
-              throw new Error(body?.error?.message ?? `The SEO Specialist could not answer (${response.status}).`)
+              throw new Error(body?.error?.message ?? `${teamName} could not answer (${response.status}).`)
             }
 
             const returnedId = response.headers.get("x-assistant-conversation-id")
@@ -687,7 +718,7 @@ export function SeoSpecialistProvider({
                 await wait(600 * attempt)
                 continue
               }
-              throw new Error("The SEO Specialist returned an empty reply. You were not charged.")
+              throw new Error(`${teamName} returned an empty reply. You were not charged.`)
             }
 
             const parsed = parseSpecialistActions(reply)
@@ -724,13 +755,13 @@ export function SeoSpecialistProvider({
       } catch (e) {
         dropAssistant()
         setDraft(message)
-        setError(e instanceof Error ? e.message : "The SEO Specialist could not answer. Try again.")
+        setError(e instanceof Error ? e.message : `${teamName} could not answer. Try again.`)
       } finally {
         setSending(false)
         controller.current = null
       }
     },
-    [businessId, context, messages, sending, runActions, pendingRerun, confirmRerun, conversationId, savedChats],
+    [businessId, context, messages, sending, runActions, pendingRerun, confirmRerun, conversationId, savedChats, teamName],
   )
 
   const copyReply = useCallback((_id: string, content: string) => {
@@ -778,12 +809,15 @@ export function SeoSpecialistProvider({
           className="flex h-[100dvh] max-h-[100dvh] w-full max-w-[calc(100%-0rem)] flex-col gap-0 overflow-x-hidden rounded-none p-0 sm:h-[80vh] sm:max-h-[80vh] sm:max-w-xl sm:rounded-2xl [&>*]:min-w-0"
           overlayClassName="bg-black/40 supports-backdrop-filter:backdrop-blur-sm"
         >
-          <DialogTitle className="sr-only">Ask SEO Specialist</DialogTitle>
+          <DialogTitle className="sr-only">Ask {teamName}</DialogTitle>
           <DialogDescription className="sr-only">
             Answers grounded in this business&apos;s five-stage SEO audit.
           </DialogDescription>
           <SeoSpecialistPanelView
             hostname={hostname}
+            teamName={team?.name}
+            teamRole={team?.role}
+            settingsHref={settingsHref}
             score={score}
             briefInput={briefInput}
             context={context}
@@ -826,7 +860,7 @@ export function SeoSpecialistProvider({
       <AssistantHistoryDialog
         open={historyOpen}
         onOpenChange={setHistoryOpen}
-        assistantName="SEO Specialist"
+        assistantName={teamName}
         items={savedChats.items}
         loading={savedChats.loading}
         error={savedChats.error}

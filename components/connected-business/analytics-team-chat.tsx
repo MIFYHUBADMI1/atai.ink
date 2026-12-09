@@ -1,6 +1,7 @@
 "use client"
 
-import { Bot, Copy, History, Plus, Sparkles, Square, X } from "lucide-react"
+import Link from "next/link"
+import { Bot, Copy, History, Plus, Settings2, Sparkles, Square, X } from "lucide-react"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
@@ -8,7 +9,7 @@ import { AssistantHistoryDialog } from "@/components/connected-business/assistan
 import { useAssistantConversations } from "@/components/connected-business/use-assistant-conversations"
 import { CofounderMarkdown } from "@/components/cofounder/markdown"
 import { CofounderWorklog } from "@/components/cofounder/cofounder-worklog"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
@@ -34,6 +35,11 @@ export interface AnalyticsTeamMessage {
 
 export interface AnalyticsTeamPanelViewProps {
   hostname?: string | null
+  /** Founder-edited team name and role, when the business has them. */
+  teamName?: string
+  teamRole?: string
+  /** Where to customise this team. Hidden when the caller has no settings page. */
+  settingsHref?: string
   windowDays: number
   messages: AnalyticsTeamMessage[]
   draft: string
@@ -67,12 +73,14 @@ const WORKLOG_LABELS = {
  */
 const ChatMessageRow = memo(function ChatMessageRow({
   message,
+  teamName,
   copied,
   sending,
   worklogSteps,
   onCopy,
 }: {
   message: AnalyticsTeamMessage
+  teamName: string
   copied: boolean
   sending: boolean
   worklogSteps: AnalyticsWorklogStep[]
@@ -93,7 +101,7 @@ const ChatMessageRow = memo(function ChatMessageRow({
       <div className="mb-1 flex items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
           <Bot className="size-3 text-violet-500" aria-hidden />
-          Analytics Team
+          {teamName}
         </p>
         {message.content ? (
           <button
@@ -121,6 +129,7 @@ export function AnalyticsTeamPanelView(props: AnalyticsTeamPanelViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const askLabel = props.teamName ? `Ask ${props.teamName}` : "Ask the Analytics Team"
 
   useEffect(() => {
     const node = scrollRef.current
@@ -159,13 +168,24 @@ export function AnalyticsTeamPanelView(props: AnalyticsTeamPanelViewProps) {
             <Bot className="size-4" aria-hidden />
           </span>
           <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold">Analytics Team</h2>
+            <h2 className="truncate text-sm font-semibold">{props.teamName ?? "Analytics Team"}</h2>
             <p className="truncate text-xs text-muted-foreground">
+              {props.teamRole ? `${props.teamRole} · ` : ""}
               {analyticsTeamSnapshotLabel(props.hostname, props.windowDays)}
             </p>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {props.settingsHref ? (
+            <Link
+              href={props.settingsHref}
+              aria-label="Customise this team"
+              className={`${buttonVariants({ variant: "ghost", size: "sm" })} h-7 px-2 text-xs`}
+            >
+              <Settings2 className="mr-1 size-3.5" aria-hidden />
+              <span className="hidden sm:inline">Customise</span>
+            </Link>
+          ) : null}
           <Button
             variant="ghost"
             size="sm"
@@ -185,7 +205,12 @@ export function AnalyticsTeamPanelView(props: AnalyticsTeamPanelViewProps) {
             <Plus className="mr-1 size-3.5" aria-hidden />
             New chat
           </Button>
-          <Button variant="ghost" size="icon-sm" onClick={props.onClose} aria-label="Close Analytics Team">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={props.onClose}
+            aria-label={`Close ${props.teamName ?? "Analytics Team"}`}
+          >
             <X className="size-4" aria-hidden />
           </Button>
         </div>
@@ -220,6 +245,7 @@ export function AnalyticsTeamPanelView(props: AnalyticsTeamPanelViewProps) {
               <ChatMessageRow
                 key={message.id}
                 message={message}
+                teamName={props.teamName ?? "Analytics Team"}
                 copied={copiedId === message.id}
                 sending={props.sending}
                 worklogSteps={props.worklogSteps}
@@ -256,8 +282,8 @@ export function AnalyticsTeamPanelView(props: AnalyticsTeamPanelViewProps) {
                 props.onSend()
               }
             }}
-            placeholder="Ask the Analytics Team…"
-            aria-label="Ask the Analytics Team"
+            placeholder={`${askLabel}…`}
+            aria-label={askLabel}
             rows={1}
             className="max-h-36 min-h-6 flex-1 resize-none border-0 p-0 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent"
           />
@@ -308,11 +334,16 @@ export function AnalyticsTeamChat({
   businessId,
   hostname,
   summary,
+  team,
+  settingsHref,
 }: {
   businessId: string
   hostname?: string | null
   summary: ProductSummary
+  team?: { name: string; role: string } | null
+  settingsHref?: string
 }) {
+  const teamName = team?.name ?? "Analytics Team"
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState<AnalyticsTeamMessage[]>([])
   const [conversationId, setConversationId] = useState<string | null>(null)
@@ -470,7 +501,7 @@ export function AnalyticsTeamChat({
                 continue
               }
               throw new Error(
-                body?.error?.message ?? `The Analytics Team could not answer (${response.status}).`,
+                body?.error?.message ?? `${teamName} could not answer (${response.status}).`,
               )
             }
 
@@ -510,7 +541,7 @@ export function AnalyticsTeamChat({
                 await wait(600 * attempt)
                 continue
               }
-              throw new Error("The Analytics Team returned an empty reply. You were not charged.")
+              throw new Error(`${teamName} returned an empty reply. You were not charged.`)
             }
 
             const parsed = parseAnalyticsTeamActions(reply)
@@ -549,13 +580,13 @@ export function AnalyticsTeamChat({
       } catch (e) {
         dropAssistant()
         setDraft(message)
-        setError(e instanceof Error ? e.message : "The Analytics Team could not answer. Try again.")
+        setError(e instanceof Error ? e.message : `${teamName} could not answer. Try again.`)
       } finally {
         setSending(false)
         controller.current = null
       }
     },
-    [businessId, messages, sending, summary.windowDays, runActions, conversationId, savedChats],
+    [businessId, messages, sending, summary.windowDays, runActions, conversationId, savedChats, teamName],
   )
 
   return (
@@ -566,7 +597,7 @@ export function AnalyticsTeamChat({
         className="group relative inline-flex h-8 items-center gap-1.5 overflow-hidden rounded-full border border-violet-500/25 bg-gradient-to-r from-violet-500/10 via-background to-sky-500/10 px-3 text-xs font-semibold text-foreground shadow-sm transition-all duration-300 hover:-translate-y-px hover:border-violet-500/45 hover:shadow-[0_10px_26px_-12px] hover:shadow-violet-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Bot className="size-3.5 text-violet-600 dark:text-violet-300" aria-hidden />
-        Ask Analytics Team
+        Ask {teamName}
       </button>
 
       <Dialog
@@ -584,12 +615,15 @@ export function AnalyticsTeamChat({
           className="flex h-[100dvh] max-h-[100dvh] w-full max-w-[calc(100%-0rem)] flex-col gap-0 overflow-x-hidden rounded-none p-0 sm:h-[80vh] sm:max-h-[80vh] sm:max-w-xl sm:rounded-2xl [&>*]:min-w-0"
           overlayClassName="bg-black/40 supports-backdrop-filter:backdrop-blur-sm"
         >
-          <DialogTitle className="sr-only">Analytics Team</DialogTitle>
+          <DialogTitle className="sr-only">{teamName}</DialogTitle>
           <DialogDescription className="sr-only">
             Answers grounded in this business&apos;s live analytics snapshot.
           </DialogDescription>
           <AnalyticsTeamPanelView
             hostname={hostname}
+            teamName={team?.name}
+            teamRole={team?.role}
+            settingsHref={settingsHref}
             windowDays={summary.windowDays}
             messages={messages}
             draft={draft}
@@ -625,7 +659,7 @@ export function AnalyticsTeamChat({
       <AssistantHistoryDialog
         open={historyOpen}
         onOpenChange={setHistoryOpen}
-        assistantName="Analytics Team"
+        assistantName={teamName}
         items={savedChats.items}
         loading={savedChats.loading}
         error={savedChats.error}

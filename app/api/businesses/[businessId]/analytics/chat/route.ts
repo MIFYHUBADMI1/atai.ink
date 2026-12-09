@@ -18,6 +18,7 @@ import { authorizeBI, entitlementDenial } from "@/lib/billing/entitlements/requi
 import { getAvailableCredits } from "@/lib/billing/credit-service"
 import { actorOf, requireWorkspace } from "@/lib/business/http"
 import { getBusiness } from "@/lib/business/service"
+import { resolveBusinessTeamSettings } from "@/lib/business/team-settings"
 import { openRouterChatModel } from "@/lib/analysis/model"
 import {
   analyticsChatFallbackModelId,
@@ -227,6 +228,7 @@ async function post(req: NextRequest, context: { params: Promise<{ businessId: s
       windowDays,
       summary,
       briefUrl: analyticsBriefUrl(businessId, windowDays),
+      team: resolveBusinessTeamSettings(business.teamSettings).analyticsTeam,
     })
 
     const charge = await chargeAnalyticsTeamMessage({

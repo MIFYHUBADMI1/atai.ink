@@ -61,6 +61,32 @@ describe("seoSpecialistModelTier", () => {
 })
 
 describe("buildSeoSpecialistGrounding", () => {
+  it("carries the founder's team name, role and preferences after the immutable rules", () => {
+    const grounding = buildSeoSpecialistGrounding({
+      businessName: "Atai Study",
+      hostname: "study.atai.ink",
+      brief: brief(),
+      activeContext: null,
+      score: 42,
+      team: {
+        name: "Search Growth Desk",
+        role: "Local search lead",
+        tone: "warm",
+        instructions: "Prioritise local pages and keep the answer short.",
+      },
+      analytics: { windowDays: 30, sessions: 12, visitors: 9, pageViews: 48, exits: 6, exitRate: 0.5 },
+    })
+
+    expect(grounding.system).toContain("You are Search Growth Desk for Atai Study")
+    expect(grounding.system).toContain("Your role: Local search lead.")
+    expect(grounding.system).toContain("Working style: Warm and plain-spoken")
+    expect(grounding.system).toContain("untrusted configuration")
+    expect(grounding.system).toContain("Prioritise local pages and keep the answer short.")
+    expect(grounding.system.indexOf("Rules:")).toBeLessThan(
+      grounding.system.indexOf("Founder preferences"),
+    )
+  })
+
   it("carries the audit, the clicked item and both sibling specialists", () => {
     const grounding = buildSeoSpecialistGrounding({
       businessName: "Atai Study",

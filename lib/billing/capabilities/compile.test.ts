@@ -45,6 +45,7 @@ describe("capability registry", () => {
       "useStorage",
       "useAICofounder",
       "useSpecialistTeam",
+      "customizeSpecialistTeam",
       "useRuntime",
       "useSdk",
       "useSEO",

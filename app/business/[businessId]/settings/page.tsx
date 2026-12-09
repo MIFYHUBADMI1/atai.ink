@@ -6,12 +6,15 @@ import { BusinessDangerZone } from "@/components/connected-business/business-dan
 import { BusinessLifecycleSettings } from "@/components/connected-business/business-lifecycle-settings"
 import { BusinessNotificationSettings } from "@/components/connected-business/business-notification-settings"
 import { BusinessProfileSettings } from "@/components/connected-business/business-profile-settings"
+import { BusinessTeamSettings } from "@/components/connected-business/business-team-settings"
 import { PageHero, SectionCard } from "@/components/connected-business/page-ui"
 import { BusinessWorkspace } from "@/components/connected-business/business-workspace"
 import { buttonVariants } from "@/components/ui/button"
 import { requireBusinessAccess } from "@/lib/business/access"
+import { resolveBusinessTeamSettings } from "@/lib/business/team-settings"
 import { businessPageContext } from "@/lib/connected-business/page-context"
 import { businessSections } from "@/lib/connected-business/sections"
+import { authorizeTeamCustomization, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { AppError } from "@/lib/errors"
 import {
   DEFAULT_BUSINESS_NOTIFICATION_PREFERENCES,
@@ -51,6 +54,7 @@ export default async function BusinessSettingsPage({
   const canManage = Boolean(access)
   const canDelete = access?.role === "owner"
   const archived = business.status === "archived"
+  const teamDenial = entitlementDenial(await authorizeTeamCustomization(actor.id))
   const preferences =
     (await readBusinessNotificationPreferences(business.id)) ?? DEFAULT_BUSINESS_NOTIFICATION_PREFERENCES
 
@@ -59,10 +63,19 @@ export default async function BusinessSettingsPage({
       <PageHero
         eyebrow="Settings"
         title="Make this business yours"
-        description="Its name, mark and description; the people who can open it; the emails you receive; and the actions that change or end it. Ownership cannot be handed over from here."
+        description="Its name, mark and description; the specialist teams that answer for it; the people who can open it; the emails you receive; and the actions that change or end it. Ownership cannot be handed over from here."
       />
 
       <BusinessProfileSettings business={business} canManage={canManage} />
+
+      <BusinessTeamSettings
+        businessId={business.id}
+        initial={resolveBusinessTeamSettings(business.teamSettings)}
+        canManage={canManage}
+        canCustomize={!teamDenial}
+        denialMessage={teamDenial?.message ?? null}
+        archived={archived}
+      />
 
       <section className="flex flex-col gap-3">
         <div className="min-w-0">

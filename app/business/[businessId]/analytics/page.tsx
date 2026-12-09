@@ -8,6 +8,7 @@ import { NotConnected } from "@/components/connected-business/not-connected"
 import { Chip } from "@/components/connected-business/page-ui"
 import { buttonVariants } from "@/components/ui/button"
 import { authorizeBI, authorizeCustomerInsights, entitlementDenial } from "@/lib/billing/entitlements/require"
+import { resolveBusinessTeamSettings } from "@/lib/business/team-settings"
 import { verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
 import { auditableSiteUrl, previewSiteUrl } from "@/lib/connected-business/site-url"
 import { businessPageContext } from "@/lib/connected-business/page-context"
@@ -134,6 +135,7 @@ export default async function BusinessAnalyticsPage({
   const verifiedHost =
     site?.source === "business-domain" ? hostnameOf(site.url) : await verifiedHostnameForBusiness(business.id)
   const hostname = verifiedHost ?? hostnameOf(project.intake?.website?.url ?? project.sourceUrl ?? null)
+  const teams = resolveBusinessTeamSettings(business.teamSettings)
   const keysHref = `/business/${business.id}/settings`
   const exportHref = `/api/businesses/${business.id}/analytics?format=csv&windowDays=${windowDays}`
   const liveParams = new URLSearchParams({
@@ -213,6 +215,8 @@ export default async function BusinessAnalyticsPage({
         businessName={business.name}
         hostname={hostname}
         businessId={business.id}
+        team={teams.analyticsTeam}
+        settingsHref={`/business/${business.id}/settings#specialist-teams`}
         windows={windows}
       />
     </div>

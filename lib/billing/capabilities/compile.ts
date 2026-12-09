@@ -113,6 +113,8 @@ function accessValue(set: EntitlementSet, definition: CapabilityDefinition): boo
       return set.marketing.socialPublish
     case "useSpecialistTeam":
       return set.ai.teams !== "none"
+    case "customizeSpecialistTeam":
+      return set.ai.teamCustomization
     case "useAgent":
       return set.ai.agents.start
     case "useAICofounder":

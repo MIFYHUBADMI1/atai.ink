@@ -195,6 +195,23 @@ describe("M-22 operation matrix", () => {
     expect(checkEntitlement(buildEntitlementSet("growth", zero), "useSpecialistTeam").allowed).toBe(true)
   })
 
+  it("team customisation is a Scale capability", () => {
+    for (const plan of ["explorer", "starter", "premium_starter", "growth"] as const) {
+      expect(checkEntitlement(buildEntitlementSet(plan, zero), "customizeSpecialistTeam").allowed).toBe(false)
+    }
+    expect(checkEntitlement(buildEntitlementSet("scale", zero), "customizeSpecialistTeam").allowed).toBe(true)
+    expect(checkEntitlement(buildEntitlementSet("enterprise", zero), "customizeSpecialistTeam").allowed).toBe(true)
+  })
+
+  it("a compiled access denial closes team customisation", () => {
+    const scale = buildEntitlementSet("scale", zero)
+    scale.access = { customizeSpecialistTeam: false }
+    expect(checkEntitlement(scale, "customizeSpecialistTeam")).toMatchObject({
+      allowed: false,
+      code: "CAPABILITY_NOT_INCLUDED",
+    })
+  })
+
   it("Agent access is denied where the plan has no slot and allowed where it does", () => {
     for (const plan of ["explorer", "starter", "growth"] as const) {
       const check = checkEntitlement(buildEntitlementSet(plan, zero), "useAgent", { agent: "start" })

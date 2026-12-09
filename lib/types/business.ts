@@ -28,6 +28,33 @@ export type ApplicationKind = (typeof APPLICATION_KINDS)[number]
 
 export type MemberStatus = "active" | "invited" | "removed"
 
+/** A founder-editable specialist team profile. The fields are preferences for
+ *  how the specialist speaks, never rules that can override its grounding. */
+export type BusinessTeamTone = "direct" | "coaching" | "analytical" | "warm"
+export type BusinessTeamKey = "seoSpecialist" | "analyticsTeam"
+
+export interface BusinessTeamProfile {
+  name: string
+  role: string
+  tone: BusinessTeamTone
+  instructions: string
+  updatedAt?: number
+}
+
+export interface BusinessTeamSettings {
+  seoSpecialist: BusinessTeamProfile
+  analyticsTeam: BusinessTeamProfile
+  updatedAt?: number
+  updatedBy?: string
+}
+
+export interface RawBusinessTeamSettings {
+  seoSpecialist?: Partial<BusinessTeamProfile>
+  analyticsTeam?: Partial<BusinessTeamProfile>
+  updatedAt?: number
+  updatedBy?: string
+}
+
 /** Which applications a member may act on. `all` is the default. */
 export type MemberScope = { kind: "all" } | { kind: "applications"; applicationIds: string[] }
 
@@ -83,6 +110,8 @@ export interface BusinessDoc {
    *  steps a founder marks complete by hand are stored here; evidence-based
    *  completion (a key, a recorded event) is derived on read. */
   onboarding?: BusinessOnboardingProgress
+  /** Names, roles, tone and instructions for the two specialist teams. */
+  teamSettings?: BusinessTeamSettings
 }
 
 /** One roadmap step a founder marked complete. Evidence-derived steps are not
