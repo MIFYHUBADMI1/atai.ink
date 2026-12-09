@@ -181,10 +181,12 @@ export async function removeMember(input: {
   actor: Actor
   now?: number
 }): Promise<void> {
+  // Removal stays possible when a plan no longer includes team members: a
+  // founder must always be able to take access away, even after a downgrade.
   await requireBusinessAccess({
     businessId: input.businessId,
     actor: input.actor,
-    permission: "members.manage",
+    permission: "business.manage",
   })
 
   const col = await businessMembersCol()

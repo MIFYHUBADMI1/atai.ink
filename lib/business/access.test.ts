@@ -349,6 +349,10 @@ describe("requireBusinessAccess", () => {
     await expect(
       requireBusinessAccess({ businessId: "biz_1", actor: userActor("u_owner"), permission: "members.read" }),
     ).resolves.toMatchObject({ role: "owner" })
+    // Removing a person stays available after a downgrade.
+    await expect(
+      requireBusinessAccess({ businessId: "biz_1", actor: userActor("u_owner"), permission: "business.manage" }),
+    ).resolves.toMatchObject({ role: "owner" })
   })
 
 })

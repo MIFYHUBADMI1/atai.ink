@@ -114,6 +114,31 @@ describe("BusinessWorkspace applications", () => {
     expect(html).not.toContain("Add someone")
   })
 
+  it("lets the owner remove access after the plan stops including members", () => {
+    const html = render({
+      initialTab: "People",
+      canManageApplications: false,
+      canManageMembers: false,
+      canRemoveMembers: true,
+      members: [
+        {
+          id: "mem_1",
+          businessId: "biz_1",
+          userId: "u2",
+          role: "viewer",
+          status: "active",
+          scope: { kind: "all" },
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+    })
+
+    expect(html).not.toContain("Add someone")
+    expect(html).toContain("This plan does not include adding people. You can still remove access.")
+    expect(html).toContain('aria-label="Remove person"')
+  })
+
   it("shows a read-only application view without add or archive controls", () => {
     const html = render({ canManageApplications: false, canManageMembers: false })
 

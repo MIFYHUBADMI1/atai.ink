@@ -71,6 +71,15 @@ describe("BusinessProfile", () => {
     expect(html).not.toContain("Not applicable")
   })
 
+  it("disables the step controls for a read-only member", () => {
+    const html = renderToStaticMarkup(
+      createElement(BusinessProfile, { projectId: "p1", initialView: view(), readOnly: true }),
+    )
+
+    expect(html).toContain("Only the owner can start a read, prove an address or connect the application.")
+    expect(html).toContain("<fieldset disabled")
+  })
+
   it("opens the domain step, and only that panel, once the first read exists", () => {
     const html = render(view())
 

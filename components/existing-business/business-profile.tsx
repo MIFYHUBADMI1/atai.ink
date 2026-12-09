@@ -84,6 +84,7 @@ export function BusinessProfile({
   engineSettingsNext,
   headingLevel = "h1",
   hideHeader = false,
+  readOnly = false,
 }: {
   projectId: string
   initialView: IntakeView
@@ -105,6 +106,8 @@ export function BusinessProfile({
   headingLevel?: "h1" | "h2"
   /** The host page already renders the business summary; keep only the step. */
   hideHeader?: boolean
+  /** A non-owner may read the journey but cannot start or change a step. */
+  readOnly?: boolean
 }) {
   const routeBase = base ? workspaceBase(base) : projectBase(projectId)
   const api = apiBase ?? `/api/projects/${projectId}`
@@ -363,7 +366,13 @@ export function BusinessProfile({
               </div>
             </header>
 
-            <div className="mt-5 border-t border-border/70 pt-5">
+            {readOnly ? (
+              <p className="mt-5 rounded-xl border border-border/70 bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                You can view this business. Only the owner can start a read, prove an address or connect the
+                application.
+              </p>
+            ) : null}
+            <fieldset disabled={readOnly} className="m-0 mt-5 min-w-0 border-0 p-0">
               {active.id === "assessment" ? (
                 <AssessmentStep
                   projectId={projectId}
@@ -406,7 +415,7 @@ export function BusinessProfile({
                   onChanged={refresh}
                 />
               ) : null}
-            </div>
+            </fieldset>
 
             <footer className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4">
               <p className="flex items-center gap-2 text-xs text-muted-foreground">

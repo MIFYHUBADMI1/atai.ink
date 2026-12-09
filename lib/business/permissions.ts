@@ -102,7 +102,10 @@ export function permissionsForRole(role: BusinessRole): ReadonlySet<Permission> 
  */
 export function effectivePermissionsForRole(role: BusinessRole): ReadonlySet<Permission> {
   if (role === "owner") return ROLE_PERMISSIONS.owner
-  return new Set([...ROLE_PERMISSIONS[role]].filter((permission) => READ_PERMISSIONS.has(permission)))
+  // A legacy row with an unrecognised role must not take the gate down. It
+  // reads what every role can read and changes nothing.
+  const granted = ROLE_PERMISSIONS[role] ?? READ_PERMISSIONS
+  return new Set([...granted].filter((permission) => READ_PERMISSIONS.has(permission)))
 }
 
 export function effectivePermissionsForMember(member: { role: BusinessRole }): ReadonlySet<Permission> {

@@ -247,6 +247,14 @@ describe("M-22 operation matrix", () => {
     expect(checkEntitlement(legacy, "useBusinessMembers").allowed).toBe(true)
   })
 
+  it("treats a partial operate snapshot as included unless it says false", () => {
+    const partial = buildEntitlementSet("starter", zero)
+    partial.operate = { applications: false } as unknown as typeof partial.operate
+    expect(checkEntitlement(partial, "useConnectedBusiness").allowed).toBe(true)
+    expect(checkEntitlement(partial, "useBusinessMembers").allowed).toBe(true)
+    expect(checkEntitlement(partial, "useBusinessApplications").allowed).toBe(false)
+  })
+
   it("Agent access is denied where the plan has no slot and allowed where it does", () => {
     for (const plan of ["explorer", "starter", "growth"] as const) {
       const check = checkEntitlement(buildEntitlementSet(plan, zero), "useAgent", { agent: "start" })

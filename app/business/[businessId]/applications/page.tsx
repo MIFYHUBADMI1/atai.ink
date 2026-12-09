@@ -106,6 +106,7 @@ export default async function BusinessApplicationsPage({
         showHeader={false}
         canManageApplications={canManageApplications}
         canManageMembers={false}
+        canRemoveMembers={false}
         verifiedHost={verifiedHost}
         parentDomain={parentDomain}
         sharedHost={sharedHost}

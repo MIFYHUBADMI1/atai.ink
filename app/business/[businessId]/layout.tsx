@@ -64,7 +64,14 @@ export default async function BusinessLayout({
         </div>
       )
     }
-    if (error instanceof AppError) notFound()
+    if (
+      error instanceof AppError &&
+      (error.code === "NOT_FOUND" || error.code === "BUSINESS_NOT_FOUND")
+    ) {
+      notFound()
+    }
+    // A permission refusal or a suspended business is not a missing page; let
+    // the segment error boundary explain it.
     throw error
   }
 

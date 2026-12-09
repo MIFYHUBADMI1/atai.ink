@@ -258,7 +258,7 @@ export function checkEntitlement(
     case "useConnectedBusiness": {
       // Missing on historical snapshots: those accounts already used the
       // surface and keep it. A compiled plan writes an explicit decision.
-      if (set.operate && !set.operate.connectedBusiness) {
+      if (set.operate?.connectedBusiness === false) {
         return deny(
           "CONNECTED_BUSINESS_UNAVAILABLE",
           "This plan does not include the connected-business workspace. Upgrade to operate a business you already run.",
@@ -267,7 +267,7 @@ export function checkEntitlement(
       return allow()
     }
     case "useBusinessApplications": {
-      if (set.operate && !set.operate.applications) {
+      if (set.operate?.applications === false) {
         return deny(
           "BUSINESS_APPLICATIONS_UNAVAILABLE",
           "This plan does not include connected-business applications. Upgrade to manage them.",
@@ -276,7 +276,7 @@ export function checkEntitlement(
       return allow()
     }
     case "useBusinessMembers": {
-      if (set.operate && !set.operate.members) {
+      if (set.operate?.members === false) {
         return deny(
           "BUSINESS_MEMBERS_UNAVAILABLE",
           "This plan does not include team members for a connected business. Upgrade to invite people.",

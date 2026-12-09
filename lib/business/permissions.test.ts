@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { BUSINESS_ROLES } from "@/lib/types/business"
+import { BUSINESS_ROLES, type BusinessRole } from "@/lib/types/business"
 import {
   ALL_PERMISSIONS,
   READ_PERMISSIONS,
@@ -67,6 +67,12 @@ describe("role → permission matrix", () => {
         expect(READ_PERMISSIONS.has(permission)).toBe(true)
       }
     }
+  })
+
+  it("treats an unrecognised legacy role as read-only", () => {
+    const role = "legacy_auditor" as BusinessRole
+    expect(effectivePermissionsForRole(role).has("business.read")).toBe(true)
+    expect(effectivePermissionsForRole(role).has("members.manage")).toBe(false)
   })
 
   it("separates observation from change", () => {

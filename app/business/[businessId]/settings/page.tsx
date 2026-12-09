@@ -52,6 +52,13 @@ export default async function BusinessSettingsPage({
     allowArchived: true,
   }).catch(() => null)
   const canManage = Boolean(access)
+  const canManageMembers = Boolean(
+    await requireBusinessAccess({
+      businessId: business.id,
+      actor,
+      permission: "members.manage",
+    }).catch(() => null),
+  )
   const canDelete = access?.role === "owner"
   const archived = business.status === "archived"
   const teamDenial = entitlementDenial(await authorizeTeamCustomization(actor.id))
@@ -93,7 +100,8 @@ export default async function BusinessSettingsPage({
           initialTab="People"
           showTabBar={false}
           showHeader={false}
-          canManageMembers={canManage}
+          canManageMembers={canManageMembers}
+          canRemoveMembers={canManage}
           canManageApplications={canManage}
         />
       </section>

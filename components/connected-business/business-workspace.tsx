@@ -57,6 +57,7 @@ export function BusinessWorkspace({
   showTabBar = true,
   showHeader = true,
   canManageMembers = false,
+  canRemoveMembers = false,
   canManageApplications = false,
   verifiedHost = null,
   parentDomain = null,
@@ -71,8 +72,10 @@ export function BusinessWorkspace({
   initialTab?: Tab
   showTabBar?: boolean
   showHeader?: boolean
-  /** A viewer sees the people list but cannot add or remove anyone. */
+  /** A viewer sees the people list but cannot add anyone. */
   canManageMembers?: boolean
+  /** Removing access is allowed even when the plan no longer includes members. */
+  canRemoveMembers?: boolean
   /** A viewer sees the applications but cannot add, archive or restore one. */
   canManageApplications?: boolean
   /** The business's proved host, if it has one. */
@@ -195,6 +198,7 @@ export function BusinessWorkspace({
           applications={currentApplications}
           members={currentMembers}
           canManage={canManageMembers}
+          canRemove={canRemoveMembers}
           onAdded={(member) => {
             persistMembers([...currentMembers, member])
             refresh()
@@ -592,6 +596,7 @@ function People({
   applications,
   members,
   canManage,
+  canRemove,
   onAdded,
   onRemoved,
 }: {
@@ -599,6 +604,7 @@ function People({
   applications: ConnectedApplicationDoc[]
   members: BusinessMemberView[]
   canManage: boolean
+  canRemove: boolean
   onAdded: (member: BusinessMemberView) => void
   onRemoved: (userId: string) => void
 }) {
@@ -660,8 +666,8 @@ function People({
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge variant={member.status === "active" ? "default" : "secondary"}>{member.status}</Badge>
-                    <Badge variant="secondary">{ROLE_LABEL[member.role]}</Badge>
-                    {canManage && member.role !== "owner" ? (
+                    <Badge variant="secondary">{ROLE_LABEL[member.role] ?? member.role}</Badge>
+                    {canRemove && member.role !== "owner" ? (
                       <Button variant="ghost" size="icon" aria-label="Remove person" onClick={() => remove(member.userId)}>
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -757,7 +763,9 @@ function People({
       </Card>
       ) : (
         <p className="text-xs leading-5 text-muted-foreground">
-          Only the owner can add or remove people.
+          {canRemove
+            ? "This plan does not include adding people. You can still remove access."
+            : "Only the owner can add or remove people."}
         </p>
       )}
     </div>

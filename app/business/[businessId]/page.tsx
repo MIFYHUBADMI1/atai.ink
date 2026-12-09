@@ -73,6 +73,13 @@ export default async function BusinessOverviewPage({
   })
     .then(() => true)
     .catch(() => false)
+  const canManageBusiness = await requireBusinessAccess({
+    businessId: business.id,
+    actor: userActor(user.id),
+    permission: "business.manage",
+  })
+    .then(() => true)
+    .catch(() => false)
   const seoEnabled = isSeoAuditEnabledForUser(user.id, user.featurePreferences)
   const builderEligible = domainVerified && canManageIntegrations
 
@@ -175,6 +182,7 @@ export default async function BusinessOverviewPage({
           costUrl={`/api/billing/business-connect?businessId=${business.id}`}
           engineSettingsNext={`/business/${business.id}`}
           hideHeader
+          readOnly={!canManageBusiness}
         />
       )}
 
