@@ -46,6 +46,9 @@ describe("capability registry", () => {
       "useAICofounder",
       "useSpecialistTeam",
       "customizeSpecialistTeam",
+      "useConnectedBusiness",
+      "useBusinessApplications",
+      "useBusinessMembers",
       "useRuntime",
       "useSdk",
       "useSEO",
@@ -197,6 +200,43 @@ describe("compileCapabilities", () => {
     })
     const derived = capabilitiesFromEntitlementSet(compiled.entitlement)
     expect(select(derived).get("analytics.multi_business")).toBe(true)
+  })
+
+  it("compiles the three connected-business capabilities", () => {
+    const compiled = compileCapabilities({
+      planId: "operate",
+      selections: withValues({
+        "operate.connected_business": true,
+        "operate.applications": true,
+        "operate.members": false,
+      }),
+    })
+    expect(compiled.entitlement.operate).toEqual({
+      connectedBusiness: true,
+      applications: true,
+      members: false,
+    })
+    expect(checkEntitlement(compiled.entitlement, "useConnectedBusiness").allowed).toBe(true)
+    expect(checkEntitlement(compiled.entitlement, "useBusinessApplications").allowed).toBe(true)
+    expect(checkEntitlement(compiled.entitlement, "useBusinessMembers").allowed).toBe(false)
+    expect(compiled.warnings.map((warning) => warning.key)).not.toContain("operate.connected_business")
+    expect(compiled.warnings.map((warning) => warning.key)).not.toContain("operate.applications")
+    expect(compiled.warnings.map((warning) => warning.key)).not.toContain("operate.members")
+  })
+
+  it("round-trips connected-business capabilities through a snapshot", () => {
+    const compiled = compileCapabilities({
+      planId: "operate",
+      selections: withValues({
+        "operate.connected_business": true,
+        "operate.applications": false,
+        "operate.members": false,
+      }),
+    })
+    const derived = select(capabilitiesFromEntitlementSet(compiled.entitlement))
+    expect(derived.get("operate.connected_business")).toBe(true)
+    expect(derived.get("operate.applications")).toBe(false)
+    expect(derived.get("operate.members")).toBe(false)
   })
 
   it("denies runtime and SDK when the plan excludes them", () => {

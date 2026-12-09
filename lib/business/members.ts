@@ -213,7 +213,7 @@ export async function listMembers(input: {
   await requireBusinessAccess({
     businessId: input.businessId,
     actor: input.actor,
-    permission: "business.read",
+    permission: "members.read",
   })
 
   const filter: Record<string, unknown> = { businessId: input.businessId }
@@ -230,7 +230,7 @@ export async function resolveMember(input: {
   await requireBusinessAccess({
     businessId: input.businessId,
     actor: input.actor,
-    permission: "business.read",
+    permission: "members.read",
   })
   return (await businessMembersCol()).findOne({
     businessId: input.businessId,

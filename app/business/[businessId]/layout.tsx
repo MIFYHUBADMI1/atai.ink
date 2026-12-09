@@ -1,6 +1,10 @@
+import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
+import { LockKeyhole } from "lucide-react"
 
 import { BusinessShell } from "@/components/connected-business/business-shell"
+import { EmptyPanel } from "@/components/connected-business/page-ui"
+import { buttonVariants } from "@/components/ui/button"
 import { getCurrentUser } from "@/lib/auth/session"
 import { requireBusinessAccess } from "@/lib/business/access"
 import { businessWorkspaceAccess } from "@/lib/business/flags"
@@ -44,6 +48,22 @@ export default async function BusinessLayout({
     })
     business = access.business
   } catch (error) {
+    if (error instanceof AppError && error.code === "PLAN_LIMIT") {
+      return (
+        <div className="mx-auto flex min-h-[60svh] w-full max-w-2xl items-center px-4 py-10">
+          <EmptyPanel
+            icon={LockKeyhole}
+            title="This plan does not include the connected-business workspace"
+            description={error.message}
+            action={
+              <Link href="/settings/billing" className={buttonVariants()}>
+                View plans
+              </Link>
+            }
+          />
+        </div>
+      )
+    }
     if (error instanceof AppError) notFound()
     throw error
   }

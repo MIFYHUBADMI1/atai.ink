@@ -4,6 +4,7 @@ import {
   ALL_PERMISSIONS,
   READ_PERMISSIONS,
   ROLE_PERMISSIONS,
+  effectivePermissionsForRole,
   isWritePermission,
   roleHasPermission,
 } from "./permissions"
@@ -23,10 +24,12 @@ describe("role → permission matrix", () => {
     }
   })
 
-  it("reserves billing changes for the owner", () => {
+  it("reserves every change for the owner", () => {
     expect(roleHasPermission("owner", "money.manage")).toBe(true)
+    expect(roleHasPermission("owner", "members.manage")).toBe(true)
     expect(roleHasPermission("admin", "money.manage")).toBe(false)
-    expect(roleHasPermission("admin", "members.manage")).toBe(true)
+    expect(roleHasPermission("admin", "members.manage")).toBe(false)
+    expect(roleHasPermission("admin", "business.manage")).toBe(false)
   })
 
   it("keeps the viewer read-only", () => {
@@ -39,20 +42,31 @@ describe("role → permission matrix", () => {
     expect(roleHasPermission("marketer", "apps.manage")).toBe(false)
     expect(roleHasPermission("marketer", "runtime.keys.manage")).toBe(false)
     expect(roleHasPermission("marketer", "members.manage")).toBe(false)
+    expect(roleHasPermission("marketer", "members.read")).toBe(true)
     expect(roleHasPermission("marketer", "money.read")).toBe(false)
-    expect(roleHasPermission("marketer", "growth.publish")).toBe(true)
+    expect(roleHasPermission("marketer", "growth.publish")).toBe(false)
+    expect(roleHasPermission("marketer", "growth.read")).toBe(true)
   })
 
   it("does not let a developer publish marketing or read money", () => {
     expect(roleHasPermission("developer", "growth.publish")).toBe(false)
     expect(roleHasPermission("developer", "money.read")).toBe(false)
-    expect(roleHasPermission("developer", "integrations.manage")).toBe(true)
-    expect(roleHasPermission("developer", "runtime.keys.manage")).toBe(true)
+    expect(roleHasPermission("developer", "integrations.manage")).toBe(false)
+    expect(roleHasPermission("developer", "runtime.keys.manage")).toBe(false)
+    expect(roleHasPermission("developer", "apps.read")).toBe(true)
   })
 
   it("does not let finance publish growth", () => {
     expect(roleHasPermission("finance", "money.read")).toBe(true)
     expect(roleHasPermission("finance", "growth.publish")).toBe(false)
+  })
+
+  it("makes every non-owner role read-only", () => {
+    for (const role of BUSINESS_ROLES.filter((value) => value !== "owner")) {
+      for (const permission of effectivePermissionsForRole(role)) {
+        expect(READ_PERMISSIONS.has(permission)).toBe(true)
+      }
+    }
   })
 
   it("separates observation from change", () => {

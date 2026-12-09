@@ -43,6 +43,8 @@ function render(props: Partial<ComponentProps<typeof BusinessWorkspace>> = {}) {
       showHeader={false}
       verifiedHost="example.com"
       parentDomain="example.com"
+      canManageApplications
+      canManageMembers
       {...props}
     />,
   )
@@ -84,5 +86,40 @@ describe("BusinessWorkspace applications", () => {
     const html = render({ applications: [] })
 
     expect(html).toContain("No subdomains yet")
+  })
+
+  it("shows a teammate's email and hides member management from a read-only member", () => {
+    const html = render({
+      initialTab: "People",
+      canManageApplications: false,
+      canManageMembers: false,
+      members: [
+        {
+          id: "mem_1",
+          businessId: "biz_1",
+          userId: "u2",
+          userEmail: "finance@example.com",
+          userName: "Fin",
+          role: "finance",
+          status: "active",
+          scope: { kind: "all" },
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+    })
+
+    expect(html).toContain("finance@example.com")
+    expect(html).toContain("Only the owner can add or remove people.")
+    expect(html).not.toContain("Add someone")
+  })
+
+  it("shows a read-only application view without add or archive controls", () => {
+    const html = render({ canManageApplications: false, canManageMembers: false })
+
+    expect(html).toContain("shop.example.com")
+    expect(html).not.toContain("Add a subdomain")
+    expect(html).not.toContain("Archive shop")
+    expect(html).not.toContain("Prove this address")
   })
 })

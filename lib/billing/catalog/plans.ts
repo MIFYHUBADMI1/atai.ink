@@ -32,6 +32,11 @@ export interface PlanBase {
   cofounderTier: AICofounderTier
   teams: TeamTier
   teamCustomization: boolean
+  operate: {
+    connectedBusiness: boolean
+    applications: boolean
+    members: boolean
+  }
   agents: { start: boolean; scout: boolean; optimize: boolean }
   marketing: {
     seo: boolean
@@ -71,6 +76,10 @@ export interface PlanDefinition {
 
 const NO_AGENTS = { start: false, scout: false, optimize: false } as const
 const NO_AVAILABILITY = { agents: false, marketingAutomation: false, knowledgeBase: false } as const
+// Every plan can read, assess and operate a business it already runs. The
+// capability is admin-editable, so a future plan can opt out without a code
+// change; the default preserves access for existing founders.
+const OPERATE_INCLUDED = { connectedBusiness: true, applications: true, members: true } as const
 
 export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
   explorer: {
@@ -92,6 +101,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
       cofounderTier: "limited",
       teams: "none",
       teamCustomization: false,
+      operate: { ...OPERATE_INCLUDED },
       agents: { ...NO_AGENTS },
       marketing: { seo: false, content: false, ads: false, automation: false, socialPublish: false, knowledgeBase: false },
       bi: { financial: false, analytics: false, competitionMonitoring: false, multiBusiness: false, customerInsights: false, knowledgeBase: false },
@@ -132,6 +142,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
       cofounderTier: "core",
       teams: "none",
       teamCustomization: false,
+      operate: { ...OPERATE_INCLUDED },
       agents: { ...NO_AGENTS },
       marketing: { seo: false, content: false, ads: false, automation: false, socialPublish: false, knowledgeBase: false },
       bi: { financial: false, analytics: false, competitionMonitoring: false, multiBusiness: false, customerInsights: false, knowledgeBase: false },
@@ -174,6 +185,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
       cofounderTier: "core",
       teams: "core",
       teamCustomization: false,
+      operate: { ...OPERATE_INCLUDED },
       agents: { ...NO_AGENTS },
       marketing: { seo: true, content: true, ads: false, automation: false, socialPublish: false, knowledgeBase: false },
       bi: { financial: true, analytics: true, competitionMonitoring: false, multiBusiness: false, customerInsights: false, knowledgeBase: false },
@@ -217,6 +229,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
       cofounderTier: "advanced",
       teams: "expanded",
       teamCustomization: false,
+      operate: { ...OPERATE_INCLUDED },
       agents: { ...NO_AGENTS },
       marketing: { seo: true, content: true, ads: true, automation: false, socialPublish: false, knowledgeBase: false },
       bi: { financial: true, analytics: true, competitionMonitoring: true, multiBusiness: false, customerInsights: false, knowledgeBase: false },
@@ -256,6 +269,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
       cofounderTier: "premium",
       teams: "premium",
       teamCustomization: true,
+      operate: { ...OPERATE_INCLUDED },
       // Capability slots; each is gated by `availability` until launched.
       agents: { start: true, scout: true, optimize: true },
       marketing: { seo: true, content: true, ads: true, automation: true, socialPublish: true, knowledgeBase: false },
@@ -298,6 +312,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
       cofounderTier: "premium",
       teams: "premium",
       teamCustomization: true,
+      operate: { ...OPERATE_INCLUDED },
       agents: { start: true, scout: true, optimize: true },
       marketing: { seo: true, content: true, ads: true, automation: true, socialPublish: true, knowledgeBase: true },
       bi: { financial: true, analytics: true, competitionMonitoring: true, multiBusiness: true, customerInsights: true, knowledgeBase: true },

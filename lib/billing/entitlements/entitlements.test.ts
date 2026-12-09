@@ -212,6 +212,41 @@ describe("M-22 operation matrix", () => {
     })
   })
 
+  it("every plan includes the connected-business workspace by default", () => {
+    for (const plan of ["explorer", "starter", "premium_starter", "growth", "scale", "enterprise"] as const) {
+      const set = buildEntitlementSet(plan, zero)
+      expect(set.operate).toEqual({ connectedBusiness: true, applications: true, members: true })
+      expect(checkEntitlement(set, "useConnectedBusiness").allowed).toBe(true)
+      expect(checkEntitlement(set, "useBusinessApplications").allowed).toBe(true)
+      expect(checkEntitlement(set, "useBusinessMembers").allowed).toBe(true)
+    }
+  })
+
+  it("honours an explicit admin decision against each operate capability", () => {
+    const set = buildEntitlementSet("scale", zero)
+    set.operate = { connectedBusiness: false, applications: false, members: false }
+    expect(checkEntitlement(set, "useConnectedBusiness")).toMatchObject({
+      allowed: false,
+      code: "CONNECTED_BUSINESS_UNAVAILABLE",
+    })
+    expect(checkEntitlement(set, "useBusinessApplications")).toMatchObject({
+      allowed: false,
+      code: "BUSINESS_APPLICATIONS_UNAVAILABLE",
+    })
+    expect(checkEntitlement(set, "useBusinessMembers")).toMatchObject({
+      allowed: false,
+      code: "BUSINESS_MEMBERS_UNAVAILABLE",
+    })
+  })
+
+  it("keeps historical snapshots without operate fields working", () => {
+    const legacy = buildEntitlementSet("starter", zero)
+    delete (legacy as { operate?: unknown }).operate
+    expect(checkEntitlement(legacy, "useConnectedBusiness").allowed).toBe(true)
+    expect(checkEntitlement(legacy, "useBusinessApplications").allowed).toBe(true)
+    expect(checkEntitlement(legacy, "useBusinessMembers").allowed).toBe(true)
+  })
+
   it("Agent access is denied where the plan has no slot and allowed where it does", () => {
     for (const plan of ["explorer", "starter", "growth"] as const) {
       const check = checkEntitlement(buildEntitlementSet(plan, zero), "useAgent", { agent: "start" })

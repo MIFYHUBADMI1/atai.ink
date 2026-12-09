@@ -82,8 +82,7 @@ export default async function BusinessSettingsPage({
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-primary">People & access</p>
           <h2 className="mt-1 text-lg font-semibold tracking-tight">Who can open this business</h2>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Every person listed here can sign in and work inside this business. Only an owner or admin can add or
-            remove someone.
+            Every person listed here can sign in and view this business. Only the owner can add or remove someone.
           </p>
         </div>
         <BusinessWorkspace
@@ -95,6 +94,7 @@ export default async function BusinessSettingsPage({
           showTabBar={false}
           showHeader={false}
           canManageMembers={canManage}
+          canManageApplications={canManage}
         />
       </section>
 

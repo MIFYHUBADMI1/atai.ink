@@ -291,9 +291,8 @@ export const CAPABILITY_DEFINITIONS: readonly CapabilityDefinition[] = [
     description: "Read, assess and operate a business that already runs.",
     group: "Operate",
     kind: "toggle",
-    enforcement: { type: "copy_only" },
-    availability: "gated",
-    copyOnly: true,
+    enforcement: { type: "operation", op: "useConnectedBusiness" },
+    availability: "launched",
   },
   {
     key: "operate.applications",
@@ -301,9 +300,8 @@ export const CAPABILITY_DEFINITIONS: readonly CapabilityDefinition[] = [
     description: "Register and manage the applications a business runs.",
     group: "Operate",
     kind: "toggle",
-    enforcement: { type: "copy_only" },
-    availability: "gated",
-    copyOnly: true,
+    enforcement: { type: "operation", op: "useBusinessApplications" },
+    availability: "launched",
   },
   {
     key: "operate.members",
@@ -311,9 +309,8 @@ export const CAPABILITY_DEFINITIONS: readonly CapabilityDefinition[] = [
     description: "Invite teammates and assign roles to a business.",
     group: "Operate",
     kind: "toggle",
-    enforcement: { type: "copy_only" },
-    availability: "gated",
-    copyOnly: true,
+    enforcement: { type: "operation", op: "useBusinessMembers" },
+    availability: "launched",
   },
 
   // ── Grow ─────────────────────────────────────────────────────────────────

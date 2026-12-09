@@ -402,15 +402,7 @@ describe("reading membership", () => {
   })
 })
 
-describe("granting application scope", () => {
-  function seedScopedAdmin(applicationIds: string[]) {
-    seedMember({
-      userId: "u_admin",
-      role: "admin",
-      scope: { kind: "applications", applicationIds },
-    })
-  }
-
+describe("owner-only member management", () => {
   beforeEach(() => {
     fakes.applications.docs.push(
       makeApplication({ id: "app_shop", basePath: "/shop" }),
@@ -418,12 +410,11 @@ describe("granting application scope", () => {
     )
   })
 
-  it("lets a scoped admin grant an application they hold", async () => {
-    seedScopedAdmin(["app_shop"])
+  it("lets the owner grant any valid application scope", async () => {
     const member = await addMember({
       businessId: "biz_1",
       userId: "u2",
-      actor: userActor("u_admin"),
+      actor: OWNER,
       role: "marketer",
       scope: { kind: "applications", applicationIds: ["app_shop"] },
       now: NOW,
@@ -431,63 +422,27 @@ describe("granting application scope", () => {
     expect(member.scope).toEqual({ kind: "applications", applicationIds: ["app_shop"] })
   })
 
-  it("refuses an application the actor does not hold", async () => {
-    seedScopedAdmin(["app_shop"])
+  it("refuses an admin even when the role matrix says it can manage members", async () => {
+    seedMember({ userId: "u_admin", role: "admin", scope: { kind: "all" } })
     await expect(
       addMember({
         businessId: "biz_1",
         userId: "u2",
         actor: userActor("u_admin"),
-        role: "marketer",
-        scope: { kind: "applications", applicationIds: ["app_dash"] },
+        role: "viewer",
         now: NOW,
       }),
     ).rejects.toMatchObject({ code: "BUSINESS_FORBIDDEN" })
     expect(fakes.members.docs.some((member) => member.userId === "u2")).toBe(false)
   })
 
-  it("refuses to grant the whole business from a scoped membership", async () => {
-    seedScopedAdmin(["app_shop"])
-    await expect(
-      addMember({
-        businessId: "biz_1",
-        userId: "u2",
-        actor: userActor("u_admin"),
-        role: "marketer",
-        scope: { kind: "all" },
-        now: NOW,
-      }),
-    ).rejects.toMatchObject({ code: "BUSINESS_FORBIDDEN" })
-  })
-
-  it("refuses the implicit whole-business default from a scoped membership", async () => {
-    seedScopedAdmin(["app_shop"])
-    await expect(
-      addMember({ businessId: "biz_1", userId: "u2", actor: userActor("u_admin"), role: "marketer", now: NOW }),
-    ).rejects.toMatchObject({ code: "BUSINESS_FORBIDDEN" })
-  })
-
-  it("lets an unscoped admin grant any valid scope", async () => {
-    seedMember({ userId: "u_admin_all", role: "admin", scope: { kind: "all" } })
-    const member = await addMember({
-      businessId: "biz_1",
-      userId: "u2",
-      actor: userActor("u_admin_all"),
-      role: "marketer",
-      scope: { kind: "applications", applicationIds: ["app_dash"] },
-      now: NOW,
-    })
-    expect(member.scope).toEqual({ kind: "applications", applicationIds: ["app_dash"] })
-  })
-
   it("still refuses a foreign application before the scope check", async () => {
-    seedScopedAdmin(["app_shop"])
     fakes.applications.docs.push(makeApplication({ id: "app_other", businessId: "biz_2" }))
     await expect(
       addMember({
         businessId: "biz_1",
         userId: "u2",
-        actor: userActor("u_admin"),
+        actor: OWNER,
         role: "marketer",
         scope: { kind: "applications", applicationIds: ["app_other"] },
         now: NOW,
@@ -496,36 +451,25 @@ describe("granting application scope", () => {
   })
 
   it("applies the same rule when reactivating", async () => {
-    seedScopedAdmin(["app_shop"])
     await addMember({
       businessId: "biz_1",
       userId: "u2",
-      actor: userActor("u_admin"),
+      actor: OWNER,
       role: "marketer",
       scope: { kind: "applications", applicationIds: ["app_shop"] },
       now: NOW,
     })
-    await removeMember({ businessId: "biz_1", userId: "u2", actor: userActor("u_admin"), now: NOW })
-
-    await expect(
-      reactivateMember({
-        businessId: "biz_1",
-        userId: "u2",
-        actor: userActor("u_admin"),
-        role: "marketer",
-        scope: { kind: "applications", applicationIds: ["app_dash"] },
-        now: NOW,
-      }),
-    ).rejects.toMatchObject({ code: "BUSINESS_FORBIDDEN" })
+    await removeMember({ businessId: "biz_1", userId: "u2", actor: OWNER, now: NOW })
 
     const restored = await reactivateMember({
       businessId: "biz_1",
       userId: "u2",
-      actor: userActor("u_admin"),
-      role: "marketer",
-      scope: { kind: "applications", applicationIds: ["app_shop"] },
+      actor: OWNER,
+      role: "viewer",
+      scope: { kind: "all" },
       now: NOW,
     })
     expect(restored.status).toBe("active")
+    expect(restored.role).toBe("viewer")
   })
 })

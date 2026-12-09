@@ -330,9 +330,8 @@ describe("application authorisation", () => {
     expect(fakes.applications.docs).toHaveLength(0)
   })
 
-  it("refuses an application outside a member's scope", async () => {
+  it("does not let a scoped developer archive an application, even one in scope", async () => {
     const shop = await createApplication({ businessId: "biz_1", actor: OWNER, name: "Shop", kind: "storefront", url: "example.com/shop", now: NOW })
-    const dash = await createApplication({ businessId: "biz_1", actor: OWNER, name: "Dash", kind: "saas_app", url: "example.com/dashboard", now: NOW })
     seedMember({
       userId: "u_scoped",
       role: "developer",
@@ -340,16 +339,9 @@ describe("application authorisation", () => {
     })
 
     await expect(
-      archiveApplication({ businessId: "biz_1", applicationId: dash.id, actor: userActor("u_scoped"), now: NOW }),
+      archiveApplication({ businessId: "biz_1", applicationId: shop.id, actor: userActor("u_scoped"), now: NOW }),
     ).rejects.toMatchObject({ code: "BUSINESS_FORBIDDEN" })
-
-    const archived = await archiveApplication({
-      businessId: "biz_1",
-      applicationId: shop.id,
-      actor: userActor("u_scoped"),
-      now: NOW,
-    })
-    expect(archived.archivedAt).toBe(NOW)
+    expect(fakes.applications.docs[0].archivedAt).toBeUndefined()
   })
 
   it("lists only the applications inside a member's scope", async () => {
@@ -418,17 +410,19 @@ describe("application creation and scope", () => {
     expect(fakes.applications.docs).toHaveLength(1)
   })
 
-  it("lets an unscoped developer create an application", async () => {
+  it("does not let an unscoped developer create an application", async () => {
     seedMember({ userId: "u_dev", role: "developer", scope: { kind: "all" } })
-    const created = await createApplication({
-      businessId: "biz_1",
-      actor: userActor("u_dev"),
-      name: "New",
-      kind: "other",
-      url: "example.com/new",
-      now: NOW,
-    })
-    expect(created.businessId).toBe("biz_1")
+    await expect(
+      createApplication({
+        businessId: "biz_1",
+        actor: userActor("u_dev"),
+        name: "New",
+        kind: "other",
+        url: "example.com/new",
+        now: NOW,
+      }),
+    ).rejects.toMatchObject({ code: "BUSINESS_FORBIDDEN" })
+    expect(fakes.applications.docs).toHaveLength(0)
   })
 
   it("explains why a single-label host is rejected", async () => {

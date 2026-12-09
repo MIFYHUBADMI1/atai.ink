@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { formatTimestamp } from "@/lib/client/format"
+import { ROLE_DESCRIPTIONS } from "@/lib/business/permissions"
 import { sendJson } from "./api-client"
 import { Chip, EmptyPanel, SectionCard } from "./page-ui"
 import { useClientStore } from "@/lib/store/client-store"
@@ -18,7 +19,7 @@ import {
   BUSINESS_ROLES,
   type ApplicationKind,
   type BusinessDoc,
-  type BusinessMemberDoc,
+  type BusinessMemberView,
   type BusinessRole,
   type ConnectedApplicationDoc,
 } from "@/lib/types/business"
@@ -55,7 +56,8 @@ export function BusinessWorkspace({
   initialTab = "Overview",
   showTabBar = true,
   showHeader = true,
-  canManageMembers = true,
+  canManageMembers = false,
+  canManageApplications = false,
   verifiedHost = null,
   parentDomain = null,
   sharedHost = false,
@@ -63,7 +65,7 @@ export function BusinessWorkspace({
   business: BusinessDoc
   applications: ConnectedApplicationDoc[]
   archivedApplications: ConnectedApplicationDoc[]
-  members: BusinessMemberDoc[]
+  members: BusinessMemberView[]
   /** Which panel to open. The business workspace renders one section per page,
    *  so the tab bar is only used by the legacy single-page entry. */
   initialTab?: Tab
@@ -71,6 +73,8 @@ export function BusinessWorkspace({
   showHeader?: boolean
   /** A viewer sees the people list but cannot add or remove anyone. */
   canManageMembers?: boolean
+  /** A viewer sees the applications but cannot add, archive or restore one. */
+  canManageApplications?: boolean
   /** The business's proved host, if it has one. */
   verifiedHost?: string | null
   /** The registrable domain new subdomains are added under. */
@@ -103,7 +107,7 @@ export function BusinessWorkspace({
     setArchived(nextArchived)
     useClientStore.getState().setBusinessApplications(business.id, nextApplications, nextArchived)
   }
-  const persistMembers = (nextMembers: BusinessMemberDoc[]) => {
+  const persistMembers = (nextMembers: BusinessMemberView[]) => {
     setMembers(nextMembers)
     useClientStore.getState().setBusinessMembers(business.id, nextMembers)
   }
@@ -163,6 +167,7 @@ export function BusinessWorkspace({
           verifiedHost={verifiedHost}
           parentDomain={parentDomain}
           sharedHost={sharedHost}
+          canManage={canManageApplications}
           onCreated={(application) => {
             persistSections([...currentApplications, application], currentArchived)
             refresh()
@@ -214,7 +219,7 @@ function Overview({
 }: {
   business: BusinessDoc
   applications: ConnectedApplicationDoc[]
-  members: BusinessMemberDoc[]
+  members: BusinessMemberView[]
 }) {
   const active = members.filter((member) => member.status === "active")
   return (
@@ -292,6 +297,7 @@ function Applications({
   verifiedHost,
   parentDomain,
   sharedHost,
+  canManage,
   onCreated,
   onArchived,
   onRestored,
@@ -302,6 +308,7 @@ function Applications({
   verifiedHost: string | null
   parentDomain: string | null
   sharedHost: boolean
+  canManage: boolean
   onCreated: (application: ConnectedApplicationDoc) => void
   onArchived: (application: ConnectedApplicationDoc) => void
   onRestored: (application: ConnectedApplicationDoc) => void
@@ -366,6 +373,7 @@ function Applications({
 
   return (
     <div className="space-y-4">
+      {canManage ? (
       <SectionCard
         icon={Plus}
         title="Add a subdomain"
@@ -460,6 +468,7 @@ function Applications({
         )}
         {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
       </SectionCard>
+      ) : null}
 
       {groups.length === 0 ? (
         <EmptyPanel
@@ -485,7 +494,7 @@ function Applications({
                 actions={
                   <>
                     <Chip tone={verified ? "success" : "warning"}>{verified ? "Verified" : "Unverified"}</Chip>
-                    {!verified ? (
+                    {!verified && canManage ? (
                       <Link
                         href={`/business/${businessId}/connection?address=${encodeURIComponent(group.hostname)}#addresses`}
                         className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -517,25 +526,27 @@ function Applications({
                             : "No call from this address yet"}
                         </p>
                       </div>
-                      {confirming === application.id ? (
-                        <div className="flex items-center gap-2">
-                          <Button variant="destructive" size="sm" onClick={() => archive(application)}>
-                            Archive
+                      {canManage ? (
+                        confirming === application.id ? (
+                          <div className="flex items-center gap-2">
+                            <Button variant="destructive" size="sm" onClick={() => archive(application)}>
+                              Archive
+                            </Button>
+                            <Button variant="outline" size="sm" onClick={() => setConfirming(null)}>
+                              Cancel
+                            </Button>
+                          </div>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Archive ${application.name}`}
+                            onClick={() => setConfirming(application.id)}
+                          >
+                            <Trash2 className="h-4 w-4" />
                           </Button>
-                          <Button variant="outline" size="sm" onClick={() => setConfirming(null)}>
-                            Cancel
-                          </Button>
-                        </div>
-                      ) : (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Archive ${application.name}`}
-                          onClick={() => setConfirming(application.id)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      )}
+                        )
+                      ) : null}
                     </li>
                   ))}
                 </ul>
@@ -561,10 +572,12 @@ function Applications({
                   <p className="truncate text-sm font-medium">{application.name}</p>
                   <p className="truncate text-xs text-muted-foreground">{application.primaryUrl}</p>
                 </div>
-                <Button variant="outline" size="sm" onClick={() => restore(application)}>
-                  <RotateCcw className="mr-2 h-3.5 w-3.5" />
-                  Restore
-                </Button>
+                {canManage ? (
+                  <Button variant="outline" size="sm" onClick={() => restore(application)}>
+                    <RotateCcw className="mr-2 h-3.5 w-3.5" />
+                    Restore
+                  </Button>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -584,9 +597,9 @@ function People({
 }: {
   businessId: string
   applications: ConnectedApplicationDoc[]
-  members: BusinessMemberDoc[]
+  members: BusinessMemberView[]
   canManage: boolean
-  onAdded: (member: BusinessMemberDoc) => void
+  onAdded: (member: BusinessMemberView) => void
   onRemoved: (userId: string) => void
 }) {
   const [userId, setUserId] = useState("")
@@ -600,8 +613,9 @@ function People({
     event.preventDefault()
     setError(null)
     setBusy(true)
-    const result = await sendJson<{ member: BusinessMemberDoc }>(`/api/businesses/${businessId}/members`, "POST", {
-      userId,
+    const identifier = userId.trim()
+    const result = await sendJson<{ member: BusinessMemberView }>(`/api/businesses/${businessId}/members`, "POST", {
+      ...(identifier.includes("@") ? { email: identifier } : { userId: identifier }),
       role,
       ...(scopeKind === "applications" ? { scope: { kind: "applications", applicationIds: selected } } : {}),
     })
@@ -632,7 +646,12 @@ function People({
               <Card>
                 <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
                   <div className="min-w-0">
-                    <p className="truncate font-mono text-sm">{member.userId}</p>
+                    <p className="truncate text-sm font-medium">
+                      {member.userName ?? member.userEmail ?? member.userId}
+                    </p>
+                    <p className="truncate font-mono text-xs text-muted-foreground">
+                      {member.userEmail ?? member.userId}
+                    </p>
                     <p className="text-xs text-muted-foreground">
                       {!member.scope || member.scope.kind === "all"
                         ? "Whole business"
@@ -661,10 +680,19 @@ function People({
           <CardTitle className="text-sm font-medium">Add someone</CardTitle>
         </CardHeader>
         <CardContent>
+          <p className="mb-3 text-xs leading-5 text-muted-foreground">
+            Everyone you add can view this business, never change it. Only you can make changes.
+          </p>
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="member-id">User id</Label>
-              <Input id="member-id" value={userId} onChange={(event) => setUserId(event.target.value)} required />
+              <Label htmlFor="member-id">User id or email</Label>
+              <Input
+                id="member-id"
+                value={userId}
+                onChange={(event) => setUserId(event.target.value)}
+                placeholder="user_… or name@example.com"
+                required
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="member-role">Role</Label>
@@ -680,6 +708,7 @@ function People({
                   </option>
                 ))}
               </select>
+              <p className="text-[11px] leading-4 text-muted-foreground">{ROLE_DESCRIPTIONS[role]}</p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="member-scope">Scope</Label>
@@ -728,7 +757,7 @@ function People({
       </Card>
       ) : (
         <p className="text-xs leading-5 text-muted-foreground">
-          Only an owner or admin can add or remove people.
+          Only the owner can add or remove people.
         </p>
       )}
     </div>

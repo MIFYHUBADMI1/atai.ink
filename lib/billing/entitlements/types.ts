@@ -25,6 +25,9 @@ export type EntitlementOp =
   | "useAICofounder"
   | "useSpecialistTeam"
   | "customizeSpecialistTeam"
+  | "useConnectedBusiness"
+  | "useBusinessApplications"
+  | "useBusinessMembers"
   | "useRuntime"
   | "useSdk"
   | "useAgent"
@@ -97,6 +100,13 @@ export interface EntitlementSet {
     teams: TeamTier
     teamCustomization: boolean
     agents: { start: boolean; scout: boolean; optimize: boolean }
+  }
+
+  /** The connected-business surface and the two things it manages. */
+  operate: {
+    connectedBusiness: boolean
+    applications: boolean
+    members: boolean
   }
 
   marketing: {

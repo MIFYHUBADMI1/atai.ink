@@ -128,7 +128,7 @@ export async function isBusinessWorkspaceEnabled(userId: string): Promise<boolea
   return resolveBusinessWorkspace(await getBusinessRollout(), userId)
 }
 
-export type BusinessWorkspaceReason = "owner" | "cohort" | "all" | "off"
+export type BusinessWorkspaceReason = "member" | "cohort" | "all" | "off"
 
 export interface BusinessWorkspaceAccess {
   enabled: boolean
@@ -166,7 +166,7 @@ export async function businessWorkspaceAccess(
     businessId ? { businessId, userId, status: "active" } : { userId, status: "active" },
     { projection: { _id: 1 } },
   )
-  if (membership) return { enabled: true, reason: "owner" }
+  if (membership) return { enabled: true, reason: "member" }
 
   if (rollout.mode === "all") return { enabled: true, reason: "all" }
   if (rollout.mode === "internal" && rollout.cohort.includes(userId)) {

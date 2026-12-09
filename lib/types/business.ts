@@ -176,6 +176,12 @@ export interface BusinessMemberDoc {
   updatedAt: number
 }
 
+/** A member row plus the display identity resolved from the account. */
+export interface BusinessMemberView extends BusinessMemberDoc {
+  userEmail?: string
+  userName?: string
+}
+
 export const BUSINESS_NOTIFICATION_KINDS = [
   "weeklySummary",
   "lowCredits",

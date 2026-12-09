@@ -199,13 +199,19 @@ describe("businessWorkspaceAccess — a connected founder is always inside", () 
   it("admits an active member even when the rollout default is off", async () => {
     fakes.members.docs.push({ id: "m1", businessId: "biz_1", userId: "owner_1", status: "active" })
 
-    await expect(businessWorkspaceAccess("owner_1")).resolves.toEqual({ enabled: true, reason: "owner" })
+    await expect(businessWorkspaceAccess("owner_1")).resolves.toEqual({ enabled: true, reason: "member" })
+  })
+
+  it("admits a teammate the owner added, not only the owner", async () => {
+    fakes.members.docs.push({ id: "m2", businessId: "biz_1", userId: "teammate_1", role: "finance", status: "active" })
+
+    await expect(businessWorkspaceAccess("teammate_1")).resolves.toEqual({ enabled: true, reason: "member" })
   })
 
   it("checks the exact business when the page names one", async () => {
     fakes.members.docs.push({ id: "m1", businessId: "biz_1", userId: "owner_1", status: "active" })
 
-    await expect(businessWorkspaceAccess("owner_1", "biz_1")).resolves.toEqual({ enabled: true, reason: "owner" })
+    await expect(businessWorkspaceAccess("owner_1", "biz_1")).resolves.toEqual({ enabled: true, reason: "member" })
     await expect(businessWorkspaceAccess("owner_1", "biz_2")).resolves.toEqual({ enabled: false, reason: "off" })
   })
 

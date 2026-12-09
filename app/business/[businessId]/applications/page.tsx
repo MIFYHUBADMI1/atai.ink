@@ -5,6 +5,7 @@ import { BadgeCheck, Globe, ShieldQuestion } from "lucide-react"
 import { BusinessWorkspace } from "@/components/connected-business/business-workspace"
 import { Chip } from "@/components/connected-business/page-ui"
 import { buttonVariants } from "@/components/ui/button"
+import { requireBusinessAccess } from "@/lib/business/access"
 import { verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
 import { businessPageContext } from "@/lib/connected-business/page-context"
 import { businessSections } from "@/lib/connected-business/sections"
@@ -36,6 +37,13 @@ export default async function BusinessApplicationsPage({
     throw error
   }
 
+  const canManageApplications = await requireBusinessAccess({
+    businessId: business.id,
+    actor,
+    permission: "apps.manage",
+  })
+    .then(() => true)
+    .catch(() => false)
   const verifiedHost = await verifiedHostnameForBusiness(business.id)
   const sharedHost = verifiedHost ? isSharedHostingHost(verifiedHost) : false
   const parentDomain = verifiedHost && !sharedHost ? registrableDomainOf(verifiedHost) : null
@@ -69,8 +77,9 @@ export default async function BusinessApplicationsPage({
             )}
           </div>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Add the subdomains this business runs — shop, blog, app — and Atai tracks each one. Every address must stay
-            on this business&apos;s own domain.
+            {canManageApplications
+              ? "Add the subdomains this business runs — shop, blog, app — and Atai tracks each one. Every address must stay on this business's own domain."
+              : "The subdomains this business runs, with the address Atai tracks for each one. Only the owner can add, archive or restore an application."}
           </p>
         </div>
 
@@ -79,7 +88,11 @@ export default async function BusinessApplicationsPage({
             href={`/business/${business.id}/connection`}
             className={buttonVariants({ variant: verifiedHost ? "outline" : "default", size: "sm" })}
           >
-            {verifiedHost ? "Manage addresses" : "Prove your domain"}
+            {canManageApplications
+              ? verifiedHost
+                ? "Manage addresses"
+                : "Prove your domain"
+              : "View connection"}
           </Link>
         </div>
       </header>
@@ -91,6 +104,8 @@ export default async function BusinessApplicationsPage({
         initialTab="Applications"
         showTabBar={false}
         showHeader={false}
+        canManageApplications={canManageApplications}
+        canManageMembers={false}
         verifiedHost={verifiedHost}
         parentDomain={parentDomain}
         sharedHost={sharedHost}

@@ -115,6 +115,12 @@ function accessValue(set: EntitlementSet, definition: CapabilityDefinition): boo
       return set.ai.teams !== "none"
     case "customizeSpecialistTeam":
       return set.ai.teamCustomization
+    case "useConnectedBusiness":
+      return set.operate?.connectedBusiness ?? true
+    case "useBusinessApplications":
+      return set.operate?.applications ?? true
+    case "useBusinessMembers":
+      return set.operate?.members ?? true
     case "useAgent":
       return set.ai.agents.start
     case "useAICofounder":
@@ -257,6 +263,15 @@ function applyAccess(set: EntitlementSet, op: EntitlementOp, included: boolean):
     case "useSpecialistTeam":
       if (!included) set.ai.teams = "none"
       else if (set.ai.teams === "none") set.ai.teams = "core"
+      break
+    case "useConnectedBusiness":
+      set.operate = { ...(set.operate ?? { connectedBusiness: true, applications: true, members: true }), connectedBusiness: included }
+      break
+    case "useBusinessApplications":
+      set.operate = { ...(set.operate ?? { connectedBusiness: true, applications: true, members: true }), applications: included }
+      break
+    case "useBusinessMembers":
+      set.operate = { ...(set.operate ?? { connectedBusiness: true, applications: true, members: true }), members: included }
       break
     case "useAgent":
       set.ai.agents = included

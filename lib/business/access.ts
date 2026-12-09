@@ -3,7 +3,17 @@ import "server-only"
 import { AppError } from "@/lib/errors"
 import { businessMembersCol, businessesCol, connectedApplicationsCol } from "@/lib/db/collections"
 import type { BusinessDoc, BusinessMemberDoc, BusinessRole } from "@/lib/types/business"
-import { type Actor, type Permission, isWritePermission, permissionsForRole } from "./permissions"
+import {
+  authorizeBusinessApplications,
+  authorizeBusinessMembers,
+  authorizeConnectedBusiness,
+} from "@/lib/billing/entitlements/require"
+import {
+  type Actor,
+  type Permission,
+  effectivePermissionsForMember,
+  isWritePermission,
+} from "./permissions"
 
 /**
  * The only authorisation entry point for a connected business.
@@ -64,7 +74,13 @@ export async function requireBusinessAccess(input: RequireBusinessAccessInput): 
   })
   if (!member) throw new AppError("NOT_FOUND")
 
-  const permissions = permissionsForRole(member.role)
+  // Plan capabilities belong to the business's owner, not to the member who
+  // happens to be reading. A Starter member of a Scale founder's business is
+  // inside; the founder's plan is what the business bought.
+  const planDenial = await businessPlanDenial(business.ownerId, input.permission)
+  if (planDenial) throw new AppError("PLAN_LIMIT", planDenial.reason, 402)
+
+  const permissions = effectivePermissionsForMember(member)
   const isWrite = isWritePermission(input.permission)
 
   if (business.status === "archived" && isWrite && !input.allowArchived) {
@@ -88,6 +104,18 @@ export async function requireBusinessAccess(input: RequireBusinessAccessInput): 
   }
 
   return { business, member, role: member.role, permissions }
+}
+
+async function businessPlanDenial(ownerId: string, permission: Permission) {
+  const workspace = await authorizeConnectedBusiness(ownerId)
+  if (workspace) return workspace
+  if (permission === "apps.manage") {
+    return authorizeBusinessApplications(ownerId)
+  }
+  if (permission === "members.manage") {
+    return authorizeBusinessMembers(ownerId)
+  }
+  return null
 }
 
 async function assertApplicationInBusiness(

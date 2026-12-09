@@ -35,6 +35,7 @@ const EXEMPT: Record<string, string> = {
   isBusinessRole: "pure type guard",
   isApplicationKind: "pure type guard",
   applicationAddress: "pure formatting, reads no stored record",
+  withMemberIdentities: "read-only display decoration; the caller already authorised the member list",
 }
 
 const GATE_CALL = "requireBusinessAccess("

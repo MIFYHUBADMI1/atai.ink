@@ -13,7 +13,7 @@ import { GET } from "./route"
 beforeEach(() => {
   vi.clearAllMocks()
   requireUser.mockResolvedValue({ id: "user_1" })
-  businessWorkspaceAccess.mockResolvedValue({ enabled: true, reason: "owner" })
+  businessWorkspaceAccess.mockResolvedValue({ enabled: true, reason: "member" })
 })
 
 describe("GET /api/business/access", () => {
@@ -22,7 +22,7 @@ describe("GET /api/business/access", () => {
     const body = await response.json()
 
     expect(response.status).toBe(200)
-    expect(body.data).toEqual({ enabled: true, reason: "owner" })
+    expect(body.data).toEqual({ enabled: true, reason: "member" })
     expect(businessWorkspaceAccess).toHaveBeenCalledWith("user_1")
   })
 

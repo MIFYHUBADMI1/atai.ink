@@ -120,6 +120,16 @@ async function checkOperation(
   return check.allowed ? null : check
 }
 
+/** Plan-surface gates use the short cache; they are not security boundaries. */
+async function checkOperationCached(
+  userId: string,
+  op: Parameters<typeof authorize>[1],
+): Promise<EntitlementCheck | null> {
+  if (!isEntitlementEnforcementEnabled()) return null
+  const check = await authorize(userId, op)
+  return check.allowed ? null : check
+}
+
 /**
  * Adding a custom domain is a new restricted resource. Replacing or removing a
  * domain already attached to the project remains a management action.
@@ -334,6 +344,18 @@ export async function authorizeSpecialistTeam(userId: string): Promise<Entitleme
 
 export async function authorizeTeamCustomization(userId: string): Promise<EntitlementCheck | null> {
   return checkOperation(userId, "customizeSpecialistTeam")
+}
+
+export async function authorizeConnectedBusiness(userId: string): Promise<EntitlementCheck | null> {
+  return checkOperationCached(userId, "useConnectedBusiness")
+}
+
+export async function authorizeBusinessApplications(userId: string): Promise<EntitlementCheck | null> {
+  return checkOperationCached(userId, "useBusinessApplications")
+}
+
+export async function authorizeBusinessMembers(userId: string): Promise<EntitlementCheck | null> {
+  return checkOperationCached(userId, "useBusinessMembers")
 }
 
 export async function authorizeCompetitionIntel(userId: string): Promise<EntitlementCheck | null> {

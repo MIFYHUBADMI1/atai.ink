@@ -113,6 +113,7 @@ export function buildEntitlementSet(
       teamCustomization: base.teamCustomization,
       agents: { ...base.agents },
     },
+    operate: { ...base.operate },
     marketing: { ...base.marketing },
     bi: { ...base.bi },
     education: { ...base.education },
@@ -251,6 +252,35 @@ export function checkEntitlement(
     case "customizeSpecialistTeam": {
       if (!set.ai.teamCustomization) {
         return deny("TEAM_CUSTOMIZATION_UNAVAILABLE", "Team customisation requires Scale or higher.")
+      }
+      return allow()
+    }
+    case "useConnectedBusiness": {
+      // Missing on historical snapshots: those accounts already used the
+      // surface and keep it. A compiled plan writes an explicit decision.
+      if (set.operate && !set.operate.connectedBusiness) {
+        return deny(
+          "CONNECTED_BUSINESS_UNAVAILABLE",
+          "This plan does not include the connected-business workspace. Upgrade to operate a business you already run.",
+        )
+      }
+      return allow()
+    }
+    case "useBusinessApplications": {
+      if (set.operate && !set.operate.applications) {
+        return deny(
+          "BUSINESS_APPLICATIONS_UNAVAILABLE",
+          "This plan does not include connected-business applications. Upgrade to manage them.",
+        )
+      }
+      return allow()
+    }
+    case "useBusinessMembers": {
+      if (set.operate && !set.operate.members) {
+        return deny(
+          "BUSINESS_MEMBERS_UNAVAILABLE",
+          "This plan does not include team members for a connected business. Upgrade to invite people.",
+        )
       }
       return allow()
     }

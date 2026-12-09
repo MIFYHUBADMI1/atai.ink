@@ -2,6 +2,7 @@ import "server-only"
 
 import { listApplications } from "@/lib/business/applications"
 import { listMembers } from "@/lib/business/members"
+import { withMemberIdentities } from "@/lib/business/member-identity"
 import type { Actor } from "@/lib/business/permissions"
 import { withoutMongoId } from "./client-docs"
 
@@ -25,6 +26,6 @@ export async function businessSections(input: { businessId: string; actor: Actor
     archivedApplications: all
       .filter((application) => application.archivedAt !== null && application.archivedAt !== undefined)
       .map(withoutMongoId),
-    members: members.map(withoutMongoId),
+    members: (await withMemberIdentities(members)).map(withoutMongoId),
   }
 }

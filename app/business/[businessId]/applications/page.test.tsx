@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   businessSections: vi.fn(),
   verifiedHostnameForBusiness: vi.fn(),
   readHostnameOf: vi.fn(),
+  requireBusinessAccess: vi.fn(),
 }))
 
 vi.mock("@/lib/connected-business/page-context", () => ({ businessPageContext: mocks.businessPageContext }))
@@ -14,6 +15,7 @@ vi.mock("@/lib/connected-business/anchor", () => ({
   verifiedHostnameForBusiness: mocks.verifiedHostnameForBusiness,
 }))
 vi.mock("@/lib/existing-business/view", () => ({ readHostnameOf: mocks.readHostnameOf }))
+vi.mock("@/lib/business/access", () => ({ requireBusinessAccess: mocks.requireBusinessAccess }))
 vi.mock("@/components/connected-business/business-workspace", () => ({
   BusinessWorkspace: (props: {
     verifiedHost?: string | null
@@ -45,6 +47,7 @@ describe("Business applications page", () => {
     mocks.businessSections.mockResolvedValue({ applications: [], archivedApplications: [], members: [] })
     mocks.verifiedHostnameForBusiness.mockResolvedValue("study.example.com")
     mocks.readHostnameOf.mockReturnValue("study.example.com")
+    mocks.requireBusinessAccess.mockResolvedValue({ role: "owner" })
   })
 
   it("adds subdomains under the registrable domain of the proved host", async () => {
@@ -68,6 +71,17 @@ describe("Business applications page", () => {
     expect(html).toContain("Domain not proved")
     expect(html).toContain("Prove your domain")
     expect(html).toContain('data-verified=""')
+  })
+
+  it("shows a read-only member the connection instead of domain controls", async () => {
+    mocks.verifiedHostnameForBusiness.mockResolvedValue(null)
+    mocks.requireBusinessAccess.mockRejectedValue(new Error("forbidden"))
+
+    const html = await render()
+
+    expect(html).toContain("Only the owner can add, archive or restore an application.")
+    expect(html).toContain("View connection")
+    expect(html).not.toContain("Prove your domain")
   })
 
   it("does not offer sibling subdomains on a shared host", async () => {

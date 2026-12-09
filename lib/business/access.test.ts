@@ -1,5 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+const plans = vi.hoisted(() => ({
+  connectedBusiness: null as null | { allowed: false; code: string; reason: string },
+  applications: null as null | { allowed: false; code: string; reason: string },
+  members: null as null | { allowed: false; code: string; reason: string },
+}))
+
+vi.mock("@/lib/billing/entitlements/require", () => ({
+  authorizeConnectedBusiness: async () => plans.connectedBusiness,
+  authorizeBusinessApplications: async () => plans.applications,
+  authorizeBusinessMembers: async () => plans.members,
+}))
+
 vi.mock("@/lib/db/collections", async () => {
   const { fakeCollection } = await import("@/lib/business/testing/fake-collections")
   const businesses = fakeCollection({
@@ -97,6 +109,9 @@ function makeApplication(overrides: Partial<ConnectedApplicationDoc> = {}): Conn
 }
 
 beforeEach(() => {
+  plans.connectedBusiness = null
+  plans.applications = null
+  plans.members = null
   fakes.businesses.docs.length = 0
   fakes.applications.docs.length = 0
   fakes.members.docs.length = 0
@@ -153,7 +168,7 @@ describe("requireBusinessAccess", () => {
       requireBusinessAccess({
         businessId: "biz_1",
         actor: userActor("u_marketer"),
-        permission: "growth.publish",
+        permission: "apps.read",
         applicationId: "app_dash",
       }),
     ).rejects.toMatchObject({ code: "BUSINESS_FORBIDDEN" })
@@ -161,7 +176,7 @@ describe("requireBusinessAccess", () => {
     const allowed = await requireBusinessAccess({
       businessId: "biz_1",
       actor: userActor("u_marketer"),
-      permission: "growth.publish",
+      permission: "apps.read",
       applicationId: "app_shop",
     })
     expect(allowed.member?.id).toBe("mem_marketer")
@@ -305,4 +320,35 @@ describe("requireBusinessAccess", () => {
       requireBusinessAccess({ businessId: "biz_1", actor: userActor("u_viewer"), permission: "business.read" }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" })
   })
+  it("refuses the workspace when the owner's plan does not include it", async () => {
+    fakes.members.docs.push(makeMember({ id: "mem_viewer", userId: "u_viewer", role: "viewer" }))
+    plans.connectedBusiness = { allowed: false, code: "CONNECTED_BUSINESS_UNAVAILABLE", reason: "Upgrade to operate a business." }
+
+    await expect(
+      requireBusinessAccess({ businessId: "biz_1", actor: userActor("u_viewer"), permission: "business.read" }),
+    ).rejects.toMatchObject({ code: "PLAN_LIMIT", status: 402 })
+  })
+
+  it("checks the applications capability only when an application is changed", async () => {
+    plans.applications = { allowed: false, code: "BUSINESS_APPLICATIONS_UNAVAILABLE", reason: "No applications." }
+
+    await expect(
+      requireBusinessAccess({ businessId: "biz_1", actor: userActor("u_owner"), permission: "apps.manage" }),
+    ).rejects.toMatchObject({ code: "PLAN_LIMIT", status: 402 })
+    await expect(
+      requireBusinessAccess({ businessId: "biz_1", actor: userActor("u_owner"), permission: "apps.read" }),
+    ).resolves.toMatchObject({ role: "owner" })
+  })
+
+  it("checks the team-members capability only when people are changed", async () => {
+    plans.members = { allowed: false, code: "BUSINESS_MEMBERS_UNAVAILABLE", reason: "No team members." }
+
+    await expect(
+      requireBusinessAccess({ businessId: "biz_1", actor: userActor("u_owner"), permission: "members.manage" }),
+    ).rejects.toMatchObject({ code: "PLAN_LIMIT", status: 402 })
+    await expect(
+      requireBusinessAccess({ businessId: "biz_1", actor: userActor("u_owner"), permission: "members.read" }),
+    ).resolves.toMatchObject({ role: "owner" })
+  })
+
 })
