@@ -1,10 +1,15 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Package, Repeat2, Server } from "lucide-react"
 import { CatalogProductForm, CATALOG_TYPE_LABEL } from "@/components/admin/catalog-product-form"
 import { Button } from "@/components/ui/button"
+import {
+  clearCatalogNewDraft,
+  readCatalogNewType,
+  writeCatalogNewType,
+} from "@/lib/billing/catalog/form-draft"
 import type { CatalogProductType } from "@/lib/billing/catalog/types"
 
 const TYPE_CARDS: Array<{
@@ -40,6 +45,20 @@ export function CatalogNewProduct() {
   const router = useRouter()
   const [type, setType] = useState<CatalogProductType | null>(null)
 
+  useEffect(() => {
+    setType(readCatalogNewType())
+  }, [])
+
+  function chooseType(next: CatalogProductType) {
+    writeCatalogNewType(next)
+    setType(next)
+  }
+
+  function changeType() {
+    clearCatalogNewDraft()
+    setType(null)
+  }
+
   if (!type) {
     return (
       <section className="mt-6 rounded-2xl border border-border bg-card p-5">
@@ -55,7 +74,7 @@ export function CatalogNewProduct() {
               <button
                 key={card.type}
                 type="button"
-                onClick={() => setType(card.type)}
+                onClick={() => chooseType(card.type)}
                 className="rounded-xl border border-border bg-background p-4 text-left transition hover:border-primary/60 hover:bg-muted/40"
               >
                 <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -79,7 +98,7 @@ export function CatalogNewProduct() {
         <p className="text-sm text-muted-foreground">
           Creating a <strong className="text-foreground">{CATALOG_TYPE_LABEL[type]}</strong>.
         </p>
-        <Button type="button" variant="outline" size="sm" onClick={() => setType(null)}>
+        <Button type="button" variant="outline" size="sm" onClick={changeType}>
           Change type
         </Button>
       </div>
@@ -92,6 +111,7 @@ export function CatalogNewProduct() {
         cancelLabel="Back"
         onCancel={() => setType(null)}
         onSaved={(_message, productId) => {
+          clearCatalogNewDraft()
           router.push(
             productId
               ? `/admin/billing/catalog?created=${encodeURIComponent(productId)}`

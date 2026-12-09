@@ -1,11 +1,17 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Check, RefreshCw, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { CapabilityEditor } from "@/components/admin/capability-editor"
+import {
+  clearCatalogNewDraft,
+  readCatalogNewForm,
+  writeCatalogNewForm,
+  writeCatalogNewType,
+} from "@/lib/billing/catalog/form-draft"
 import {
   capabilitiesFromEntitlementSet,
   emptyCapabilitySelections,
@@ -178,6 +184,63 @@ function formFromProduct(
   }
 }
 
+const DRAFT_CONTENT_KEYS: Array<keyof FormState> = [
+  "slug",
+  "name",
+  "description",
+  "tagline",
+  "priceUsd",
+  "annualPriceUsd",
+  "monthlyGrant",
+  "oneTimeGrant",
+  "annualTotalCredits",
+  "annualMonths",
+  "bonusCredits",
+  "expiresAfterDays",
+  "storageLabel",
+  "storageBytes",
+  "totalumCredits",
+  "creditCharge",
+  "changeSummary",
+  "notes",
+]
+
+function hasDraftContent(form: FormState): boolean {
+  return DRAFT_CONTENT_KEYS.some((key) => {
+    const value = form[key]
+    return typeof value === "string" && value.trim().length > 0
+  })
+}
+
+function isCapabilitySelection(value: unknown): value is CapabilitySelection {
+  if (!value || typeof value !== "object") return false
+  const row = value as Record<string, unknown>
+  return (
+    typeof row.key === "string" &&
+    (typeof row.value === "boolean" ||
+      (typeof row.value === "number" && Number.isFinite(row.value)) ||
+      (typeof row.value === "string" && row.value.trim().length > 0))
+  )
+}
+
+/** Restore only fields that still have the shape the current form expects. */
+function restoreCatalogForm(value: unknown, fallback: FormState): FormState | null {
+  if (!value || typeof value !== "object") return null
+  const raw = value as Record<string, unknown>
+  if (raw.type !== fallback.type) return null
+  const next: Record<string, unknown> = { ...fallback }
+  for (const key of Object.keys(fallback) as Array<keyof FormState>) {
+    if (key === "capabilities") {
+      const capabilities = raw.capabilities
+      if (Array.isArray(capabilities)) next.capabilities = capabilities.filter(isCapabilitySelection)
+      continue
+    }
+    const candidate = raw[key]
+    if (typeof candidate === typeof fallback[key]) next[key] = candidate
+  }
+  return next as FormState
+}
+
 async function requestJson(url: string, init?: RequestInit) {
   const response = await fetch(url, {
     ...init,
@@ -223,10 +286,28 @@ export function CatalogProductForm({
   onCancel: () => void
   onSaved: (message: string, productId?: string) => void
 }) {
-  const [form, setForm] = useState<FormState>(() => formFromProduct(product, initialType))
+  const [initialDraft] = useState(() => (product ? null : readCatalogNewForm()))
+  const [form, setForm] = useState<FormState>(() => {
+    const fallback = formFromProduct(product, initialType)
+    if (product || !initialDraft) return fallback
+    return restoreCatalogForm(initialDraft.value, fallback) ?? fallback
+  })
+  const [restoredAt, setRestoredAt] = useState<number | null>(initialDraft?.atMs ?? null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const editing = Boolean(product)
+
+  useEffect(() => {
+    if (!editing) writeCatalogNewForm(form)
+  }, [editing, form])
+
+  function startOver() {
+    clearCatalogNewDraft()
+    writeCatalogNewType(initialType)
+    setForm(formFromProduct(null, initialType))
+    setRestoredAt(null)
+    setError(null)
+  }
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }))
@@ -304,6 +385,7 @@ export function CatalogProductForm({
           method: "POST",
           body: JSON.stringify(body),
         })) as { data?: { productId?: string } }
+        clearCatalogNewDraft()
         onSaved("Product created with an initial draft.", json.data?.productId)
       }
     } catch (submitError) {
@@ -333,6 +415,15 @@ export function CatalogProductForm({
         <p className="mt-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
           {error}
         </p>
+      ) : null}
+
+      {!editing && restoredAt && hasDraftContent(form) ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
+          <p>Unsaved draft restored from this browser. It stays here until you create the product.</p>
+          <Button type="button" variant="ghost" size="sm" onClick={startOver}>
+            Start over
+          </Button>
+        </div>
       ) : null}
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -639,6 +730,11 @@ export function CatalogProductForm({
         <p className="text-xs text-muted-foreground">
           Dodo product ids, prices and existing subscriptions are not changed by this form.
         </p>
+        {!editing ? (
+          <p className="text-xs text-muted-foreground">
+            Progress is saved in this browser until the product is created.
+          </p>
+        ) : null}
       </div>
     </form>
   )
