@@ -103,7 +103,7 @@ export default async function BusinessSeoConversionAuditPage({
   const seoReport = buildSeoOptimizationReport({
     audit: seoLatest,
     summary: analytics.summary,
-    pages: analytics.pages,
+    pages: Array.isArray(analytics.pages) ? analytics.pages : [],
   })
 
   const auditPanel: SeoPanelState = {
