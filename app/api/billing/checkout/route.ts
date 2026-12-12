@@ -371,19 +371,21 @@ export async function POST(req: Request) {
         message: providerError.message,
       })
       const rateLimited = providerError.status === 429
+      const baseMessage = providerErrorMessage(providerError.status)
+      const adminDetail = currentUser?.isAdmin
+        ? providerError.message.trim().slice(0, 200)
+        : ""
       return NextResponse.json(
         {
           ok: false,
           error: {
             code: rateLimited ? "RATE_LIMITED" : "PAYMENT_UNAVAILABLE",
-            message: providerErrorMessage(providerError.status),
-            providerStatus: providerError.status,
             // The provider's own words help an operator fix the account. They
             // are for admins only, and bounded so a long body cannot bloat the
-            // response.
-            ...(currentUser?.isAdmin
-              ? { providerMessage: providerError.message.slice(0, 300) }
-              : {}),
+            // response or the toast.
+            message: adminDetail ? `${baseMessage} (${adminDetail})` : baseMessage,
+            providerStatus: providerError.status,
+            ...(adminDetail ? { providerMessage: adminDetail } : {}),
           },
         },
         { status: rateLimited ? 429 : 503 },
