@@ -210,7 +210,7 @@ export function BuilderSummaryCard({
               >
                 <ProviderLogo provider={connection.provider} size="sm" />
                 <span className="min-w-0 truncate text-sm font-medium">
-                  {PROVIDER_META[connection.provider].label}
+                  {PROVIDER_META[connection.provider]?.label ?? connection.provider}
                 </span>
               </div>
             ))}

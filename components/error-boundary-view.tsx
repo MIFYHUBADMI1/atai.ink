@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useRef } from "react"
-import { AlertTriangle, ArrowLeft, RotateCcw } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { AlertTriangle, ArrowLeft, Loader2, RotateCcw } from "lucide-react"
 
 import { buildClientErrorReport, reportClientError, type BoundaryScope } from "@/lib/client-error-report"
 
@@ -38,6 +38,11 @@ const COPY: Record<BoundaryScope, { title: string; body: string; back: { href: s
   },
 }
 
+// A Next.js `reset()` remounts the boundary, so local state alone cannot keep
+// the spinner visible. This survives the remount and expires on its own.
+let retryPendingUntil = 0
+const RETRY_FEEDBACK_MS = 12_000
+
 export function ErrorBoundaryView({
   scope,
   error,
@@ -55,6 +60,25 @@ export function ErrorBoundaryView({
 }) {
   const copy = COPY[scope]
   const report = buildClientErrorReport(scope, error)
+  const [retrying, setRetrying] = useState(() => Date.now() < retryPendingUntil)
+
+  useEffect(() => {
+    if (!retrying) return
+    const remaining = Math.max(0, retryPendingUntil - Date.now())
+    const timer = setTimeout(() => {
+      retryPendingUntil = 0
+      setRetrying(false)
+    }, remaining)
+    return () => clearTimeout(timer)
+  }, [retrying])
+
+  function handleRetry() {
+    if (retrying) return
+    retryPendingUntil = Date.now() + RETRY_FEEDBACK_MS
+    setRetrying(true)
+    retry()
+  }
+
   // Report once per (scope, message, digest): a boundary can re-render many
   // times, but one failure is one log line.
   const reported = useRef<string | null>(null)
@@ -90,11 +114,17 @@ export function ErrorBoundaryView({
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={() => retry()}
-          className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={handleRetry}
+          disabled={retrying}
+          aria-busy={retrying}
+          className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait disabled:opacity-80"
         >
-          <RotateCcw className="size-4" aria-hidden />
-          Try again
+          {retrying ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+          ) : (
+            <RotateCcw className="size-4" aria-hidden />
+          )}
+          {retrying ? "Retrying…" : "Try again"}
         </button>
         <a
           href={backHref ?? copy.back.href}
@@ -104,6 +134,13 @@ export function ErrorBoundaryView({
           {backLabel ?? copy.back.label}
         </a>
       </div>
+
+      {report.message ? (
+        <details className="w-full rounded-lg border border-border/60 bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground">
+          <summary className="cursor-pointer select-none font-medium">Technical details</summary>
+          <p className="mt-1 break-words font-mono leading-relaxed">{report.message}</p>
+        </details>
+      ) : null}
 
       <p className="text-[11px] leading-relaxed text-muted-foreground">
         If it keeps happening, quote the reference above to support — it points at the exact failure in our logs.

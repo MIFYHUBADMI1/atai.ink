@@ -889,9 +889,11 @@ export function SeoConversionJourney({
   const siteName = journey.hostname ?? "your site"
   const understandAvailable = Boolean(journey.stages.find((stage) => stage.id === "understand")?.available)
   // Counts ride on the step itself: findings, pages, opportunities, files.
+  const analysisIssues = journey.analysis?.issues
+  const analysisIssueCount = Array.isArray(analysisIssues) ? analysisIssues.length : 0
   const stepCounts: Partial<Record<SeoJourneyStageId, number>> = {
     ...(journey.evidence.summary.pagesCrawled ? { discover: journey.evidence.summary.pagesCrawled } : {}),
-    ...(journey.analysis?.issues.length ? { understand: journey.analysis.issues.length } : {}),
+    ...(analysisIssueCount ? { understand: analysisIssueCount } : {}),
     ...(journey.diagnosis.pages.length ? { diagnose: journey.diagnosis.pages.length } : {}),
     ...(journey.opportunities.length ? { opportunities: journey.opportunities.length } : {}),
     ...(suggestions.length ? { suggestions: suggestions.length } : {}),

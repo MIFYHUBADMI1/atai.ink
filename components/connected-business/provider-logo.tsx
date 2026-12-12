@@ -66,7 +66,10 @@ export function ProviderLogo({
   size?: keyof typeof SIZES
   className?: string
 }) {
-  const mark = MARKS[provider]
+  const mark = (MARKS as Record<string, { box: string; content: ReactNode } | undefined>)[provider] ?? {
+    box: "bg-muted text-muted-foreground ring-1 ring-border",
+    content: <span className="font-black tracking-[-0.08em]">?</span>,
+  }
   return (
     <span
       aria-hidden

@@ -49,26 +49,36 @@ export function OnboardingPlanStep({
     onPlanCheckChange?.({ requiresCheckout, ready: plansReady })
   }, [onPlanCheckChange, plansReady, requiresCheckout])
 
-  function startCheckout(planId: string) {
+  async function startCheckout(planId: string) {
     setCheckoutPending(true)
-    void Promise.resolve(onBeforeCheckout?.()).then(() => fetch("/api/billing/checkout", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type: "subscription", productId: planId, returnPath: "/start" }),
-    })
-      .then((r) => r.json())
-      .then((json) => {
-        if (json.ok && json.data?.checkoutUrl) {
-          window.location.href = json.data.checkoutUrl
-        } else {
-          toast.error(json.error?.message ?? "Failed to start checkout. Please try again.")
-          setCheckoutPending(false)
-        }
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 45_000)
+    let navigating = false
+    try {
+      await onBeforeCheckout?.()
+      const r = await fetch("/api/billing/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "subscription", productId: planId, returnPath: "/start" }),
+        signal: controller.signal,
       })
-      .catch(() => {
+      const json = await r.json()
+      if (json.ok && json.data?.checkoutUrl) {
+        navigating = true
+        window.location.href = json.data.checkoutUrl
+        return
+      }
+      toast.error(json.error?.message ?? "Failed to start checkout. Please try again.")
+    } catch (err) {
+      if ((err as { name?: string } | null)?.name === "AbortError") {
+        toast.error("Checkout is taking longer than expected. Please try again.")
+      } else {
         toast.error("Failed to start checkout. Please try again.")
-        setCheckoutPending(false)
-      }))
+      }
+    } finally {
+      clearTimeout(timer)
+      if (!navigating) setCheckoutPending(false)
+    }
   }
 
   return (
@@ -144,8 +154,7 @@ export function OnboardingPlanStep({
           currentPeriodEnd={data?.subscription?.currentPeriodEnd ?? null}
           loading={checkoutPending}
           onConfirm={() => {
-            setChangeTo(null)
-            startCheckout(target.id)
+            void startCheckout(target.id)
           }}
         />
       ) : null}

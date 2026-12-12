@@ -13,6 +13,8 @@ describe("ErrorBoundaryView", () => {
     expect(html).toContain("Try again")
     expect(html).toContain("Reference:")
     expect(html).toContain("digest-123")
+    expect(html).toContain("Technical details")
+    expect(html).toContain("boom")
     expect(html).toContain('href="/projects"')
   })
 

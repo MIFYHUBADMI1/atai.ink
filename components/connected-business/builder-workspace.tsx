@@ -124,7 +124,7 @@ const PROVIDER_SETUP: Record<BuilderProvider, { title: string; steps: readonly s
 }
 
 function CapabilityChips({ provider, capabilities }: { provider: BuilderProvider; capabilities: ProviderCapability[] }) {
-  const mode = PROVIDER_META[provider].mode
+  const mode = PROVIDER_META[provider]?.mode ?? "handoff"
   const caps: readonly ProviderCapability[] = capabilities.length > 0
     ? capabilities
     : mode === "direct"
@@ -335,8 +335,14 @@ function ProviderConnectionDialog({
   onChanged: () => Promise<void>
   onCreateTask: (connectionId: string) => Promise<void>
 }) {
-  const meta = PROVIDER_META[provider]
-  const setup = PROVIDER_SETUP[provider]
+  const meta = PROVIDER_META[provider] ?? {
+    label: provider,
+    mark: "?",
+    short: provider,
+    blurb: "",
+    mode: "handoff" as const,
+  }
+  const setup = PROVIDER_SETUP[provider] ?? { title: `Connect ${provider}`, steps: [] as readonly string[] }
   const headerRef = useRef<HTMLDivElement>(null)
   const [repoOwner, setRepoOwner] = useState(connection?.repoOwner ?? "")
   const [repoName, setRepoName] = useState(connection?.repoName ?? "")
@@ -1053,7 +1059,7 @@ export function BuilderWorkspace({
                     >
                       <ProviderLogo provider={connection.provider} size="sm" />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-semibold text-foreground">{meta.label}</span>
+                        <span className="block truncate text-xs font-semibold text-foreground">{meta?.label ?? connection.provider}</span>
                         <span className="block truncate text-[11px] text-muted-foreground">{target}</span>
                       </span>
                       <span className="shrink-0 text-[11px] font-semibold text-primary">Manage</span>
@@ -1244,7 +1250,7 @@ const TaskRow = memo(function TaskRow({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Chip tone={IMPLEMENTATION_STATUS_TONE[task.status]}>{IMPLEMENTATION_STATUS_LABEL[task.status]}</Chip>
-            <span className="text-xs text-muted-foreground">{meta.label}</span>
+            <span className="text-xs text-muted-foreground">{meta?.label ?? task.provider}</span>
           </div>
           <p className="mt-2 break-words font-medium">{task.title}</p>
           <p className="mt-1 break-words text-sm leading-6 text-muted-foreground">{task.businessObjective}</p>

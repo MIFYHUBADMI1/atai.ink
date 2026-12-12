@@ -1,7 +1,14 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { cn } from "@/lib/utils"
+
+/**
+ * The checkout request is bounded. A hung provider call used to leave the
+ * button spinning forever; after this long the founder gets the retry controls
+ * back instead.
+ */
+const CHECKOUT_TIMEOUT_MS = 45_000
 
 interface CheckoutButtonProps {
   /** 'subscription' or 'permanent' */
@@ -38,32 +45,52 @@ export function CheckoutButton({
 }: CheckoutButtonProps) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [timedOut, setTimedOut] = useState(false)
+  const abortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => () => abortRef.current?.abort(), [])
 
   async function handleCheckout() {
     if (loading || disabled) return
     setLoading(true)
     setError(null)
+    setTimedOut(false)
+
+    const controller = new AbortController()
+    abortRef.current = controller
+    const timer = setTimeout(() => controller.abort(), CHECKOUT_TIMEOUT_MS)
 
     try {
       const res = await fetch("/api/billing/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type, productId, billingCycle, returnPath }),
+        signal: controller.signal,
       })
 
       const json = await res.json()
 
       if (json.ok && json.data?.checkoutUrl) {
+        clearTimeout(timer)
         await onBeforeCheckout?.()
         window.location.href = json.data.checkoutUrl
-      } else {
-        const msg = json.error?.message ?? "Failed to start checkout. Please try again."
-        setError(msg)
-        setLoading(false)
+        return
       }
-    } catch {
-      setError("Network error. Please check your connection and try again.")
+
+      const msg = json.error?.message ?? "Failed to start checkout. Please try again."
+      setError(msg)
       setLoading(false)
+    } catch (err) {
+      if ((err as { name?: string } | null)?.name === "AbortError") {
+        setTimedOut(true)
+        setError("Checkout is taking longer than expected. Try again, or reload the page.")
+      } else {
+        setError("Network error. Please check your connection and try again.")
+      }
+      setLoading(false)
+    } finally {
+      clearTimeout(timer)
+      abortRef.current = null
     }
   }
 
@@ -84,12 +111,23 @@ export function CheckoutButton({
             <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
             Redirecting...
           </>
+        ) : timedOut ? (
+          "Try again"
         ) : (
           children
         )}
       </button>
       {error && (
-        <p className="text-xs text-destructive">{error}</p>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-destructive">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="underline underline-offset-2 hover:text-destructive/80"
+          >
+            Reload page
+          </button>
+        </div>
       )}
     </div>
   )

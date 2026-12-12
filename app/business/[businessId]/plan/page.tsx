@@ -47,19 +47,26 @@ export default async function BusinessPlanPage({
 
   if (!project) return <NotConnected businessId={business.id} what="a plan" />
 
+  // A transient read failure must not replace the whole planner with the error
+  // boundary: the page can still render with no saved thread and a fresh one.
   const [threads, engine, seoAudit] = await Promise.all([
-    listBusinessConversations(user.id, project.id),
+    listBusinessConversations(user.id, project.id).catch(() => []),
     resolveCofounderModel(user.id),
-    getLatestSeoAudit(project.id),
+    getLatestSeoAudit(project.id).catch(() => null),
   ])
 
-  const conversation =
-    newParam === "1"
-      ? await startBusinessConversation(user.id, project.id)
-      : threadParam
-        ? (await getBusinessConversation(user.id, project.id, threadParam)) ??
-          (await findBusinessConversation(user.id, project.id))
-        : await findBusinessConversation(user.id, project.id)
+  let conversation: Awaited<ReturnType<typeof findBusinessConversation>> = null
+  try {
+    conversation =
+      newParam === "1"
+        ? await startBusinessConversation(user.id, project.id)
+        : threadParam
+          ? (await getBusinessConversation(user.id, project.id, threadParam)) ??
+            (await findBusinessConversation(user.id, project.id))
+          : await findBusinessConversation(user.id, project.id)
+  } catch {
+    conversation = null
+  }
 
   const priorities = businessPriorities({ project, businessId: business.id })
   const assessment = project.intake?.assessment?.result ?? null
@@ -68,13 +75,17 @@ export default async function BusinessPlanPage({
   const hasReading = Boolean(project.intake?.website?.reading)
   const pages =
     assessment?.evidence?.pagesCrawled ?? project.intake?.website?.reading?.pagesRead ?? 0
-  const issueCount = seoAudit
-    ? (seoAudit.analysis?.issues.length ??
-      seoAudit.findings?.filter((finding) => finding.status === "fail").length ??
-      0)
-    : 0
+  const analysisIssues = seoAudit?.analysis?.issues
+  const findings = seoAudit?.findings
+  const issueCount = Array.isArray(analysisIssues)
+    ? analysisIssues.length
+    : Array.isArray(findings)
+      ? findings.filter((finding) => finding.status === "fail").length
+      : 0
 
-  const isFresh = conversation ? conversation.messages.length === 0 : false
+  const isFresh = conversation
+    ? !Array.isArray(conversation.messages) || conversation.messages.length === 0
+    : false
   const currentId = conversation && !isFresh ? conversation.id : null
   const threadOptions: Array<Pick<CofounderConversationSummary, "id" | "title" | "updatedAt">> =
     conversation && !isFresh && !threads.some((thread) => thread.id === conversation.id)

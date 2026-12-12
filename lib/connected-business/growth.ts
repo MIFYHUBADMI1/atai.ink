@@ -101,7 +101,10 @@ function horizonOf(value: unknown): BusinessPriority["priority"] {
 
 export function businessPriorities(input: { project: MirrorProject; businessId: string }): BusinessPriority[] {
   const base = businessBase(input.businessId)
-  const priorities = input.project.intake?.assessment?.result?.priorities ?? []
+  // A stored assessment is untrusted data: a legacy row can carry a priority
+  // object instead of a list, and `.map` on it would take the page down.
+  const rawPriorities = input.project.intake?.assessment?.result?.priorities
+  const priorities = Array.isArray(rawPriorities) ? rawPriorities : []
 
   return priorities.map((priority) => ({
     title: priority.title ?? "",

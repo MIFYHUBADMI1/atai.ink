@@ -388,15 +388,19 @@ export function PlanCard({
           : null
       }
       onConfirm={() => {
+        if (checkoutPending) return
         setCheckoutPending(true)
-        setDialogOpen(false)
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), 45_000)
         fetch("/api/billing/checkout", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ type: "subscription", productId: plan.id, billingCycle: effectiveCycle, returnPath }),
+          signal: controller.signal,
         })
           .then((r) => r.json())
           .then((json) => {
+            clearTimeout(timer)
             if (json.ok && json.data?.checkoutUrl) {
               window.location.href = json.data.checkoutUrl
             } else {
@@ -405,8 +409,13 @@ export function PlanCard({
             }
           })
           .catch((err) => {
-            console.error("Checkout error:", err)
-            toast.error("Network error. Please try again.")
+            clearTimeout(timer)
+            if ((err as { name?: string } | null)?.name === "AbortError") {
+              toast.error("Checkout is taking longer than expected. Please try again.")
+            } else {
+              console.error("Checkout error:", err)
+              toast.error("Network error. Please try again.")
+            }
             setCheckoutPending(false)
           })
       }}

@@ -54,7 +54,8 @@ export default async function BusinessOverviewPage({
   const { steps, current } = businessSteps(view)
   const setupComplete = current === -1
   const doneCount = steps.filter((step) => step.done).length
-  const pagesRead = project.intake?.website?.reading?.pages.length ?? 0
+  const readingPages = project.intake?.website?.reading?.pages
+  const pagesRead = Array.isArray(readingPages) ? readingPages.length : 0
   const hostname = view.domain.hostname ?? view.website.url?.replace(/^https?:\/\//, "").replace(/\/$/, "")
   const domainVerified = view.domain.verified
   const hasAssessment = Boolean(view.assessment.result)
