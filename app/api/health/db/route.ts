@@ -63,7 +63,11 @@ function targetFindings(target: ReturnType<typeof describeMongoTarget>): {
   const notes: string[] = []
   if (!target.hasCredentials) warnings.push("The URI carries no username/password.")
   if (!target.database) {
-    warnings.push('No database path: the driver would use "test". Add the name shown in Atlas → Browse Collections.')
+    // "test" is the driver's fallback, so an empty path is only wrong when the
+    // collections live somewhere else — a note, not an alarm.
+    notes.push(
+      'No database path: the driver will use the "test" database. If your collections live in another database, add /<name>?authSource=admin.',
+    )
   }
   if (!target.authSource) {
     if (target.database) {

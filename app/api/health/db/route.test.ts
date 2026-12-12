@@ -105,11 +105,12 @@ describe("GET /api/health/db", () => {
     expect(body.warnings.join(" ")).toMatch(/authSource=admin/)
   })
 
-  it("does not blame authSource when there is no database path", async () => {
+  it("does not blame authSource or the empty path when there is no database path", async () => {
     vi.stubEnv("MONGODB_URI", "mongodb+srv://app:hunter2@cluster0.example.mongodb.net?compressors=zlib")
     const body = await (await GET(request("https://atai.ink/api/health/db?token=correct-horse"))).json()
-    expect(body.warnings.join(" ")).toMatch(/would use "test"/)
-    expect(body.warnings.join(" ")).not.toMatch(/authSource/)
+    // An empty path is the driver's "test" fallback, which may be exactly right.
+    expect(body.warnings).toEqual([])
+    expect(body.notes.join(" ")).toMatch(/will use the "test" database/)
     expect(body.notes.join(" ")).toMatch(/defaults to admin/)
   })
 })
