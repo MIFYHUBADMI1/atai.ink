@@ -40,10 +40,18 @@ function secretMatches(candidate: string | null): boolean {
   )
 }
 
-function tokenFrom(req: Request): string | null {
+function candidateTokens(req: Request): string[] {
+  const tokens: string[] = []
   const header = req.headers.get("authorization")
-  if (header?.startsWith("Bearer ")) return header.slice("Bearer ".length).trim()
-  return new URL(req.url).searchParams.get("token")
+  if (header?.startsWith("Bearer ")) tokens.push(header.slice("Bearer ".length).trim())
+  const token = new URL(req.url).searchParams.get("token")
+  if (token) {
+    tokens.push(token)
+    // `URLSearchParams` decodes a literal `+` in a query string to a space, so a
+    // base64 secret pasted into the browser would never match. Accept both forms.
+    if (token.includes(" ")) tokens.push(token.replace(/ /g, "+"))
+  }
+  return tokens
 }
 
 function targetWarnings(target: ReturnType<typeof describeMongoTarget>): string[] {
@@ -58,7 +66,7 @@ function targetWarnings(target: ReturnType<typeof describeMongoTarget>): string[
 export async function GET(req: Request) {
   // A missing secret answers 404 rather than 403 so an unconfigured deployment
   // does not advertise the surface.
-  if (!secretMatches(tokenFrom(req))) {
+  if (!candidateTokens(req).some(secretMatches)) {
     return NextResponse.json({ ok: false, error: { code: "NOT_FOUND", message: "Not found." } }, { status: 404 })
   }
 

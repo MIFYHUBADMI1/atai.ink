@@ -51,6 +51,12 @@ describe("GET /api/health/db", () => {
     expect(res.status).toBe(404)
   })
 
+  it("accepts a base64 secret whose + survives the query string", async () => {
+    vi.stubEnv("CRON_SECRET", "ab+cd/ef==")
+    const res = await GET(request("https://atai.ink/api/health/db?token=ab+cd/ef=="))
+    expect(res.status).toBe(200)
+  })
+
   it("stays closed when no secret is configured", async () => {
     vi.stubEnv("CRON_SECRET", "")
     const res = await GET(request("https://atai.ink/api/health/db?token="))
