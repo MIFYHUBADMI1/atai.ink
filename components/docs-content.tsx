@@ -30,6 +30,7 @@ import {
   RefreshCw,
   Shield,
   Users,
+  Bot,
   ExternalLink,
 } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
@@ -60,6 +61,7 @@ const sectionMeta = [
   { id: "editing-your-plan", label: "Editing Your Plan", icon: FileText, keywords: ["edit", "customize", "modify", "change", "enable", "disable", "features", "instructions"] },
   { id: "building", label: "Building Your Product", icon: Code2, keywords: ["build", "generate", "compile", "deploy", "frontend", "backend", "database", "code"] },
   { id: "coding-agents", label: "Coding Agents", icon: Code2, keywords: ["cursor", "lovable", "coding agent", "builder", "github issue", "pull request", "handoff", "autopilot", "replit", "bolt", "v0", "copilot", "windsurf"] },
+  { id: "autonomous-agents", label: "Autonomous Agents", icon: Bot, keywords: ["autonomous agents", "agent", "start", "scout", "optimize", "watch", "brief", "scheduled report", "hourly", "custom schedule", "email report", "share report", "compare reports", "export report"] },
   { id: "database-manager", label: "Database Manager", icon: Database, keywords: ["database", "tables", "records", "fields", "schema", "data", "crud", "create", "edit", "delete"] },
   { id: "workspace", label: "Working With Your Product", icon: Puzzle, keywords: ["workspace", "preview", "source code", "instruction bar", "database manager", "edit", "changes"] },
   { id: "publishing", label: "Publishing & Domains", icon: Upload, keywords: ["publish", "domain", "subdomain", "dns", "deploy", "live", "url", "https", "custom domain"] },
@@ -792,6 +794,70 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
               </p>
             </div>
             <SectionFeedbackInline sectionId="coding-agents" />
+          </section>
+
+          {/* ─── AUTONOMOUS AGENTS ─── */}
+          <section id="autonomous-agents" style={{ opacity: isVisible("autonomous-agents") ? 1 : 0.25, transition: "opacity 0.2s" }}>
+            <SectionHeader icon={Bot} title="Autonomous Agents" />
+            <div className="space-y-6 text-muted-foreground leading-7">
+              <p>
+                An autonomous agent reads one business and writes a report while you are away. It is <strong className="text-foreground">read-only by design</strong>: no tool builds, deploys, publishes, spends or changes a record. You keep every decision.
+              </p>
+
+              <div className="flex items-start gap-3 rounded-xl border border-border bg-card px-5 py-4">
+                <Shield className="size-5 shrink-0 text-primary mt-0.5" />
+                <p className="text-sm leading-6">
+                  <strong className="text-foreground">Agents are included from Scale.</strong> A locked plan shows a sealed cover and keeps the agents you already have; nothing new runs until the plan includes them.
+                </p>
+              </div>
+
+              <h3 className="text-lg font-semibold text-foreground">The five kinds</h3>
+              <div className="space-y-3">
+                {[
+                  { name: "Start", body: "Launch readiness. Finds what blocks launch, what is merely unfinished, and the smallest next step." },
+                  { name: "Scout", body: "Opportunity discovery. Finds market, competitor and customer opportunities with evidence." },
+                  { name: "Optimize", body: "Improvement. Finds the highest-impact conversion, SEO and operational fixes, ranked by impact and effort." },
+                  { name: "Watch", body: "Change detection. Reports a drop, a break, a failed connection, a stalled step or a new risk — and says plainly when nothing changed." },
+                  { name: "Brief", body: "A short, prioritized brief of where the business stands, what changed and the three things that matter most now." },
+                ].map(({ name, body }) => (
+                  <div key={name} className="rounded-lg border border-border bg-card p-4">
+                    <p className="text-sm font-medium text-foreground">{name}</p>
+                    <p className="mt-1 text-sm leading-6">{body}</p>
+                  </div>
+                ))}
+              </div>
+
+              <h3 className="text-lg font-semibold text-foreground mt-8">When it runs</h3>
+              <ul className="space-y-2">
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Choose <strong className="text-foreground">only when I run it</strong>, or a recurring schedule: hourly, daily, weekly, or a custom interval from 1 to 168 hours.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> A recurring agent starts its first run when you create it. Atai&apos;s scheduler wakes at least daily, so an hourly or custom schedule is best-effort: a run can start later than the hour you picked.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Pause an agent at any time. Resuming schedules its next run immediately.</li>
+              </ul>
+
+              <h3 className="text-lg font-semibold text-foreground mt-8">What a report contains</h3>
+              <p>
+                Every report has a summary, findings with a severity and the evidence behind them, and a ranked list of next steps. Each run reads the agent&apos;s previous report, so <strong className="text-foreground">Watch</strong> and <strong className="text-foreground">Brief</strong> tell you what changed instead of repeating the same description.
+              </p>
+              <p>
+                A scheduled report can email you when it lands; turn that off per agent in its settings. Every completed report also appears in the dashboard&apos;s <strong className="text-foreground">Latest agent reports</strong> card and in the notification centre. Manual runs never email because you are already watching.
+              </p>
+
+              <h3 className="text-lg font-semibold text-foreground mt-8">Export, compare and share</h3>
+              <ul className="space-y-2">
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> <strong className="text-foreground">Export</strong> downloads the selected report as Markdown.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> <strong className="text-foreground">Compare</strong> diffs two completed reports. Findings are matched by title; a changed severity or detail counts as changed, not new.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> <strong className="text-foreground">Share</strong> creates a read-only link that expires in 30 days and can be revoked. The link never shows your objective, email or internal ids.</li>
+              </ul>
+
+              <h3 className="text-lg font-semibold text-foreground mt-8">Cost</h3>
+              <p>
+                A run costs the number of credits shown in the create dialog and on the agent page. A failed run is refunded. Creating an agent is free.
+              </p>
+              <p className="text-sm">
+                Open <strong className="text-foreground">Agents</strong> from the dashboard, or follow a report link at <span className="font-mono text-foreground">/agents/&lt;id&gt;?run=&lt;runId&gt;</span>.
+              </p>
+            </div>
+            <SectionFeedbackInline sectionId="autonomous-agents" />
           </section>
 
           {/* ─── DATABASE MANAGER ─── */}

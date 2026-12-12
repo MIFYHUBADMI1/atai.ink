@@ -16,6 +16,7 @@ const DOC_SECTIONS = [
   ["editing-your-plan", "Editing Your Plan"],
   ["building", "Building Your Application"],
   ["coding-agents", "Coding Agents"],
+  ["autonomous-agents", "Autonomous Agents"],
   ["database-manager", "Database Manager"],
   ["workspace", "Working With Your App"],
   ["publishing", "Publishing & Domains"],
@@ -31,7 +32,7 @@ const DOC_SECTIONS = [
 export const metadata: Metadata = {
   title: "Atai Documentation | Guides, Tutorials & Help",
   description:
-    "Complete guide to Atai. Learn how to turn websites and ideas into working applications, connect a business you already run, create in Studio, publish to 15 social networks, work with your AI co-founder and coding agents, publish to custom domains, grow with analytics, and get the most out of every feature.",
+    "Complete guide to Atai. Learn how to turn websites and ideas into working applications, connect a business you already run, create in Studio, publish to 15 social networks, work with your AI co-founder, coding agents and autonomous agents, publish to custom domains, grow with analytics, and get the most out of every feature.",
   keywords: [
     "Atai documentation",
     "how to use Atai",
@@ -42,6 +43,8 @@ export const metadata: Metadata = {
     "connect existing business",
     "AI co-founder",
     "coding agents",
+    "autonomous agents",
+    "scheduled agent reports",
     "guided tours",
     "publish a website",
     "custom domains",
@@ -90,6 +93,7 @@ const jsonLd = [
       { "@type": "Thing", name: "Building a website or application" },
       { "@type": "Thing", name: "Connecting a business that already runs" },
       { "@type": "Thing", name: "Working with an AI co-founder and coding agents" },
+      { "@type": "Thing", name: "Autonomous agents that read a business on a schedule" },
       { "@type": "Thing", name: "Publishing and custom domains" },
       { "@type": "Thing", name: "Growing with analytics and guided tours" },
     ],

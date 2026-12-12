@@ -62,6 +62,14 @@ Atai is a web-based platform built by **ATAI — Advanced Technologies and AI En
 - Deployment history and status
 - Project preferences and configuration
 
+### Autonomous Agents
+- Five read-only agents: Start, Scout, Optimize, Watch and Brief
+- Manual, hourly, daily, weekly and custom schedules
+- Scheduled report emails and notification-centre updates
+- Dashboard "Latest agent reports" card
+- Markdown export, run-to-run comparison and 30-day read-only share links
+- Read-only tools only: agents never build, deploy, publish or spend
+
 ### Infrastructure
 - Managed database hosting
 - Free subdomain deployment (*.totalum-project.com)

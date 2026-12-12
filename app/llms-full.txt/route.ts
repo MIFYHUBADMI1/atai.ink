@@ -29,6 +29,7 @@ const DOC_SECTIONS = [
   ["understanding", "Understanding & Planning"],
   ["editing-your-plan", "Editing Your Plan"],
   ["building", "Building Your Application"],
+  ["autonomous-agents", "Autonomous Agents"],
   ["database-manager", "Database Manager"],
   ["workspace", "Working With Your App"],
   ["publishing", "Publishing & Domains"],
