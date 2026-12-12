@@ -9,6 +9,7 @@
 
 import { DodoPayments } from "dodopayments"
 import { getDodoConfig } from "@/lib/env"
+import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logging/logger"
 import { tryConsumeRateLimit } from "@/lib/auth/rate-limit"
 import { productCreationLocks } from "@/lib/cache/locks"
@@ -49,17 +50,13 @@ async function findProductByName(
   name: string,
 ): Promise<string | null> {
   try {
-    const products = await client.products.list()
-    // Cast through unknown to satisfy TypeScript — the SDK's pagination wrapper
-    // is iterable and Array.isArray returns true at runtime, but the declared
-    // return type doesn't narrow cleanly. We type-assert after the check.
-    const items = (
-      Array.isArray(products)
-        ? products
-        : ((products as unknown as { items?: unknown[] }).items ?? [])
-    ) as Array<{ product_id: string; name: string }>
-    const match = items.find((p) => p.name === name)
-    return match?.product_id ?? null
+    // `list()` returns a paginated page. Reading only the first page meant a
+    // product created by an earlier attempt could be missed, so the next
+    // attempt tried to create the same name again. Walk every page instead.
+    for await (const product of client.products.list({ page_size: 100 })) {
+      if (product.name === name) return product.product_id
+    }
+    return null
   } catch {
     return null
   }
@@ -168,7 +165,11 @@ export async function getOrCreateSubscriptionProduct(
   const lockKey = `product_create:sub:${planId}:${cycle}`
   const releaseLock = productCreationLocks.acquire(lockKey)
   if (!releaseLock) {
-    throw new Error("Product creation is already in progress for this plan")
+    throw new AppError(
+      "PAYMENT_UNAVAILABLE",
+      "Checkout is being prepared. Please try again in a moment.",
+      503,
+    )
   }
 
   try {
@@ -278,7 +279,11 @@ export async function getOrCreatePermanentProduct(
   const lockKey = `product_create:perm:${packId}`
   const releaseLock = productCreationLocks.acquire(lockKey)
   if (!releaseLock) {
-    throw new Error("Product creation is already in progress for this pack")
+    throw new AppError(
+      "PAYMENT_UNAVAILABLE",
+      "Checkout is being prepared. Please try again in a moment.",
+      503,
+    )
   }
 
   try {
