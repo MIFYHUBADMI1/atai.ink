@@ -96,7 +96,8 @@ export default async function BusinessSeoConversionAuditPage({
   const view = buildIntakeView(project, domains)
   const reading = project.intake?.website?.reading ?? null
   const assessment = view.assessment.result ?? null
-  const pagesRead = reading?.pages.length ?? 0
+  const readingPages = reading?.pages
+  const pagesRead = Array.isArray(readingPages) ? readingPages.length : 0
   const hostname = verifiedHost ?? hostnameOf(project.intake?.website?.url ?? project.sourceUrl ?? null)
   const verified = Boolean(verifiedHost)
   const seoReport = buildSeoOptimizationReport({
@@ -125,10 +126,10 @@ export default async function BusinessSeoConversionAuditPage({
           id: seoLatest.id,
           url: seoLatest.url,
           status: seoLatest.status,
-          score: seoLatest.score,
+          score: seoLatest.score ?? { pass: 0, fail: 0, notObserved: 0 },
           auditScore: seoLatest.auditScore ?? null,
           pagesCrawled: seoLatest.pagesCrawled,
-          findings: seoLatest.findings,
+          findings: Array.isArray(seoLatest.findings) ? seoLatest.findings : [],
           searchVisibility: seoLatest.searchVisibility ?? null,
           analysisRaw: seoLatest.analysisRaw ?? null,
           analysisParseIssue: seoLatest.analysisParseIssue ?? null,

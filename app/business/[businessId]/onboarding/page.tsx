@@ -99,7 +99,7 @@ export default async function BusinessOnboardingPage({
   // A paid package of either kind is the commitment step 4 asks for: the SEO
   // package buys the blog work, the ad package starts the campaign. Both appear
   // in `promotions`, so one check covers the two stores.
-  const growthPackageReady = (growth?.promotions.length ?? 0) > 0
+  const growthPackageReady = Array.isArray(growth?.promotions) && growth.promotions.length > 0
   const site = await auditableSiteUrl(project, business.id)
   const canBuy = project.userId === user.id
   const roadmap = buildOnboardingRoadmap({

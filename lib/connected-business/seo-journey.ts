@@ -873,7 +873,8 @@ function stageSummary(
   }
   if (id === "understand") {
     if (input.analysis) {
-      return `AI report · ${summary.seoScore === null ? "score not available" : `score ${summary.seoScore}/100`} · ${counted(input.analysis.issues.length, "issue")}`
+      const issueCount = Array.isArray(input.analysis.issues) ? input.analysis.issues.length : 0
+      return `AI report · ${summary.seoScore === null ? "score not available" : `score ${summary.seoScore}/100`} · ${counted(issueCount, "issue")}`
     }
     return input.analysisRaw ? "Raw AI report · shown as received" : "Waiting for the AI report"
   }

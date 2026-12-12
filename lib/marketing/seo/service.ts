@@ -33,6 +33,7 @@ import {
   type SeoAnalysisContext,
 } from "./recommendations"
 import { checkSearchVisibility } from "./search-visibility"
+import { normalizeSeoAnalysis } from "./analysis-normalize"
 import { seoAuditsCol } from "@/lib/db/collections"
 import { cryptoId } from "@/lib/store/store"
 import { AppError } from "@/lib/errors"
@@ -495,11 +496,17 @@ export async function markSeoAuditRefund(
   }
 }
 
+function withNormalizedAnalysis(doc: SeoAuditDoc | null): SeoAuditDoc | null {
+  if (!doc?.analysis) return doc
+  const analysis = normalizeSeoAnalysis(doc.analysis)
+  return analysis ? { ...doc, analysis } : doc
+}
+
 /** Read the most recent audit for a project (ownership-scoped by caller). */
 export async function getLatestSeoAudit(projectId: string): Promise<SeoAuditDoc | null> {
   const col = await seoAuditsCol()
   const doc = await col.find({ projectId }).sort({ createdAt: -1, id: -1 }).limit(1).next()
-  return (doc as unknown as SeoAuditDoc) ?? null
+  return withNormalizedAnalysis((doc as unknown as SeoAuditDoc) ?? null)
 }
 
 /**
@@ -511,7 +518,7 @@ export async function getSeoAuditById(projectId: string, auditId: string): Promi
   if (!auditId) return null
   const col = await seoAuditsCol()
   const doc = await col.find({ projectId, id: auditId }).limit(1).next()
-  return (doc as unknown as SeoAuditDoc) ?? null
+  return withNormalizedAnalysis((doc as unknown as SeoAuditDoc) ?? null)
 }
 
 /** Opaque history cursor — same convention as the runtime usage list. */
