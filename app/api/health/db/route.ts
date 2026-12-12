@@ -54,13 +54,29 @@ function candidateTokens(req: Request): string[] {
   return tokens
 }
 
-function targetWarnings(target: ReturnType<typeof describeMongoTarget>): string[] {
-  if (!target) return ["The value is not a MongoDB URI."]
+function targetFindings(target: ReturnType<typeof describeMongoTarget>): {
+  warnings: string[]
+  notes: string[]
+} {
+  if (!target) return { warnings: ["The value is not a MongoDB URI."], notes: [] }
   const warnings: string[] = []
+  const notes: string[] = []
   if (!target.hasCredentials) warnings.push("The URI carries no username/password.")
-  if (!target.database) warnings.push('The URI has no database path, so the driver would use "test".')
-  if (!target.authSource) warnings.push("No authSource: an Atlas database user usually needs authSource=admin.")
-  return warnings
+  if (!target.database) {
+    warnings.push('No database path: the driver would use "test". Add the name shown in Atlas → Browse Collections.')
+  }
+  if (!target.authSource) {
+    if (target.database) {
+      // Adding a path without authSource is worse than adding none: the driver
+      // authenticates against that database, and an Atlas user lives in admin.
+      warnings.push(
+        `No authSource, so the driver would authenticate against "${target.database}". Atlas users live in admin — add authSource=admin.`,
+      )
+    } else {
+      notes.push("No authSource; with no database path it defaults to admin, which is what Atlas uses.")
+    }
+  }
+  return { warnings, notes }
 }
 
 export async function GET(req: Request) {
@@ -86,8 +102,10 @@ export async function GET(req: Request) {
   }
 
   const target = describeMongoTarget(uri)
+  const findings = targetFindings(target)
   report.target = target
-  report.warnings = targetWarnings(target)
+  report.warnings = findings.warnings
+  report.notes = findings.notes
   report.valueShape = describeValueShape(uri)
 
   const startedAt = Date.now()

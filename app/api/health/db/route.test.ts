@@ -97,4 +97,19 @@ describe("GET /api/health/db", () => {
     })
     expect(JSON.stringify(body)).not.toContain("hunter2")
   })
+
+  it("warns that a database path without authSource breaks Atlas auth", async () => {
+    vi.stubEnv("MONGODB_URI", "mongodb+srv://app:hunter2@cluster0.example.mongodb.net/atai")
+    const body = await (await GET(request("https://atai.ink/api/health/db?token=correct-horse"))).json()
+    expect(body.warnings.join(" ")).toMatch(/authenticate against "atai"/)
+    expect(body.warnings.join(" ")).toMatch(/authSource=admin/)
+  })
+
+  it("does not blame authSource when there is no database path", async () => {
+    vi.stubEnv("MONGODB_URI", "mongodb+srv://app:hunter2@cluster0.example.mongodb.net?compressors=zlib")
+    const body = await (await GET(request("https://atai.ink/api/health/db?token=correct-horse"))).json()
+    expect(body.warnings.join(" ")).toMatch(/would use "test"/)
+    expect(body.warnings.join(" ")).not.toMatch(/authSource/)
+    expect(body.notes.join(" ")).toMatch(/defaults to admin/)
+  })
 })
