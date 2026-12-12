@@ -62,19 +62,19 @@ describe("security-sensitive production configuration", () => {
   it("refuses a test key paired with live_mode", () => {
     vi.stubEnv("NODE_ENV", "production")
     vi.stubEnv("DODO_PAYMENTS_ENVIRONMENT", "live_mode")
-    vi.stubEnv("DODO_PAYMENTS_API_KEY", "sk_test_example")
+    vi.stubEnv("DODO_PAYMENTS_API_KEY", "dodo_test_example")
     expect(() => getDodoConfig()).toThrow(/test key.*live_mode/)
   })
   it("refuses a live key paired with test_mode", () => {
     vi.stubEnv("NODE_ENV", "production")
     vi.stubEnv("DODO_PAYMENTS_ENVIRONMENT", "test_mode")
-    vi.stubEnv("DODO_PAYMENTS_API_KEY", "sk_live_example")
+    vi.stubEnv("DODO_PAYMENTS_API_KEY", "dodo_live_example")
     expect(() => getDodoConfig()).toThrow(/live key.*test_mode/)
   })
   it("accepts a live key paired with live_mode", () => {
     vi.stubEnv("NODE_ENV", "production")
     vi.stubEnv("DODO_PAYMENTS_ENVIRONMENT", "live_mode")
-    vi.stubEnv("DODO_PAYMENTS_API_KEY", "sk_live_example")
+    vi.stubEnv("DODO_PAYMENTS_API_KEY", "dodo_live_example")
     expect(getDodoConfig()).toMatchObject({ environment: "live_mode" })
   })
   it.each([

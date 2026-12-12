@@ -206,8 +206,10 @@ export type DodoKeyMode = "live" | "test" | "unknown"
 /** The key's mode is not a secret; its value is. */
 export function dodoApiKeyMode(apiKey: string | undefined): DodoKeyMode {
   if (!apiKey) return "unknown"
-  if (apiKey.startsWith("sk_live_")) return "live"
-  if (apiKey.startsWith("sk_test_")) return "test"
+  // Dodo prefixes new keys with `dodo_live_` / `dodo_test_`. Older keys have
+  // no prefix and keep working, so an unknown mode is not an error.
+  if (apiKey.startsWith("dodo_live_") || apiKey.startsWith("sk_live_")) return "live"
+  if (apiKey.startsWith("dodo_test_") || apiKey.startsWith("sk_test_")) return "test"
   return "unknown"
 }
 
