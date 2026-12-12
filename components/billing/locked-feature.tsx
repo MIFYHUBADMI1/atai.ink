@@ -72,6 +72,17 @@ const FEATURE_COPY: Record<
     ],
     requiredPlan: "Scale",
   },
+  "Social publishing": {
+    description:
+      "Write once, confirm the accounts and time, and let Atai hand the post to bundle.social. Atai never stores a social password or OAuth token.",
+    unlocks: [
+      "Connect LinkedIn, X, Facebook, Instagram, YouTube, TikTok and more",
+      "Compose once and publish to every connected account",
+      "Schedule, retry and cancel posts with a clear status",
+      "Per-post pricing from your Atai credits",
+    ],
+    requiredPlan: "Premium Starter",
+  },
   Analytics: {
     description:
       "See what visitors actually do: where they land, where they leave, and which paths turn into customers.",

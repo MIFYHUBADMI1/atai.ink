@@ -1,6 +1,7 @@
 import "server-only"
 
 import { AppError } from "@/lib/errors"
+import { logger } from "@/lib/logging/logger"
 import {
   businessDomainsCol,
   businessMembersCol,
@@ -218,6 +219,74 @@ export async function ensureBusinessForProject(input: {
   })
 
   return { businessId: business.id, applicationId: application?.id, created: true }
+}
+
+/**
+ * Backfill the one application a connected business should always have.
+ *
+ * The connect path creates it from the site address, but an older project or a
+ * migration can leave a business with a project and a claim but no application
+ * row — the Applications page then looks empty. This is idempotent, owner-only
+ * and best-effort: a failure must never block the page.
+ */
+export async function ensurePrimaryApplication(input: {
+  businessId: string
+  actor: Actor
+  project: MirrorProject | null
+  name: string
+}): Promise<ConnectedApplicationDoc | null> {
+  const applications = await connectedApplicationsCol()
+  // Any row, including an archived one, means the business already has an
+  // application; the Archived section is where it can be restored.
+  const existing = await applications.findOne({ businessId: input.businessId })
+  if (existing) return null
+
+  const address = await primaryApplicationAddress(input.businessId, input.project)
+  if (!address) return null
+
+  try {
+    return await createApplication({
+      businessId: input.businessId,
+      actor: input.actor,
+      name: input.name,
+      kind: "marketing_site",
+      url: address,
+    })
+  } catch (error) {
+    logger.warn("business.primary_application", "could not backfill the primary application", {
+      businessId: input.businessId,
+      message: error instanceof Error ? error.message : String(error),
+    })
+    return null
+  }
+}
+
+async function primaryApplicationAddress(
+  businessId: string,
+  project: MirrorProject | null,
+): Promise<string | null> {
+  const fromProject = project ? websiteOf(project) : undefined
+  if (fromProject) return fromProject
+
+  const domains = await businessDomainsCol()
+  const scopes: Record<string, unknown>[] = [{ businessId }]
+  if (project) scopes.push({ projectId: project.id })
+
+  for (const scope of scopes) {
+    const primary = await domains
+      .find({ ...scope, releasedAt: { $exists: false }, aliasOf: { $exists: false } })
+      .sort({ verifiedAt: -1, createdAt: -1 })
+      .toArray()
+    const claims = primary.length > 0
+      ? primary
+      : await domains
+          .find({ ...scope, releasedAt: { $exists: false } })
+          .sort({ verifiedAt: -1, createdAt: -1 })
+          .toArray()
+    const hostname = claims.find((claim) => typeof claim.hostname === "string" && claim.hostname)?.hostname
+    if (hostname) return `https://${hostname}`
+  }
+  return null
 }
 
 /**

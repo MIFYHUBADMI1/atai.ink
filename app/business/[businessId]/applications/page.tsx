@@ -6,7 +6,7 @@ import { BusinessWorkspace } from "@/components/connected-business/business-work
 import { Chip } from "@/components/connected-business/page-ui"
 import { buttonVariants } from "@/components/ui/button"
 import { requireBusinessAccess } from "@/lib/business/access"
-import { verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
+import { ensurePrimaryApplication, verifiedHostnameForBusiness } from "@/lib/connected-business/anchor"
 import { businessPageContext } from "@/lib/connected-business/page-context"
 import { businessSections } from "@/lib/connected-business/sections"
 import { isSharedHostingHost, registrableDomainOf } from "@/lib/domain/host"
@@ -27,6 +27,21 @@ export default async function BusinessApplicationsPage({
 }) {
   const { businessId } = await params
   const { actor, business, project } = await businessPageContext(businessId, "apps.read")
+  const canManageApplications = await requireBusinessAccess({
+    businessId: business.id,
+    actor,
+    permission: "apps.manage",
+  })
+    .then(() => true)
+    .catch(() => false)
+
+  // A business connected before the primary application existed (or one that
+  // came through a migration) still owns its site. Backfill that one row so the
+  // page shows the real application instead of an empty subdomain manager.
+  if (canManageApplications) {
+    await ensurePrimaryApplication({ businessId: business.id, actor, project, name: business.name })
+  }
+
   let sections
   try {
     sections = await businessSections({ businessId: business.id, actor })
@@ -37,13 +52,6 @@ export default async function BusinessApplicationsPage({
     throw error
   }
 
-  const canManageApplications = await requireBusinessAccess({
-    businessId: business.id,
-    actor,
-    permission: "apps.manage",
-  })
-    .then(() => true)
-    .catch(() => false)
   const verifiedHost = await verifiedHostnameForBusiness(business.id)
   const sharedHost = verifiedHost ? isSharedHostingHost(verifiedHost) : false
   const parentDomain = verifiedHost && !sharedHost ? registrableDomainOf(verifiedHost) : null

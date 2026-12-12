@@ -305,10 +305,18 @@ export function checkEntitlement(
       if (!set.availability.marketingAutomation) return deny("MARKETING_AUTOMATION_NOT_LAUNCHED", "Marketing automation is not yet available.")
       return allow()
     }
-    case "publishSocial":
-      return set.marketing.socialPublish
+    case "publishSocial": {
+      // Social launched after some subscriptions froze their entitlement
+      // snapshot. The current plan ladder is the offer, so a paid plan that now
+      // includes social is not locked by an old pre-launch `false`; an explicit
+      // compiled denial in `access` still wins above, and Starter/Explorer stay
+      // locked.
+      const planSocial =
+        (PLAN_BASE as Record<string, PlanBase | undefined>)[set.commercialPlanId]?.marketing.socialPublish ?? false
+      return set.marketing.socialPublish || planSocial
         ? allow()
         : deny("SOCIAL_PUBLISH_UNAVAILABLE", "Social publishing requires Premium Starter or higher.")
+    }
     case "useSEO":
       return set.marketing.seo ? allow() : deny("SEO_UNAVAILABLE", "SEO requires Premium Starter or higher.")
     case "accessMarketingStudio":

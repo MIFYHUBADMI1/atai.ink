@@ -356,3 +356,25 @@ describe("feature ladder", () => {
     })
   })
 })
+
+describe("social publishing capability", () => {
+  it("unlocks social for a paid plan whose frozen snapshot predates the launch", () => {
+    const set = buildEntitlementSet("premium_starter", zero)
+    set.marketing.socialPublish = false
+    expect(checkEntitlement(set, "publishSocial").allowed).toBe(true)
+  })
+
+  it("keeps Starter and Explorer locked", () => {
+    expect(checkEntitlement(buildEntitlementSet("starter", zero), "publishSocial").allowed).toBe(false)
+    expect(checkEntitlement(buildEntitlementSet("explorer", zero), "publishSocial").allowed).toBe(false)
+  })
+
+  it("honours an explicit admin decision against social publishing", () => {
+    const set = buildEntitlementSet("premium_starter", zero)
+    set.access = { publishSocial: false }
+    expect(checkEntitlement(set, "publishSocial")).toMatchObject({
+      allowed: false,
+      code: "CAPABILITY_NOT_INCLUDED",
+    })
+  })
+})

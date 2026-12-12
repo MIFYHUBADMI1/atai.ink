@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 import { RefreshCw, Share2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { LockedFeaturePage } from "@/components/billing/locked-feature"
 import { SectionCard } from "@/components/connected-business/page-ui"
 import type { SocialDraftView, SocialPostView, SocialWorkspaceSnapshot } from "@/lib/types/social"
 import { SocialAccounts } from "./social-accounts"
@@ -56,7 +57,7 @@ export function SocialWorkspace({
   }, [apiBase, snapshot.configured, snapshot.enabled])
 
   useEffect(() => {
-    if (!snapshot.enabled) return
+    if (!snapshot.enabled || !snapshot.planIncluded) return
     let cancelled = false
     void (async () => {
       try {
@@ -70,7 +71,7 @@ export function SocialWorkspace({
     return () => {
       cancelled = true
     }
-  }, [apiBase, snapshot.enabled])
+  }, [apiBase, snapshot.enabled, snapshot.planIncluded])
 
   async function cancel(post: SocialPostView) {
     setBusy(true)
@@ -104,6 +105,23 @@ export function SocialWorkspace({
 
   const ownerLabel = surface === "business" ? "this business" : projectName
 
+  // A locked plan gets the sealed cover, never the real account grid, composer
+  // or post history. A banner above the workspace still leaks the design and
+  // invites actions the plan cannot complete.
+  if (!snapshot.planIncluded) {
+    return (
+      <LockedFeaturePage
+        feature="Social publishing"
+        requiredPlan="Premium Starter"
+        icon={Share2}
+        primaryHref="/settings/billing"
+        primaryLabel="See plans"
+        note={snapshot.planMessage}
+        headingLevel="h2"
+      />
+    )
+  }
+
   return (
     <div className="flex flex-col gap-6">
       {snapshot.providerStatus === "failed" ? (
@@ -118,23 +136,6 @@ export function SocialWorkspace({
         </SectionCard>
       ) : null}
 
-      {!snapshot.planIncluded ? (
-        <SectionCard
-          icon={Share2}
-          title="Social publishing is not included on this plan"
-          description={snapshot.planMessage ?? "Upgrade to connect accounts and publish."}
-          actions={
-            <a href="/settings/billing" className="text-xs font-medium text-primary underline-offset-4 hover:underline">
-              See plans
-            </a>
-          }
-        >
-          <p className="text-sm leading-6 text-muted-foreground">
-            Existing accounts stay visible and can still be disconnected. Nothing is published without an active plan.
-          </p>
-        </SectionCard>
-      ) : null}
-
       <SocialAccounts
         apiBase={apiBase}
         accounts={snapshot.accounts}
@@ -143,22 +144,20 @@ export function SocialWorkspace({
         onRefresh={refresh}
       />
 
-      {snapshot.planIncluded ? (
-        <SocialComposer
-          apiBase={apiBase}
-          accounts={snapshot.accounts}
-          drafts={drafts}
-          cost={snapshot.cost}
-          planIncluded={snapshot.planIncluded}
-          busy={busy}
-          businessName={projectName}
-          editPost={editPost}
-          onCreated={(post) => {
-            setSnapshot((current) => ({ ...current, posts: replacePost(current.posts, post) }))
-            setEditPost(null)
-          }}
-        />
-      ) : null}
+      <SocialComposer
+        apiBase={apiBase}
+        accounts={snapshot.accounts}
+        drafts={drafts}
+        cost={snapshot.cost}
+        planIncluded={snapshot.planIncluded}
+        busy={busy}
+        businessName={projectName}
+        editPost={editPost}
+        onCreated={(post) => {
+          setSnapshot((current) => ({ ...current, posts: replacePost(current.posts, post) }))
+          setEditPost(null)
+        }}
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
@@ -175,8 +174,8 @@ export function SocialWorkspace({
         posts={snapshot.posts}
         busy={busy}
         onCancel={cancel}
-        onRetry={snapshot.planIncluded ? retry : undefined}
-        onEdit={snapshot.planIncluded ? setEditPost : undefined}
+        onRetry={retry}
+        onEdit={setEditPost}
       />
     </div>
   )

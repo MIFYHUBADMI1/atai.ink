@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({
   businessPageContext: vi.fn(),
   businessSections: vi.fn(),
+  ensurePrimaryApplication: vi.fn(),
   verifiedHostnameForBusiness: vi.fn(),
   readHostnameOf: vi.fn(),
   requireBusinessAccess: vi.fn(),
@@ -12,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/connected-business/page-context", () => ({ businessPageContext: mocks.businessPageContext }))
 vi.mock("@/lib/connected-business/sections", () => ({ businessSections: mocks.businessSections }))
 vi.mock("@/lib/connected-business/anchor", () => ({
+  ensurePrimaryApplication: mocks.ensurePrimaryApplication,
   verifiedHostnameForBusiness: mocks.verifiedHostnameForBusiness,
 }))
 vi.mock("@/lib/existing-business/view", () => ({ readHostnameOf: mocks.readHostnameOf }))
@@ -45,6 +47,7 @@ describe("Business applications page", () => {
       project: { id: "anchor_1" },
     })
     mocks.businessSections.mockResolvedValue({ applications: [], archivedApplications: [], members: [] })
+    mocks.ensurePrimaryApplication.mockResolvedValue(null)
     mocks.verifiedHostnameForBusiness.mockResolvedValue("study.example.com")
     mocks.readHostnameOf.mockReturnValue("study.example.com")
     mocks.requireBusinessAccess.mockResolvedValue({ role: "owner" })
@@ -61,6 +64,12 @@ describe("Business applications page", () => {
     expect(html).toContain('data-verified="study.example.com"')
     expect(html).toContain('data-parent="example.com"')
     expect(html).toContain('data-shared="false"')
+    expect(mocks.ensurePrimaryApplication).toHaveBeenCalledWith({
+      businessId: "biz_1",
+      actor: { userId: "u1" },
+      project: { id: "anchor_1" },
+      name: "Study",
+    })
   })
 
   it("locks subdomains until the domain is proved", async () => {
@@ -82,6 +91,7 @@ describe("Business applications page", () => {
     expect(html).toContain("Only the owner can add, archive or restore an application.")
     expect(html).toContain("View connection")
     expect(html).not.toContain("Prove your domain")
+    expect(mocks.ensurePrimaryApplication).not.toHaveBeenCalled()
   })
 
   it("does not offer sibling subdomains on a shared host", async () => {
