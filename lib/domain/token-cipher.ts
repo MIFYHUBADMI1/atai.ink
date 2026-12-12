@@ -35,14 +35,26 @@ export function encryptDomainToken(token: string): string {
   return `${PREFIX}${iv.toString("base64url")}.${cipher.getAuthTag().toString("base64url")}.${ciphertext.toString("base64url")}`
 }
 
-/** Returns the plaintext token, tolerating legacy unencrypted values. */
-export function decryptDomainToken(stored: string): string {
+/**
+ * Returns the plaintext token, tolerating legacy unencrypted values.
+ *
+ * A token sealed under a different key (for example, a preview deployment
+ * with its own `AUTH_SECRET`) cannot be read here. That is not a page-level
+ * failure: the founder can regenerate the challenge, so a failed decryption
+ * returns `null` and the caller shows "New challenge" instead of throwing.
+ */
+export function decryptDomainToken(stored: string): string | null {
+  if (typeof stored !== "string") return null
   if (!stored.startsWith(PREFIX)) return stored
   const [ivPart, tagPart, dataPart] = stored.slice(PREFIX.length).split(".")
-  if (!ivPart || !tagPart || !dataPart) throw new Error("Stored domain token is malformed.")
-  const decipher = createDecipheriv("aes-256-gcm", key(), Buffer.from(ivPart, "base64url"))
-  decipher.setAuthTag(Buffer.from(tagPart, "base64url"))
-  return Buffer.concat([decipher.update(Buffer.from(dataPart, "base64url")), decipher.final()]).toString("utf8")
+  if (!ivPart || !tagPart || !dataPart) return null
+  try {
+    const decipher = createDecipheriv("aes-256-gcm", key(), Buffer.from(ivPart, "base64url"))
+    decipher.setAuthTag(Buffer.from(tagPart, "base64url"))
+    return Buffer.concat([decipher.update(Buffer.from(dataPart, "base64url")), decipher.final()]).toString("utf8")
+  } catch {
+    return null
+  }
 }
 
 export function isEncryptedDomainToken(stored: string): boolean {

@@ -212,3 +212,56 @@ describe("buildIntakeView — is the verified address the one we read?", () => {
     expect(view.domain.records[0]?.matchesRead).toBeNull()
   })
 })
+
+describe("buildIntakeView — a malformed stored row cannot fail the render", () => {
+  it("turns wrong-shaped fields into safe defaults instead of throwing", () => {
+    const view = buildIntakeView(
+      project({
+        intake: {
+          displayName: { label: "Bakery" },
+          description: 42,
+          objectives: "acquire_customers",
+          website: {
+            url: { href: "https://bakery.example" },
+            status: "done",
+            pagesCrawled: "3",
+            fromCache: "yes",
+          },
+          claim: { hostname: ["bakery.example"], state: "weird" },
+          domain: { hostname: { value: "bakery.example" } },
+          assessment: {
+            status: "done",
+            generatedAt: "now",
+            engine: "test-model",
+            result: "not an assessment",
+          },
+        },
+        connection: { firstSeenAt: "yesterday", lastSeenAt: {}, guideIssuedAt: [] },
+      } as unknown as Partial<MirrorProject>),
+      [
+        {
+          ...domain(),
+          hostname: { value: "bakery.example" },
+          status: "weird",
+          history: [{ status: {}, at: "now", detail: {} }],
+          lastFailure: { code: {}, message: [] },
+        } as unknown as BusinessDomainDoc,
+      ],
+    )
+
+    expect(view.displayName).toBeUndefined()
+    expect(view.description).toBeUndefined()
+    expect(view.objectives).toEqual([])
+    expect(view.website).toMatchObject({ submitted: false, analyzed: false, status: "skipped" })
+    expect(view.claim.state).toBe("yours")
+    expect(view.domain.hostname).toBeUndefined()
+    expect(view.assessment).toMatchObject({ status: "pending" })
+    expect(view.assessment.result).toBeUndefined()
+    expect(view.connection.status).toBe("not_connected")
+    expect(view.domain.records[0]).toMatchObject({
+      status: "pending",
+      history: [],
+      lastFailure: null,
+    })
+  })
+})

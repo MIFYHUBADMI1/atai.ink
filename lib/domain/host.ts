@@ -249,7 +249,7 @@ export function isSameSiteHost(a: string, b: string): boolean {
 /** The hostname of an address we stored earlier, or `undefined` when it is not
  * one we can read. Used to ask "is this claim the site the co-founder read?" */
 export function hostnameOfUrl(raw: string | null | undefined): string | undefined {
-  const value = (raw ?? "").trim()
+  const value = typeof raw === "string" ? raw.trim() : ""
   if (!value) return undefined
   try {
     return normalizeHostname(new URL(value.includes("://") ? value : `https://${value}`).hostname)

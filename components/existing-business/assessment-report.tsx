@@ -103,8 +103,10 @@ export function AssessmentReport({
 }) {
   // A row written by an older parser can be missing a section. Fill the shape
   // rather than trusting storage — `evidence.websiteAnalysed` on `undefined`
-  // used to take the whole page down.
-  const assessment = completeAssessmentResult(stored) ?? stored
+  // used to take the whole page down. A value that is not an object at all gets
+  // the empty shape, so one bad row cannot fail the whole render.
+  const emptyAssessment = completeAssessmentResult({}) as BusinessAssessment
+  const assessment = completeAssessmentResult(stored) ?? emptyAssessment
   const evidence = assessment.evidence
   const opportunities = [
     ...assessment.growthOpportunities,

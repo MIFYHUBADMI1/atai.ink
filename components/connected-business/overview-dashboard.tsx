@@ -175,8 +175,8 @@ export function BuilderSummaryCard({
   dashboard: BuilderDashboard | null
   href: string
 }) {
-  const connections = dashboard?.connections ?? []
-  const tasks = dashboard?.tasks ?? []
+  const connections = Array.isArray(dashboard?.connections) ? dashboard.connections : []
+  const tasks = Array.isArray(dashboard?.tasks) ? dashboard.tasks : []
   const awaitingReview = tasks.filter(
     (task) => task.status === "awaiting_review" || task.status === "awaiting_change_review",
   ).length

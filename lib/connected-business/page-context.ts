@@ -26,6 +26,21 @@ export interface BusinessPageContext {
   project: MirrorProject | null
 }
 
+/**
+ * The shell and the summary header render these fields as text and an image
+ * source. A stored object in any of them is a render failure, so the page
+ * boundary coerces them once instead of trusting every writer.
+ */
+function withBusinessDisplay(doc: BusinessDoc): BusinessDoc {
+  return {
+    ...doc,
+    name: typeof doc.name === "string" && doc.name.trim() ? doc.name : "Untitled business",
+    ...(typeof doc.logoUrl === "string" ? { logoUrl: doc.logoUrl } : { logoUrl: undefined }),
+    ...(typeof doc.description === "string" ? { description: doc.description } : { description: undefined }),
+    ...(typeof doc.industry === "string" ? { industry: doc.industry } : { industry: undefined }),
+  }
+}
+
 export const businessPageContext = cache(async function businessPageContext(
   businessId: string,
   permission: Permission = "business.read",
@@ -40,7 +55,7 @@ export const businessPageContext = cache(async function businessPageContext(
     const access = await requireBusinessAccess({ businessId, actor, permission })
     // Pages hand this document to Client Components (BusinessWorkspace). The
     // Mongo `_id` is an ObjectId and cannot cross that boundary.
-    business = withoutMongoId(access.business)
+    business = withBusinessDisplay(withoutMongoId(access.business))
   } catch (error) {
     if (error instanceof AppError && (error.code === "NOT_FOUND" || error.code === "BUSINESS_NOT_FOUND")) {
       notFound()

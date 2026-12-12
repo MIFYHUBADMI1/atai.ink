@@ -170,6 +170,9 @@ export function ErrorBoundaryView({
         <details className="w-full rounded-lg border border-border/60 bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground">
           <summary className="cursor-pointer select-none font-medium">Technical details</summary>
           <p className="mt-1 break-words font-mono leading-relaxed">{report.message}</p>
+          {report.path ? (
+            <p className="mt-1 break-all font-mono leading-relaxed">Page: {report.path}</p>
+          ) : null}
         </details>
       ) : null}
 

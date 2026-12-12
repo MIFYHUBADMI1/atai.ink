@@ -17,6 +17,7 @@ import {
   businessStartingPointOf,
   type AssessmentFailureReason,
   type BusinessAssessment,
+  type BusinessObjectiveId,
   type BusinessConnectionStatus,
   type BusinessDomainDoc,
   type IntakeEngineRef,
@@ -81,20 +82,65 @@ export interface IntakeView {
 }
 
 /** Only a failure worth showing, and only while the stage is in a failed state. */
-function stageError(stage?: {
-  status: IntakeStageStatus
-  errorCode?: string | null
-  errorMessage?: string | null
-  errorDetail?: string | null
-  errorReason?: AssessmentFailureReason | null
-}) {
-  if (!stage || (stage.status !== "failed" && stage.status !== "partially_completed")) return undefined
-  if (!stage.errorCode || !stage.errorMessage) return undefined
+const STAGE_STATUSES: readonly IntakeStageStatus[] = [
+  "pending",
+  "processing",
+  "completed",
+  "partially_completed",
+  "failed",
+  "skipped",
+]
+
+const FAILURE_REASONS: readonly AssessmentFailureReason[] = [
+  "timeout",
+  "model_unavailable",
+  "rate_limited",
+  "provider_error",
+  "rejected",
+  "format",
+  "unknown",
+]
+
+function viewRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined
+}
+
+function viewText(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value : undefined
+}
+
+function viewNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined
+}
+
+function viewStageStatus(value: unknown, fallback: IntakeStageStatus = "pending"): IntakeStageStatus {
+  return STAGE_STATUSES.includes(value as IntakeStageStatus) ? (value as IntakeStageStatus) : fallback
+}
+
+function viewFailureReason(value: unknown): AssessmentFailureReason | undefined {
+  return FAILURE_REASONS.includes(value as AssessmentFailureReason)
+    ? (value as AssessmentFailureReason)
+    : undefined
+}
+
+/** Only a failure worth showing, and only while the stage is in a failed state. */
+function stageError(stage: unknown) {
+  const record = viewRecord(stage)
+  if (!record) return undefined
+  const status = viewStageStatus(record.status)
+  if (status !== "failed" && status !== "partially_completed") return undefined
+  const code = viewText(record.errorCode)
+  const message = viewText(record.errorMessage)
+  if (!code || !message) return undefined
+  const detail = viewText(record.errorDetail)
+  const reason = viewFailureReason(record.errorReason)
   return {
-    code: stage.errorCode,
-    message: stage.errorMessage,
-    ...(stage.errorDetail ? { detail: stage.errorDetail } : {}),
-    ...(stage.errorReason ? { reason: stage.errorReason } : {}),
+    code,
+    message,
+    ...(detail ? { detail } : {}),
+    ...(reason ? { reason } : {}),
   }
 }
 
@@ -109,63 +155,126 @@ export function readHostnameOf(project: MirrorProject): string | undefined {
   )
 }
 
+/**
+ * The stored intake is normalised on read. This view is rendered on the server
+ * and then handed to Client Components, so a field written by an older parser
+ * (an object where a string belongs, a missing array) must not become a render
+ * failure — it becomes an empty or default value the UI can draw.
+ */
 export function buildIntakeView(project: MirrorProject, domains: BusinessDomainDoc[] = []): IntakeView {
   const intake = project.intake
   const startingPoint = businessStartingPointOf(project)
   const readHostname = readHostnameOf(project)
-  const views = domains.map((doc) => toDomainView(doc, { includeToken: true, readHostname }))
+  const domainDocs = Array.isArray(domains) ? domains : []
+  const views = domainDocs
+    .filter((doc): doc is BusinessDomainDoc => Boolean(doc) && typeof doc === "object")
+    .map((doc) => toDomainView(doc, { includeToken: true, readHostname }))
   const verifiedRecord = views.find((view) => view.status === "verified")
+  const storedConnection = viewRecord(project.connection) ? project.connection : undefined
+  const firstSeenAt = viewNumber(storedConnection?.firstSeenAt)
+  const lastSeenAt = viewNumber(storedConnection?.lastSeenAt)
+  const guideIssuedAt = viewNumber(storedConnection?.guideIssuedAt)
+  const connection = storedConnection
+    ? {
+        ...storedConnection,
+        firstSeenAt,
+        lastSeenAt,
+        guideIssuedAt,
+        revokedAt: viewNumber(storedConnection.revokedAt),
+      }
+    : undefined
   const connectionStatus = businessConnectionStatus({
-    connection: project.connection,
+    connection,
     domainVerified: Boolean(verifiedRecord),
   })
 
+  const displayName = viewText(intake?.displayName)
+  const description = viewText(intake?.description)
+  const targetCustomers = viewText(intake?.targetCustomers)
+  const additionalContext = viewText(intake?.additionalContext)
+  const objectiveIds = Array.isArray(intake?.objectives)
+    ? (intake.objectives as unknown[]).filter((id): id is string => typeof id === "string")
+    : []
+  const websiteUrl = viewText(intake?.website?.url)
+  const websiteStatus = viewStageStatus(intake?.website?.status, "skipped")
+  const websitePagesCrawled = viewNumber(intake?.website?.pagesCrawled)
+  const websiteFromCache =
+    typeof intake?.website?.fromCache === "boolean" ? intake.website.fromCache : undefined
+  const websiteError = stageError(intake?.website)
+  const claimHostname = viewText(intake?.claim?.hostname)
+  const claimState =
+    intake?.claim?.state === "yours" || intake?.claim?.state === "held_by_other"
+      ? intake.claim.state
+      : "unclaimed"
+  const domainHostname = viewText(intake?.domain?.hostname)
+  const assessmentStatus = viewStageStatus(intake?.assessment?.status, "pending")
+  const assessmentGeneratedAt = viewNumber(intake?.assessment?.generatedAt)
+  const assessmentAttemptedAt = viewNumber(intake?.assessment?.attemptedAt)
+  const assessmentEngine =
+    intake?.assessment?.engine && typeof intake.assessment.engine === "object"
+      ? intake.assessment.engine
+      : undefined
+  const assessmentError = stageError(intake?.assessment)
+  const assessmentResult =
+    intake?.assessment?.result && typeof intake.assessment.result === "object"
+      ? intake.assessment.result
+      : undefined
+
   return {
     startingPoint,
-    ...(intake?.displayName ? { displayName: intake.displayName } : {}),
-    ...(intake?.description ? { description: intake.description } : {}),
-    ...(intake?.targetCustomers ? { targetCustomers: intake.targetCustomers } : {}),
-    ...(intake?.additionalContext ? { additionalContext: intake.additionalContext } : {}),
-    objectives: (intake?.objectives ?? []).map((id) => ({ id, label: objectiveLabel(id) })),
+    ...(displayName ? { displayName } : {}),
+    ...(description ? { description } : {}),
+    ...(targetCustomers ? { targetCustomers } : {}),
+    ...(additionalContext ? { additionalContext } : {}),
+    objectives: objectiveIds.map((id) => ({
+      id,
+      label: objectiveLabel(id as BusinessObjectiveId),
+    })),
     overall: intakeProgress(intake).status,
     website: {
-      submitted: Boolean(intake?.website?.url),
-      analyzed: intake?.website?.status === "completed",
-      ...(intake?.website?.url ? { url: intake.website.url } : {}),
-      ...(intake?.website?.pagesCrawled !== undefined ? { pagesCrawled: intake.website.pagesCrawled } : {}),
-      ...(intake?.website?.fromCache !== undefined ? { fromCache: intake.website.fromCache } : {}),
-      status: intake?.website?.status ?? "skipped",
-      ...(stageError(intake?.website) ? { error: stageError(intake?.website) } : {}),
+      submitted: Boolean(websiteUrl),
+      analyzed: websiteStatus === "completed",
+      ...(websiteUrl ? { url: websiteUrl } : {}),
+      ...(websitePagesCrawled !== undefined ? { pagesCrawled: websitePagesCrawled } : {}),
+      ...(websiteFromCache !== undefined ? { fromCache: websiteFromCache } : {}),
+      status: websiteStatus,
+      ...(websiteError ? { error: websiteError } : {}),
     },
     connection: {
       status: connectionStatus,
       label: CONNECTION_STATUS_LABEL[connectionStatus],
-      ...(project.connection?.firstSeenAt ? { firstSeenAt: project.connection.firstSeenAt } : {}),
-      ...(project.connection?.lastSeenAt ? { lastSeenAt: project.connection.lastSeenAt } : {}),
-      ...(project.connection?.guideIssuedAt ? { guideIssuedAt: project.connection.guideIssuedAt } : {}),
+      ...(firstSeenAt !== undefined ? { firstSeenAt } : {}),
+      ...(lastSeenAt !== undefined ? { lastSeenAt } : {}),
+      ...(guideIssuedAt !== undefined ? { guideIssuedAt } : {}),
     },
     claim: {
-      ...(intake?.claim?.hostname
-        ? { hostname: intake.claim.hostname }
-        : (verifiedRecord ?? views[0])
-          ? { hostname: (verifiedRecord ?? views[0]).hostname }
-          : {}),
+      ...(claimHostname
+        ? { hostname: claimHostname }
+        : verifiedRecord?.hostname
+          ? { hostname: verifiedRecord.hostname }
+          : views[0]?.hostname
+            ? { hostname: views[0].hostname }
+            : {}),
       // A record of our own is proof of ownership; a persisted refusal is the
       // only other state worth showing, and it never names the other account.
-      state: views.length > 0 ? "yours" : (intake?.claim?.state ?? "unclaimed"),
+      state: views.length > 0 ? "yours" : claimState,
     },
     domain: {
-      ...(intake?.domain?.hostname ? { hostname: intake.domain.hostname } : verifiedRecord ? { hostname: verifiedRecord.hostname } : {}),
+      ...(domainHostname
+        ? { hostname: domainHostname }
+        : verifiedRecord?.hostname
+          ? { hostname: verifiedRecord.hostname }
+          : {}),
       records: views,
       verified: Boolean(verifiedRecord),
     },
     assessment: {
-      status: intake?.assessment?.status ?? "pending",
-      ...(intake?.assessment?.generatedAt ? { generatedAt: intake.assessment.generatedAt } : {}),
-      ...(intake?.assessment?.attemptedAt ? { attemptedAt: intake.assessment.attemptedAt } : {}),
-      ...(intake?.assessment?.engine ? { engine: intake.assessment.engine } : {}),
-      ...(stageError(intake?.assessment) ? { error: stageError(intake?.assessment) } : {}),
-      ...(intake?.assessment?.result ? { result: intake.assessment.result } : {}),
+      status: assessmentStatus,
+      ...(assessmentGeneratedAt !== undefined ? { generatedAt: assessmentGeneratedAt } : {}),
+      ...(assessmentAttemptedAt !== undefined ? { attemptedAt: assessmentAttemptedAt } : {}),
+      ...(assessmentEngine ? { engine: assessmentEngine } : {}),
+      ...(assessmentError ? { error: assessmentError } : {}),
+      ...(assessmentResult ? { result: assessmentResult } : {}),
     },
   }
 }

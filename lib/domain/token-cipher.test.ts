@@ -26,7 +26,12 @@ describe("domain token encryption", () => {
     flipped[0] ^= 0xff
     const tampered = `v1:${parts[0]}.${parts[1]}.${flipped.toString("base64url")}`
 
-    expect(() => decryptDomainToken(tampered)).toThrow()
+    expect(decryptDomainToken(tampered)).toBeNull()
+  })
+
+  it("treats a structurally malformed value as unreadable", () => {
+    expect(decryptDomainToken("v1:only-one-part")).toBeNull()
+    expect(decryptDomainToken("v1:a.b")).toBeNull()
   })
 
   it("still reads legacy plaintext rows", () => {

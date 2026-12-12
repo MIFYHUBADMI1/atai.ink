@@ -179,38 +179,113 @@ export interface DomainView {
   updatedAt: number
 }
 
+const DOMAIN_STATUSES: readonly BusinessDomainStatus[] = [
+  "not_verified",
+  "pending",
+  "in_progress",
+  "verified",
+  "expired",
+  "failed",
+  "revoked",
+]
+
+function domainStatus(value: unknown, fallback: BusinessDomainStatus = "pending"): BusinessDomainStatus {
+  return DOMAIN_STATUSES.includes(value as BusinessDomainStatus)
+    ? (value as BusinessDomainStatus)
+    : fallback
+}
+
+function domainMethod(value: unknown): BusinessDomainMethod | null {
+  return value === "meta_tag" || value === "html_file" ? value : null
+}
+
+function domainText(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback
+}
+
+function domainNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null
+}
+
+function domainLastFailure(value: unknown): DomainView["lastFailure"] {
+  if (!value || typeof value !== "object") return null
+  const record = value as Record<string, unknown>
+  const code = domainText(record.code)
+  const message = domainText(record.message)
+  if (!code && !message) return null
+  return {
+    code,
+    message,
+    at: domainNumber(record.at) ?? 0,
+    ...(typeof record.hostname === "string" ? { hostname: record.hostname } : {}),
+  }
+}
+
+function domainHistory(value: unknown): DomainView["history"] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return []
+    const record = entry as Record<string, unknown>
+    if (!DOMAIN_STATUSES.includes(record.status as BusinessDomainStatus)) return []
+    return [
+      {
+        status: record.status as BusinessDomainStatus,
+        at: domainNumber(record.at) ?? 0,
+        ...(typeof record.detail === "string" ? { detail: record.detail } : {}),
+      },
+    ]
+  })
+}
+
+/**
+ * A stored domain row is normalised on read. The page renders this view on the
+ * server and again inside a Client Component, so one malformed field (an object
+ * where a string belongs, a history entry with no status) would otherwise take
+ * the whole business page down with React #441.
+ */
 export function toDomainView(
   doc: BusinessDomainDoc,
   opts: { includeToken?: boolean; readHostname?: string | null } = {},
 ): DomainView {
-  const expired = doc.status === "pending" && doc.tokenExpiresAt !== undefined && doc.tokenExpiresAt < Date.now()
-  const status: BusinessDomainStatus = expired ? "expired" : doc.status
-  const includeToken = opts.includeToken === true && Boolean(doc.token)
+  const hostname = domainText(doc.hostname)
+  const storedStatus = domainStatus(doc.status)
+  const tokenExpiresAt = domainNumber(doc.tokenExpiresAt)
+  const expired = storedStatus === "pending" && tokenExpiresAt !== null && tokenExpiresAt < Date.now()
+  const status: BusinessDomainStatus = expired ? "expired" : storedStatus
+  const includeToken =
+    opts.includeToken === true && typeof doc.token === "string" && Boolean(doc.token)
+  const plainToken = includeToken ? decryptDomainToken(doc.token as string) : null
+  const verifiedAt = domainNumber(doc.verifiedAt)
+  const lastFailure = domainLastFailure(doc.lastFailure)
+  const readHostname = typeof opts.readHostname === "string" ? opts.readHostname : null
+
   return {
-    id: doc.id,
-    hostname: doc.hostname,
-    registrableDomain: doc.registrableDomain,
-    submittedUrl: doc.submittedUrl,
+    id: domainText(doc.id, hostname),
+    hostname,
+    registrableDomain: domainText(doc.registrableDomain, hostname),
+    submittedUrl: domainText(doc.submittedUrl),
     status,
-    method: doc.method ?? null,
-    token: includeToken ? decryptDomainToken(doc.token as string) : null,
-    metaSnippet: includeToken ? buildMetaTagSnippet(decryptDomainToken(doc.token as string)) : null,
-    fileName: includeToken ? doc.fileName ?? null : null,
-    tokenExpiresAt: doc.tokenExpiresAt ?? null,
-    attempts: doc.attempts ?? 0,
-    lastAttemptAt: doc.lastAttemptAt ?? null,
-    lastCheckedAt: doc.lastCheckedAt ?? null,
-    claimExpiresAt: doc.verifiedAt !== undefined ? null : doc.claimExpiresAt ?? null,
-    verifiedAt: doc.verifiedAt ?? null,
-    verifiedMethod: doc.verifiedMethod ?? null,
-    needsAttention: Boolean(doc.lastFailure) && (doc.status === "verified" || doc.status === "failed"),
-    lastFailure: doc.lastFailure ?? null,
-    matchesRead: opts.readHostname
-      ? isSameSiteHost(doc.hostname, opts.readHostname)
-      : doc.matchesRead ?? null,
-    history: doc.history ?? [],
-    createdAt: doc.createdAt,
-    updatedAt: doc.updatedAt,
+    method: domainMethod(doc.method),
+    token: plainToken,
+    metaSnippet: plainToken ? buildMetaTagSnippet(plainToken) : null,
+    fileName: includeToken && typeof doc.fileName === "string" ? doc.fileName : null,
+    tokenExpiresAt,
+    attempts: domainNumber(doc.attempts) ?? 0,
+    lastAttemptAt: domainNumber(doc.lastAttemptAt),
+    lastCheckedAt: domainNumber(doc.lastCheckedAt),
+    claimExpiresAt: verifiedAt !== null ? null : domainNumber(doc.claimExpiresAt),
+    verifiedAt,
+    verifiedMethod: domainMethod(doc.verifiedMethod),
+    needsAttention: Boolean(lastFailure) && (status === "verified" || status === "failed"),
+    lastFailure,
+    matchesRead: readHostname
+      ? isSameSiteHost(hostname, readHostname)
+      : typeof doc.matchesRead === "boolean"
+        ? doc.matchesRead
+        : null,
+    history: domainHistory(doc.history),
+    createdAt: domainNumber(doc.createdAt) ?? 0,
+    updatedAt: domainNumber(doc.updatedAt) ?? 0,
   }
 }
 
@@ -711,7 +786,16 @@ export async function regenerateChallenge(input: {
 /** Storage holds the token encrypted; service callers work with plaintext.
  * `decryptDomainToken` is a no-op for legacy unencrypted rows. */
 function withPlainToken(doc: BusinessDomainDoc): BusinessDomainDoc {
-  return doc.token ? { ...doc, token: decryptDomainToken(doc.token) } : doc
+  if (typeof doc.token !== "string" || !doc.token) return doc
+  const plain = decryptDomainToken(doc.token)
+  if (!plain) {
+    logger.warn("domain.token", "stored challenge could not be decrypted", {
+      domainId: doc.id,
+      hostname: doc.hostname,
+    })
+    return { ...doc, token: undefined }
+  }
+  return { ...doc, token: plain }
 }
 
 function stripUndefined<T extends object>(value: T): Partial<T> {
