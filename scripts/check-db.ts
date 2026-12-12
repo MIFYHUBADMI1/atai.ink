@@ -8,26 +8,15 @@
  * check, and prints the classification plus the driver's own message. The URI
  * itself is never printed, and `.env.local` is read only when MONGODB_URI is
  * not already in the environment.
+ *
+ * The same report is available on a live deployment, without a session:
+ *   GET /api/health/db?token=<CRON_SECRET>
  */
 import { existsSync, readFileSync } from "node:fs"
 import { getMongoClient, closeMongoClient } from "@/lib/db/mongodb"
 import { assertTransactionSupport } from "@/lib/db/transaction-readiness"
-import { classifyDatabaseError, type DatabaseFailureReason } from "@/lib/api/upstream-error"
-
-const HINTS: Record<DatabaseFailureReason | "unknown", string> = {
-  auth: "The cluster answered and rejected the login. Re-copy the connection string for the right database user, and URL-encode any @ : / ? # % in the password.",
-  permission:
-    "The login worked but the user has no rights on this database. Give it readWrite on the database named in the URI path (Atlas → Database Access).",
-  config:
-    "MONGODB_URI could not be parsed. Check for a missing mongodb+srv:// scheme, an unencoded special character, or quotes around the value.",
-  dns: "The cluster hostname did not resolve. Check the host in the URI and that the cluster still exists.",
-  network:
-    "The host is unreachable. Check the Atlas IP access list and that the cluster is not paused.",
-  timeout: "The connection pool timed out. Retry; if it persists the cluster is saturated.",
-  tls: "TLS failed. Check the system clock, and that the URI does not force a bad ssl/tls option.",
-  unavailable: "The driver reported a generic connection failure.",
-  unknown: "The driver reported a failure this script does not recognise — read the message above.",
-}
+import { classifyDatabaseError } from "@/lib/api/upstream-error"
+import { DATABASE_FAILURE_HINTS, describeMongoTarget, describeValueShape } from "@/lib/db/diagnostics"
 
 function readDotEnv(key: string): string | undefined {
   for (const file of [".env.local", ".env"]) {
@@ -40,17 +29,6 @@ function readDotEnv(key: string): string | undefined {
   return undefined
 }
 
-/** Scheme, credentials placeholder and database path only — never the password. */
-function describeUri(uri: string): string {
-  const split = uri.indexOf("://")
-  if (split < 0) return "<unparseable value>"
-  const scheme = uri.slice(0, split + 3)
-  const rest = uri.slice(split + 3)
-  const at = rest.lastIndexOf("@")
-  const target = (at >= 0 ? rest.slice(at + 1) : rest).split("?")[0]
-  return `${scheme}${at >= 0 ? "<credentials>@" : ""}${target}`
-}
-
 function reportFailure(error: unknown): void {
   const reason = classifyDatabaseError(error) ?? "unknown"
   console.error(`\nFAILED (${reason})`)
@@ -61,7 +39,7 @@ function reportFailure(error: unknown): void {
   } else {
     console.error(`  ${String(error)}`)
   }
-  console.error(`  ${HINTS[reason]}`)
+  console.error(`  ${DATABASE_FAILURE_HINTS[reason]}`)
   process.exitCode = 1
 }
 
@@ -72,13 +50,24 @@ async function main(): Promise<void> {
     process.exitCode = 1
     return
   }
-  if (uri !== uri.trim() || /^["']/.test(uri)) {
+
+  const shape = describeValueShape(uri)
+  if (shape.hasSurroundingWhitespace || shape.wrappedInQuotes) {
     console.warn("Warning: MONGODB_URI has surrounding whitespace or quotes. Remove them.")
   }
 
-  console.log(`MONGODB_URI: ${describeUri(uri)}`)
-  const startedAt = Date.now()
+  const target = describeMongoTarget(uri)
+  if (!target) {
+    console.log("Target: <unparseable value>")
+  } else {
+    console.log(`Target: ${target.scheme}://${target.host}/${target.database || "(no database path)"}`)
+    console.log(
+      `  credentials: ${target.hasCredentials ? "present" : "MISSING"} · authSource: ${target.authSource ?? "(default)"}`,
+    )
+    if (!target.database) console.warn('  Warning: no database path, so the driver would use "test".')
+  }
 
+  const startedAt = Date.now()
   let client
   try {
     client = await getMongoClient()

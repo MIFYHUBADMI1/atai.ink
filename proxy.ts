@@ -153,6 +153,9 @@ export function proxy(request: NextRequest) {
   if (
     pathname === "/api/runtime/v1" ||
     pathname === "/api/health" ||
+    // Operator database diagnostic: gated by CRON_SECRET inside the route,
+    // because it has to answer while no session can be established.
+    pathname === "/api/health/db" ||
     pathname === "/api/credit-costs" ||
     pathname === "/api/explore" || pathname.startsWith("/api/explore/") ||
     PUBLIC_API_PREFIXES.some((prefix) => pathname.startsWith(prefix))
