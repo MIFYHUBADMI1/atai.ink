@@ -201,6 +201,27 @@ export interface DodoConfig {
   environment: string
 }
 
+export type DodoKeyMode = "live" | "test" | "unknown"
+
+/** The key's mode is not a secret; its value is. */
+export function dodoApiKeyMode(apiKey: string | undefined): DodoKeyMode {
+  if (!apiKey) return "unknown"
+  if (apiKey.startsWith("sk_live_")) return "live"
+  if (apiKey.startsWith("sk_test_")) return "test"
+  return "unknown"
+}
+
+export function dodoKeyMatchesEnvironment(
+  apiKey: string | undefined,
+  environment: string | undefined,
+): boolean | null {
+  const mode = dodoApiKeyMode(apiKey)
+  if (mode === "unknown") return null
+  const expected =
+    environment === "live_mode" ? "live" : environment === "test_mode" ? "test" : null
+  return expected ? mode === expected : null
+}
+
 /**
  * Get Dodo Payments configuration.
  * @throws if API key is missing.
@@ -211,10 +232,22 @@ export function getDodoConfig(): DodoConfig {
   if (!apiKey) {
     throw new AppError("PAYMENT_UNAVAILABLE", "Dodo Payments API key is not configured.", 503)
   }
+  const environment = getPaymentEnvironment()
+  // A live key only works against live_mode and a test key only against
+  // test_mode. Catch the mismatch here so checkout fails with an actionable
+  // message instead of an opaque provider 401.
+  const keyMode = dodoApiKeyMode(apiKey)
+  if (dodoKeyMatchesEnvironment(apiKey, environment) === false) {
+    throw new AppError(
+      "PAYMENT_UNAVAILABLE",
+      `DODO_PAYMENTS_API_KEY is a ${keyMode} key but DODO_PAYMENTS_ENVIRONMENT is "${environment}". Set both to the same mode.`,
+      503,
+    )
+  }
   return {
     apiKey,
     webhookKey: webhookKey ?? "",
-    environment: getPaymentEnvironment(),
+    environment,
   }
 }
 

@@ -10,7 +10,7 @@
 import { DodoPayments } from "dodopayments"
 import { getDodoConfig } from "@/lib/env"
 import { logger } from "@/lib/logging/logger"
-import { checkRateLimit } from "@/lib/auth/rate-limit"
+import { tryConsumeRateLimit } from "@/lib/auth/rate-limit"
 import { productCreationLocks } from "@/lib/cache/locks"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -183,20 +183,16 @@ export async function getOrCreateSubscriptionProduct(
       return rechecked
     }
 
-    // Rate limit: max 1 product creation per plan AND cycle per hour, so the
-    // monthly and annual variants of one plan do not block each other.
-    try {
-      await checkRateLimit({
-        action: "dodo_product_create",
-        identifier: `sub:${planId}:${cycle}`,
-        limit: 1,
-        windowMs: 60 * 60 * 1000,
-      })
-    } catch {
-      throw new Error(
-        `Rate limit exceeded for product creation. Please try again later.`,
-      )
-    }
+    // Short cooldown, not an hourly lock: a provider failure must not leave the
+    // founder unable to retry. The in-process lock and the cache still prevent
+    // duplicate creation within this instance.
+    await tryConsumeRateLimit({
+      action: "dodo_product_create",
+      identifier: `sub:${planId}:${cycle}`,
+      limit: 3,
+      windowMs: 60 * 1000,
+      message: "Product creation is temporarily limited. Please try again in a minute.",
+    })
 
     const client = await getDodoClient()
 
@@ -297,19 +293,15 @@ export async function getOrCreatePermanentProduct(
       return rechecked
     }
 
-    // Rate limit: max 1 product creation per pack per hour
-    try {
-      await checkRateLimit({
-        action: "dodo_product_create",
-        identifier: `perm:${packId}`,
-        limit: 1,
-        windowMs: 60 * 60 * 1000,
-      })
-    } catch {
-      throw new Error(
-        `Rate limit exceeded for product creation. Please try again later.`,
-      )
-    }
+    // Short cooldown, not an hourly lock: a provider failure must not leave the
+    // founder unable to retry.
+    await tryConsumeRateLimit({
+      action: "dodo_product_create",
+      identifier: `perm:${packId}`,
+      limit: 3,
+      windowMs: 60 * 1000,
+      message: "Product creation is temporarily limited. Please try again in a minute.",
+    })
 
     const client = await getDodoClient()
 

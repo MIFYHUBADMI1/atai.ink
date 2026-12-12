@@ -50,6 +50,8 @@ interface BillingConfig {
     apiKeyConfigured: boolean
     webhookKeyConfigured: boolean
     environment: string
+    apiKeyMode?: "live" | "test" | "unknown"
+    apiKeyMatchesEnvironment?: boolean | null
   }
   subscriptionPlans: {
     id: string
@@ -1555,6 +1557,13 @@ export default function AdminConfigurationPage() {
                   DODO_PAYMENTS_ENVIRONMENT is invalid
                   {config.dodoConfig.environment ? ` (received "${config.dodoConfig.environment}")` : ""}.
                   Set it to "live_mode" or "test_mode". Checkout returns 503 until it is corrected.
+                </p>
+              ) : null}
+              {config && config.dodoConfig.apiKeyMatchesEnvironment === false ? (
+                <p className="mt-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+                  DODO_PAYMENTS_API_KEY is a {config.dodoConfig.apiKeyMode} key but the environment is
+                  "{config.dodoConfig.environment}". Set both to the same mode. Checkout returns 503
+                  until it is corrected.
                 </p>
               ) : null}
             </CardContent>

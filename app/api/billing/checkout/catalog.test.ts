@@ -15,7 +15,10 @@ vi.mock("@/lib/cache/locks", () => ({
   checkoutSessionLocks: { acquire: () => () => {} },
   productCreationLocks: { acquire: () => () => {} },
 }))
-vi.mock("@/lib/auth/rate-limit", () => ({ checkRateLimit: vi.fn(async () => {}) }))
+vi.mock("@/lib/auth/rate-limit", () => ({
+  checkRateLimit: vi.fn(async () => {}),
+  tryConsumeRateLimit: vi.fn(async () => {}),
+}))
 vi.mock("@/lib/billing/currency", () => ({
   detectCountryFromRequest: vi.fn(async () => undefined),
   resolveBillingCurrency: vi.fn(() => undefined),

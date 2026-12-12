@@ -35,7 +35,10 @@ vi.mock("@/lib/cache/locks", () => ({
   productCreationLocks: { acquire: () => () => {} },
 }))
 
-vi.mock("@/lib/auth/rate-limit", () => ({ checkRateLimit: vi.fn(async () => {}) }))
+vi.mock("@/lib/auth/rate-limit", () => ({
+  checkRateLimit: vi.fn(async () => {}),
+  tryConsumeRateLimit: vi.fn(async () => {}),
+}))
 
 vi.mock("@/lib/billing/currency", () => ({
   detectCountryFromRequest: vi.fn(async () => undefined),
@@ -203,6 +206,24 @@ describe("POST /api/billing/checkout — commercial cycles", () => {
     const res = await POST(post({ type: "subscription", productId: "enterprise" }))
     expect(res.status).toBe(400)
     expect((await res.json()).error.code).toBe("PLAN_UNAVAILABLE")
+    expect(createSession).not.toHaveBeenCalled()
+  })
+
+  it("maps a provider 401 to an actionable payment error", async () => {
+    delete process.env.DODO_COMMERCIAL_PRODUCT_GROWTH
+    createProduct.mockRejectedValueOnce(
+      Object.assign(new Error("401 Unauthorized"), {
+        status: 401,
+        name: "AuthenticationError",
+      }),
+    )
+    const POST = await loadRoute()
+    const res = await POST(post({ type: "subscription", productId: "growth" }))
+    expect(res.status).toBe(503)
+    const body = await res.json()
+    expect(body.error.code).toBe("PAYMENT_UNAVAILABLE")
+    expect(body.error.providerStatus).toBe(401)
+    expect(body.error.message).toMatch(/API credentials/i)
     expect(createSession).not.toHaveBeenCalled()
   })
 

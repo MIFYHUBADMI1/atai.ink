@@ -52,9 +52,53 @@ interface CheckoutRequest {
   returnPath?: string
 }
 
+interface ProviderApiError {
+  status: number
+  name: string
+  message: string
+}
+
+/** The Dodo SDK throws typed errors carrying an HTTP `status`. Detect them by
+ * shape so the route can explain a provider rejection instead of returning a
+ * bare 500. */
+function asProviderApiError(error: unknown): ProviderApiError | null {
+  if (!error || typeof error !== "object") return null
+  const candidate = error as { status?: unknown; name?: unknown; message?: unknown }
+  if (typeof candidate.status !== "number") return null
+  return {
+    status: candidate.status,
+    name: typeof candidate.name === "string" ? candidate.name : "ProviderError",
+    message: typeof candidate.message === "string" ? candidate.message : "",
+  }
+}
+
+function providerErrorMessage(status: number): string {
+  if (status === 401) {
+    return "The payment provider rejected the API credentials. Make sure DODO_PAYMENTS_API_KEY matches DODO_PAYMENTS_ENVIRONMENT: a live key with live_mode, or a test key with test_mode."
+  }
+  if (status === 403) {
+    return "The payment provider denied this checkout. Check that the Dodo account is approved for live payments and that the API key has the required permissions."
+  }
+  if (status === 404) {
+    return "The payment provider could not find the configured product. Re-create the plan or clear its Dodo product mapping."
+  }
+  if (status === 429) {
+    return "The payment provider is rate-limiting checkout. Please try again shortly."
+  }
+  if (status >= 500) {
+    return "The payment provider is unavailable right now. Please try again shortly."
+  }
+  if (status >= 400) {
+    return "The payment provider rejected the checkout details. Check the plan price and currency."
+  }
+  return "The payment provider rejected the checkout. Please try again shortly."
+}
+
 export async function POST(req: Request) {
+  let currentUser: Awaited<ReturnType<typeof getCurrentUser>> = null
   try {
     const user = await getCurrentUser()
+    currentUser = user
     if (!user) {
       return NextResponse.json(
         { ok: false, error: { code: "UNAUTHORIZED", message: "Not authenticated" } },
@@ -311,18 +355,54 @@ export async function POST(req: Request) {
         status: error.status,
         message: error.message,
       })
-      const paymentProblem = error.code === "PAYMENT_UNAVAILABLE"
+      return NextResponse.json(
+        { ok: false, error: { code: error.code, message: error.message } },
+        { status: error.status },
+      )
+    }
+    const providerError = asProviderApiError(error)
+    if (providerError) {
+      // The provider answered and rejected us. Keep its status in the response
+      // (no key, no body) so an operator can tell 401 credentials from 422
+      // validation without digging through logs.
+      logger.error("checkout", "Payment provider rejected checkout", {
+        status: providerError.status,
+        name: providerError.name,
+        message: providerError.message,
+      })
+      const rateLimited = providerError.status === 429
       return NextResponse.json(
         {
           ok: false,
           error: {
-            code: error.code,
-            message: paymentProblem
-              ? "Payment processing is not available right now. Please try again later."
-              : error.message,
+            code: rateLimited ? "RATE_LIMITED" : "PAYMENT_UNAVAILABLE",
+            message: providerErrorMessage(providerError.status),
+            providerStatus: providerError.status,
+            // The provider's own words help an operator fix the account. They
+            // are for admins only, and bounded so a long body cannot bloat the
+            // response.
+            ...(currentUser?.isAdmin
+              ? { providerMessage: providerError.message.slice(0, 300) }
+              : {}),
           },
         },
-        { status: error.status },
+        { status: rateLimited ? 429 : 503 },
+      )
+    }
+    if (error instanceof Error && /APIConnection|Timeout/i.test(error.name)) {
+      logger.error("checkout", "Payment provider unreachable", {
+        name: error.name,
+        message: error.message,
+      })
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            code: "PAYMENT_UNAVAILABLE",
+            message: "The payment provider could not be reached. Please try again shortly.",
+          },
+        },
+        { status: 503 },
       )
     }
     const message = error instanceof Error ? error.message : String(error)

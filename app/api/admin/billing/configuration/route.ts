@@ -1,5 +1,6 @@
 import { requireAdmin } from "@/lib/auth/session"
 import { ok, fail, handleRouteError } from "@/lib/api/respond"
+import { dodoApiKeyMode, dodoKeyMatchesEnvironment } from "@/lib/env"
 import { z } from "zod"
 import {
   BUILD_TIERS,
@@ -205,6 +206,11 @@ export async function GET() {
         apiKeyConfigured: Boolean(process.env.DODO_PAYMENTS_API_KEY),
         webhookKeyConfigured: Boolean(process.env.DODO_PAYMENTS_WEBHOOK_KEY),
         environment: process.env.DODO_PAYMENTS_ENVIRONMENT ?? "not_configured",
+        apiKeyMode: dodoApiKeyMode(process.env.DODO_PAYMENTS_API_KEY),
+        apiKeyMatchesEnvironment: dodoKeyMatchesEnvironment(
+          process.env.DODO_PAYMENTS_API_KEY,
+          process.env.DODO_PAYMENTS_ENVIRONMENT,
+        ),
       },
 
       // ── Subscription Plans (USD) — the active catalog source ──

@@ -6,6 +6,7 @@ import { verifyWebhookSignature } from "@/lib/billing/dodo-webhook"
 import { logger } from "@/lib/logging/logger"
 import { cryptoId } from "@/lib/store/id"
 import { processDodoEvent } from "@/lib/billing/dodo-event-processing"
+import { dodoApiKeyMode, dodoKeyMatchesEnvironment } from "@/lib/env"
 import type { WebhookEventDoc } from "@/lib/types/db"
 
 export const runtime = "nodejs"
@@ -37,13 +38,19 @@ export async function GET() {
   // prefix is a credential fragment and is never surfaced. Booleans only.
   const webhookKey = process.env.DODO_PAYMENTS_WEBHOOK_KEY ?? ""
   const apiKey = process.env.DODO_PAYMENTS_API_KEY ?? ""
+  const environment = process.env.DODO_PAYMENTS_ENVIRONMENT ?? "(missing)"
+  // The key's mode is not a secret; its value is. Report only whether it is a
+  // live or test key so a mismatch with the environment is visible without
+  // exposing a credential fragment.
   return NextResponse.json({
     ok: true,
     data: {
       endpoint: "/api/billing/webhook",
       webhookKeyConfigured: webhookKey.length > 0,
       apiKeyConfigured: apiKey.length > 0,
-      environment: process.env.DODO_PAYMENTS_ENVIRONMENT ?? "(missing)",
+      apiKeyMode: dodoApiKeyMode(apiKey),
+      apiKeyMatchesEnvironment: dodoKeyMatchesEnvironment(apiKey, environment),
+      environment,
       timestamp: new Date().toISOString(),
     },
   })
