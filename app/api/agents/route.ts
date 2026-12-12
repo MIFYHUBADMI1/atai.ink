@@ -12,8 +12,10 @@ export const maxDuration = 300
 const CreateSchema = z
   .object({
     projectId: z.string().min(1).max(120),
-    kind: z.enum(["start", "scout", "optimize"]),
-    schedule: z.enum(["manual", "daily", "weekly"]).optional(),
+    kind: z.enum(["start", "scout", "optimize", "watch", "brief"]),
+    schedule: z.enum(["manual", "hourly", "daily", "weekly", "custom"]).optional(),
+    intervalHours: z.number().int().min(1).max(168).optional(),
+    notifyByEmail: z.boolean().optional(),
     name: z.string().max(120).optional(),
     objective: z.string().max(2_000).optional(),
   })
@@ -23,8 +25,9 @@ export async function GET() {
   try {
     const user = await requireUser()
     if (!isAutonomousAgentsEnabled()) {
-      return ok({ agents: [], projects: [], cost: 0, enabled: false })
+      return ok({ agents: [], projects: [], cost: 0, enabled: false, planDenied: null, agentCount: 0 })
     }
+    after(() => runAgentSweep({ limit: 2 }))
     return ok(await getAgentsPageData(user.id))
   } catch (error) {
     return handleRouteError("api.agents.list", error)
@@ -49,6 +52,8 @@ export async function POST(req: Request) {
       projectId: parsed.data.projectId,
       kind: parsed.data.kind,
       ...(parsed.data.schedule ? { schedule: parsed.data.schedule } : {}),
+      ...(parsed.data.intervalHours !== undefined ? { intervalHours: parsed.data.intervalHours } : {}),
+      ...(parsed.data.notifyByEmail !== undefined ? { notifyByEmail: parsed.data.notifyByEmail } : {}),
       ...(parsed.data.name ? { name: parsed.data.name } : {}),
       ...(parsed.data.objective ? { objective: parsed.data.objective } : {}),
     })

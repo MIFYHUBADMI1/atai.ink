@@ -9,7 +9,9 @@ import { deleteAgent, getAgentDetailView, updateAgent } from "@/lib/agents/servi
 const PatchSchema = z
   .object({
     status: z.enum(["active", "paused"]).optional(),
-    schedule: z.enum(["manual", "daily", "weekly"]).optional(),
+    schedule: z.enum(["manual", "hourly", "daily", "weekly", "custom"]).optional(),
+    intervalHours: z.number().int().min(1).max(168).optional(),
+    notifyByEmail: z.boolean().optional(),
     name: z.string().max(120).optional(),
     objective: z.string().max(2_000).optional(),
   })
@@ -21,6 +23,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ agentId
     const { agentId } = await params
     const detail = await getAgentDetailView(user.id, agentId)
     if (!detail) return fail("NOT_FOUND", "We couldn't find that agent.", 404)
+    // A locked plan must not receive the rows; the page renders a sealed cover.
+    if (detail.planDenied) return fail("PLAN_LIMIT", detail.planDenied, 402)
     return ok(detail)
   } catch (error) {
     return handleRouteError("api.agents.detail", error)
@@ -41,6 +45,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ agentI
     if (
       parsed.data.status === undefined &&
       parsed.data.schedule === undefined &&
+      parsed.data.intervalHours === undefined &&
+      parsed.data.notifyByEmail === undefined &&
       parsed.data.name === undefined &&
       parsed.data.objective === undefined
     ) {
@@ -53,6 +59,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ agentI
         agentId,
         ...(parsed.data.status ? { status: parsed.data.status } : {}),
         ...(parsed.data.schedule ? { schedule: parsed.data.schedule } : {}),
+        ...(parsed.data.intervalHours !== undefined ? { intervalHours: parsed.data.intervalHours } : {}),
+        ...(parsed.data.notifyByEmail !== undefined ? { notifyByEmail: parsed.data.notifyByEmail } : {}),
         ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
         ...(parsed.data.objective !== undefined ? { objective: parsed.data.objective } : {}),
       }),

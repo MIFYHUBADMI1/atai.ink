@@ -791,7 +791,7 @@ function AgentCostsCard({
           <Badge variant="secondary" className="ml-auto text-[10px]">Runtime-editable</Badge>
         </div>
         <p className="mb-4 text-xs text-muted-foreground">
-          Charged to the founder once when a Start, Scout or Optimize agent begins a run. A failed run is refunded.
+          Charged to the founder once when a Start, Scout, Optimize, Watch or Brief agent begins a run. A failed run is refunded.
           Set to 0 to make agent runs free.
         </p>
         <div className="flex flex-wrap items-center gap-2">

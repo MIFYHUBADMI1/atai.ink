@@ -292,6 +292,52 @@ export function lowCreditsEmail(
   }
 }
 
+export function agentReportEmail(
+  name: string,
+  agentName: string,
+  businessName: string,
+  input: {
+    summary: string
+    findings: { title: string; severity: string }[]
+    actions: { title: string }[]
+    reportUrl: string
+  },
+) {
+  const rows = [
+    { label: "Agent", value: agentName },
+    { label: "Business", value: businessName },
+    ...input.findings.slice(0, 3).map((finding) => ({
+      label: `${finding.severity === "high" ? "High" : finding.severity === "low" ? "Low" : "Medium"} finding`,
+      value: finding.title,
+    })),
+    ...(input.actions[0] ? [{ label: "Next step", value: input.actions[0].title }] : []),
+  ]
+  const bodyHtml = [
+    emailParagraph(`Hey ${emailStrong(name)},`),
+    emailParagraph(
+      `${emailStrong(agentName)} finished a scheduled report for ${emailStrong(businessName)}.`,
+    ),
+    emailParagraph(escapeHtml(input.summary)),
+    emailMetaTable(rows),
+    emailButton(input.reportUrl, "Read the full report"),
+    emailNote(
+      "You are receiving this because a scheduled report landed and email is on for this agent. Turn it off in the agent's settings.",
+    ),
+  ].join("")
+  return {
+    subject: `${agentName.replace(/[\r\n]+/g, " ")} finished a report for ${businessName.replace(/[\r\n]+/g, " ")}`,
+    html: renderEmailShell({
+      title: `${agentName} finished a report`,
+      preheader: input.summary.slice(0, 160),
+      eyebrow: "Agent report",
+      heading: `${agentName} finished a report`,
+      bodyHtml,
+      footerNote: "You are receiving this because a scheduled agent report landed.",
+    }),
+    text: `Hey ${name}, ${agentName} finished a scheduled report for ${businessName}: ${input.summary} Read it: ${input.reportUrl}`,
+  }
+}
+
 export function connectionFailureEmail(
   name: string,
   businessName: string,

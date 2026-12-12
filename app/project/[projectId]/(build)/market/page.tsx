@@ -18,6 +18,7 @@ import { getLatestSeoAudit } from "@/lib/marketing/seo/service"
 import { requireOwnedProject } from "@/lib/workspace/require-owned-project"
 import { userHasRealBusiness } from "@/lib/dashboard/business-access"
 import { BusinessLockedForProject } from "@/components/workspace/business-locked"
+import { LockedSection } from "@/components/billing/locked-feature"
 
 /**
  * Growth Overview route (Phase 2). Authorization is unchanged from every
@@ -83,13 +84,7 @@ export default async function ProjectMarketPage({ params }: { params: Promise<{ 
         </div>
         <div data-tour="studio" data-atai-tour="market-studio">
           {studioPlanDenied ? (
-            <div className="rounded-2xl border border-border bg-card p-5">
-              <p className="text-base font-semibold tracking-tight">AI Marketing Studio is not included on this plan</p>
-              <p className="mt-1 text-sm leading-6 text-muted-foreground">{studioPlanDenied.message}</p>
-              <Link href="/pricing" className="mt-3 inline-flex text-sm font-medium text-primary hover:underline">
-                See plans →
-              </Link>
-            </div>
+            <LockedSection feature="Marketing Studio" requiredPlan="Premium Starter" />
           ) : (
             <Link
               href={`/project/${project.id}/studio`}

@@ -22,10 +22,12 @@ import {
   isAgentSchedule,
   isAgentStatus,
   nextRunAtFor,
+  normalizeIntervalHours,
   isRecurring,
 } from "./labels"
 import { runAutonomousAgentTurn } from "./execute"
-import type { AgentDetailData, AgentsPageData, AgentView } from "./views"
+import { sendScheduledAgentReportEmail } from "./notifications"
+import type { AgentDetailData, AgentReportsData, AgentsPageData, AgentView } from "./views"
 import { toAgentView, toRunView } from "./views"
 
 const RUN_LEASE_MS = 300_000
@@ -93,6 +95,8 @@ export async function createAgent(input: {
   projectId: string
   kind: AutonomousAgentKind
   schedule?: AutonomousAgentSchedule
+  intervalHours?: number
+  notifyByEmail?: boolean
   name?: string
   objective?: string
 }): Promise<AgentView> {
@@ -100,6 +104,14 @@ export async function createAgent(input: {
   if (!isAgentKind(input.kind)) throw new AppError("VALIDATION", "Choose a valid agent type.")
   const schedule = input.schedule ?? "manual"
   if (!isAgentSchedule(schedule)) throw new AppError("VALIDATION", "Choose a valid schedule.")
+  let intervalHours: number | undefined
+  if (schedule === "custom") {
+    const normalized = normalizeIntervalHours(input.intervalHours)
+    if (normalized === null) {
+      throw new AppError("VALIDATION", "Choose how many hours between runs (1 to 168).")
+    }
+    intervalHours = normalized
+  }
 
   const project = await ownedProject(input.userId, input.projectId)
   await checkPlan(input.userId, input.kind)
@@ -118,6 +130,8 @@ export async function createAgent(input: {
     name,
     objective,
     schedule,
+    ...(intervalHours !== undefined ? { intervalHours } : {}),
+    notifyByEmail: input.notifyByEmail ?? true,
     status: "active",
     nextRunAt: schedule === "manual" ? null : now,
     lastRunAt: null,
@@ -131,6 +145,7 @@ export async function createAgent(input: {
     agentId: id,
     kind: input.kind,
     schedule,
+    intervalHours,
   })
   return toAgentView(doc, targetName(project), null)
 }
@@ -184,20 +199,83 @@ export async function getAgentDetailView(userId: string, agentId: string): Promi
   }
 }
 
+/** The plan denial for the agent surface, or null when it is included. */
+export async function agentPlanDenial(userId: string): Promise<string | null> {
+  return entitlementDenial(await authorizeAgent(userId, "start"))?.message ?? null
+}
+
 export async function getAgentsPageData(userId: string): Promise<AgentsPageData> {
-  const [agents, projects, costs] = await Promise.all([
-    listAgentViews(userId),
-    listAgentProjects(userId),
-    getAgentCosts(),
-  ])
-  const denial = entitlementDenial(await authorizeAgent(userId, "start"))
+  const enabled = isAutonomousAgentsEnabled()
+  const costs = await getAgentCosts()
+  const denial = await agentPlanDenial(userId)
+  if (denial) {
+    // A locked surface must not ship its rows to the browser: the page renders
+    // a sealed cover instead, so only the count of kept agents is returned.
+    const agentCount = await (await autonomousAgentsCol()).countDocuments({ userId })
+    return {
+      agents: [],
+      projects: [],
+      cost: costs.runCost,
+      enabled,
+      planDenied: denial,
+      agentCount,
+    }
+  }
+  const [agents, projects] = await Promise.all([listAgentViews(userId), listAgentProjects(userId)])
   return {
     agents,
     projects,
     cost: costs.runCost,
-    enabled: isAutonomousAgentsEnabled(),
-    planDenied: denial?.message ?? null,
+    enabled,
+    planDenied: null,
+    agentCount: agents.length,
   }
+}
+
+/** The latest completed reports, one row per run, for the dashboard and inbox. */
+export async function listLatestAgentReports(userId: string, limit = 5): Promise<AgentReportsData["reports"]> {
+  const runs = (await (await agentRunsCol())
+    .find({ userId, status: "completed", report: { $exists: true } })
+    .sort({ completedAt: -1, createdAt: -1 })
+    .limit(Math.min(20, Math.max(1, limit)))
+    .toArray()) as unknown as AgentRunDoc[]
+  if (runs.length === 0) return []
+
+  const agentIds = [...new Set(runs.map((run) => run.agentId))]
+  const agents = (await (await autonomousAgentsCol())
+    .find({ id: { $in: agentIds }, userId })
+    .toArray()) as unknown as AutonomousAgentDoc[]
+  const agentById = new Map(agents.map((agent) => [agent.id, agent]))
+  const projects = await store.listProjects(userId)
+  const projectNames = new Map(projects.map((project) => [project.id, targetName(project)]))
+
+  return runs.map((run) => {
+    const agent = agentById.get(run.agentId)
+    return {
+      runId: run.id,
+      agentId: run.agentId,
+      agentName: agent?.name ?? "Agent",
+      kind: agent?.kind ?? run.kind,
+      projectId: run.projectId,
+      projectName: projectNames.get(run.projectId) ?? "this business",
+      businessId: run.businessId ?? null,
+      completedAt: run.completedAt ?? run.createdAt,
+      summary: run.report?.summary ?? "",
+      findings: run.report?.findings.length ?? 0,
+      actions: run.report?.actions.length ?? 0,
+      source: run.source ?? "manual",
+    }
+  })
+}
+
+/** Dashboard read. A locked plan gets no report rows at all. */
+export async function getAgentReportsData(userId: string): Promise<AgentReportsData> {
+  const enabled = isAutonomousAgentsEnabled()
+  const denial = await agentPlanDenial(userId)
+  if (!enabled || denial) {
+    return { reports: [], enabled, planDenied: denial }
+  }
+  return { reports: await listLatestAgentReports(userId, 5), enabled, planDenied: null }
 }
 
 /** Change pause/resume, schedule, name or objective. */
@@ -206,6 +284,8 @@ export async function updateAgent(input: {
   agentId: string
   status?: AutonomousAgentStatus
   schedule?: AutonomousAgentSchedule
+  intervalHours?: number
+  notifyByEmail?: boolean
   name?: string
   objective?: string
 }): Promise<AgentView> {
@@ -216,18 +296,33 @@ export async function updateAgent(input: {
 
   const now = Date.now()
   const set: Record<string, unknown> = { updatedAt: now }
+  const nextStatus = (input.status ?? existing.status) as AutonomousAgentStatus
+  const nextSchedule = (input.schedule ?? existing.schedule) as AutonomousAgentSchedule
+  let nextInterval = existing.intervalHours
+
+  if (input.intervalHours !== undefined) {
+    const normalized = normalizeIntervalHours(input.intervalHours)
+    if (normalized === null) {
+      throw new AppError("VALIDATION", "Choose how many hours between runs (1 to 168).")
+    }
+    nextInterval = normalized
+    set.intervalHours = normalized
+  }
+  if (input.schedule === "custom" && normalizeIntervalHours(nextInterval) === null) {
+    throw new AppError("VALIDATION", "Choose how many hours between runs (1 to 168).")
+  }
   if (input.status !== undefined) {
     if (!isAgentStatus(input.status)) throw new AppError("VALIDATION", "Choose a valid agent status.")
     set.status = input.status
-    if (input.status === "paused") set.nextRunAt = null
-    else if (isRecurring(input.schedule ?? existing.schedule)) set.nextRunAt = now
   }
   if (input.schedule !== undefined) {
     if (!isAgentSchedule(input.schedule)) throw new AppError("VALIDATION", "Choose a valid schedule.")
     set.schedule = input.schedule
-    const status = (input.status ?? existing.status) as AutonomousAgentStatus
-    set.nextRunAt = status === "active" && isRecurring(input.schedule) ? now : null
   }
+  if (input.status !== undefined || input.schedule !== undefined) {
+    set.nextRunAt = nextStatus === "active" && isRecurring(nextSchedule) ? now : null
+  }
+  if (input.notifyByEmail !== undefined) set.notifyByEmail = Boolean(input.notifyByEmail)
   if (input.name !== undefined) {
     const name = cleanText(input.name, 120)
     if (!name) throw new AppError("VALIDATION", "Give the agent a name.")
@@ -327,6 +422,7 @@ export async function enqueueAgentRun(input: {
     kind: agent.kind,
     objective: agent.objective,
     status: "queued",
+    source: input.source,
     attempt: 0,
     maxAttempts: MAX_RUN_ATTEMPTS,
     nextAttemptAt: now,
@@ -390,10 +486,11 @@ async function executeClaimedRun(run: AgentRunDoc): Promise<"completed" | "faile
 
   try {
     const project = await store.getProject(run.projectId)
+    const projectLabel = targetName(project ?? {})
     const result = await runAutonomousAgentTurn({
       run,
       agent,
-      projectName: targetName(project ?? {}),
+      projectName: projectLabel,
       connectedBusiness: connectedProject(project ?? {}),
     })
     const finishedAt = Date.now()
@@ -413,12 +510,27 @@ async function executeClaimedRun(run: AgentRunDoc): Promise<"completed" | "faile
           lastError: null,
           nextRunAt:
             latestAgent?.status === "active" && isRecurring(latestAgent.schedule)
-              ? nextRunAtFor(latestAgent.schedule, finishedAt)
+              ? nextRunAtFor(latestAgent.schedule, finishedAt, latestAgent.intervalHours)
               : null,
           updatedAt: finishedAt,
         },
       },
     )
+    try {
+      await sendScheduledAgentReportEmail({
+        run,
+        agent,
+        projectName: projectLabel,
+        report: result.report,
+      })
+    } catch (error) {
+      logger.warn("agents", "report notification failed", {
+        userId: run.userId,
+        agentId: agent.id,
+        runId: run.id,
+        message: error instanceof Error ? error.message : String(error),
+      })
+    }
     logger.info("agents", "run completed", { userId: run.userId, agentId: agent.id, runId: run.id })
     return "completed"
   } catch (error) {
@@ -447,7 +559,7 @@ async function executeClaimedRun(run: AgentRunDoc): Promise<"completed" | "faile
           lastError: message,
           nextRunAt:
             latestAgent?.status === "active" && isRecurring(latestAgent.schedule)
-              ? nextRunAtFor(latestAgent.schedule)
+              ? nextRunAtFor(latestAgent.schedule, Date.now(), latestAgent.intervalHours)
               : null,
           updatedAt: Date.now(),
         },
@@ -520,7 +632,7 @@ export async function processDueAgents(input: { limit?: number } = {}): Promise<
     if (!isRecurring(agent.schedule)) continue
     const claimed = (await col.findOneAndUpdate(
       { id: agent.id, status: "active", nextRunAt: { $lte: now } },
-      { $set: { nextRunAt: nextRunAtFor(agent.schedule, now), updatedAt: now } },
+      { $set: { nextRunAt: nextRunAtFor(agent.schedule, now, agent.intervalHours), updatedAt: now } },
       { returnDocument: "after" },
     )) as unknown as AutonomousAgentDoc | null
     if (!claimed) continue

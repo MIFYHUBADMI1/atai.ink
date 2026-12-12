@@ -1,10 +1,8 @@
-import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
-import { LockKeyhole } from "lucide-react"
+import { Building2 } from "lucide-react"
 
 import { BusinessShell } from "@/components/connected-business/business-shell"
-import { EmptyPanel } from "@/components/connected-business/page-ui"
-import { buttonVariants } from "@/components/ui/button"
+import { LockedFeaturePage } from "@/components/billing/locked-feature"
 import { getCurrentUser } from "@/lib/auth/session"
 import { requireBusinessAccess } from "@/lib/business/access"
 import { businessWorkspaceAccess } from "@/lib/business/flags"
@@ -50,16 +48,16 @@ export default async function BusinessLayout({
   } catch (error) {
     if (error instanceof AppError && error.code === "PLAN_LIMIT") {
       return (
-        <div className="mx-auto flex min-h-[60svh] w-full max-w-2xl items-center px-4 py-10">
-          <EmptyPanel
-            icon={LockKeyhole}
-            title="This plan does not include the connected-business workspace"
+        <div className="mx-auto flex min-h-[70svh] w-full max-w-5xl items-center px-4 py-10 sm:px-6">
+          <LockedFeaturePage
+            feature="Connected business"
+            requiredPlan="Higher plan"
+            title="The connected-business workspace is not on this plan"
             description={error.message}
-            action={
-              <Link href="/settings/billing" className={buttonVariants()}>
-                View plans
-              </Link>
-            }
+            plans={[]}
+            icon={Building2}
+            primaryHref="/settings/billing"
+            primaryLabel="See plans"
           />
         </div>
       )

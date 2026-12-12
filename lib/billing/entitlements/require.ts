@@ -15,6 +15,7 @@ import {
   resolveScope,
   scopeKey,
 } from "./service"
+import type { AutonomousAgentKind } from "@/lib/types/autonomous-agents"
 import { checkEntitlement } from "./catalog"
 import {
   DOMAIN_HOLD_TTL_MS,
@@ -105,7 +106,7 @@ export async function authorizeProductionWork(
   }
 }
 
-export async function authorizeAgent(userId: string, agent: "start" | "scout" | "optimize"): Promise<EntitlementCheck> {
+export async function authorizeAgent(userId: string, agent: AutonomousAgentKind): Promise<EntitlementCheck> {
   if (!isEntitlementEnforcementEnabled()) return { allowed: true }
   return authorize(userId, "useAgent", { agent }, { fresh: true })
 }

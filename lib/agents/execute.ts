@@ -1,7 +1,7 @@
 import "server-only"
 
 import { generateText, stepCountIs } from "ai"
-import { usersCol } from "@/lib/db/collections"
+import { agentRunsCol, usersCol } from "@/lib/db/collections"
 import { aiSignal } from "@/lib/api/ai-context"
 import { prepareAgentTurn } from "@/lib/cofounder/agent"
 import { getTool } from "@/lib/cofounder/tool-registry"
@@ -33,6 +33,24 @@ export async function runAutonomousAgentTurn(input: {
   const user = await (await usersCol()).findOne({ id: input.run.userId })
   if (!user) throw new Error("The agent owner no longer exists.")
 
+  // The agent reads its own last completed report, so `watch` and `brief` can
+  // say what changed instead of describing the business from scratch each time.
+  const previous = (await (await agentRunsCol()).findOne(
+    { agentId: input.agent.id, status: "completed", report: { $exists: true } },
+    { sort: { createdAt: -1 }, projection: { report: 1 } },
+  )) as unknown as { report?: AgentReport } | null
+  const previousReport = previous?.report
+    ? {
+        generatedAt: previous.report.generatedAt,
+        summary: previous.report.summary,
+        findings: previous.report.findings.map((finding) => ({
+          title: finding.title,
+          severity: finding.severity,
+        })),
+        actions: previous.report.actions.map((action) => ({ title: action.title })),
+      }
+    : null
+
   const prepared = await prepareAgentTurn({
     user: {
       id: user.id,
@@ -45,6 +63,7 @@ export async function runAutonomousAgentTurn(input: {
       objective: input.agent.objective,
       projectName: input.projectName,
       connectedBusiness: input.connectedBusiness,
+      previousReport,
     }),
     conversationId: `agent_${input.agent.id}_${input.run.id}`,
     activeProjectId: input.run.projectId,

@@ -404,7 +404,7 @@ export interface AuthorizeOpts {
 export interface AuthorizeRequest {
   op: EntitlementOp
   ctx?: {
-    agent?: "start" | "scout" | "optimize"
+    agent?: "start" | "scout" | "optimize" | "watch" | "brief"
     hasExistingProductionApp?: boolean
   }
 }
@@ -430,7 +430,7 @@ export async function authorizeOperations(
 export async function authorize(
   userId: string,
   op: EntitlementOp,
-  ctx?: { agent?: "start" | "scout" | "optimize"; hasExistingProductionApp?: boolean },
+  ctx?: { agent?: "start" | "scout" | "optimize" | "watch" | "brief"; hasExistingProductionApp?: boolean },
   opts?: AuthorizeOpts,
 ): Promise<EntitlementCheck> {
   const scope: EntitlementScope = opts?.workspaceId

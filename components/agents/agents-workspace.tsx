@@ -8,11 +8,18 @@ import {
   ArrowRight,
   Bot,
   CalendarClock,
+  Check,
+  Copy,
+  Download,
+  Eye,
+  FileText,
+  GitCompare,
   Loader2,
   Pause,
   Play,
   Plus,
   Radar,
+  Share2,
   Sparkles,
   Trash2,
   Wand2,
@@ -25,6 +32,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { CreditsShortfallDialog, type JourneyCost } from "@/components/existing-business/credits-shortfall-dialog"
 import { Chip, SectionCard } from "@/components/connected-business/page-ui"
@@ -38,10 +46,17 @@ import {
   AGENT_RUN_STATUS_LABELS,
   AGENT_KINDS,
   AGENT_SCHEDULES,
+  MAX_INTERVAL_HOURS,
+  MIN_INTERVAL_HOURS,
   defaultAgentName,
+  normalizeIntervalHours,
+  scheduleLabel,
 } from "@/lib/agents/labels"
-import type { AgentDetailData, AgentRunView, AgentView, AgentsPageData } from "@/lib/agents/views"
+import { compareAgentRuns } from "@/lib/agents/compare"
+import { agentReportFileName, agentReportMarkdown } from "@/lib/agents/report-export"
+import type { AgentDetailData, AgentReportShareView, AgentRunView, AgentView, AgentsPageData } from "@/lib/agents/views"
 import type {
+  AgentReport,
   AutonomousAgentKind,
   AutonomousAgentSchedule,
 } from "@/lib/types/autonomous-agents"
@@ -51,6 +66,8 @@ const KIND_ICON: Record<AutonomousAgentKind, typeof Bot> = {
   start: Sparkles,
   scout: Radar,
   optimize: Wand2,
+  watch: Eye,
+  brief: FileText,
 }
 
 const RUN_TONE: Record<string, string> = {
@@ -84,6 +101,16 @@ function toApiError(error: unknown): ApiError {
   return error as ApiError
 }
 
+function downloadMarkdown(filename: string, content: string) {
+  const blob = new Blob([content], { type: "text/markdown;charset=utf-8" })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement("a")
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
 // ── Create dialog ───────────────────────────────────────────────────────────
 
 function CreateAgentDialog({
@@ -102,6 +129,8 @@ function CreateAgentDialog({
   const [kind, setKind] = useState<AutonomousAgentKind>("start")
   const [projectId, setProjectId] = useState(projects[0]?.id ?? "")
   const [schedule, setSchedule] = useState<AutonomousAgentSchedule>("manual")
+  const [intervalHours, setIntervalHours] = useState(24)
+  const [notifyByEmail, setNotifyByEmail] = useState(true)
   const [name, setName] = useState("")
   const [objective, setObjective] = useState("")
   const [creating, setCreating] = useState(false)
@@ -119,12 +148,18 @@ function CreateAgentDialog({
 
   async function create() {
     if (!projectId || creating) return
+    if (schedule === "custom" && normalizeIntervalHours(intervalHours) === null) {
+      toast.error(`Choose between ${MIN_INTERVAL_HOURS} and ${MAX_INTERVAL_HOURS} hours.`)
+      return
+    }
     setCreating(true)
     try {
       const agent = await postJson<AgentView>("/api/agents", {
         projectId,
         kind,
         schedule,
+        ...(schedule === "custom" ? { intervalHours } : {}),
+        notifyByEmail,
         ...(name.trim() ? { name: name.trim() } : {}),
         ...(objective.trim() ? { objective: objective.trim() } : {}),
       })
@@ -138,6 +173,8 @@ function CreateAgentDialog({
       setName("")
       setObjective("")
       setSchedule("manual")
+      setIntervalHours(24)
+      setNotifyByEmail(true)
     } catch (error) {
       const err = toApiError(error)
       toast.error(err.message || "Could not create the agent.")
@@ -214,6 +251,28 @@ function CreateAgentDialog({
                   </option>
                 ))}
               </select>
+              {schedule === "hourly" || schedule === "custom" ? (
+                <p className="mt-1.5 text-[11px] leading-5 text-muted-foreground">
+                  Short intervals are checked whenever Atai&apos;s scheduler wakes. A daily scheduler is the floor, so a
+                  run can start later than the hour you picked.
+                </p>
+              ) : null}
+              {schedule === "custom" ? (
+                <div className="mt-2">
+                  <Label htmlFor="agent-interval" className="mb-1.5 block">Every how many hours?</Label>
+                  <Input
+                    id="agent-interval"
+                    type="number"
+                    min={MIN_INTERVAL_HOURS}
+                    max={MAX_INTERVAL_HOURS}
+                    value={intervalHours}
+                    onChange={(event) => setIntervalHours(Number(event.target.value))}
+                  />
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {MIN_INTERVAL_HOURS} to {MAX_INTERVAL_HOURS} hours. The first run starts now.
+                  </p>
+                </div>
+              ) : null}
             </div>
           </div>
 
@@ -242,6 +301,21 @@ function CreateAgentDialog({
               Leave it blank to use the default objective for {AGENT_KIND_LABELS[kind].toLowerCase()}.
             </p>
           </div>
+
+          <label className="flex items-start gap-3 rounded-xl border border-border bg-muted/20 p-3">
+            <input
+              type="checkbox"
+              checked={notifyByEmail}
+              onChange={(event) => setNotifyByEmail(event.target.checked)}
+              className="mt-0.5 size-4 accent-primary"
+            />
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">Email me when a scheduled report lands</span>
+              <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
+                One email per scheduled report, with the summary and a link. Manual runs never send one.
+              </span>
+            </span>
+          </label>
 
           <div className="rounded-xl border border-border bg-muted/30 p-3 text-xs leading-5 text-muted-foreground">
             <p className="font-medium text-foreground">What it can and cannot do</p>
@@ -392,7 +466,7 @@ export function AgentsWorkspace({ initial }: { initial: AgentsPageData }) {
         <SectionCard
           icon={Bot}
           title="An agent needs a business to watch"
-          description="Build an application, or connect a business that already runs. Then a Start, Scout or Optimize agent can read it and report."
+          description="Build an application, or connect a business that already runs. Then a Start, Scout, Optimize, Watch or Brief agent can read it and report."
         >
           <div className="flex flex-wrap gap-2">
             <Link href="/new">
@@ -430,7 +504,7 @@ export function AgentsWorkspace({ initial }: { initial: AgentsPageData }) {
           title={planDenied ? "No agents to manage" : "Start your first autonomous agent"}
           description={
             planDenied
-              ? "This plan does not include autonomous agents. Move to a plan that does to start a Start, Scout or Optimize agent."
+              ? "This plan does not include autonomous agents. Move to a plan that does to start a Start, Scout, Optimize, Watch or Brief agent."
               : "An agent works without a prompt. It reads one business on a schedule you choose and writes what it found and what to do next."
           }
         >
@@ -527,7 +601,7 @@ function AgentHeader({
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Autonomous agents</h1>
-          <Chip tone="primary">Start · Scout · Optimize</Chip>
+          <Chip tone="primary">Start · Scout · Optimize · Watch · Brief</Chip>
           {working > 0 ? <Chip tone="warning">{working} working</Chip> : null}
         </div>
         <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
@@ -587,7 +661,7 @@ function AgentCard({
                 </span>
               </div>
               <p className="mt-1 truncate text-xs text-muted-foreground">
-                {agent.projectName} · {AGENT_SCHEDULE_LABELS[agent.schedule]}
+                {agent.projectName} · {scheduleLabel(agent.schedule, agent.intervalHours ?? undefined)}
                 {agent.nextRunAt && agent.status === "active" ? ` · next ${relativeTime(agent.nextRunAt)}` : ""}
               </p>
             </div>
@@ -637,17 +711,20 @@ function AgentCard({
 
 // ── Detail ──────────────────────────────────────────────────────────────────
 
-export function AgentDetailWorkspace({ initial }: { initial: AgentDetailData }) {
+export function AgentDetailWorkspace({ initial, initialRunId }: { initial: AgentDetailData; initialRunId?: string }) {
   const router = useRouter()
   const [agent, setAgent] = useState(initial.agent)
   const [runs, setRuns] = useState(initial.runs)
-  const [selectedId, setSelectedId] = useState<string | null>(
-    initial.runs.find((run) => run.report)?.id ?? initial.runs[0]?.id ?? null,
-  )
+  const [selectedId, setSelectedId] = useState<string | null>(() => {
+    if (initialRunId && initial.runs.some((run) => run.id === initialRunId)) return initialRunId
+    return initial.runs.find((run) => run.report)?.id ?? initial.runs[0]?.id ?? null
+  })
   const [pendingRun, setPendingRun] = useState(false)
   const [shortfall, setShortfall] = useState<JourneyCost | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
+  const [compareOpen, setCompareOpen] = useState(false)
 
   const selected = useMemo(() => runs.find((run) => run.id === selectedId) ?? null, [runs, selectedId])
   const working = isWorking(agent.latestRun)
@@ -705,6 +782,20 @@ export function AgentDetailWorkspace({ initial }: { initial: AgentDetailData }) 
     }
   }
 
+  function exportSelected() {
+    if (!selected?.report) return
+    downloadMarkdown(
+      agentReportFileName({ agentName: agent.name, generatedAt: selected.report.generatedAt }),
+      agentReportMarkdown({
+        agentName: agent.name,
+        kind: agent.kind,
+        projectName: agent.projectName,
+        report: selected.report,
+      }),
+    )
+    toast.success("Report downloaded.")
+  }
+
   const Icon = KIND_ICON[agent.kind]
 
   if (!initial.enabled) {
@@ -741,7 +832,7 @@ export function AgentDetailWorkspace({ initial }: { initial: AgentDetailData }) 
             </span>
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-            {agent.projectName} · {AGENT_SCHEDULE_LABELS[agent.schedule]}
+            {agent.projectName} · {scheduleLabel(agent.schedule, agent.intervalHours ?? undefined)}
             {agent.nextRunAt && agent.status === "active" ? ` · next run ${relativeTime(agent.nextRunAt)}` : ""}
             {agent.lastRunAt ? ` · last run ${relativeTime(agent.lastRunAt)}` : ""}
           </p>
@@ -789,20 +880,43 @@ export function AgentDetailWorkspace({ initial }: { initial: AgentDetailData }) 
           {selected ? (
             <Card>
               <CardContent className="p-4 sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-semibold">Report</p>
-                    <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${runTone(selected.status)}`}>
-                      {AGENT_RUN_STATUS_LABELS[selected.status]}
-                    </span>
-                    <span className="text-xs text-muted-foreground">{formatTimestamp(selected.createdAt)}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-semibold">Report</p>
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${runTone(selected.status)}`}>
+                        {AGENT_RUN_STATUS_LABELS[selected.status]}
+                      </span>
+                      <span className="text-xs text-muted-foreground">{formatTimestamp(selected.createdAt)}</span>
+                      {selected.source === "schedule" ? (
+                        <Badge variant="secondary" className="text-[10px]">Scheduled</Badge>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {selected.status === "queued" || selected.status === "running" ? (
+                        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <Loader2 className="size-3.5 animate-spin" /> Reading the business…
+                        </span>
+                      ) : null}
+                      {selected.report ? (
+                        <>
+                          <Button size="sm" variant="outline" onClick={exportSelected}>
+                            <Download className="mr-1.5 size-3.5" /> Export
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => setShareOpen(true)}>
+                            <Share2 className="mr-1.5 size-3.5" /> Share
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setCompareOpen(true)}
+                            disabled={runs.filter((run) => run.report).length < 2}
+                          >
+                            <GitCompare className="mr-1.5 size-3.5" /> Compare
+                          </Button>
+                        </>
+                      ) : null}
+                    </div>
                   </div>
-                  {selected.status === "queued" || selected.status === "running" ? (
-                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Loader2 className="size-3.5 animate-spin" /> Reading the business…
-                    </span>
-                  ) : null}
-                </div>
                 <div className="pt-4">
                   {selected.report ? (
                     <AgentReportView report={selected.report} />
@@ -894,6 +1008,23 @@ export function AgentDetailWorkspace({ initial }: { initial: AgentDetailData }) 
         }}
       />
 
+      {selected?.report ? (
+        <ShareReportDialog
+          open={shareOpen}
+          onOpenChange={setShareOpen}
+          agentId={agent.id}
+          runId={selected.id}
+          agentName={agent.name}
+        />
+      ) : null}
+
+      <CompareRunsDialog
+        open={compareOpen}
+        onOpenChange={setCompareOpen}
+        runs={runs}
+        initialAfterId={selected?.id}
+      />
+
       {deleteOpen ? (
         <DeleteAgentDialog
           open
@@ -925,22 +1056,32 @@ function EditAgentDialog({
   const [name, setName] = useState(agent.name)
   const [objective, setObjective] = useState(agent.objective)
   const [schedule, setSchedule] = useState<AutonomousAgentSchedule>(agent.schedule)
+  const [intervalHours, setIntervalHours] = useState(agent.intervalHours ?? 24)
+  const [notifyByEmail, setNotifyByEmail] = useState(agent.notifyByEmail)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     setName(agent.name)
     setObjective(agent.objective)
     setSchedule(agent.schedule)
+    setIntervalHours(agent.intervalHours ?? 24)
+    setNotifyByEmail(agent.notifyByEmail)
   }, [agent])
 
   async function save() {
     if (saving) return
+    if (schedule === "custom" && normalizeIntervalHours(intervalHours) === null) {
+      toast.error(`Choose between ${MIN_INTERVAL_HOURS} and ${MAX_INTERVAL_HOURS} hours.`)
+      return
+    }
     setSaving(true)
     try {
       const next = await patchJson<AgentView>(`/api/agents/${agent.id}`, {
         name: name.trim(),
         objective: objective.trim(),
         schedule,
+        ...(schedule === "custom" ? { intervalHours } : {}),
+        notifyByEmail,
       })
       onSaved(next)
     } catch (error) {
@@ -973,6 +1114,19 @@ function EditAgentDialog({
                 <option key={option} value={option}>{AGENT_SCHEDULE_LABELS[option]}</option>
               ))}
             </select>
+            {schedule === "custom" ? (
+              <div className="mt-2">
+                <Label htmlFor="edit-agent-interval" className="mb-1.5 block">Every how many hours?</Label>
+                <Input
+                  id="edit-agent-interval"
+                  type="number"
+                  min={MIN_INTERVAL_HOURS}
+                  max={MAX_INTERVAL_HOURS}
+                  value={intervalHours}
+                  onChange={(event) => setIntervalHours(Number(event.target.value))}
+                />
+              </div>
+            ) : null}
           </div>
           <div>
             <Label htmlFor="edit-agent-objective" className="mb-1.5 block">Objective</Label>
@@ -984,6 +1138,20 @@ function EditAgentDialog({
               maxLength={2_000}
             />
           </div>
+          <label className="flex items-start gap-3 rounded-xl border border-border bg-muted/20 p-3">
+            <input
+              type="checkbox"
+              checked={notifyByEmail}
+              onChange={(event) => setNotifyByEmail(event.target.checked)}
+              className="mt-0.5 size-4 accent-primary"
+            />
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">Email me when a scheduled report lands</span>
+              <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
+                Manual runs never send one.
+              </span>
+            </span>
+          </label>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
             <Button onClick={save} disabled={saving || !name.trim() || !objective.trim()}>
@@ -994,5 +1162,326 @@ function EditAgentDialog({
         </div>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function ShareReportDialog({
+  open,
+  onOpenChange,
+  agentId,
+  runId,
+  agentName,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  agentId: string
+  runId: string
+  agentName: string
+}) {
+  const [share, setShare] = useState<AgentReportShareView | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [working, setWorking] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    setLoading(true)
+    setCopied(false)
+    jsonFetcher<{ share: AgentReportShareView | null }>(`/api/agents/${agentId}/runs/${runId}/share`)
+      .then((data) => {
+        if (active) setShare(data.share)
+      })
+      .catch(() => {
+        if (active) setShare(null)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [open, agentId, runId])
+
+  async function create() {
+    if (working) return
+    setWorking(true)
+    try {
+      const data = await postJson<{ share: AgentReportShareView }>(
+        `/api/agents/${agentId}/runs/${runId}/share`,
+      )
+      setShare(data.share)
+      setCopied(false)
+      toast.success("Share link created.")
+    } catch (error) {
+      toast.error(toApiError(error).message || "Could not create the link.")
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  async function revoke() {
+    if (working) return
+    setWorking(true)
+    try {
+      await deleteJson(`/api/agents/${agentId}/runs/${runId}/share`)
+      setShare(null)
+      toast.success("Share link revoked.")
+    } catch (error) {
+      toast.error(toApiError(error).message || "Could not revoke the link.")
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  async function copy() {
+    if (!share) return
+    try {
+      await navigator.clipboard.writeText(share.url)
+      setCopied(true)
+      toast.success("Link copied.")
+    } catch {
+      toast.error("Copy failed. Select the link and copy it.")
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-primary">Share report</p>
+          <DialogTitle>Share {agentName}&apos;s report</DialogTitle>
+          <p className="text-sm text-muted-foreground">
+            Anyone with the link can read this report. It is read-only, expires in 30 days, and never shows your
+            objective, email or internal ids.
+          </p>
+        </DialogHeader>
+
+        {loading ? (
+          <div className="space-y-2">
+            <Skeleton className="h-10" />
+            <Skeleton className="h-10" />
+          </div>
+        ) : share ? (
+          <div className="space-y-3">
+            <div className="rounded-xl border border-border bg-muted/30 p-3">
+              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Link</p>
+              <p className="mt-1 break-all font-mono text-xs">{share.url}</p>
+              <p className="mt-2 text-[11px] text-muted-foreground">Expires {formatTimestamp(share.expiresAt)}.</p>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={revoke} disabled={working}>
+                Revoke
+              </Button>
+              <Button size="sm" onClick={copy}>
+                {copied ? <Check className="mr-1.5 size-3.5" /> : <Copy className="mr-1.5 size-3.5" />}
+                {copied ? "Copied" : "Copy link"}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">No live link for this report.</p>
+            <div className="flex justify-end">
+              <Button size="sm" onClick={create} disabled={working}>
+                {working ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : <Share2 className="mr-1.5 size-3.5" />}
+                Create link
+              </Button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+const SELECT_CLASS =
+  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+
+function CompareRunsDialog({
+  open,
+  onOpenChange,
+  runs,
+  initialAfterId,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  runs: AgentRunView[]
+  initialAfterId?: string
+}) {
+  const completed = useMemo(() => runs.filter((run) => run.report), [runs])
+  const [afterId, setAfterId] = useState("")
+  const [beforeId, setBeforeId] = useState("")
+
+  useEffect(() => {
+    if (!open) return
+    const after = completed.find((run) => run.id === initialAfterId) ?? completed[0]
+    const before = completed.find((run) => run.id !== after?.id)
+    setAfterId(after?.id ?? "")
+    setBeforeId(before?.id ?? "")
+  }, [open, completed, initialAfterId])
+
+  const after = completed.find((run) => run.id === afterId)
+  const before = completed.find((run) => run.id === beforeId)
+  const comparison = useMemo(() => {
+    if (!after?.report) return null
+    return compareAgentRuns(
+      before?.report ? { id: before.id, report: before.report } : null,
+      { id: after.id, report: after.report },
+    )
+  }, [before, after])
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-primary">Run comparison</p>
+          <DialogTitle>Compare two reports</DialogTitle>
+          <p className="text-sm text-muted-foreground">
+            A finding is matched by its title. A changed severity or detail counts as changed, not new.
+          </p>
+        </DialogHeader>
+
+        {completed.length < 2 ? (
+          <p className="text-sm text-muted-foreground">Two completed reports are needed to compare.</p>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <Label className="mb-1.5 block">Earlier report</Label>
+                <select value={beforeId} onChange={(event) => setBeforeId(event.target.value)} className={SELECT_CLASS}>
+                  <option value="">No earlier report</option>
+                  {completed
+                    .filter((run) => run.id !== afterId)
+                    .map((run) => (
+                      <option key={run.id} value={run.id}>
+                        {formatTimestamp(run.createdAt)}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div>
+                <Label className="mb-1.5 block">Later report</Label>
+                <select value={afterId} onChange={(event) => setAfterId(event.target.value)} className={SELECT_CLASS}>
+                  {completed.map((run) => (
+                    <option key={run.id} value={run.id}>
+                      {formatTimestamp(run.createdAt)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            {comparison ? <ComparisonView comparison={comparison} /> : null}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function ComparisonView({ comparison }: { comparison: ReturnType<typeof compareAgentRuns> }) {
+  const tiles = [
+    { label: "New findings", value: comparison.newFindings.length, tone: "text-rose-600" },
+    { label: "Resolved", value: comparison.resolvedFindings.length, tone: "text-emerald-600" },
+    {
+      label: "Still open",
+      value: comparison.persistingFindings.length + comparison.changedFindings.length,
+      tone: "text-foreground",
+    },
+  ]
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-3 gap-2">
+        {tiles.map((tile) => (
+          <div key={tile.label} className="rounded-xl border border-border bg-muted/20 p-3">
+            <p className="text-[11px] text-muted-foreground">{tile.label}</p>
+            <p className={`mt-1 text-lg font-semibold ${tile.tone}`}>{tile.value}</p>
+          </div>
+        ))}
+      </div>
+
+      {comparison.newFindings.length > 0 ? (
+        <FindingList title="New findings" findings={comparison.newFindings} />
+      ) : null}
+
+      {comparison.changedFindings.length > 0 ? (
+        <div>
+          <p className="mb-2 text-sm font-medium">Changed</p>
+          <ul className="space-y-2">
+            {comparison.changedFindings.map(({ before, after }, index) => (
+              <li key={`${after.title}-${index}`} className="rounded-xl border border-border bg-card p-3">
+                <p className="text-sm font-medium">{after.title}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {before.severity} → {after.severity}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">{after.detail}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {comparison.resolvedFindings.length > 0 ? (
+        <FindingList title="Resolved" findings={comparison.resolvedFindings} resolved />
+      ) : null}
+
+      {comparison.persistingFindings.length > 0 ? (
+        <FindingList title="Still open" findings={comparison.persistingFindings} />
+      ) : null}
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <p className="mb-2 text-sm font-medium">New next steps</p>
+          {comparison.newActions.length === 0 ? (
+            <p className="text-xs text-muted-foreground">None.</p>
+          ) : (
+            <ul className="space-y-1 text-sm">
+              {comparison.newActions.map((action, index) => (
+                <li key={`${action.title}-${index}`}>• {action.title}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div>
+          <p className="mb-2 text-sm font-medium">Dropped next steps</p>
+          {comparison.removedActions.length === 0 ? (
+            <p className="text-xs text-muted-foreground">None.</p>
+          ) : (
+            <ul className="space-y-1 text-sm">
+              {comparison.removedActions.map((action, index) => (
+                <li key={`${action.title}-${index}`}>• {action.title}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function FindingList({
+  title,
+  findings,
+  resolved,
+}: {
+  title: string
+  findings: AgentReport["findings"]
+  resolved?: boolean
+}) {
+  return (
+    <div>
+      <p className="mb-2 text-sm font-medium">{title}</p>
+      <ul className="space-y-2">
+        {findings.map((finding, index) => (
+          <li key={`${finding.title}-${index}`} className="rounded-xl border border-border bg-card p-3">
+            <p className={`text-sm font-medium ${resolved ? "text-muted-foreground line-through" : ""}`}>
+              {finding.title}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">{finding.detail}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }

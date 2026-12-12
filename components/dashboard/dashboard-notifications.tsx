@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { jsonFetcher, useProjects, useSession } from "@/lib/client/api"
+import { useAgentReports } from "@/lib/client/agent-reports"
 import { relativeTimeShort } from "@/lib/client/format"
 import { buildNotificationInbox, selectNotifications, type InboxItem } from "@/lib/dashboard/view-model"
 import { useNotificationState } from "@/lib/dashboard/notifications-store"
@@ -43,6 +44,7 @@ export function DashboardNotifications() {
     { revalidateOnFocus: true, dedupingInterval: 30_000 },
   )
   const { hydrated, read, dismissed, markRead, markAllRead, dismiss, restore } = useNotificationState()
+  const { data: agentReports } = useAgentReports()
 
   const items = useMemo(
     () =>
@@ -58,11 +60,12 @@ export function DashboardNotifications() {
           status: request.status,
           updatedAt: request.updatedAt,
         })),
+        agentReports: agentReports?.reports,
         // Build the full inbox so the badge and "N more" are honest; only three render below.
         maxItems: 200,
         maxFeatureRequests: 100,
       }),
-    [projects, session, mine, adsMine],
+    [projects, session, mine, adsMine, agentReports],
   )
 
   const live = useMemo(() => selectNotifications({ items, read, dismissed }), [items, read, dismissed])

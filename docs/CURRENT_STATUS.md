@@ -221,7 +221,7 @@ The build surface and the connected-business surface are intentionally isolated:
 | Connected business | **Gated** | Rollout `off/internal/all`; outside it the surface answers 404 |
 | Growth features | **Gated** | `seoAudit`, `studio`, `growthTasks`, `campaigns` are per-founder switches |
 | Enterprise plan | **Sales-led** | `custom: true`, `purchaseState: "contact"`; not self-serve |
-| Autonomous agents | **Not launched** | `useAgent` capability exists but has no route; do not attach it to builder follow-ups |
+| Autonomous agents | **Launched** | `/agents` + `/api/agents/**`; five kinds (`start`/`scout`/`optimize`/`watch`/`brief`), manual/hourly/daily/weekly/custom schedules, plan-gated to Scale/Enterprise, read-only tools only, credit-charged runs with refunds, daily sweep plus request fast path, email/in-app report notifications, Markdown export, run comparison and 30-day share links; `AUTONOMOUS_AGENTS_ENABLED=false` is the kill switch |
 | Growth tasks | **Partial** | Tasks are tracked, not executed on a timer |
 | Webhook downgrade | **Unused** | `applyWebhookDowngrade` exists but is not wired |
 | Monthly credit grants | **Provisional** | `PROVISIONAL_MONTHLY_CREDITS` is explicitly placeholder data |

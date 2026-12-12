@@ -42,11 +42,15 @@ export default async function ProjectSeoVisibilityPage({ params }: { params: Pro
   const planDenied = entitlementDenial(await authorizeSeo(user.id))
   if (planDenied) {
     return (
-      <PlanFeatureGate
-        title="SEO & visibility is not included on this plan"
-        description={planDenied.message}
-        requiredPlan="Premium Starter"
-      />
+      <DashboardShell title={project.name} projectId={project.id}>
+        <div className="px-4 py-6 sm:px-6 sm:py-10 lg:px-10">
+          <PlanFeatureGate
+            title="SEO & visibility is not included on this plan"
+            description={planDenied.message}
+            requiredPlan="Premium Starter"
+          />
+        </div>
+      </DashboardShell>
     )
   }
 

@@ -47,7 +47,7 @@ export type CapabilityTierField =
   | "lessons"
 
 export type CapabilityEnforcement =
-  | { type: "operation"; op: EntitlementOp; agent?: "start" | "scout" | "optimize" }
+  | { type: "operation"; op: EntitlementOp; agent?: "start" | "scout" | "optimize" | "watch" | "brief" }
   | { type: "limit"; field: CapabilityLimitField }
   | { type: "tier"; field: CapabilityTierField }
   | { type: "usage"; field: "monthlyCredits" }

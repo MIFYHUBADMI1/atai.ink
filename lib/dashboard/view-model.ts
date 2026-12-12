@@ -364,6 +364,15 @@ export function buildNotificationInbox(input: {
   now?: number
   featureRequests?: { id: string; title: string; status: string; updatedAt: number }[]
   adRequests?: { id: string; projectId: string; title: string; status: string; updatedAt: number }[]
+  agentReports?: {
+    runId: string
+    agentId: string
+    agentName: string
+    projectName: string
+    summary: string
+    completedAt: number
+    source?: "manual" | "schedule"
+  }[]
   maxItems?: number
   maxFeatureRequests?: number
 }): InboxItem[] {
@@ -419,6 +428,19 @@ export function buildNotificationInbox(input: {
         kind: "update",
       })
     }
+  }
+
+  for (const report of input.agentReports ?? []) {
+    items.push({
+      id: `agent-report-${report.runId}`,
+      at: report.completedAt,
+      title: `${report.agentName} finished a ${report.source === "schedule" ? "scheduled " : ""}report`,
+      description: `${report.projectName}: ${report.summary}`.slice(0, 240),
+      href: `/agents/${report.agentId}?run=${report.runId}`,
+      actionLabel: "Read report",
+      severity: "success",
+      kind: "update",
+    })
   }
 
   const requestStatusCopy: Record<string, { title: string; action: string }> = {

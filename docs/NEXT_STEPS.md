@@ -125,11 +125,18 @@ refund discipline as the builder outbox.
 
 **Owner**: growth.
 
-### 8. Autonomous agents — only if the product decides
-`useAgent` exists as a plan capability but has **no route** because no autonomous
-agent surface has launched. Do not attach it to the builder follow-up route,
-which is a paid build edit. Launching it needs a product decision, a route, a
-credit model, and a kill switch.
+### 8. Autonomous agents — shipped
+The surface launched at `/agents` with `/api/agents/**`, five read-only kinds
+(`start`, `scout`, `optimize`, `watch`, `brief`), manual/hourly/daily/weekly/custom
+schedules, plan gating (Scale/Enterprise), read-only tool filtering, credit-charged
+runs with refunds, and the `AUTONOMOUS_AGENTS_ENABLED` kill switch. A completed
+scheduled report can reach the founder by email and the notification centre, and
+any report can be exported as Markdown, compared with an earlier run, or shared
+through a 30-day read-only link. The daily sweep is the durable floor; the
+`/agents` and reports GETs run the same claim, so an hourly schedule is
+best-effort on a host that rejects sub-daily crons. Remaining work is a monthly
+cost preview on the create dialog and an external scheduler for hosts without a
+faster cron — not a launch decision.
 
 **Owner**: product + platform.
 

@@ -285,8 +285,8 @@ function applyAccess(set: EntitlementSet, op: EntitlementOp, included: boolean):
       break
     case "useAgent":
       set.ai.agents = included
-        ? { start: true, scout: true, optimize: true }
-        : { start: false, scout: false, optimize: false }
+        ? { start: true, scout: true, optimize: true, watch: true, brief: true }
+        : { start: false, scout: false, optimize: false, watch: false, brief: false }
       break
     default:
       break

@@ -3,6 +3,7 @@
 import { useEffect } from "react"
 import useSWR from "swr"
 import { useClientStore } from "@/lib/store/client-store"
+import { notifyPlanLimit, isPlanLimitCode } from "@/lib/client/plan-limit"
 import type { Project } from "@/lib/types/project"
 import type { ProjectAccessView } from "@/lib/billing/entitlements/types"
 import type { BusinessStatus } from "@/lib/types/business"
@@ -96,7 +97,7 @@ export interface ApiError extends Error {
   meta?: Record<string, unknown>
 }
 
-function unwrap<T>(body: unknown, status: number): T {
+function unwrap<T>(body: unknown, status: number, notify = false): T {
   if (body && typeof body === "object" && "ok" in body) {
     const envelope = body as Envelope<T>
     if (envelope.ok) return envelope.data
@@ -104,6 +105,9 @@ function unwrap<T>(body: unknown, status: number): T {
     err.code = envelope.error?.code
     err.status = status
     if (envelope.error?.meta) err.meta = envelope.error.meta
+    if (notify && err.status === 402 && isPlanLimitCode(err.code)) {
+      notifyPlanLimit({ message: err.message, meta: err.meta })
+    }
     throw err
   }
   throw new Error(`Request failed (${status})`)
@@ -130,7 +134,7 @@ export async function postJson<T>(url: string, payload?: unknown): Promise<T> {
     signal: jsonSignal(),
   })
   const body = await res.json().catch(() => null)
-  return unwrap<T>(body, res.status)
+  return unwrap<T>(body, res.status, true)
 }
 
 export async function putJson<T>(url: string, payload?: unknown): Promise<T> {
@@ -142,7 +146,7 @@ export async function putJson<T>(url: string, payload?: unknown): Promise<T> {
     signal: jsonSignal(),
   })
   const body = await res.json().catch(() => null)
-  return unwrap<T>(body, res.status)
+  return unwrap<T>(body, res.status, true)
 }
 
 export async function patchJson<T>(url: string, payload?: unknown): Promise<T> {
@@ -154,7 +158,7 @@ export async function patchJson<T>(url: string, payload?: unknown): Promise<T> {
     signal: jsonSignal(),
   })
   const body = await res.json().catch(() => null)
-  return unwrap<T>(body, res.status)
+  return unwrap<T>(body, res.status, true)
 }
 
 /** POST a JSON body and read the reply as newline-delimited JSON, handing each
@@ -193,7 +197,7 @@ export async function postNdjson<T>(
 
   if (!res.ok || !res.body) {
     const body = await res.json().catch(() => null)
-    return unwrap<T>(body, res.status)
+    return unwrap<T>(body, res.status, true)
   }
 
   const reader = res.body.getReader()
@@ -215,6 +219,7 @@ export async function postNdjson<T>(
           const error = frame.error as { code?: string; message?: string }
           const err = new Error(error.message ?? "Request failed.") as Error & { code?: string }
           err.code = error.code
+          if (isPlanLimitCode(error.code)) notifyPlanLimit({ message: err.message })
           throw err
         } else if (frame.done) return frame as unknown as T
         else handlers.onMeta?.(frame)
@@ -249,7 +254,7 @@ export async function deleteJson<T>(url: string, payload?: unknown): Promise<T> 
     signal: jsonSignal(),
   })
   const body = await res.json().catch(() => null)
-  return unwrap<T>(body, res.status)
+  return unwrap<T>(body, res.status, true)
 }
 
 // ─── useSession ───────────────────────────────────────────────────────────────

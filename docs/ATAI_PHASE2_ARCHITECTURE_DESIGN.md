@@ -196,7 +196,7 @@ interface EntitlementSet {
     cofounderTier: "limited"|"core"|"advanced"|"premium"
     teams: "none"|"core"|"expanded"|"premium"
     teamCustomization: boolean
-    agents: { start: boolean; scout: boolean; optimize: boolean } // capability flags
+    agents: { start: boolean; scout: boolean; optimize: boolean; watch: boolean; brief: boolean } // capability flags
   }
   marketing: { seo: boolean; content: boolean; ads: boolean; automation: boolean; socialPublish: boolean }
   bi: { financial: boolean; analytics: boolean; competitionMonitoring: boolean; multiBusiness: boolean; customerInsights: boolean }

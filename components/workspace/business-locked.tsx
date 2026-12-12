@@ -1,15 +1,37 @@
 import Link from "next/link"
-import { Building2, Lock, Plus, ArrowRight, PlugZap } from "lucide-react"
+import { Lock, PlugZap } from "lucide-react"
+
 import { AppHeader } from "@/components/app-header"
-import { buttonVariants } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
+import { LockedFeaturePage } from "@/components/billing/locked-feature"
 
 /**
- * Shown when a signed-in founder reaches a business section that requires a
- * built application but none of their businesses has been built or launched
- * yet. Honest by design: it never renders the gated page's content behind the
- * lock — it explains the requirement and points to the next real step.
+ * Requirement covers, not plan covers.
+ *
+ * These pages are reachable but have nothing honest to show: the founder has
+ * not built an application yet, or the business is connected and has no
+ * Atai-built app behind it. They use the same concealment language as a plan
+ * gate — a sealed, abstract preview, what the area is for, and the one real
+ * next step — so a locked page never leaks its layout or data and never looks
+ * like a broken screen on a phone.
  */
+
+function LockedShell({ children }: { children: React.ReactNode }) {
+  return (
+    <main className="min-h-svh bg-background text-foreground">
+      <AppHeader />
+      <div className="px-4 py-8 sm:px-6 sm:py-12">{children}</div>
+    </main>
+  )
+}
+
+function BackLink({ href }: { href: string }) {
+  return (
+    <Link href={href} className="inline-flex w-fit text-sm font-medium text-primary hover:underline">
+      ← Dashboard
+    </Link>
+  )
+}
+
 export function BusinessLockedPage({
   section,
   primaryHref = "/new",
@@ -22,33 +44,28 @@ export function BusinessLockedPage({
   backHref?: string
 }) {
   return (
-    <main className="min-h-svh bg-background text-foreground">
-      <AppHeader />
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-16">
-        <span className="inline-flex size-12 items-center justify-center rounded-2xl border border-border bg-card">
-          <Lock className="size-6 text-muted-foreground" aria-hidden />
-        </span>
-        <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">{section} · Locked</p>
-        <h1 className="text-3xl font-semibold tracking-tight text-balance">
-          {section} unlocks when you have a built application.
-        </h1>
-        <p className="max-w-xl text-base leading-7 text-muted-foreground">
-          This area works with a real business — its code, hosting, data and growth. It stays locked until one of your
-          businesses has finished building or is live. Build one, and this section opens automatically.
-        </p>
-        <div className="flex flex-wrap gap-3">
-          <Link href={primaryHref} className={cn(buttonVariants({ size: "lg" }), "gap-2")}>
-            <Plus className="size-4" /> {primaryLabel}
-          </Link>
-          <Link href="/projects" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "gap-2")}>
-            View my businesses <ArrowRight className="size-4" />
-          </Link>
-        </div>
-        <Link href={backHref} className="inline-flex w-fit text-sm font-medium text-primary hover:underline">
-          ← Dashboard
-        </Link>
-      </div>
-    </main>
+    <LockedShell>
+      <LockedFeaturePage
+        feature={section}
+        requiredPlan="Built application"
+        title={`${section} unlocks when you have a built application.`}
+        description="This area works with a real business — its code, hosting, data and growth. It stays locked until one of your businesses has finished building or is live. Build one, and this section opens automatically."
+        unlocks={[
+          "A real application Atai builds for you",
+          "Its code, hosting and data in one place",
+          "Growth, analytics and finance tied to it",
+          "Every plan feature stays available here",
+        ]}
+        plans={[]}
+        icon={Lock}
+        primaryHref={primaryHref}
+        primaryLabel={primaryLabel}
+        secondaryHref="/projects"
+        secondaryLabel="View my businesses"
+        note={<BackLink href={backHref} />}
+        footnote="Nothing on this page is loaded until you have a built application."
+      />
+    </LockedShell>
   )
 }
 
@@ -86,38 +103,27 @@ export function ConnectedBusinessNoBuildPage({
   projectId: string
 }) {
   return (
-    <main className="min-h-svh bg-background text-foreground">
-      <AppHeader />
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-16">
-        <span className="inline-flex size-12 items-center justify-center rounded-2xl border border-border bg-card">
-          <PlugZap className="size-6 text-muted-foreground" aria-hidden />
-        </span>
-        <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-          {section} · Not part of a connected business
-        </p>
-        <h1 className="text-3xl font-semibold tracking-tight text-balance">
-          {section} belongs to an application Atai builds.
-        </h1>
-        <p className="max-w-xl text-base leading-7 text-muted-foreground">
-          This business is connected: its application keeps running where it already is, and Atai does not build,
-          host or edit it. Your co-founder advice, market work and integration surface are open — the build-side
-          screens are not, because there is no Atai-built app behind them.
-        </p>
-        <div className="flex flex-wrap gap-3">
-          <Link href={`/project/${projectId}/business`} className={cn(buttonVariants({ size: "lg" }), "gap-2")}>
-            <Building2 className="size-4" /> Open the business
-          </Link>
-          <Link
-            href={`/project/${projectId}/runtime`}
-            className={cn(buttonVariants({ variant: "outline", size: "lg" }), "gap-2")}
-          >
-            <PlugZap className="size-4" /> Runtime keys &amp; usage
-          </Link>
-        </div>
-        <Link href="/dashboard" className="inline-flex w-fit text-sm font-medium text-primary hover:underline">
-          ← Dashboard
-        </Link>
-      </div>
-    </main>
+    <LockedShell>
+      <LockedFeaturePage
+        feature={section}
+        requiredPlan="An Atai-built app"
+        title={`${section} belongs to an application Atai builds.`}
+        description="This business is connected: its application keeps running where it already is, and Atai does not build, host or edit it. Your co-founder advice, market work and integration surface are open — the build-side screens are not, because there is no Atai-built app behind them."
+        unlocks={[
+          "Co-founder advice for this business",
+          "Market, growth and integration work",
+          "Runtime keys and analytics",
+          "Your connected app keeps running where it is",
+        ]}
+        plans={[]}
+        icon={PlugZap}
+        primaryHref={`/project/${projectId}/business`}
+        primaryLabel="Open the business"
+        secondaryHref={`/project/${projectId}/runtime`}
+        secondaryLabel="Runtime keys & usage"
+        note={<BackLink href="/dashboard" />}
+        footnote="Nothing on this page is loaded for a connected business — there is no Atai-built app behind it."
+      />
+    </LockedShell>
   )
 }

@@ -277,7 +277,7 @@ export const CAPABILITY_DEFINITIONS: readonly CapabilityDefinition[] = [
   {
     key: "ai.agents",
     label: "Autonomous agents",
-    description: "Start, scout and optimise agents that work without a prompt.",
+    description: "Start, scout, optimise, watch and brief agents that work without a prompt.",
     group: "AI",
     kind: "toggle",
     enforcement: { type: "operation", op: "useAgent", agent: "start" },

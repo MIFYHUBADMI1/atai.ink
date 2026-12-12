@@ -35,7 +35,7 @@ import type {
   SocialWorkspaceDoc,
 } from "@/lib/types/social"
 import type { CofounderModelTierDoc } from "@/lib/cofounder/models"
-import type { AutonomousAgentDoc, AgentRunDoc } from "@/lib/types/autonomous-agents"
+import type { AutonomousAgentDoc, AgentRunDoc, AgentReportShareDoc } from "@/lib/types/autonomous-agents"
 import type { CronRunDoc } from "@/lib/types/cron"
 import type { ProjectChatMongoDoc } from "@/lib/types/collab-chat"
 import type { CreditLedgerEntry, BuildAuthorization, PaymentRecord, SubscriptionRecord, EntitlementVersionRecord, PlanCatalogVersionRecord } from "@/lib/billing/billing-types"
@@ -431,6 +431,11 @@ export async function autonomousAgentsCol() {
 /** Durable queue and history for autonomous agent runs. */
 export async function agentRunsCol() {
   return (await getDbCached()).collection<AgentRunDoc>("agent_runs")
+}
+
+/** Read-only public links to completed agent reports. */
+export async function agentReportSharesCol() {
+  return (await getDbCached()).collection<AgentReportShareDoc>("agent_report_shares")
 }
 
 /** One row per scheduled-job invocation, including its returned values. */
@@ -1260,7 +1265,7 @@ async function runEnsureIndexes(): Promise<void> {
   // business_domains; these indexes enforce the model's own invariants. A
   // failure here is logged and retried on a later call, but it does prevent
   // __mirrorIndexesReady from being set for that attempt.
-  const [businesses, applications, members, domains, rollout, notificationPreferences, notificationDeliveries, builderConnections, implementationTasks, implementationTaskEvents, builderDispatchJobs, builderOAuthStates, autonomousAgents, agentRuns, cronRuns, knowledgeDocuments, knowledgeChunks] = await Promise.all([
+  const [businesses, applications, members, domains, rollout, notificationPreferences, notificationDeliveries, builderConnections, implementationTasks, implementationTaskEvents, builderDispatchJobs, builderOAuthStates, autonomousAgents, agentRuns, agentReportShares, cronRuns, knowledgeDocuments, knowledgeChunks] = await Promise.all([
     businessesCol(),
     connectedApplicationsCol(),
     businessMembersCol(),
@@ -1275,6 +1280,7 @@ async function runEnsureIndexes(): Promise<void> {
     builderOAuthStatesCol(),
     autonomousAgentsCol(),
     agentRunsCol(),
+    agentReportSharesCol(),
     cronRunsCol(),
     businessKnowledgeDocumentsCol(),
     businessKnowledgeChunksCol(),
@@ -1369,6 +1375,10 @@ async function runEnsureIndexes(): Promise<void> {
     agentRuns.createIndex({ userId: 1, createdAt: -1 }, { name: "agent_runs_user_time" }),
     agentRuns.createIndex({ status: 1, nextAttemptAt: 1 }, { name: "agent_runs_ready" }),
     agentRuns.createIndex({ agentId: 1, status: 1 }, { name: "agent_runs_agent_status" }),
+    agentReportShares.createIndex({ id: 1 }, { unique: true, name: "agent_report_shares_id_unique" }),
+    agentReportShares.createIndex({ tokenHash: 1 }, { unique: true, name: "agent_report_shares_token_unique" }),
+    agentReportShares.createIndex({ userId: 1, agentId: 1, runId: 1 }, { name: "agent_report_shares_owner" }),
+    agentReportShares.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: "agent_report_shares_ttl" }),
     cronRuns.createIndex({ id: 1 }, { unique: true, name: "cron_runs_id_unique" }),
     cronRuns.createIndex({ jobId: 1, startedAt: -1 }, { name: "cron_runs_job_time" }),
     cronRuns.createIndex({ status: 1, startedAt: -1 }, { name: "cron_runs_status_time" }),

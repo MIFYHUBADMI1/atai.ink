@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import { BookOpen, LockKeyhole } from "lucide-react"
 
 import { KnowledgeWorkspace } from "@/components/connected-business/knowledge-workspace"
+import { LockedFeaturePage } from "@/components/billing/locked-feature"
 import { Chip, EmptyPanel, PageHero } from "@/components/connected-business/page-ui"
 import { buttonVariants } from "@/components/ui/button"
 import { requireBusinessAccess } from "@/lib/business/access"
@@ -30,7 +31,19 @@ export default async function BusinessKnowledgePage({
       error instanceof AppError &&
       (error.code === "KNOWLEDGE_BASE_UNAVAILABLE" || error.code === "KNOWLEDGE_BASE_NOT_LAUNCHED")
     ) {
-      const upgrade = error.code === "KNOWLEDGE_BASE_UNAVAILABLE"
+      if (error.code === "KNOWLEDGE_BASE_UNAVAILABLE") {
+        // A plan gate, not an empty state: conceal the workspace and sell the
+        // upgrade rather than showing the page with a lock banner over it.
+        return (
+          <LockedFeaturePage
+            feature="Knowledge base"
+            requiredPlan="Scale"
+            icon={BookOpen}
+            primaryHref="/settings/billing"
+            primaryLabel="Unlock with Scale"
+          />
+        )
+      }
       return (
         <div className="flex flex-col gap-5">
           <PageHero
@@ -41,23 +54,12 @@ export default async function BusinessKnowledgePage({
           <EmptyPanel
             headingLevel="h2"
             icon={LockKeyhole}
-            title={upgrade ? "Knowledge base is part of Scale" : "Knowledge base is not available yet"}
-            description={
-              upgrade
-                ? "Upgrade this business's plan to index its website read, assessment, applications, SEO audits, notes and files, then search them with citations."
-                : "The feature is being prepared. Nothing is indexed or charged until it is available."
-            }
+            title="Knowledge base is not available yet"
+            description="The feature is being prepared. Nothing is indexed or charged until it is available."
             action={
-              <div className="flex flex-wrap gap-2">
-                {upgrade ? (
-                  <Link href="/settings/billing" className={buttonVariants()}>
-                    View plans
-                  </Link>
-                ) : null}
-                <Link href={`/business/${business.id}`} className={buttonVariants({ variant: "outline" })}>
-                  Back to overview
-                </Link>
-              </div>
+              <Link href={`/business/${business.id}`} className={buttonVariants({ variant: "outline" })}>
+                Back to overview
+              </Link>
             }
           />
         </div>

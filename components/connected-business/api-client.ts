@@ -1,4 +1,6 @@
 /** Small fetch helper for the connected-business screens. */
+import { notifyPlanLimit, isPlanLimitCode } from "@/lib/client/plan-limit"
+
 export interface ApiResult<T> {
   ok: boolean
   data?: T
@@ -12,11 +14,13 @@ export async function sendJson<T>(url: string, method: string, body?: unknown): 
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   const payload = (await response.json().catch(() => null)) as
-    | { ok?: boolean; data?: T; error?: { message?: string } }
+    | { ok?: boolean; data?: T; error?: { code?: string; message?: string } }
     | null
 
   if (!response.ok || !payload?.ok) {
-    return { ok: false, message: payload?.error?.message ?? "Something went wrong. Try again." }
+    const error = payload?.error
+    if (isPlanLimitCode(error?.code)) notifyPlanLimit({ message: error?.message })
+    return { ok: false, message: error?.message ?? "Something went wrong. Try again." }
   }
   return { ok: true, data: payload.data }
 }

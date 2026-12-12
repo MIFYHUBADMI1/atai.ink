@@ -37,7 +37,7 @@ export interface PlanBase {
     applications: boolean
     members: boolean
   }
-  agents: { start: boolean; scout: boolean; optimize: boolean }
+  agents: { start: boolean; scout: boolean; optimize: boolean; watch: boolean; brief: boolean }
   marketing: {
     seo: boolean
     content: boolean
@@ -74,7 +74,7 @@ export interface PlanDefinition {
   notIncluded?: string[]
 }
 
-const NO_AGENTS = { start: false, scout: false, optimize: false } as const
+const NO_AGENTS = { start: false, scout: false, optimize: false, watch: false, brief: false } as const
 const NO_AVAILABILITY = { agents: false, marketingAutomation: false, knowledgeBase: false } as const
 // Every plan can read, assess and operate a business it already runs. The
 // capability is admin-editable, so a future plan can opt out without a code
@@ -280,7 +280,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
       teamCustomization: true,
       operate: { ...OPERATE_INCLUDED },
       // Capability slots; each is gated by `availability` until launched.
-      agents: { start: true, scout: true, optimize: true },
+      agents: { start: true, scout: true, optimize: true, watch: true, brief: true },
       marketing: { seo: true, content: true, ads: true, automation: true, socialPublish: true, knowledgeBase: true },
       bi: { financial: true, analytics: true, competitionMonitoring: true, multiBusiness: true, customerInsights: true, knowledgeBase: true },
       education: { paths: true, lessons: "full", playbooks: true },
@@ -297,7 +297,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
       "4 custom domains",
       "Premium AI co-founder",
       "Premium specialist teams + customization",
-      "Autonomous agents (start, scout, optimize)",
+      "Autonomous agents (start, scout, optimize, watch, brief)",
       "Full BI suite (financial, analytics, competition, multi-business, customer insights)",
       "Stage-specific founder playbooks",
       "Priority compute",
@@ -326,7 +326,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
       teams: "premium",
       teamCustomization: true,
       operate: { ...OPERATE_INCLUDED },
-      agents: { start: true, scout: true, optimize: true },
+      agents: { start: true, scout: true, optimize: true, watch: true, brief: true },
       marketing: { seo: true, content: true, ads: true, automation: true, socialPublish: true, knowledgeBase: true },
       bi: { financial: true, analytics: true, competitionMonitoring: true, multiBusiness: true, customerInsights: true, knowledgeBase: true },
       education: { paths: true, lessons: "full", playbooks: true },
@@ -336,7 +336,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
     features: [
       "Everything in Scale, tailored to your operation",
       "Social publishing",
-      "Autonomous agents (start, scout, optimize)",
+      "Autonomous agents (start, scout, optimize, watch, brief)",
       "Custom credit volume",
       "Dedicated infrastructure",
       "SLA-backed uptime",

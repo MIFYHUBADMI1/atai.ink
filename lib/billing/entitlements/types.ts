@@ -101,7 +101,7 @@ export interface EntitlementSet {
     cofounderTier: AICofounderTier
     teams: TeamTier
     teamCustomization: boolean
-    agents: { start: boolean; scout: boolean; optimize: boolean }
+    agents: { start: boolean; scout: boolean; optimize: boolean; watch: boolean; brief: boolean }
   }
 
   /** The connected-business surface and the two things it manages. */

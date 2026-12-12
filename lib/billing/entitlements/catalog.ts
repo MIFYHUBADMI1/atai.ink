@@ -154,7 +154,7 @@ export function checkEntitlement(
   set: EntitlementSet,
   op: EntitlementOp,
   ctx?: {
-    agent?: "start" | "scout" | "optimize"
+    agent?: "start" | "scout" | "optimize" | "watch" | "brief"
     /** A rebuild of an app that already exists does not spend another slot. */
     hasExistingProductionApp?: boolean
   },
@@ -286,7 +286,11 @@ export function checkEntitlement(
     }
     case "useAgent": {
       const which = ctx?.agent ?? "start"
-      if (!set.ai.agents[which]) return deny("AGENT_UNAVAILABLE", `Agent ${which} is not available on this plan.`)
+      // A snapshot published before a new kind existed has no key for it. The
+      // agent toggle is all-or-nothing, so fall back to `start` rather than
+      // denying a kind the plan actually includes.
+      const allowed = set.ai.agents[which] ?? set.ai.agents.start
+      if (!allowed) return deny("AGENT_UNAVAILABLE", `Agent ${which} is not available on this plan.`)
       if (!set.availability.agents) return deny("AGENT_NOT_LAUNCHED", `Agent ${which} is not yet available.`)
       return allow()
     }

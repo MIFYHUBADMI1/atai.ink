@@ -5,8 +5,8 @@ import type {
   AgentRunStatus,
 } from "@/lib/types/autonomous-agents"
 
-export const AGENT_KINDS: readonly AutonomousAgentKind[] = ["start", "scout", "optimize"]
-export const AGENT_SCHEDULES: readonly AutonomousAgentSchedule[] = ["manual", "daily", "weekly"]
+export const AGENT_KINDS: readonly AutonomousAgentKind[] = ["start", "scout", "optimize", "watch", "brief"]
+export const AGENT_SCHEDULES: readonly AutonomousAgentSchedule[] = ["manual", "hourly", "daily", "weekly", "custom"]
 export const AGENT_STATUSES: readonly AutonomousAgentStatus[] = ["active", "paused"]
 export const AGENT_RUN_STATUSES: readonly AgentRunStatus[] = [
   "queued",
@@ -20,18 +20,24 @@ export const AGENT_KIND_LABELS: Record<AutonomousAgentKind, string> = {
   start: "Start",
   scout: "Scout",
   optimize: "Optimize",
+  watch: "Watch",
+  brief: "Brief",
 }
 
 export const AGENT_KIND_DESCRIPTIONS: Record<AutonomousAgentKind, string> = {
   start: "Get a stalled business ready to launch. Finds blockers and the smallest next step.",
   scout: "Find market, competitor and customer opportunities with evidence.",
   optimize: "Find the highest-impact conversion, SEO and operational fixes.",
+  watch: "Watch for changes that need you: a drop, a break, a stalled step or a new risk.",
+  brief: "Write a short, prioritized brief of where the business stands and what matters now.",
 }
 
 export const AGENT_SCHEDULE_LABELS: Record<AutonomousAgentSchedule, string> = {
   manual: "Only when I run it",
+  hourly: "Every hour",
   daily: "Every day",
   weekly: "Every week",
+  custom: "Custom interval",
 }
 
 export const AGENT_STATUS_LABELS: Record<AutonomousAgentStatus, string> = {
@@ -54,6 +60,10 @@ export const AGENT_DEFAULT_OBJECTIVES: Record<AutonomousAgentKind, string> = {
     "Find the most promising market, competitor and customer opportunities for this business. Prefer evidence from the business's own data over generic advice.",
   optimize:
     "Find the highest-impact conversion, SEO and operational improvements for this business. Rank them by expected impact and effort.",
+  watch:
+    "Watch this business for changes that need me: a drop in traffic, a broken page, a failed connection, a stalled step or a new risk. Report only what changed and why it matters.",
+  brief:
+    "Write me a short, prioritized brief of where this business stands, what changed since the last report, and the three things that matter most right now.",
 }
 
 export function isAgentKind(value: unknown): value is AutonomousAgentKind {
@@ -72,15 +82,47 @@ export function defaultAgentName(kind: AutonomousAgentKind, projectName: string)
   return `${AGENT_KIND_LABELS[kind]} agent · ${projectName}`
 }
 
-const SCHEDULE_MS: Record<Exclude<AutonomousAgentSchedule, "manual">, number> = {
+const SCHEDULE_MS: Record<Exclude<AutonomousAgentSchedule, "manual" | "custom">, number> = {
+  hourly: 60 * 60 * 1000,
   daily: 24 * 60 * 60 * 1000,
   weekly: 7 * 24 * 60 * 60 * 1000,
 }
 
+export const MIN_INTERVAL_HOURS = 1
+export const MAX_INTERVAL_HOURS = 168
+
+/** A custom interval is a whole number of hours between 1 and 168. */
+export function normalizeIntervalHours(value: unknown): number | null {
+  const numeric = typeof value === "string" ? Number(value) : value
+  if (typeof numeric !== "number" || !Number.isFinite(numeric)) return null
+  const rounded = Math.round(numeric)
+  if (rounded < MIN_INTERVAL_HOURS || rounded > MAX_INTERVAL_HOURS) return null
+  return rounded
+}
+
 /** Next due time for a recurring schedule. Manual agents are never due. */
-export function nextRunAtFor(schedule: AutonomousAgentSchedule, from = Date.now()): number | null {
+export function nextRunAtFor(
+  schedule: AutonomousAgentSchedule,
+  from = Date.now(),
+  intervalHours?: number,
+): number | null {
   if (schedule === "manual") return null
+  if (schedule === "custom") {
+    const hours = normalizeIntervalHours(intervalHours) ?? 24
+    return from + hours * 60 * 60 * 1000
+  }
   return from + SCHEDULE_MS[schedule]
+}
+
+export function scheduleLabel(schedule: AutonomousAgentSchedule, intervalHours?: number): string {
+  if (schedule !== "custom") return AGENT_SCHEDULE_LABELS[schedule]
+  const hours = normalizeIntervalHours(intervalHours) ?? 24
+  if (hours === 1) return "Every hour"
+  if (hours % 24 === 0) {
+    const days = hours / 24
+    return `Every ${days} day${days === 1 ? "" : "s"}`
+  }
+  return `Every ${hours} hours`
 }
 
 export function isRecurring(schedule: AutonomousAgentSchedule): boolean {

@@ -13,6 +13,7 @@ import type { ApplicationSpecification } from "@/lib/types/specification"
 import { requireOwnedProject } from "@/lib/workspace/require-owned-project"
 import { userHasRealBusiness } from "@/lib/dashboard/business-access"
 import { BusinessLockedForProject } from "@/components/workspace/business-locked"
+import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { getResourcesCompetitorIntelligence } from "@/lib/resources/competitor-intelligence"
 import { authorizeCompetitionIntel, entitlementDenial } from "@/lib/billing/entitlements/require"
 
@@ -56,6 +57,19 @@ export default async function ProjectCompetitionPage({ params }: { params: Promi
     : []
 
   const intelDenied = entitlementDenial(await authorizeCompetitionIntel(user.id))
+  if (intelDenied) {
+    return (
+      <DashboardShell title={project.name} projectId={project.id}>
+        <div className="px-4 py-6 sm:px-6 sm:py-10 lg:px-10">
+          <PlanFeatureGate
+            title="Competition intelligence is not included on this plan"
+            description={intelDenied.message}
+            requiredPlan="Growth"
+          />
+        </div>
+      </DashboardShell>
+    )
+  }
   const studioEnabled = isMarketStudioEnabled()
   const textReady = studioEnabled && Boolean(capabilityAvailability()["ai.text"]?.configured)
   const researchReady = isFirecrawlConfigured()
@@ -94,7 +108,7 @@ export default async function ProjectCompetitionPage({ params }: { params: Promi
         researchReady={researchReady}
         hasPlan={Boolean(spec)}
         researchEnabled={studioEnabled}
-        entitlementDenied={intelDenied?.message ?? null}
+        entitlementDenied={null}
         positioning={positioningPresent ? positioning : ""}
         valueProposition={valuePresent ? valueProposition : ""}
         targetUsers={targetUsers}

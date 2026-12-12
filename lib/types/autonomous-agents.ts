@@ -6,10 +6,11 @@ import type { ObjectId } from "mongodb"
  * business through the co-founder's read tools, and writes a report. It never
  * builds, deploys, publishes, spends, or changes the business.
  */
-export type AutonomousAgentKind = "start" | "scout" | "optimize"
-export type AutonomousAgentSchedule = "manual" | "daily" | "weekly"
+export type AutonomousAgentKind = "start" | "scout" | "optimize" | "watch" | "brief"
+export type AutonomousAgentSchedule = "manual" | "hourly" | "daily" | "weekly" | "custom"
 export type AutonomousAgentStatus = "active" | "paused"
 
+export type AgentRunSource = "manual" | "schedule"
 export type AgentRunStatus = "queued" | "running" | "completed" | "failed" | "cancelled"
 
 export type AgentFindingSeverity = "low" | "medium" | "high"
@@ -53,6 +54,10 @@ export interface AutonomousAgentDoc {
   name: string
   objective: string
   schedule: AutonomousAgentSchedule
+  /** Hours between runs for `custom`; ignored for every other schedule. */
+  intervalHours?: number
+  /** Email the owner when a scheduled run completes. Missing means on. */
+  notifyByEmail?: boolean
   status: AutonomousAgentStatus
   nextRunAt: number | null
   lastRunAt: number | null
@@ -71,6 +76,8 @@ export interface AgentRunDoc {
   kind: AutonomousAgentKind
   objective: string
   status: AgentRunStatus
+  /** How the run was started. Missing on rows written before sources existed. */
+  source?: AgentRunSource
   attempt: number
   maxAttempts: number
   leaseUntil?: number
@@ -85,4 +92,22 @@ export interface AgentRunDoc {
   completedAt?: number
   createdAt: number
   updatedAt: number
+}
+
+/**
+ * A read-only public link to one completed report. The token is never stored in
+ * plaintext: `tokenHash` finds the row and `tokenCipher` lets the owner copy the
+ * link again without the database handing anyone a working URL.
+ */
+export interface AgentReportShareDoc {
+  _id: ObjectId
+  id: string
+  tokenHash: string
+  tokenCipher: string
+  userId: string
+  agentId: string
+  runId: string
+  createdAt: number
+  expiresAt: number
+  revokedAt?: number
 }

@@ -53,8 +53,9 @@ describe("BusinessLayout", () => {
       await BusinessLayout({ children: <div>page</div>, params }),
     )
 
-    expect(html).toContain("This plan does not include the connected-business workspace")
+    expect(html).toContain("The connected-business workspace is not on this plan")
     expect(html).toContain("Your plan does not include this workspace.")
+    expect(html).toContain("Sealed")
     expect(mocks.notFound).not.toHaveBeenCalled()
   })
 

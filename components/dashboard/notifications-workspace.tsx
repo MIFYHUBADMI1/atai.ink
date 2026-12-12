@@ -16,6 +16,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { jsonFetcher, useProjects, useSession } from "@/lib/client/api"
+import { useAgentReports } from "@/lib/client/agent-reports"
 import { relativeTimeShort } from "@/lib/client/format"
 import {
   buildNotificationInbox,
@@ -77,6 +78,7 @@ export function NotificationsWorkspace() {
   )
   const { hydrated, read, dismissed, markRead, markUnread, markAllRead, dismiss, restore, clearDismissed } =
     useNotificationState()
+  const { data: agentReports } = useAgentReports()
 
   const [tab, setTab] = useState<NotificationTab>("all")
   const [search, setSearch] = useState("")
@@ -96,9 +98,10 @@ export function NotificationsWorkspace() {
           status: request.status,
           updatedAt: request.updatedAt,
         })),
+        agentReports: agentReports?.reports,
         ...SHOW_ALL,
       }),
-    [projects, session, mine, adsMine],
+    [projects, session, mine, adsMine, agentReports],
   )
 
   const live = useMemo(() => selectNotifications({ items, read, dismissed }), [items, read, dismissed])

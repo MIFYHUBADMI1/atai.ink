@@ -122,6 +122,25 @@ describe("unlaunched Scale features are gated by availability (hard rule #3)", (
     set.availability.agents = true
     expect(checkEntitlement(set, "useAgent", { agent: "start" }).allowed).toBe(true)
   })
+
+  it("a legacy snapshot without a new kind's key follows the start agent", () => {
+    const set = buildEntitlementSet("scale", zero)
+    const legacy = {
+      ...set,
+      ai: { ...set.ai, agents: { start: true, scout: true, optimize: true } },
+    } as unknown as typeof set
+
+    expect(checkEntitlement(legacy, "useAgent", { agent: "watch" }).allowed).toBe(true)
+    expect(checkEntitlement(legacy, "useAgent", { agent: "brief" }).allowed).toBe(true)
+  })
+
+  it("an explicit denial of a new kind is respected", () => {
+    const set = buildEntitlementSet("scale", zero)
+    const denied = { ...set, ai: { ...set.ai, agents: { ...set.ai.agents, watch: false } } }
+
+    expect(checkEntitlement(denied, "useAgent", { agent: "watch" }).allowed).toBe(false)
+    expect(checkEntitlement(denied, "useAgent", { agent: "start" }).allowed).toBe(true)
+  })
 })
 
 describe("domain entitlements", () => {

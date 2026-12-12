@@ -1,43 +1,78 @@
-import Link from "next/link"
-import { LockKeyhole } from "lucide-react"
-
-import { buttonVariants } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
+import {
+  LockedFeaturePage,
+  featureNameFromTitle,
+  hasFeatureCopy,
+  type LockedFeatureProps,
+} from "./locked-feature"
 
 /**
- * A server-rendered plan gate for a page whose feature the current plan does
- * not include. The API refuses the work as well; this is the honest UI.
+ * A plan gate for a page whose feature the current plan does not include.
+ *
+ * The page must not render its real design or data for a founder who cannot use
+ * it — that leaks the layout and ships the rows to the browser. This delegates
+ * to the concealment cover, which shows a sealed, abstract preview and the plan
+ * ladder instead. The API refuses the work as well; this is the honest UI.
+ *
+ * Kept as the compatibility entry point so every existing page adopts the cover
+ * without a rewrite.
  */
 export function PlanFeatureGate({
   title,
   description,
   requiredPlan = "Premium Starter",
   className,
+  feature,
+  unlocks,
+  plans,
+  currentPlan,
+  icon,
+  primaryHref,
+  primaryLabel,
+  secondaryHref,
+  secondaryLabel,
+  note,
 }: {
   title: string
   description: string
   requiredPlan?: string
   className?: string
-}) {
+  feature?: string
+} & Partial<
+  Pick<
+    LockedFeatureProps,
+    | "unlocks"
+    | "plans"
+    | "currentPlan"
+    | "icon"
+    | "primaryHref"
+    | "primaryLabel"
+    | "secondaryHref"
+    | "secondaryLabel"
+    | "note"
+  >
+>) {
+  const resolvedFeature = feature ?? featureNameFromTitle(title)
+  const mapped = hasFeatureCopy(resolvedFeature)
+
   return (
-    <section className={cn("mx-auto w-full max-w-2xl px-6 py-16", className)}>
-      <div className="rounded-2xl border border-border bg-card p-8 text-center">
-        <div className="mx-auto flex size-11 items-center justify-center rounded-xl bg-primary/10">
-          <LockKeyhole className="size-5 text-primary" aria-hidden />
-        </div>
-        <h2 className="mt-4 text-xl font-semibold tracking-tight">{title}</h2>
-        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground text-pretty">
-          {description}
-        </p>
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-          <Link href="/pricing" className={buttonVariants({ size: "sm" })}>
-            See {requiredPlan} and other plans
-          </Link>
-          <Link href="/settings/billing" className={buttonVariants({ variant: "outline", size: "sm" })}>
-            Billing
-          </Link>
-        </div>
-      </div>
-    </section>
+    <LockedFeaturePage
+      feature={resolvedFeature}
+      requiredPlan={requiredPlan}
+      className={className}
+      // A mapped capability gets the selling copy; an unmapped one keeps the
+      // page's own words rather than a generic headline.
+      title={mapped ? undefined : title}
+      description={mapped ? undefined : description}
+      reason={mapped ? description : undefined}
+      unlocks={unlocks}
+      plans={plans}
+      currentPlan={currentPlan}
+      icon={icon}
+      primaryHref={primaryHref}
+      primaryLabel={primaryLabel}
+      secondaryHref={secondaryHref}
+      secondaryLabel={secondaryLabel}
+      note={note}
+    />
   )
 }

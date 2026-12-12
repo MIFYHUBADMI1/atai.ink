@@ -87,6 +87,29 @@ describe("buildNotificationInbox", () => {
     expect(items[0]?.href).toBe("/feature-requests/fr1")
     expect(items[0]?.title.toLowerCase()).toContain("shipped")
   })
+
+  it("adds a scheduled agent report as an update with a deep link", () => {
+    const items = buildNotificationInbox({
+      emailVerified: true,
+      now: 100,
+      projects: [],
+      agentReports: [
+        {
+          runId: "run1",
+          agentId: "agent1",
+          agentName: "Watch",
+          projectName: "Marketly",
+          summary: "Checkout conversion fell 12%.",
+          completedAt: 90,
+        },
+      ],
+    })
+    const item = items.find((entry) => entry.id === "agent-report-run1")
+    expect(item?.kind).toBe("update")
+    expect(item?.severity).toBe("success")
+    expect(item?.href).toBe("/agents/agent1?run=run1")
+    expect(item?.description).toContain("Marketly")
+  })
 })
 
 function inboxItem(partial: Partial<InboxItem> & Pick<InboxItem, "id">): InboxItem {
