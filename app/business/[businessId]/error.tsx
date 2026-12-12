@@ -1,6 +1,6 @@
 "use client"
 
-import { ErrorBoundaryView } from "@/components/error-boundary-view"
+import { ERROR_GRACE_MS, ErrorBoundaryView } from "@/components/error-boundary-view"
 
 /**
  * Page-level boundary for the business workspace.
@@ -11,7 +11,7 @@ import { ErrorBoundaryView } from "@/components/error-boundary-view"
  */
 export default function BusinessPageError({ error, retry }: { error: unknown; retry?: () => void }) {
   return (
-    <ErrorBoundaryView scope="page" error={error} retry={retry ?? reload} />
+    <ErrorBoundaryView scope="page" error={error} retry={retry ?? reload} graceMs={ERROR_GRACE_MS} />
   )
 }
 

@@ -18,6 +18,20 @@ describe("ErrorBoundaryView", () => {
     expect(html).toContain('href="/projects"')
   })
 
+  it("waits before showing the failure card", () => {
+    const html = renderToStaticMarkup(
+      createElement(ErrorBoundaryView, {
+        scope: "page",
+        error: new Error("boom"),
+        retry: () => {},
+        graceMs: 120_000,
+      }),
+    )
+
+    expect(html).toContain("Loading this page…")
+    expect(html).not.toContain("This part of the workspace did not load")
+  })
+
   it("uses the root copy and omits the reference when there is no digest", () => {
     const html = renderToStaticMarkup(createElement(ErrorBoundaryView, { scope: "global", error: new Error("x"), retry: () => {} }))
 

@@ -43,6 +43,11 @@ const COPY: Record<BoundaryScope, { title: string; body: string; back: { href: s
 let retryPendingUntil = 0
 const RETRY_FEEDBACK_MS = 12_000
 
+/** How long a workspace page may stay blank before the failure card is shown.
+ * A slow server render is not a failure yet, and the card appearing first is
+ * what made a loading page look broken. */
+export const ERROR_GRACE_MS = 120_000
+
 export function ErrorBoundaryView({
   scope,
   error,
@@ -50,6 +55,7 @@ export function ErrorBoundaryView({
   backHref,
   backLabel,
   className,
+  graceMs = 0,
 }: {
   scope: BoundaryScope
   error: unknown
@@ -57,10 +63,19 @@ export function ErrorBoundaryView({
   backHref?: string
   backLabel?: string
   className?: string
+  /** Wait this long before replacing the page with the failure card. */
+  graceMs?: number
 }) {
   const copy = COPY[scope]
   const report = buildClientErrorReport(scope, error)
   const [retrying, setRetrying] = useState(() => Date.now() < retryPendingUntil)
+  const [visible, setVisible] = useState(graceMs <= 0)
+
+  useEffect(() => {
+    if (visible) return
+    const timer = setTimeout(() => setVisible(true), graceMs)
+    return () => clearTimeout(timer)
+  }, [graceMs, visible])
 
   useEffect(() => {
     if (!retrying) return
@@ -88,6 +103,22 @@ export function ErrorBoundaryView({
     reported.current = key
     void reportClientError(report)
   }, [scope, report])
+
+  if (!visible) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex min-h-[40vh] w-full flex-col items-center justify-center gap-3 px-4 py-10 text-center"
+      >
+        <span
+          className="size-6 animate-spin rounded-full border-2 border-primary border-t-transparent"
+          aria-hidden
+        />
+        <p className="text-sm text-muted-foreground">Loading this page…</p>
+      </div>
+    )
+  }
 
   return (
     <div
