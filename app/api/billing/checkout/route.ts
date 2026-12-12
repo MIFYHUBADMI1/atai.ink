@@ -411,12 +411,20 @@ export async function POST(req: Request) {
     logger.error("checkout", "Failed to create checkout session", {
       error: message,
     })
+    // An admin sees the underlying error in the toast; a customer sees a
+    // generic message. Without this, a non-provider failure (a bug in our
+    // path) is invisible to the operator who can fix it.
+    const adminDetail = currentUser?.isAdmin
+      ? `${error instanceof Error ? error.name : "Error"}: ${message}`.slice(0, 200)
+      : ""
     return NextResponse.json(
       {
         ok: false,
         error: {
           code: "INTERNAL_ERROR",
-          message: "Failed to create checkout session. Please try again.",
+          message: adminDetail
+            ? `Failed to create checkout session (${adminDetail}). Please try again.`
+            : "Failed to create checkout session. Please try again.",
         },
       },
       { status: 500 },
