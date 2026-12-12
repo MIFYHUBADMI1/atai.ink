@@ -4,10 +4,11 @@ import { assertTransactionSupport } from "@/lib/db/transaction-readiness"
 import { isFirecrawlConfigured } from "@/lib/integrations/firecrawl/service"
 import { isTotalumConfigured } from "@/lib/integrations/totalum/client"
 import { isMongoConfigured } from "@/lib/env"
+import { classifyDatabaseError } from "@/lib/api/upstream-error"
 
 export async function GET() {
   const startedAt = Date.now()
-  const checks: Record<string, { status: string; latencyMs?: number; error?: string }> = {}
+  const checks: Record<string, { status: string; latencyMs?: number; reason?: string }> = {}
 
   // MongoDB
   if (!isMongoConfigured()) {
@@ -17,9 +18,16 @@ export async function GET() {
       const client = await getMongoClient()
       await assertTransactionSupport(client)
       checks.mongo = { status: "ok", latencyMs: Date.now() - startedAt }
-    } catch {
-      // Driver messages can contain host/auth fragments — status only here.
-      checks.mongo = { status: "error", latencyMs: Date.now() - startedAt }
+    } catch (error) {
+      // Status plus a classification only. The driver's message can contain
+      // the cluster host, the database name or the user, so it never leaves
+      // the process — but "auth" vs "dns" vs "network" is what tells an
+      // operator whether to fix the connection string or the allowlist.
+      checks.mongo = {
+        status: "error",
+        latencyMs: Date.now() - startedAt,
+        reason: classifyDatabaseError(error) ?? "unknown",
+      }
     }
   }
 

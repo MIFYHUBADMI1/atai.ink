@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   aiTimeoutUserMessage,
+  classifyDatabaseError,
   describeErrorChain,
   isAbortTimeoutError,
   isDatabaseConnectivityError,
@@ -9,6 +10,11 @@ import {
   providerUnreachableUserMessage,
   tlsClockUserMessage,
 } from "@/lib/api/upstream-error"
+
+/** Driver errors are distinguished by NAME, so build them the way the driver does. */
+function driverError(name: string, message: string, code?: number): Error {
+  return Object.assign(new Error(message), { name, ...(code === undefined ? {} : { code }) })
+}
 
 describe("upstream error classification", () => {
   it("detects TLS not-yet-valid as a clock/certificate problem", () => {
@@ -75,5 +81,55 @@ describe("upstream error classification", () => {
     const chain = describeErrorChain(rejected200)
     expect(chain[0]).toMatch(/Failed to process successful response status=200/)
     expect(chain.join("\n")).toMatch(/offending: choices\.0\.message\.content/)
+  })
+})
+
+describe("database failure classification", () => {
+  it("treats a rejected login as a database outage, not a generic bug", () => {
+    // Shape Atlas returns for a wrong password or a missing authSource.
+    const auth = driverError("MongoServerError", "Authentication failed.", 18)
+    expect(classifyDatabaseError(auth)).toBe("auth")
+    expect(isDatabaseConnectivityError(auth)).toBe(true)
+    expect(isProviderUnreachableError(auth)).toBe(false)
+  })
+
+  it("recognises a login that works but a user without rights", () => {
+    const permission = driverError(
+      "MongoServerError",
+      "not authorized on atai to execute command { find: \"users\" }",
+      13,
+    )
+    expect(classifyDatabaseError(permission)).toBe("permission")
+    expect(isDatabaseConnectivityError(permission)).toBe(true)
+  })
+
+  it("separates an unparseable connection string from an unreachable one", () => {
+    expect(classifyDatabaseError(driverError("MongoParseError", "URI must include hostname, domain name, and tld"))).toBe(
+      "config",
+    )
+    expect(
+      classifyDatabaseError(
+        driverError("MongoServerSelectionError", "getaddrinfo ENOTFOUND cluster0.example.net"),
+      ),
+    ).toBe("dns")
+    expect(classifyDatabaseError(driverError("MongoServerSelectionError", "Server selection timed out"))).toBe(
+      "network",
+    )
+    expect(
+      classifyDatabaseError(driverError("MongoNetworkError", "unable to verify the first certificate")),
+    ).toBe("tls")
+  })
+
+  it("leaves a duplicate key to the duplicate-key handler", () => {
+    // E11000 is a MongoServerError, but it is the caller's problem — turning it
+    // into DATABASE_UNAVAILABLE would hide "email already registered".
+    const duplicate = driverError("MongoServerError", "E11000 duplicate key error collection: atai.users", 11000)
+    expect(classifyDatabaseError(duplicate)).toBeNull()
+    expect(isDatabaseConnectivityError(duplicate)).toBe(false)
+  })
+
+  it("does not claim unrelated errors", () => {
+    expect(classifyDatabaseError(new Error("boom"))).toBeNull()
+    expect(classifyDatabaseError(new TypeError("x is not a function"))).toBeNull()
   })
 })

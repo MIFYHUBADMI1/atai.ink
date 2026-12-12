@@ -12,19 +12,70 @@ export function isTlsClockError(error: unknown): boolean {
   )
 }
 
-export function isDatabaseConnectivityError(error: unknown): boolean {
+/**
+ * Why a database call failed, in a form that is safe to expose.
+ *
+ * The driver's own message can carry the cluster host, the database name or
+ * the user, so `/api/health` publishes this classification instead. It also
+ * decides whether a failure is an operator problem (503) or a real bug (500).
+ */
+export type DatabaseFailureReason =
+  | "auth"
+  | "permission"
+  | "config"
+  | "dns"
+  | "network"
+  | "timeout"
+  | "tls"
+  | "unavailable"
+
+/** Atlas rejects a wrong password at the handshake (code 18) and a user
+ * without privileges on the first command (code 13). Both are `MongoServerError`,
+ * which is not a network error, so they used to reach the founder as
+ * "Something went wrong" while the only real fix was the connection string. */
+const MONGO_AUTH_MESSAGE = /authentication failed|bad auth|scram|requires authentication|authenticate/i
+const MONGO_PERMISSION_MESSAGE = /not authorized|unauthorized|not allowed to|user is not allowed/i
+const DNS_MESSAGE = /ENOTFOUND|EAI_AGAIN|getaddrinfo|querySrv|ENODATA/i
+
+export function classifyDatabaseError(error: unknown): DatabaseFailureReason | null {
+  const name = error instanceof Error ? error.name : ""
   const message = errorMessageOf(error)
+  const code = (error as { code?: unknown } | null)?.code
+
+  if (name === "MongoServerError") {
+    if (code === 18 || MONGO_AUTH_MESSAGE.test(message)) return "auth"
+    if (code === 13 || MONGO_PERMISSION_MESSAGE.test(message)) return "permission"
+    // Any other server error (duplicate key, validation) is the caller's
+    // problem, not an outage — it must not become DATABASE_UNAVAILABLE.
+    return null
+  }
+  if (name === "MongoParseError") return "config"
+
+  if (name.startsWith("Mongo")) {
+    if (/ssl|tls|certificate/i.test(message)) return "tls"
+    if (DNS_MESSAGE.test(message)) return "dns"
+    if (/^Mongo(WaitQueueTimeout|Timeout)/.test(name)) return "timeout"
+    // Server selection covers a paused cluster, a blocked IP and an
+    // unreachable host; without a DNS signature it is a plain network failure.
+    if (/^Mongo(Network|ServerSelection|PoolCleared|Topology|NotConnected)/.test(name)) return "network"
+  }
+
   // Driver errors identify themselves by NAME, not always by message — a
   // pool checkout timeout says only "Timed out while checking out a connection
   // from connection pool", so matching the message alone turned a transient DB
   // problem into a generic 500.
-  const name = error instanceof Error ? error.name : ""
-  if (/^Mongo(Network|ServerSelection|WaitQueueTimeout|PoolCleared|Topology|NotConnected|Timeout)/.test(name)) {
-    return true
+  if (
+    /mongo|mongodb|topology|server selection|connection pool|checking out a connection|connection <monitor>/i.test(
+      message,
+    )
+  ) {
+    return "unavailable"
   }
-  return /mongo|mongodb|topology|server selection|connection pool|checking out a connection|connection <monitor>/i.test(
-    message,
-  )
+  return null
+}
+
+export function isDatabaseConnectivityError(error: unknown): boolean {
+  return classifyDatabaseError(error) !== null
 }
 
 export function isAbortTimeoutError(error: unknown): boolean {
