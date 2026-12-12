@@ -77,7 +77,7 @@ function providerErrorMessage(status: number): string {
     return "The payment provider rejected the API credentials. Make sure DODO_PAYMENTS_API_KEY matches DODO_PAYMENTS_ENVIRONMENT: a live key with live_mode, or a test key with test_mode."
   }
   if (status === 403) {
-    return "The payment provider denied this checkout. Check that the Dodo account is approved for live payments and that the API key has the required permissions."
+    return "The payment provider denied this checkout. In Dodo, give the API key Write access to Products and Subscriptions (or Select all), and check that the account is approved for live payments."
   }
   if (status === 404) {
     return "The payment provider could not find the configured product. Re-create the plan or clear its Dodo product mapping."
