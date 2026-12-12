@@ -1,10 +1,24 @@
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+vi.mock("@/lib/client/api", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  usePortfolioAnalytics: () => ({
+    analytics: null,
+    error: Object.assign(new Error("Business intelligence requires Premium Starter or higher."), {
+      status: 402,
+      code: "BI_UNAVAILABLE",
+    }),
+    isLoading: false,
+    isValidating: false,
+    refresh: () => {},
+  }),
+}))
 
 import { emptyProductSummary, type ProductSummary } from "@/lib/analytics/product/summary"
 import type { PortfolioAnalyticsSummary } from "@/lib/client/api"
 
-import { AnalyticsSummaryView } from "./analytics-summary-panel"
+import { AnalyticsSummaryPanel, AnalyticsSummaryView } from "./analytics-summary-panel"
 
 function activeSummary(): ProductSummary {
   return {
@@ -55,6 +69,16 @@ function data(overrides: Partial<PortfolioAnalyticsSummary> = {}): PortfolioAnal
     ...overrides,
   }
 }
+
+describe("AnalyticsSummaryPanel", () => {
+  it("shows the sealed analytics cover instead of an error when the plan denies BI", () => {
+    const html = renderToStaticMarkup(<AnalyticsSummaryPanel />)
+    expect(html).toContain("Analytics")
+    expect(html).toContain("Premium Starter")
+    expect(html).toContain("Unlock with Premium Starter")
+    expect(html).not.toContain("We couldn't load your analytics summary.")
+  })
+})
 
 describe("AnalyticsSummaryView", () => {
   it("shows a first-glance summary with the three requested sections", () => {

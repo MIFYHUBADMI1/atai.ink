@@ -3,6 +3,7 @@ import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import { checkProjectOwnership } from "@/lib/runtime/ownership"
 import { isCampaignsEnabledForUser } from "@/lib/marketing/feature-flags"
+import { authorizeAds, entitlementDenial } from "@/lib/billing/entitlements/require"
 import {
   createCampaign,
   listCampaigns,
@@ -96,6 +97,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const ownership = await checkProjectOwnership(user.id, id)
     if (!ownership.ok) return fail("UNAUTHORIZED_PROJECT_ACCESS", "We couldn't find this project.", 404)
 
+    const denied = entitlementDenial(await authorizeAds(user.id))
+    if (denied) return fail(denied.code, denied.message, 402)
+
     if (!isCampaignsEnabledForUser(user.id, user.featurePreferences)) {
       return ok({ enabled: false, campaigns: [] })
     }
@@ -116,6 +120,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const ownership = await checkProjectOwnership(user.id, id)
     if (!ownership.ok) return fail("UNAUTHORIZED_PROJECT_ACCESS", "We couldn't find this project.", 404)
+
+    const denied = entitlementDenial(await authorizeAds(user.id))
+    if (denied) return fail(denied.code, denied.message, 402)
 
     if (!isCampaignsEnabledForUser(user.id, user.featurePreferences)) {
       return fail("FEATURE_DISABLED", "Campaign planning is switched off. Turn it on in Settings → Feature switches.", 403)
@@ -153,6 +160,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
     const ownership = await checkProjectOwnership(user.id, id)
     if (!ownership.ok) return fail("UNAUTHORIZED_PROJECT_ACCESS", "We couldn't find this project.", 404)
+
+    const denied = entitlementDenial(await authorizeAds(user.id))
+    if (denied) return fail(denied.code, denied.message, 402)
 
     if (!isCampaignsEnabledForUser(user.id, user.featurePreferences)) {
       return fail("FEATURE_DISABLED", "Campaign planning is switched off. Turn it on in Settings → Feature switches.", 403)

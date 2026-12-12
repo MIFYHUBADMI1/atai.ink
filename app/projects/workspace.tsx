@@ -7,7 +7,7 @@ import {
   ArrowLeft, ArrowRight, Building2, Globe2, Lightbulb, GitBranch, Search, Trash2,
   Loader2, LayoutGrid, List, SlidersHorizontal, FolderOpen,
   Clock, CheckCircle2, AlertCircle, Zap, Plus, Rocket, Brain,
-  DollarSign, TrendingUp, TrendingDown, AlertTriangle, Eye, FileText,
+  DollarSign, TrendingUp, TrendingDown, AlertTriangle, Eye, FileText, LockKeyhole,
 } from "lucide-react"
 import { toast } from "sonner"
 import { StateBadge } from "@/components/state-badge"
@@ -181,19 +181,37 @@ function DeleteDialog({
 
 // ─── Portfolio overview cards ─────────────────────────────────────────────────
 
+function LockedMetric({ label, target }: { label: string; target: string }) {
+  return (
+    <div data-atai-tour={target} className="rounded-xl border border-border bg-card p-4 lg:p-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <LockKeyhole className="size-4 shrink-0 text-muted-foreground" />
+      </div>
+      <p className="mt-2 text-sm font-semibold tracking-tight">Premium Starter</p>
+      <Link href="/settings/billing" className="mt-1 inline-flex text-xs font-medium text-primary hover:underline">
+        Unlock this view
+      </Link>
+    </div>
+  )
+}
+
 function PortfolioOverview({
   totals,
   projectCount,
   analytics,
   needsAttention,
+  financeLocked = false,
+  analyticsLocked = false,
 }: {
   totals: FinanceTotals | null
   projectCount: number
   analytics: PortfolioAnalyticsSummary | null
   needsAttention: number
+  financeLocked?: boolean
+  analyticsLocked?: boolean
 }) {
   const revenue = totals?.earningsMinor
-  const credits = totals?.creditsCharged ?? 0
   const providerCost = totals?.providerCostUsd
   const netProfit = revenue !== null && revenue !== undefined && providerCost !== null && providerCost !== undefined
     ? revenue / 100 - providerCost
@@ -212,37 +230,45 @@ function PortfolioOverview({
         </p>
       </div>
 
-      <div data-atai-tour="projects-revenue" className="rounded-xl border border-border bg-card p-4 lg:p-3">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">Revenue</p>
-          <DollarSign className="size-4 shrink-0 text-muted-foreground" />
+      {financeLocked ? (
+        <LockedMetric label="Revenue" target="projects-revenue" />
+      ) : (
+        <div data-atai-tour="projects-revenue" className="rounded-xl border border-border bg-card p-4 lg:p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">Revenue</p>
+            <DollarSign className="size-4 shrink-0 text-muted-foreground" />
+          </div>
+          <p className="mt-2 text-2xl font-semibold tracking-tight">
+            {revenue !== null && revenue !== undefined ? formatMoney(revenue, totals?.currencies[0] ?? null) : "No data"}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {revenue !== null ? "Attributed earnings" : "Financial data not available yet"}
+          </p>
         </div>
-        <p className="mt-2 text-2xl font-semibold tracking-tight">
-          {revenue !== null && revenue !== undefined ? formatMoney(revenue, totals?.currencies[0] ?? null) : "No data"}
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {revenue !== null ? "Attributed earnings" : "Financial data not available yet"}
-        </p>
-      </div>
+      )}
 
-      <div data-atai-tour="projects-net-profit" className="rounded-xl border border-border bg-card p-4 lg:p-3">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">Net profit</p>
-          {netProfit !== null && netProfit >= 0 ? (
-            <TrendingUp className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-          ) : netProfit !== null && netProfit < 0 ? (
-            <TrendingDown className="size-4 shrink-0 text-destructive" />
-          ) : (
-            <AlertCircle className="size-4 shrink-0 text-muted-foreground" />
-          )}
+      {financeLocked ? (
+        <LockedMetric label="Net profit" target="projects-net-profit" />
+      ) : (
+        <div data-atai-tour="projects-net-profit" className="rounded-xl border border-border bg-card p-4 lg:p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">Net profit</p>
+            {netProfit !== null && netProfit >= 0 ? (
+              <TrendingUp className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            ) : netProfit !== null && netProfit < 0 ? (
+              <TrendingDown className="size-4 shrink-0 text-destructive" />
+            ) : (
+              <AlertCircle className="size-4 shrink-0 text-muted-foreground" />
+            )}
+          </div>
+          <p className="mt-2 text-2xl font-semibold tracking-tight">
+            {netProfit !== null ? formatMoney(netProfit, totals?.currencies[0] ?? null) : "No data"}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {netProfit !== null ? "Revenue minus expenses" : "Financial data not available yet"}
+          </p>
         </div>
-        <p className="mt-2 text-2xl font-semibold tracking-tight">
-          {netProfit !== null ? formatMoney(netProfit, totals?.currencies[0] ?? null) : "No data"}
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {netProfit !== null ? "Revenue minus expenses" : "Financial data not available yet"}
-        </p>
-      </div>
+      )}
 
       <div data-atai-tour="projects-needs-attention" className="rounded-xl border border-border bg-card p-4 lg:p-3">
         <div className="flex items-center justify-between gap-2">
@@ -255,39 +281,47 @@ function PortfolioOverview({
         </p>
       </div>
 
-      <div data-atai-tour="projects-total-visits" className="rounded-xl border border-border bg-card p-4 lg:p-3">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">Total visits</p>
-          <Eye className="size-4 shrink-0 text-muted-foreground" />
+      {analyticsLocked ? (
+        <LockedMetric label="Total visits" target="projects-total-visits" />
+      ) : (
+        <div data-atai-tour="projects-total-visits" className="rounded-xl border border-border bg-card p-4 lg:p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">Total visits</p>
+            <Eye className="size-4 shrink-0 text-muted-foreground" />
+          </div>
+          <p className="mt-2 text-2xl font-semibold tracking-tight">
+            {analytics ? analytics.sessions.toLocaleString("en-US") : "No data"}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {analytics
+              ? analytics.projects > 0
+                ? `Last ${analytics.windowDays} days · ${analytics.projects} application${analytics.projects === 1 ? "" : "s"}`
+                : "No applications to measure yet"
+              : "Analytics data not available yet"}
+          </p>
         </div>
-        <p className="mt-2 text-2xl font-semibold tracking-tight">
-          {analytics ? analytics.sessions.toLocaleString("en-US") : "No data"}
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {analytics
-            ? analytics.projects > 0
-              ? `Last ${analytics.windowDays} days · ${analytics.projects} application${analytics.projects === 1 ? "" : "s"}`
-              : "No applications to measure yet"
-            : "Analytics data not available yet"}
-        </p>
-      </div>
+      )}
 
-      <div data-atai-tour="projects-page-views" className="rounded-xl border border-border bg-card p-4 lg:p-3">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">Page views</p>
-          <FileText className="size-4 shrink-0 text-muted-foreground" />
+      {analyticsLocked ? (
+        <LockedMetric label="Page views" target="projects-page-views" />
+      ) : (
+        <div data-atai-tour="projects-page-views" className="rounded-xl border border-border bg-card p-4 lg:p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">Page views</p>
+            <FileText className="size-4 shrink-0 text-muted-foreground" />
+          </div>
+          <p className="mt-2 text-2xl font-semibold tracking-tight">
+            {analytics ? analytics.pageViews.toLocaleString("en-US") : "No data"}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {analytics
+              ? analytics.projects > 0
+                ? `Last ${analytics.windowDays} days · all applications`
+                : "No applications to measure yet"
+              : "Analytics data not available yet"}
+          </p>
         </div>
-        <p className="mt-2 text-2xl font-semibold tracking-tight">
-          {analytics ? analytics.pageViews.toLocaleString("en-US") : "No data"}
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {analytics
-            ? analytics.projects > 0
-              ? `Last ${analytics.windowDays} days · all applications`
-              : "No applications to measure yet"
-            : "Analytics data not available yet"}
-        </p>
-      </div>
+      )}
     </div>
   )
 }
@@ -523,6 +557,8 @@ export function ProjectsWorkspace({
   businesses = [],
   portfolioTotals,
   analytics = null,
+  financeLocked = false,
+  analyticsLocked = false,
 }: {
   projects: EnrichedProject[]
   /** Connected businesses. The server decides what the caller may see. */
@@ -530,6 +566,10 @@ export function ProjectsWorkspace({
   portfolioTotals: FinanceTotals | null
   /** Total visits and page views across the portfolio's measured applications. */
   analytics?: PortfolioAnalyticsSummary | null
+  /** The plan does not include business finances; show the lock, not "No data". */
+  financeLocked?: boolean
+  /** The plan does not include product analytics; show the lock, not "No data". */
+  analyticsLocked?: boolean
 }) {
   const [search, setSearch] = useState("")
   const [tab, setTab] = useState<BusinessTab>("all")
@@ -629,6 +669,8 @@ export function ProjectsWorkspace({
           projectCount={items.length}
           analytics={analytics}
           needsAttention={tabCounts["needs-attention"]}
+          financeLocked={financeLocked}
+          analyticsLocked={analyticsLocked}
         />
       </div>
 

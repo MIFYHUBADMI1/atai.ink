@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 const state = vi.hoisted(() => ({
   overview: null as null | Record<string, unknown>,
-  error: null as null | { message: string },
+  error: null as null | { message: string; status?: number; code?: string },
   isLoading: false,
 }))
 
@@ -63,6 +63,19 @@ function overview(overrides: Record<string, unknown> = {}) {
 const render = () => renderToStaticMarkup(createElement(PortfolioPanel))
 
 describe("PortfolioPanel — the dashboard's real earnings/spend chart", () => {
+  it("shows the sealed business-finances cover when the plan denies BI", () => {
+    state.error = {
+      message: "Business intelligence requires Premium Starter or higher.",
+      status: 402,
+      code: "BI_UNAVAILABLE",
+    }
+    const html = render()
+    expect(html).toContain("Business finances")
+    expect(html).toContain("Premium Starter")
+    expect(html).toContain("Unlock with Premium Starter")
+    expect(html).not.toContain("We couldn't load your portfolio numbers.")
+  })
+
   it("renders the range control and one KPI per unit, never a blended net", () => {
     state.overview = overview()
     const html = render()

@@ -4,6 +4,8 @@ import { useEffect, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { ArrowRight, CircleAlert, Info, Landmark, TrendingDown, TrendingUp, Wallet } from "lucide-react"
 import { BreakdownBarsChart, MoneyTrendChart } from "@/components/finances/finance-trend-charts"
+import { LockedSection } from "@/components/billing/locked-feature"
+import { isPlanLimitCode } from "@/lib/client/plan-limit"
 import { compact, money, when } from "@/components/finances/project-finances-view"
 import { Skeleton } from "@/components/ui/skeleton"
 import { usePortfolioOverview, type PortfolioBusinessRow, type PortfolioOverview, type PortfolioRange } from "@/lib/client/api"
@@ -81,6 +83,11 @@ export function PortfolioPanel({ onUsageLoaded }: { onUsageLoaded?: (rows: Portf
   useEffect(() => {
     if (overview && onUsageLoaded) onUsageLoaded(overview.byProject)
   }, [overview, onUsageLoaded])
+
+  const apiError = error as (Error & { status?: number; code?: string }) | undefined
+  if (apiError?.status === 402 && isPlanLimitCode(apiError.code)) {
+    return <LockedSection feature="Business finances" requiredPlan="Premium Starter" />
+  }
 
   return (
     <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5" aria-label="Portfolio earnings and spend">

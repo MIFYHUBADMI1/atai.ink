@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server"
-import { ok, handleRouteError } from "@/lib/api/respond"
+import { fail, ok, handleRouteError } from "@/lib/api/respond"
 import { requireUser } from "@/lib/auth/session"
+import { authorizeBI, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { getPortfolioOverview, resolvePortfolioRange } from "@/lib/finances/platform-finances"
 
 /**
@@ -12,6 +13,8 @@ import { getPortfolioOverview, resolvePortfolioRange } from "@/lib/finances/plat
 export async function GET(request: NextRequest) {
   try {
     const user = await requireUser()
+    const denied = entitlementDenial(await authorizeBI(user.id))
+    if (denied) return fail(denied.code, denied.message, 402)
     const days = resolvePortfolioRange(request.nextUrl.searchParams.get("days"))
     return ok(await getPortfolioOverview(user.id, days))
   } catch (e) {

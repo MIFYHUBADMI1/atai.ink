@@ -1,4 +1,5 @@
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
+import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { CampaignsPanel, type CampaignView } from "@/components/marketing/campaigns-panel"
 import { ProjectComingSoon } from "@/components/workspace/project-coming-soon"
 import { getCurrentUser } from "@/lib/auth/session"
@@ -7,6 +8,7 @@ import { listCampaigns } from "@/lib/marketing/campaigns/service"
 import { requireOwnedProject } from "@/lib/workspace/require-owned-project"
 import { userHasRealBusiness } from "@/lib/dashboard/business-access"
 import { BusinessLockedForProject } from "@/components/workspace/business-locked"
+import { authorizeAds, entitlementDenial } from "@/lib/billing/entitlements/require"
 
 /**
  * Campaigns route (Phase 6 — W5).
@@ -35,6 +37,20 @@ export default async function ProjectCampaignsPage({ params }: { params: Promise
         description="This is where you will plan and track marketing campaigns for this project. The experience is not available yet."
         action={{ href: "/settings/features", label: "Turn on campaign planning" }}
       />
+    )
+  }
+
+  const planDenied = entitlementDenial(await authorizeAds(project.userId ?? user.id))
+  if (planDenied) {
+    return (
+      <DashboardShell title={project.name} projectId={project.id}>
+        <PlanFeatureGate
+          title="Campaign planning is not included on this plan"
+          description={planDenied.message}
+          requiredPlan="Growth"
+          feature="Ads & Growth"
+        />
+      </DashboardShell>
     )
   }
 

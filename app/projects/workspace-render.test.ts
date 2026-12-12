@@ -68,4 +68,21 @@ describe("ProjectsWorkspace with a connected business", () => {
 
     expect(html).toContain("Analytics data not available yet")
   })
+
+  it("shows the plan lock instead of 'No data' when the plan excludes BI", () => {
+    const html = render(
+      createElement(ProjectsWorkspace, {
+        projects: [],
+        businesses: [business],
+        portfolioTotals: null,
+        financeLocked: true,
+        analyticsLocked: true,
+      }),
+    )
+
+    expect(html).toContain("Unlock this view")
+    expect(html).toContain("Premium Starter")
+    expect(html).not.toContain("Financial data not available yet")
+    expect(html).not.toContain("Analytics data not available yet")
+  })
 })

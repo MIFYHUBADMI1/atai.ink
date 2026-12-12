@@ -9,6 +9,8 @@ import { InfrastructureManager } from "@/components/infrastructure-manager"
 import { userHasBuiltBusiness } from "@/lib/dashboard/business-access"
 import { isConnectedBusiness } from "@/lib/connected-business/guards"
 import { BusinessLockedForProject, ConnectedBusinessNoBuildPage } from "@/components/workspace/business-locked"
+import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
+import { authorizeProvisionDatabase, entitlementDenial } from "@/lib/billing/entitlements/require"
 
 export default async function DatabasePage({ params }: { params: Promise<{ projectId: string }> }) {
   const user = await getCurrentUser()
@@ -19,6 +21,22 @@ export default async function DatabasePage({ params }: { params: Promise<{ proje
   if (!project || project.userId !== user.id) notFound()
   if (isConnectedBusiness(project)) return <ConnectedBusinessNoBuildPage section="Database" projectId={project.id} />
   if (!(await userHasBuiltBusiness(user.id))) return <BusinessLockedForProject section="Database" projectId={project.id} />
+  const planDenied = entitlementDenial(await authorizeProvisionDatabase(project.userId))
+  if (planDenied) {
+    return (
+      <main className="min-h-svh bg-background text-foreground">
+        <AppHeader />
+        <div className="mx-auto w-full max-w-5xl px-6 py-10">
+          <PlanFeatureGate
+            title="The application database is not included on this plan"
+            description={planDenied.message}
+            requiredPlan="Starter"
+            feature="Application database"
+          />
+        </div>
+      </main>
+    )
+  }
 
   return (
     <DatabaseProvider projectId={project.id}>

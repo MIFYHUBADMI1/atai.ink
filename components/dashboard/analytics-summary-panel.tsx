@@ -19,6 +19,8 @@ import {
   type DonutSlice,
 } from "@/components/connected-business/analytics-charts"
 import { Chip } from "@/components/connected-business/page-ui"
+import { LockedSection } from "@/components/billing/locked-feature"
+import { isPlanLimitCode } from "@/lib/client/plan-limit"
 import { VisitorCountriesList } from "@/components/connected-business/visitor-countries-list"
 import { buildVisitorCountryRows } from "@/components/connected-business/visitor-geo"
 import { buttonVariants } from "@/components/ui/button"
@@ -56,6 +58,11 @@ const RANGES: { days: AnalyticsRange; label: string }[] = [
 export function AnalyticsSummaryPanel() {
   const [days, setDays] = useState<AnalyticsRange>(30)
   const { analytics, error, isLoading, isValidating, refresh } = usePortfolioAnalytics(days)
+  const apiError = error as (Error & { status?: number; code?: string }) | undefined
+
+  if (apiError?.status === 402 && isPlanLimitCode(apiError.code)) {
+    return <LockedSection feature="Analytics" requiredPlan="Premium Starter" />
+  }
 
   return (
     <section aria-label="Analytics summary" className="rounded-2xl border border-border bg-card p-4 sm:p-5">

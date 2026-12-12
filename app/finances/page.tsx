@@ -1,11 +1,13 @@
 import type { Metadata } from "next"
 import { AppHeader } from "@/components/app-header"
+import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { PlatformFinancesView } from "@/components/finances/platform-finances-view"
 import { getPlatformFinances } from "@/lib/finances/platform-finances"
 import { getCurrentUser } from "@/lib/auth/session"
 import { redirect } from "next/navigation"
 import { userHasBuiltBusiness } from "@/lib/dashboard/business-access"
 import { BusinessLockedPage } from "@/components/workspace/business-locked"
+import { authorizeBI, entitlementDenial } from "@/lib/billing/entitlements/require"
 
 export const metadata: Metadata = {
   title: "Business finances - Atai",
@@ -27,6 +29,22 @@ export default async function FinancesPage() {
   if (!user) redirect("/login?next=/finances")
   if (!user.emailVerified) redirect("/verify-email-required?next=/finances")
   if (!(await userHasBuiltBusiness(user.id))) return <BusinessLockedPage section="Business finances" />
+  const planDenied = entitlementDenial(await authorizeBI(user.id))
+  if (planDenied) {
+    return (
+      <main className="min-h-svh bg-background text-foreground">
+        <AppHeader />
+        <div className="mx-auto w-full max-w-5xl px-6 py-10">
+          <PlanFeatureGate
+            title="Business finances are not included on this plan"
+            description={planDenied.message}
+            requiredPlan="Premium Starter"
+            feature="Business finances"
+          />
+        </div>
+      </main>
+    )
+  }
   const finances = await getPlatformFinances(user.id)
 
   return (

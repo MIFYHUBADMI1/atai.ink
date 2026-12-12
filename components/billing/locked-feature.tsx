@@ -94,6 +94,17 @@ const FEATURE_COPY: Record<
     ],
     requiredPlan: "Premium Starter",
   },
+  "Business finances": {
+    description:
+      "Revenue, provider cost and net position across every business you run — read-only, and never estimated.",
+    unlocks: [
+      "Attributed earnings and runtime spend in one place",
+      "Provider cost and net position per business",
+      "A portfolio roll-up across every business",
+      "Reading never charges credits",
+    ],
+    requiredPlan: "Premium Starter",
+  },
   "SEO & visibility": {
     description:
       "A real crawl of your site, scored, with the fixes ranked by impact — and a brief your team can act on.",

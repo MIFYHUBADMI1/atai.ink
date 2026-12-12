@@ -11,6 +11,7 @@ import type { ProjectSummary } from "@/lib/types/project"
 import { ensureBusinessForProject } from "@/lib/connected-business/anchor"
 import { userActor } from "@/lib/business/permissions"
 import { listBusinessesForUser } from "@/lib/business/service"
+import { authorizeBI, entitlementDenial } from "@/lib/billing/entitlements/require"
 
 export const metadata: Metadata = {
   title: "All businesses - Atai",
@@ -31,13 +32,14 @@ export default async function ProjectsPage() {
   if (!user.emailVerified) redirect("/verify-email-required?next=/projects")
 
   const actor = userActor(user.id)
+  const planDenied = entitlementDenial(await authorizeBI(user.id))
 
   // One portfolio: every business the founder owns, whichever surface it opens.
   // Connected businesses are fetched unconditionally — a business the founder
   // just connected must appear immediately, not once a rollout flag catches up.
   const [allProjects, platformFinances, owned] = await Promise.all([
     store.listProjects(user.id),
-    getPlatformFinances(user.id).catch(() => null), // Graceful degradation
+    planDenied ? Promise.resolve(null) : getPlatformFinances(user.id).catch(() => null), // Graceful degradation
     listBusinessesForUser({ actor }).catch(() => []),
   ])
 
@@ -144,7 +146,9 @@ export default async function ProjectsPage() {
       .map((business) => allProjects.find((project) => project.businessId === business.id)?.id ?? business.legacyProjectId)
       .filter((id): id is string => Boolean(id)),
   ]
-  const portfolioAnalytics = await getPortfolioAnalyticsSummary(analyticsProjectIds).catch(() => null)
+  const portfolioAnalytics = planDenied
+    ? null
+    : await getPortfolioAnalyticsSummary(analyticsProjectIds).catch(() => null)
 
   return (
     <DashboardShell title="All businesses">
@@ -154,6 +158,8 @@ export default async function ProjectsPage() {
           businesses={businesses}
           portfolioTotals={portfolioTotals}
           analytics={portfolioAnalytics}
+          financeLocked={Boolean(planDenied)}
+          analyticsLocked={Boolean(planDenied)}
         />
       </div>
     </DashboardShell>

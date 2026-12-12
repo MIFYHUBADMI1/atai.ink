@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
+import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { GrowthOverviewView } from "@/components/marketing/growth-overview-view"
 import { LaunchKitPanel } from "@/components/marketing/launch-kit-panel"
 import { MarketGuide } from "@/components/marketing/market-guide"
@@ -19,6 +20,7 @@ import { requireOwnedProject } from "@/lib/workspace/require-owned-project"
 import { userHasRealBusiness } from "@/lib/dashboard/business-access"
 import { BusinessLockedForProject } from "@/components/workspace/business-locked"
 import { LockedSection } from "@/components/billing/locked-feature"
+import { authorizeBI, entitlementDenial } from "@/lib/billing/entitlements/require"
 
 /**
  * Growth Overview route (Phase 2). Authorization is unchanged from every
@@ -46,6 +48,20 @@ export default async function ProjectMarketPage({ params }: { params: Promise<{ 
         title={`Market for ${project.name}`}
         description="This view will already know this product and who it is for. You will not have to re-explain the business. The experience is not available yet."
       />
+    )
+  }
+
+  const planDenied = entitlementDenial(await authorizeBI(project.userId))
+  if (planDenied) {
+    return (
+      <DashboardShell title={project.name} projectId={project.id}>
+        <PlanFeatureGate
+          title="Market & growth is not included on this plan"
+          description={planDenied.message}
+          requiredPlan="Premium Starter"
+          feature="Market & growth"
+        />
+      </DashboardShell>
     )
   }
 

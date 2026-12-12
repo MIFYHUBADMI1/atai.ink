@@ -1,8 +1,10 @@
 import { ProjectFinancesView } from "@/components/finances/project-finances-view"
+import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { NotConnected } from "@/components/connected-business/not-connected"
 import { PageHero } from "@/components/connected-business/page-ui"
 import { businessPageContext } from "@/lib/connected-business/page-context"
 import { getProjectFinances } from "@/lib/finances/project-finances"
+import { authorizeBI, entitlementDenial } from "@/lib/billing/entitlements/require"
 
 export const dynamic = "force-dynamic"
 
@@ -22,6 +24,18 @@ export default async function BusinessMoneyPage({
   const { business, anchor } = await businessPageContext(businessId, "money.read")
 
   if (!anchor) return <NotConnected businessId={business.id} what="money" />
+
+  const planDenied = entitlementDenial(await authorizeBI(business.ownerId))
+  if (planDenied) {
+    return (
+      <PlanFeatureGate
+        title="Business finances are not included on this plan"
+        description={planDenied.message}
+        requiredPlan="Premium Starter"
+        feature="Business finances"
+      />
+    )
+  }
 
   const finances = await getProjectFinances(anchor.projectId)
 
