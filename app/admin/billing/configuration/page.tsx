@@ -150,6 +150,10 @@ interface BillingConfig {
   }
 }
 
+function validDodoEnvironment(environment: string | undefined): boolean {
+  return environment === "live_mode" || environment === "test_mode"
+}
+
 function ControlLink({
   href,
   title,
@@ -1537,8 +1541,8 @@ export default function AdminConfigurationPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <div className={`rounded-lg p-2 ${config?.dodoConfig.environment === "live_mode" ? "bg-green-500/10" : "bg-amber-500/10"}`}>
-                    <Key className={`size-4 ${config?.dodoConfig.environment === "live_mode" ? "text-green-500" : "text-amber-500"}`} />
+                  <div className={`rounded-lg p-2 ${validDodoEnvironment(config?.dodoConfig.environment) ? "bg-green-500/10" : "bg-amber-500/10"}`}>
+                    <Key className={`size-4 ${validDodoEnvironment(config?.dodoConfig.environment) ? "text-green-500" : "text-amber-500"}`} />
                   </div>
                   <div>
                     <p className="text-sm font-medium">Environment</p>
@@ -1546,6 +1550,13 @@ export default function AdminConfigurationPage() {
                   </div>
                 </div>
               </div>
+              {config && !validDodoEnvironment(config.dodoConfig.environment) ? (
+                <p className="mt-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+                  DODO_PAYMENTS_ENVIRONMENT is invalid
+                  {config.dodoConfig.environment ? ` (received "${config.dodoConfig.environment}")` : ""}.
+                  Set it to "live_mode" or "test_mode". Checkout returns 503 until it is corrected.
+                </p>
+              ) : null}
             </CardContent>
           </Card>
         </section>

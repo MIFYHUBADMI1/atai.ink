@@ -14,18 +14,19 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest"
  *    purchasable through checkout.
  */
 
-const { createSession, getCurrentUser, listProducts, createProduct, getPromotionalOffers } = vi.hoisted(() => ({
+const { createSession, getCurrentUser, listProducts, createProduct, getPromotionalOffers, getDodoConfig } = vi.hoisted(() => ({
   createSession: vi.fn(),
   getCurrentUser: vi.fn(),
   listProducts: vi.fn(),
   createProduct: vi.fn(),
   getPromotionalOffers: vi.fn(),
+  getDodoConfig: vi.fn(() => ({ apiKey: "test_key", environment: "test_mode" })),
 }))
 
 vi.mock("@/lib/auth/session", () => ({ getCurrentUser }))
 
 vi.mock("@/lib/env", () => ({
-  getDodoConfig: () => ({ apiKey: "test_key", environment: "test_mode" }),
+  getDodoConfig,
 }))
 
 vi.mock("@/lib/cache/locks", () => ({
@@ -98,6 +99,7 @@ describe("POST /api/billing/checkout — commercial cycles", () => {
     listProducts.mockReset().mockResolvedValue([])
     createProduct.mockReset().mockResolvedValue({ product_id: "pdt_created" })
     getPromotionalOffers.mockReset().mockResolvedValue([])
+    getDodoConfig.mockReset().mockImplementation(() => ({ apiKey: "test_key", environment: "test_mode" }))
   })
   afterEach(() => {
     for (const k of ENV_KEYS) delete process.env[k]
@@ -201,6 +203,24 @@ describe("POST /api/billing/checkout — commercial cycles", () => {
     const res = await POST(post({ type: "subscription", productId: "enterprise" }))
     expect(res.status).toBe(400)
     expect((await res.json()).error.code).toBe("PLAN_UNAVAILABLE")
+    expect(createSession).not.toHaveBeenCalled()
+  })
+
+  it("returns the AppError status and code when the Dodo environment is invalid", async () => {
+    const POST = await loadRoute()
+    // Import after loadRoute: resetModules() clears the registry, so the route
+    // and this test must resolve the same AppError class for `instanceof`.
+    const { AppError } = await import("@/lib/errors")
+    getDodoConfig.mockImplementationOnce(() => {
+      throw new AppError(
+        "PAYMENT_UNAVAILABLE",
+        'DODO_PAYMENTS_ENVIRONMENT is not configured correctly (received "live").',
+        503,
+      )
+    })
+    const res = await POST(post({ type: "subscription", productId: "growth" }))
+    expect(res.status).toBe(503)
+    expect((await res.json()).error.code).toBe("PAYMENT_UNAVAILABLE")
     expect(createSession).not.toHaveBeenCalled()
   })
 })

@@ -48,6 +48,11 @@ describe("security-sensitive production configuration", () => {
     vi.stubEnv("DODO_PAYMENTS_ENVIRONMENT", mode)
     expect(getPaymentEnvironment).toThrow()
   })
+  it("names the variable and received value when the payment mode is invalid", () => {
+    vi.stubEnv("NODE_ENV", "production")
+    vi.stubEnv("DODO_PAYMENTS_ENVIRONMENT", "live")
+    expect(() => getPaymentEnvironment()).toThrow(/DODO_PAYMENTS_ENVIRONMENT.*"live"/)
+  })
   it.each(["test_mode", "live_mode"])("accepts intentional mode %s", (mode) => {
     vi.stubEnv("NODE_ENV", "production")
     vi.stubEnv("DODO_PAYMENTS_ENVIRONMENT", mode)

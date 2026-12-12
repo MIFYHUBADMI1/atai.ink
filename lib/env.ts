@@ -222,7 +222,16 @@ export function getPaymentEnvironment(): "test_mode" | "live_mode" {
   const environment = process.env.DODO_PAYMENTS_ENVIRONMENT
   if (environment === "test_mode" || environment === "live_mode") return environment
   if (!environment && process.env.NODE_ENV !== "production") return "test_mode"
-  throw new AppError("PAYMENT_UNAVAILABLE", "Payment environment is not configured correctly.", 503)
+  // The value is exact on purpose: `live` is not `live_mode`, and a typo must
+  // fail closed. Name the variable and the value received so the operator can
+  // fix the deployment without reading driver internals.
+  throw new AppError(
+    "PAYMENT_UNAVAILABLE",
+    `DODO_PAYMENTS_ENVIRONMENT is not configured correctly${
+      environment ? ` (received "${environment}")` : ""
+    }. Set it to "live_mode" for a live key or "test_mode" for a test key.`,
+    503,
+  )
 }
 
 export function isDodoConfigured(): boolean {

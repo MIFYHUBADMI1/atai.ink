@@ -127,7 +127,11 @@ export function CatalogPublications() {
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            {data.ready ? (
+            {!data.candidate ? (
+              <Badge variant="outline" className="gap-1">
+                <ShieldAlert className="size-3" /> No candidate to activate
+              </Badge>
+            ) : data.ready ? (
               <Badge className="gap-1">
                 <CheckCircle2 className="size-3" /> Ready to activate
               </Badge>
@@ -136,9 +140,11 @@ export function CatalogPublications() {
                 <ShieldAlert className="size-3" /> Activation blocked
               </Badge>
             )}
-            <Badge variant={data.catalogValid ? "outline" : "destructive"}>
-              {data.catalogValid ? "Catalog valid" : "Catalog invalid"}
-            </Badge>
+            {data.candidate ? (
+              <Badge variant={data.catalogValid ? "outline" : "destructive"}>
+                {data.catalogValid ? "Catalog valid" : "Catalog invalid"}
+              </Badge>
+            ) : null}
             {data.codeDifferences > 0 ? (
               <Badge variant="secondary">{data.codeDifferences} code differences</Badge>
             ) : null}

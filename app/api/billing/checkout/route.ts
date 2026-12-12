@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/auth/session"
 import { getDodoConfig } from "@/lib/env"
+import { AppError } from "@/lib/errors"
 import {
   commercialProductName,
   commercialProductDescription,
@@ -300,23 +301,43 @@ export async function POST(req: Request) {
         { status: 503 },
       )
     }
+    if (error instanceof AppError) {
+      // An AppError already carries the safe status and code (for example
+      // PAYMENT_UNAVAILABLE when the Dodo environment is missing). Detect it
+      // structurally, never by matching message text — a reworded message
+      // must not silently become a 500.
+      logger.error("checkout", "Checkout refused", {
+        code: error.code,
+        status: error.status,
+        message: error.message,
+      })
+      const paymentProblem = error.code === "PAYMENT_UNAVAILABLE"
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            code: error.code,
+            message: paymentProblem
+              ? "Payment processing is not available right now. Please try again later."
+              : error.message,
+          },
+        },
+        { status: error.status },
+      )
+    }
     const message = error instanceof Error ? error.message : String(error)
-    const isConfig = message.includes("not configured") || message.includes("PAYMENT_UNAVAILABLE")
     logger.error("checkout", "Failed to create checkout session", {
       error: message,
-      isConfigError: isConfig,
     })
     return NextResponse.json(
       {
         ok: false,
         error: {
-          code: isConfig ? "PAYMENT_UNAVAILABLE" : "INTERNAL_ERROR",
-          message: isConfig
-            ? "Payment processing is not available right now. Please try again later."
-            : "Failed to create checkout session. Please try again.",
+          code: "INTERNAL_ERROR",
+          message: "Failed to create checkout session. Please try again.",
         },
       },
-      { status: isConfig ? 503 : 500 },
+      { status: 500 },
     )
   }
 }

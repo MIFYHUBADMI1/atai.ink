@@ -221,8 +221,14 @@ function DetailPanel({
         </div>
         <div className="rounded-lg border border-border px-3 py-2">
           <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Dodo</p>
-          <p className="mt-1 text-sm font-medium">{product.dodoStatus}</p>
-          <p className="mt-1 text-xs text-muted-foreground">Mappings are read-only here</p>
+          <p className="mt-1 text-sm font-medium">
+            {product.dodoStatus === "missing" ? "Not mapped yet" : product.dodoStatus}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {product.dodoStatus === "missing"
+              ? "Created on the first checkout"
+              : "Mappings are read-only here"}
+          </p>
         </div>
       </div>
 
