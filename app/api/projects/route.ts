@@ -17,7 +17,7 @@ export const maxDuration = 300
  */
 export async function GET() {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
 
     const fetcher = singleFlight<Response>(`api.projects:${user.id}`)
     return fetcher(async () => {

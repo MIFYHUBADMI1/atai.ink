@@ -11,7 +11,7 @@ const Body = z.object({
 
 export async function POST(req: Request) {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
     await checkRateLimit({
       action: "billing_sync",
       identifier: user.id,

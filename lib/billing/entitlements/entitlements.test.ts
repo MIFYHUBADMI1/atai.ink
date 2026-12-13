@@ -8,11 +8,11 @@ const zero = { businesses: 0, productionApps: 0, subdomains: 0, customDomainsCon
 describe("plan catalog", () => {
   it("exposes approved prices and flags Growth as popular", () => {
     expect(PLAN_PRICING.growth.monthly).toBe(199.99)
-    expect(PLAN_PRICING.growth.annual).toBe(2199.89)
+    expect(PLAN_PRICING.growth.annual).toBe(1999.9)
     expect(PLAN_PRICING.starter.monthly).toBe(20)
-    expect(PLAN_PRICING.starter.annual).toBe(220)
+    expect(PLAN_PRICING.starter.annual).toBe(200)
     expect(PLAN_PRICING.premium_starter.monthly).toBe(89.99)
-    expect(PLAN_PRICING.premium_starter.annual).toBe(989.89)
+    expect(PLAN_PRICING.premium_starter.annual).toBe(899.9)
     expect(PLAN_PRICING.scale.monthly).toBe(499.99)
     expect(PLAN_PRICING.explorer.monthly).toBe(0)
     expect(POPULAR_PLAN).toBe("growth")

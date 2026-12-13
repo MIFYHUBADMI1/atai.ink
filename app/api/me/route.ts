@@ -1,4 +1,5 @@
 import { requireUser } from "@/lib/auth/session"
+import { userNeedsOnboardingPlan } from "@/lib/onboarding/access"
 import { store } from "@/lib/store/store"
 import { getBalance } from "@/lib/credits/credits"
 import { isTotalumConfigured } from "@/lib/integrations/totalum/client"
@@ -32,7 +33,7 @@ const CACHE_HEADERS = {
 export async function GET() {
   const t0 = Date.now()
   try {
-    const user = await requireUser({ allowUnverified: true })
+    const user = await requireUser({ allowUnverified: true, allowPlanless: true })
     const tAuth = Date.now()
 
     // Single-flight wrapper: concurrent identical calls share one DB query.
@@ -53,9 +54,19 @@ export async function GET() {
       const ACTIVE_SUB_STATUSES = new Set(["trialing", "active", "past_due", "paused", "payment_failed"])
       const sub = subRows[0]
       const allowance = sub && ACTIVE_SUB_STATUSES.has(sub.status) ? Math.max(0, sub.mirrorCredits) : 0
+      // The client gate reads this instead of guessing from plan ids. A failed
+      // check is treated as planless (fail closed) but never breaks the session.
+      const planRequired = await userNeedsOnboardingPlan(user).catch((error) => {
+        logger.warn("api.me", "plan gate check failed; treating account as planless", {
+          userId: user.id,
+          message: error instanceof Error ? error.message : String(error),
+        })
+        return true
+      })
       return ok({
         user: toPublicUser(user),
         userId: user.id,
+        planRequired,
         // `reserve` transactions already debit the balance immediately (see
         // lib/credits/credits.ts), so there is no separate "held" pool to
         // subtract — the full balance is available. `allowance` is the active

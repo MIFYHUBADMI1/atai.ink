@@ -88,7 +88,7 @@ describe("A7.0 code catalog snapshot", () => {
     const starter = versions.find((version) => version.productId === "prod_subscription_starter")
     expect(starter).toBeDefined()
     expect(starter!.priceMinor).toBe(2_000)
-    expect(starter!.annualPriceMinor).toBe(22_000)
+    expect(starter!.annualPriceMinor).toBe(20_000)
     expect(starter!.currency).toBe("USD")
     expect(starter!.billingIntervals).toEqual(["monthly", "annual"])
     expect(starter!.saleMode).toBe("self_serve")

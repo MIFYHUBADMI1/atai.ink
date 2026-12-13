@@ -185,7 +185,8 @@ export interface AnnualAllocation {
   monthlyCredits: number
   /** Total credits over the annual period (integer units). */
   totalCredits: number
-  issuance: "monthly"
+  /** Monthly across the year, or one grant at activation. */
+  issuance: "monthly" | "upfront"
 }
 
 /**
@@ -217,6 +218,8 @@ export interface PurchasedTerms {
   monthlyCredits: number
   /** Annual issuance rules, present only for annual subscriptions. */
   annual?: AnnualAllocation
+  /** One-time promotional credits granted with this purchase. */
+  bonusCredits?: number
   /**
    * Frozen entitlement snapshot. This embedded copy is authoritative: it is
    * sufficient to interpret the subscription without any version document.

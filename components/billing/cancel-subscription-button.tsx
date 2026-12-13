@@ -16,6 +16,7 @@ interface CancelSubscriptionButtonProps {
   periodEnd: number
   monthlyCredits: number
   priceUSD: number
+  billingCycle?: "monthly" | "annual"
   currentPlanId: string
   /** Server-resolved published catalog; never a second local catalog. */
   plans: SubscriptionPlan[]
@@ -38,6 +39,7 @@ export function CancelSubscriptionButton({
   periodEnd,
   monthlyCredits,
   priceUSD,
+  billingCycle = "monthly",
   currentPlanId,
   plans,
   className,
@@ -187,7 +189,7 @@ export function CancelSubscriptionButton({
                   <AlertTriangle className="size-4 text-destructive" /> Final confirmation
                 </DialogTitle>
                 <DialogDescription>
-                  Cancel <span className="font-medium text-foreground">{planName}</span> ({formatUSD(priceUSD)}/mo, {monthlyCredits.toLocaleString()} credits/month)?
+                  Cancel <span className="font-medium text-foreground">{planName}</span> ({formatUSD(priceUSD)}/{billingCycle === "annual" ? "yr" : "mo"}, {monthlyCredits.toLocaleString()} credits/month)?
                 </DialogDescription>
               </DialogHeader>
               <div className="rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground">

@@ -75,6 +75,10 @@ function annualAllocation(monthlyCredits: number): PurchasedTerms["annual"] {
   }
 }
 
+function positiveInteger(value: number | undefined): number | undefined {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : undefined
+}
+
 function assembleTerms(
   ctx: TermsContext,
   fields: {
@@ -84,6 +88,8 @@ function assembleTerms(
     billingInterval: BillingInterval
     priceMinor: number
     monthlyCredits: number
+    annual?: PurchasedTerms["annual"]
+    bonusCredits?: number
     entitlementSnapshot: EntitlementSet
     entitlementEvidence: PurchasedTerms["entitlementEvidence"]
     entitlementVersion: string
@@ -102,7 +108,10 @@ function assembleTerms(
     priceMinor: fields.priceMinor,
     currency: PRICE_BOOK_CURRENCY,
     monthlyCredits: fields.monthlyCredits,
-    annual: fields.billingInterval === "annual" ? annualAllocation(fields.monthlyCredits) : undefined,
+    annual: fields.billingInterval === "annual"
+      ? fields.annual ?? annualAllocation(fields.monthlyCredits)
+      : undefined,
+    ...(positiveInteger(fields.bonusCredits) ? { bonusCredits: fields.bonusCredits } : {}),
     entitlementSnapshot: cloneSnapshot(fields.entitlementSnapshot),
     entitlementEvidence: fields.entitlementEvidence,
     entitlementVersion: fields.entitlementVersion,
@@ -153,6 +162,8 @@ export interface CatalogTermsInput {
   billingInterval: BillingInterval
   priceMinor: number
   monthlyCredits: number
+  annual?: PurchasedTerms["annual"]
+  bonusCredits?: number
   entitlementSnapshot: EntitlementSet
   entitlementVersion: string
   pricingVersion: string
@@ -170,6 +181,8 @@ export function buildCatalogPurchasedTerms(
     billingInterval: input.billingInterval,
     priceMinor: input.priceMinor,
     monthlyCredits: input.monthlyCredits,
+    annual: input.annual,
+    bonusCredits: input.bonusCredits,
     entitlementSnapshot: input.entitlementSnapshot,
     entitlementEvidence: "purchase",
     entitlementVersion: input.entitlementVersion,

@@ -110,6 +110,7 @@ export async function activatePaidSubscription(input: ActivateInput): Promise<Ac
   let commercialPlanId: string | undefined
   let grantPeriodEnd: number
   let buildTerms: ((recordId: string) => PurchasedTerms) | undefined
+  let catalogBonusCredits = 0
 
   // An existing record may predate pinning (M-08). Reconstruct its terms from
   // its own stored evidence before falling back to today's catalog, so a
@@ -130,26 +131,59 @@ export async function activatePaidSubscription(input: ActivateInput): Promise<Ac
     // from today's catalog: the purchased terms stay authoritative.
     const pinned = existingTerms
     billingCycle = pinned.billingInterval
-    grantAmount = pinned.monthlyCredits
+    const upfrontAnnual = billingCycle === "annual" && pinned.annual?.issuance === "upfront"
+    grantAmount = upfrontAnnual
+      ? pinned.annual?.totalCredits ?? pinned.monthlyCredits
+      : pinned.monthlyCredits
     mirrorCreditsForRecord = pinned.monthlyCredits
     recordPlanId = pinned.planId
     recordPlanName = pinned.planName
     recordPriceUSD = typeof existing?.priceUSD === "number" ? existing.priceUSD : pinned.priceMinor / 100
     commercialPlanId = pinned.commercialPlanId
-    grantPeriodEnd = grantWindowEnd(now, billingCycle, input.nextBillingDate)
+    grantPeriodEnd = upfrontAnnual
+      ? input.nextBillingDate
+        ? new Date(input.nextBillingDate).getTime()
+        : pinned.periodEnd
+      : grantWindowEnd(now, billingCycle, input.nextBillingDate)
     buildTerms = () => pinned
   } else if (catalogProduct && catalogProduct.productType === "subscription") {
     if (catalogProduct.billingCycle === "one_time" || !catalogProduct.monthlyCredits) {
       return { ok: false, reason: "missing_plan" }
     }
     billingCycle = catalogProduct.billingCycle
-    grantAmount = catalogProduct.monthlyCredits
-    mirrorCreditsForRecord = catalogProduct.monthlyCredits
+    const annual = billingCycle === "annual"
+    const annualMonths = annual ? catalogProduct.annualMonths ?? 12 : null
+    const annualTotal = annual
+      ? catalogProduct.annualTotalCredits ??
+        (annualMonths ? catalogProduct.monthlyCredits * annualMonths : null)
+      : null
+    const annualIssuance = annual ? catalogProduct.annualIssuance ?? "monthly" : null
+    const monthlyAllocation =
+      annual && annualTotal && annualMonths
+        ? Math.max(1, Math.floor(annualTotal / annualMonths))
+        : catalogProduct.monthlyCredits
+    // A total that does not divide evenly is delivered as the floor each month
+    // plus the remainder in the first grant, so the year still totals exactly.
+    const annualRemainder =
+      annual && annualTotal && annualMonths
+        ? Math.max(0, annualTotal - monthlyAllocation * annualMonths)
+        : 0
+    catalogBonusCredits = Math.max(0, Math.trunc(catalogProduct.bonusCredits ?? 0))
+    grantAmount =
+      annual && annualIssuance === "upfront" && annualTotal
+        ? annualTotal
+        : monthlyAllocation + annualRemainder
+    mirrorCreditsForRecord = monthlyAllocation
     recordPlanId = catalogProduct.planId
     recordPlanName = catalogProduct.planName
     recordPriceUSD = catalogProduct.priceMinor / 100
     commercialPlanId = catalogProduct.commercialPlanId
-    grantPeriodEnd = grantWindowEnd(now, billingCycle, input.nextBillingDate)
+    grantPeriodEnd =
+      annual && annualIssuance === "upfront"
+        ? input.nextBillingDate
+          ? new Date(input.nextBillingDate).getTime()
+          : addMonths(now, annualMonths ?? 12)
+        : grantWindowEnd(now, billingCycle, input.nextBillingDate)
     const catalogSnapshot = catalogProduct.entitlementSnapshot
     const codePlan = getCommercialPlanById(catalogProduct.planId)
     if (!catalogSnapshot && !codePlan) return { ok: false, reason: "missing_plan" }
@@ -169,7 +203,16 @@ export async function activatePaidSubscription(input: ActivateInput): Promise<Ac
           commercialPlanId: catalogProduct.commercialPlanId,
           billingInterval: billingCycle,
           priceMinor: catalogProduct.priceMinor,
-          monthlyCredits: catalogProduct.monthlyCredits,
+          monthlyCredits: monthlyAllocation,
+          annual: annual
+            ? {
+                months: annualMonths ?? 12,
+                monthlyCredits: monthlyAllocation,
+                totalCredits: annualTotal ?? monthlyAllocation * (annualMonths ?? 12),
+                issuance: annualIssuance ?? "monthly",
+              }
+            : undefined,
+          bonusCredits: catalogBonusCredits,
           entitlementSnapshot: catalogSnapshot,
           entitlementVersion: catalogProduct.entitlementVersion,
           pricingVersion: catalogProduct.pricingVersion,
@@ -261,7 +304,7 @@ export async function activatePaidSubscription(input: ActivateInput): Promise<Ac
     0,
     Math.trunc(Number(stringMeta(input.metadata, "offerBonusCredits") ?? 0) || 0),
   )
-  const firstGrantAmount = grantAmount + offerBonusCredits
+  const firstGrantAmount = grantAmount + catalogBonusCredits + offerBonusCredits
   const granted = await grantSubscriptionCredits({
     userId,
     amount: firstGrantAmount,
@@ -314,7 +357,9 @@ export async function activatePaidSubscription(input: ActivateInput): Promise<Ac
   // grant's bucket id is stored on the ledger entry by grantSubscriptionCredits.
   const stored = await col.findOne({ dodoSubscriptionId: subscriptionId })
   const terms = stored?.purchasedTerms ?? existingTerms
-  const creditsAllocated = terms?.annual?.totalCredits ?? terms?.monthlyCredits ?? grantAmount
+  const creditsAllocated =
+    (terms?.annual?.totalCredits ?? terms?.monthlyCredits ?? grantAmount) +
+    (terms?.bonusCredits ?? 0)
   const grantEntry = await findSubscriptionGrantEntry(subscriptionId, grantPeriodEnd)
   if (grantEntry) {
     await linkSubscriptionGrantToPayment({

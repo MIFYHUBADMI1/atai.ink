@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic"
  */
 export async function GET() {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
     return ok(await businessWorkspaceAccess(user.id))
   } catch (error) {
     return handleRouteError("business.access", error)

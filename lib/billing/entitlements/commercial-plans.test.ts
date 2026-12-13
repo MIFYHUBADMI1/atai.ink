@@ -55,22 +55,22 @@ describe("commercial-plans catalog", () => {
     const { getCommercialPlanById } = await import("./commercial-plans")
     expect(getCommercialPlanById("starter")).toMatchObject({
       priceUSD: 20,
-      annualPriceUSD: 220,
+      annualPriceUSD: 200,
       mirrorCredits: 24_000,
     })
     expect(getCommercialPlanById("premium_starter")).toMatchObject({
       priceUSD: 89.99,
-      annualPriceUSD: 989.89,
+      annualPriceUSD: 899.9,
       mirrorCredits: 117_000,
     })
     expect(getCommercialPlanById("growth")).toMatchObject({
       priceUSD: 199.99,
-      annualPriceUSD: 2199.89,
+      annualPriceUSD: 1999.9,
       mirrorCredits: 360_000,
     })
     expect(getCommercialPlanById("scale")).toMatchObject({
       priceUSD: 499.99,
-      annualPriceUSD: 5499.89,
+      annualPriceUSD: 4999.9,
       mirrorCredits: 1_000_000,
     })
   })
@@ -123,7 +123,7 @@ describe("commercial-plans catalog", () => {
     const growth = getCommercialPlanById("growth")!
     expect(growth.annualPurchaseState).toBe("available")
     expect(growth.annualDodoProductId).toBe("prod_growth_y")
-    expect(growth.annualPriceUSD).toBe(2199.89)
+    expect(growth.annualPriceUSD).toBe(1999.9)
   })
 
   it("resolveCommercialProduct maps monthly and annual ids back to plan + cycle", async () => {

@@ -15,7 +15,7 @@ import { readAuthBody } from "@/lib/api/request-body"
 export async function POST(req: Request) {
   try {
     await checkAuthRequest(req, "change_password")
-    const user = await requireUser({ allowUnverified: true })
+    const user = await requireUser({ allowUnverified: true, allowPlanless: true })
     const body = await readAuthBody(req)
 
     if (typeof body.currentPassword !== "string" || typeof body.newPassword !== "string" ||

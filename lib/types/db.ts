@@ -29,7 +29,12 @@ export interface UserOnboarding {
   effortScale?: number
   hoursPerDay?: string
   intent?: string
+  /** The plan ID chosen in onboarding. */
   selectedPlanId?: string
+  /** Set server-side when `selectedPlanId` resolves to a free, sellable
+   *  catalog plan. Lets the plan gate trust the choice without re-reading the
+   *  catalog on every request; never accepted from request input. */
+  planConfirmedAt?: number
   /** The fork chosen in the mission: build, import, or connect. */
   path?: string
   completedAt?: number
@@ -49,7 +54,7 @@ export interface CreditBucket {
   bucketId?: string
   /** The Dodo subscription ID that created this bucket. */
   subscriptionId: string
-  /** The plan ID (e.g. "explorer", "business"). */
+  /** The plan ID this bucket belongs to. */
   planId: string
   /** Credits remaining in this bucket. */
   amount: number

@@ -33,7 +33,7 @@ async function readProgress(userId: string): Promise<Record<string, TourProgress
 
 export async function GET() {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
     const [progress, context, preferences] = await Promise.all([
       readProgress(user.id),
       tourContextForUser(user.id),
@@ -47,7 +47,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
     const parsed = PostSchema.safeParse(await req.json().catch(() => null))
     if (!parsed.success) {
       return fail("VALIDATION", "Send a known tour id, its step number and its status.", 422)

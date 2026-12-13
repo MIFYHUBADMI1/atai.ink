@@ -1,8 +1,7 @@
 import type { Metadata } from "next"
-import { redirect } from "next/navigation"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
 import { TourCenter } from "@/components/tour/tour-center"
-import { getCurrentUser } from "@/lib/auth/session"
+import { requireOnboardedPage } from "@/lib/auth/page-guard"
 import { tourContextForUser, tourPreferencesForUser, tourProgressForUser } from "@/lib/tour/server"
 
 export const metadata: Metadata = {
@@ -17,9 +16,7 @@ export const metadata: Metadata = {
  * would be an advert, not guidance.
  */
 export default async function ToursPage() {
-  const user = await getCurrentUser()
-  if (!user) redirect("/login?next=/tours")
-  if (!user.emailVerified) redirect("/verify-email-required?next=/tours")
+  const user = await requireOnboardedPage("/tours")
 
   const [context, progress, preferences] = await Promise.all([
     tourContextForUser(user.id),

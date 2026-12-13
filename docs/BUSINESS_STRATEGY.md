@@ -133,7 +133,7 @@ Atai sits at the intersection of several large markets:
 - White-glove onboarding, dedicated account manager
 - **Target**: Large or regulated operations
 
-> **Annual billing**: 12 months for the price of 11, paid upfront; credits are
+> **Annual billing**: two months free (10 monthly payments), paid upfront; credits are
 > still issued **monthly**.
 
 ### Revenue Projections

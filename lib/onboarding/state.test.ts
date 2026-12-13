@@ -46,6 +46,26 @@ describe("onboarding state", () => {
     ).toBe("redirect-pending")
   })
 
+  it("keeps a planless account in the mission even with a pending start or dismissal", () => {
+    expect(
+      resolveFirstMissionSurface({
+        isReady: true,
+        projectCount: 0,
+        hasPendingStart: true,
+        hasPlan: false,
+      }),
+    ).toBe("mission")
+    expect(
+      resolveFirstMissionSurface({
+        isReady: true,
+        projectCount: 0,
+        dismissedAt: Date.now(),
+        hasPendingStart: false,
+        hasPlan: false,
+      }),
+    ).toBe("mission")
+  })
+
   it("reopens the mission when the founder asks to start again", () => {
     expect(
       resolveFirstMissionSurface({
@@ -94,26 +114,27 @@ describe("onboarding state", () => {
     expect(composeVision("Build a waste platform", "Independent restaurants")).toContain("Independent restaurants")
   })
 
-  it("leads with the theme picker, then the starting-point choice, before every other beat", () => {
-    expect(missionBeatList(false, false, false).slice(0, 3)).toEqual(["theme", "path", "vision"])
-    expect(missionBeatList(true, true, true).slice(0, 3)).toEqual(["theme", "path", "vision"])
+  it("leads with the theme picker, then the plan choice, before every other beat", () => {
+    expect(missionBeatList(false, false, false).slice(0, 3)).toEqual(["theme", "plan", "path"])
+    expect(missionBeatList(true, true, true).slice(0, 3)).toEqual(["theme", "verify", "plan"])
     expect(missionBeatList(true, false, false)).toHaveLength(11)
     expect(missionBeatList(false, false, true)).toHaveLength(11)
   })
 
   it("reports step progress so founders can see when onboarding ends", () => {
     expect(missionProgress("theme", false, false, true)).toMatchObject({ step: 1, total: 11 })
-    expect(missionProgress("path", false, false, true)).toMatchObject({ step: 2, total: 11 })
-    expect(missionProgress("vision", false, false, true)).toMatchObject({ step: 3, total: 11 })
-    expect(missionProgress("plan", false, false, true)).toMatchObject({ step: 11, total: 11 })
-    expect(missionProgress("context", true, false, true).step).toBe(5)
-    expect(missionProgress("verify", false, true, true)).toMatchObject({ step: 5, total: 12 })
+    expect(missionProgress("plan", false, false, true)).toMatchObject({ step: 2, total: 11 })
+    expect(missionProgress("path", false, false, true)).toMatchObject({ step: 3, total: 11 })
+    expect(missionProgress("vision", false, false, true)).toMatchObject({ step: 4, total: 11 })
+    expect(missionProgress("context", true, false, true).step).toBe(6)
+    expect(missionProgress("verify", false, true, true)).toMatchObject({ step: 2, total: 12 })
+    expect(missionProgress("plan", false, true, true)).toMatchObject({ step: 3, total: 12 })
   })
 
   it("slots the tour beat after vision only when a video is configured", () => {
-    expect(missionProgress("tour", false, false, true)).toMatchObject({ step: 4, total: 11 })
-    expect(missionProgress("plan", false, false, true)).toMatchObject({ step: 11, total: 11 })
-    expect(missionProgress("source", false, false, true)).toMatchObject({ step: 5, total: 11 })
+    expect(missionProgress("tour", false, false, true)).toMatchObject({ step: 5, total: 11 })
+    expect(missionProgress("plan", false, false, true)).toMatchObject({ step: 2, total: 11 })
+    expect(missionProgress("source", false, false, true)).toMatchObject({ step: 6, total: 11 })
   })
 
   it("drops mission=1 from the dashboard url so skip can stick", () => {

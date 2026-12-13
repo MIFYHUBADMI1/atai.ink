@@ -20,7 +20,7 @@ const PatchSchema = z
 
 export async function GET() {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
     return ok({ preferences: await tourPreferencesForUser(user.id) })
   } catch (e) {
     return handleRouteError("api.settings.tours.preferences.get", e)
@@ -29,7 +29,7 @@ export async function GET() {
 
 export async function PATCH(req: Request) {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
     const body = PatchSchema.safeParse(await req.json().catch(() => null))
     if (!body.success) {
       return fail("VALIDATION", "Send { \"showPrompts\": true } or { \"showPrompts\": false }.", 422)

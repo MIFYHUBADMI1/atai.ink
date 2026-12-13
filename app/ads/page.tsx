@@ -5,6 +5,7 @@ import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
 import { ComingSoonPage } from "@/components/workspace/coming-soon"
 import { getCurrentUser } from "@/lib/auth/session"
+import { redirectIfPlanlessPage } from "@/lib/auth/page-guard"
 import { authorizeAds, entitlementDenial } from "@/lib/billing/entitlements/require"
 import { isMarketStudioEnabled } from "@/lib/marketing/feature-flags"
 import { store } from "@/lib/store/store"
@@ -18,6 +19,7 @@ import { STATE_LABELS } from "@/lib/types/project"
 export default async function AdsPage() {
   const user = await getCurrentUser()
   if (user && !user.emailVerified) redirect("/verify-email-required?next=/ads")
+  if (user) await redirectIfPlanlessPage(user)
 
   if (!isMarketStudioEnabled()) {
     return (

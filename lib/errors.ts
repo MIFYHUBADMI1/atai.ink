@@ -23,6 +23,7 @@ export type ErrorCode =
   | "AI_UNAVAILABLE"
   | "INSUFFICIENT_CREDITS"
   | "PLAN_LIMIT"
+  | "PLAN_REQUIRED"
   | "PROJECT_NOT_FOUND"
   | "UNAUTHORIZED_PROJECT_ACCESS"
   | "UNAUTHORIZED"
@@ -62,6 +63,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   AI_UNAVAILABLE: "AI generation isn't available right now. Please try again shortly.",
   INSUFFICIENT_CREDITS: "You don't have enough credits for this action.",
   PLAN_LIMIT: "Your plan does not include this feature.",
+  PLAN_REQUIRED: "Choose a plan to continue.",
   PROJECT_NOT_FOUND: "We couldn't find this project.",
   UNAUTHORIZED_PROJECT_ACCESS: "You don't have access to this project.",
   UNAUTHORIZED: "Please sign in to continue.",
@@ -102,6 +104,7 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   AI_UNAVAILABLE: 503,
   INSUFFICIENT_CREDITS: 402,
   PLAN_LIMIT: 402,
+  PLAN_REQUIRED: 402,
   PROJECT_NOT_FOUND: 404,
   UNAUTHORIZED_PROJECT_ACCESS: 403,
   UNAUTHORIZED: 401,

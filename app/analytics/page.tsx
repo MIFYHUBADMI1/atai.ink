@@ -1,6 +1,5 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { redirect } from "next/navigation"
 import { BarChart3, Download, Layers } from "lucide-react"
 
 import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
@@ -20,7 +19,7 @@ import {
 } from "@/lib/analytics/product/multi-business"
 import { parseFunnelSteps } from "@/lib/analytics/product/http"
 import { defaultFunnel, parseAnalyticsWindow, parseRetention } from "@/lib/analytics/product/page-params"
-import { getCurrentUser } from "@/lib/auth/session"
+import { requireOnboardedPage } from "@/lib/auth/page-guard"
 import {
   authorizeBI,
   authorizeCustomerInsights,
@@ -54,9 +53,7 @@ export default async function AnalyticsPage({
     customerInsights?: string
   }>
 }) {
-  const user = await getCurrentUser()
-  if (!user) redirect("/login?next=/analytics")
-  if (!user.emailVerified) redirect("/verify-email-required?next=/analytics")
+  const user = await requireOnboardedPage("/analytics")
   if (!(await userHasRealBusiness(user.id))) {
     return (
       <DashboardShell title="Analytics">

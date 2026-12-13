@@ -1,8 +1,7 @@
-import { redirect } from "next/navigation"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
 import { ExistingBusinessWizard } from "@/components/existing-business/intake-wizard"
 import { CreateWorkspaceShell } from "@/components/new-project/create-shell"
-import { getCurrentUser } from "@/lib/auth/session"
+import { requireOnboardedPage } from "@/lib/auth/page-guard"
 import { BUSINESS_OBJECTIVES } from "@/lib/existing-business/objectives"
 
 export const metadata = {
@@ -10,9 +9,7 @@ export const metadata = {
 }
 
 export default async function NewExistingBusinessPage() {
-  const user = await getCurrentUser()
-  if (!user) redirect(`/login?next=${encodeURIComponent("/new/existing")}`)
-  if (!user.emailVerified) redirect(`/verify-email-required?next=${encodeURIComponent("/new/existing")}`)
+  await requireOnboardedPage("/new/existing")
 
   return (
     <DashboardShell title="Connect your existing business">

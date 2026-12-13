@@ -485,9 +485,22 @@ async function handleSubscriptionRenewed(data: Record<string, unknown> | undefin
   const now = Date.now()
   const periodStart = parseProviderDate(data.previous_billing_date) ?? now
   const fullPeriodEnd = nextBillingDate ? new Date(nextBillingDate).getTime() : now + 30 * 24 * 60 * 60 * 1000
-  // Annual renewals collect a full year upfront: grant month 0 of the new year
-  // now; the annual sweep issues months 1–11, deduplicated by the grant window.
-  const periodEnd = allocation.billingInterval === "annual" ? addMonths(now, 1) : fullPeriodEnd
+  const annualTerms = subscription?.purchasedTerms?.annual
+  const upfrontAnnual = allocation.billingInterval === "annual" && annualTerms?.issuance === "upfront"
+  const annualRemainder =
+    allocation.billingInterval === "annual" && annualTerms
+      ? Math.max(0, annualTerms.totalCredits - annualTerms.monthlyCredits * annualTerms.months)
+      : 0
+  // A monthly-issued annual renewal grants month 0 (plus any remainder) now;
+  // the sweep issues the rest. An upfront annual renewal grants the whole year.
+  const renewalAmount = upfrontAnnual
+    ? annualTerms?.totalCredits ?? allocation.monthlyCredits
+    : allocation.monthlyCredits + annualRemainder
+  const periodEnd = upfrontAnnual
+    ? fullPeriodEnd
+    : allocation.billingInterval === "annual"
+      ? addMonths(now, 1)
+      : fullPeriodEnd
 
   // ── Idempotency: skip if this subscription+period already granted ──
   const grantKey = `sub_grant_${subscriptionId}_period_${Math.floor(periodEnd / 86400000)}`
@@ -500,7 +513,7 @@ async function handleSubscriptionRenewed(data: Record<string, unknown> | undefin
       subscriptionId,
       userId,
       planId: allocation.planId,
-      credits: allocation.monthlyCredits,
+      credits: renewalAmount,
       termsSource: allocation.source,
     })
 
@@ -515,7 +528,7 @@ async function handleSubscriptionRenewed(data: Record<string, unknown> | undefin
 
     // ── Grant fresh credits for the new period ──
     const granted = await grantSubscriptionCredits({
-      userId, amount: allocation.monthlyCredits, subscriptionId,
+      userId, amount: renewalAmount, subscriptionId,
       planId: allocation.planId, periodStart, periodEnd,
       metadata: { event: "renewal", dodoCustomerId: metadata?.customerId as string },
     })
@@ -571,7 +584,7 @@ async function handleSubscriptionRenewed(data: Record<string, unknown> | undefin
         planId: allocation.planId,
         periodStart,
         periodEnd,
-        amount: allocation.monthlyCredits,
+        amount: renewalAmount,
         creditsAllocated:
           subscription?.purchasedTerms?.annual?.totalCredits ??
           (allocation.billingInterval === "annual"
@@ -591,7 +604,7 @@ async function handleSubscriptionRenewed(data: Record<string, unknown> | undefin
     logger.info("webhook.dodo", "subscription.renewed: renewal credits granted", {
       subscriptionId,
       userId,
-      credits: allocation.monthlyCredits,
+      credits: renewalAmount,
       planId: allocation.planId,
       termsSource: allocation.source,
     })

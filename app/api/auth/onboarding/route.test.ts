@@ -4,11 +4,15 @@ const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
   usersCol: vi.fn(),
   getProject: vi.fn(),
+  getCustomerCatalogSnapshot: vi.fn(),
 }))
 
 vi.mock("@/lib/auth/session", () => ({ requireUser: mocks.requireUser }))
 vi.mock("@/lib/db/collections", () => ({ usersCol: mocks.usersCol }))
 vi.mock("@/lib/store/store", () => ({ store: { getProject: mocks.getProject } }))
+vi.mock("@/lib/billing/catalog/customer-catalog", () => ({
+  getCustomerCatalogSnapshot: mocks.getCustomerCatalogSnapshot,
+}))
 
 import { POST } from "./route"
 
@@ -47,6 +51,12 @@ beforeEach(() => {
   mocks.requireUser.mockResolvedValue({ id: doc.id, onboarding: {} })
   mocks.usersCol.mockResolvedValue(collection)
   mocks.getProject.mockResolvedValue({ id: "proj_1", userId: doc.id })
+  mocks.getCustomerCatalogSnapshot.mockResolvedValue({
+    plans: [
+      { id: "free_plan", priceUSD: 0, active: true },
+      { id: "growth", priceUSD: 89, active: true },
+    ],
+  })
 })
 
 describe("POST /api/auth/onboarding", () => {
@@ -82,6 +92,14 @@ describe("POST /api/auth/onboarding", () => {
     await POST(request({ selectedPlanId: "growth" }))
 
     expect(doc.onboarding.selectedPlanId).toBe("growth")
+    expect(doc.onboarding.planConfirmedAt).toBeUndefined()
+  })
+
+  it("confirms any free plan the catalog defines", async () => {
+    await POST(request({ selectedPlanId: "free_plan" }))
+
+    expect(doc.onboarding.selectedPlanId).toBe("free_plan")
+    expect(doc.onboarding.planConfirmedAt).toEqual(expect.any(Number))
   })
 
   it("refuses dismissed and activated in the same request", async () => {
@@ -139,9 +157,28 @@ describe("POST /api/auth/onboarding", () => {
     expect(collection.updateOne).not.toHaveBeenCalled()
   })
 
+  it("refuses to dismiss onboarding before a plan is chosen", async () => {
+    const response = await POST(request({ dismissed: true }))
+
+    expect(response.status).toBe(422)
+    expect(collection.updateOne).not.toHaveBeenCalled()
+  })
+
+  it("allows dismissal when the request names a plan", async () => {
+    const response = await POST(request({ dismissed: true, selectedPlanId: "free_plan" }))
+
+    expect(response.status).toBe(200)
+    expect(doc.onboarding.dismissedAt).toEqual(expect.any(Number))
+    expect(doc.onboarding.selectedPlanId).toBe("free_plan")
+  })
+
   it("keeps the first dismissal timestamp", async () => {
     doc.onboarding.dismissedAt = 123
-    mocks.requireUser.mockResolvedValue({ id: doc.id, onboarding: { dismissedAt: 123 } })
+    doc.onboarding.selectedPlanId = "free_plan"
+    mocks.requireUser.mockResolvedValue({
+      id: doc.id,
+      onboarding: { dismissedAt: 123, selectedPlanId: "free_plan" },
+    })
 
     await POST(request({ dismissed: true }))
 

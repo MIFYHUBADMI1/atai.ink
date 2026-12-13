@@ -9,7 +9,7 @@ export const maxDuration = 300
 
 export async function GET() {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
     // Opportunistic fast path: a founder visiting the dashboard is a good
     // moment to enqueue anything due, including hourly schedules on hosts whose
     // cron floor is daily.

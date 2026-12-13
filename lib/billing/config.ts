@@ -117,6 +117,14 @@ export interface SubscriptionPlan {
   annualPriceUSD?: number | null
   /** Approx. annual savings vs. 12× monthly, when annual is offered. */
   annualSavingsPct?: number | null
+  /** Total credits delivered across the annual term, when annual is offered. */
+  annualCredits?: number | null
+  /** Months covered by the annual term (usually 12). */
+  annualMonths?: number | null
+  /** Whether the annual credits arrive monthly or in one upfront grant. */
+  annualIssuance?: "monthly" | "upfront" | null
+  /** One-time promotional credits included with the purchase. */
+  bonusCredits?: number | null
   /** Dodo product id for the annual variant, once provisioned. */
   annualDodoProductId?: string
   /** Whether the annual variant can actually be purchased right now. */
@@ -236,6 +244,8 @@ export interface PermanentCreditPack {
   priceUSD: number
   label: string
   popular?: boolean
+  /** Extra promotional credits granted with this pack. */
+  bonusCredits?: number | null
   /** Sale mode from the published catalog; code packs are self-serve. */
   saleMode?: CatalogSaleMode
   /** Dodo product ID — set in environment or database */

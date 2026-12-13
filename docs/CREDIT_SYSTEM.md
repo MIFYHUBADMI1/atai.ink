@@ -237,7 +237,7 @@ The exported name `PROVISIONAL_MONTHLY_CREDITS` is retained for import compatibi
 
 **Explorer is planning-only:** one business may be planned with the co-founder, but production builds and deploys are refused server-side (`EXPLORER_PLANNING_ONLY`).
 
-**Annual billing:** 12 months for the price of 11 (~8% saved), charged once upfront; credits are issued **monthly** via the annual-sweep cron (month-0 at activation, months 1–11 by sweep), deduplicated by the shared grant-window key.
+**Annual billing:** charged once upfront at a discount calculated from the monthly and annual prices on the pricing page. Monthly-issued annual credits are granted by the annual-sweep cron (month 0 at activation, the rest by sweep), deduplicated by the shared grant-window key; upfront-issued annual credits are granted in full at activation and skipped by the sweep.
 
 **Dodo products:** each plan/cycle pair has its own Dodo product, named `Atai — <Plan> — $<price>/mo|yr`. Set `DODO_COMMERCIAL_PRODUCT_<PLAN>` (and `..._ANNUAL`) to a provisioned product id to lock the price; when the variable is absent, checkout creates the product on demand at the catalog price. A legacy product is never reused.
 

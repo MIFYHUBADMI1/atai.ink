@@ -1,11 +1,10 @@
 import type { Metadata } from "next"
-import { redirect } from "next/navigation"
 import { Bot } from "lucide-react"
 
 import { AgentsWorkspace } from "@/components/agents/agents-workspace"
 import { LockedFeaturePage } from "@/components/billing/locked-feature"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
-import { getCurrentUser } from "@/lib/auth/session"
+import { requireOnboardedPage } from "@/lib/auth/page-guard"
 import { getAgentsPageData } from "@/lib/agents/service"
 
 export const metadata: Metadata = {
@@ -16,9 +15,7 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic"
 
 export default async function AgentsPage() {
-  const user = await getCurrentUser()
-  if (!user) redirect("/login?next=/agents")
-  if (!user.emailVerified) redirect("/verify-email-required?next=/agents")
+  const user = await requireOnboardedPage("/agents")
 
   const initial = await getAgentsPageData(user.id)
   // A plan-denied founder sees a sealed cover, never the workspace. The server

@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { PlanCard } from "@/components/billing/plan-card"
+import { annualPlanSaving, formatMonthsFree } from "@/lib/billing/plan-savings"
 import { cn } from "@/lib/utils"
 import type { SubscriptionPlan } from "@/lib/billing/config"
 
@@ -26,6 +27,21 @@ export function PricingPlanGrid({ plans, isLoggedIn, guidance, allPlans }: Prici
   )
   const paidPlans = sellablePlans.filter((p) => !p.custom)
   const enterprise = sellablePlans.find((p) => p.custom)
+  const annualSavings = paidPlans
+    .filter((plan) => plan.annualPurchaseState === "available")
+    .map((plan) => annualPlanSaving(plan))
+    .filter((saving): saving is NonNullable<typeof saving> => saving !== null)
+  const maxMonthsFree = annualSavings.length > 0
+    ? Math.max(...annualSavings.map((saving) => saving.monthsFree))
+    : 0
+  const minMonthsFree = annualSavings.length > 0
+    ? Math.min(...annualSavings.map((saving) => saving.monthsFree))
+    : 0
+  const annualLabel = maxMonthsFree > 0
+    ? maxMonthsFree === minMonthsFree
+      ? formatMonthsFree(maxMonthsFree)
+      : `up to ${formatMonthsFree(maxMonthsFree)}`
+    : null
 
   return (
     <>
@@ -50,9 +66,9 @@ export function PricingPlanGrid({ plans, isLoggedIn, guidance, allPlans }: Prici
                 )}
               >
                 {option === "monthly" ? "Monthly" : "Yearly"}
-                {option === "annual" && (
+                {option === "annual" && annualLabel && (
                   <span className={cn("ml-1.5 text-xs", cycle === "annual" ? "text-primary-foreground/80" : "text-primary")}>
-                    1 month free
+                    {annualLabel}
                   </span>
                 )}
               </button>

@@ -104,6 +104,38 @@ describe("GET /api/billing/overview catalog source", () => {
     expect(body.data.activeCommercialPlanId).toBe("premium_starter")
   })
 
+  it("reports the annual cycle and the pinned annual total", async () => {
+    state.subRows = [
+      {
+        planId: "starter",
+        planName: "Starter",
+        status: "active",
+        currentPeriodEnd: 1_800_000_000_000,
+        cancelAtPeriodEnd: false,
+        priceUSD: 200,
+        mirrorCredits: 25_000,
+        billingCycle: "annual",
+        purchasedTerms: {
+          annual: {
+            months: 12,
+            monthlyCredits: 25_000,
+            totalCredits: 300_000,
+            issuance: "upfront",
+          },
+        },
+      },
+    ]
+
+    const response = await GET()
+    const body = await response.json()
+
+    expect(body.data.subscription).toMatchObject({
+      billingCycle: "annual",
+      annualCredits: 300_000,
+      annualIssuance: "upfront",
+    })
+  })
+
   it("still resolves the commercial plan when entitlements fail", async () => {
     state.subRows = [
       {

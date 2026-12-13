@@ -33,7 +33,7 @@ function refusal(state: VerificationResendState, headers?: Headers) {
  * any 24-hour lock. A GET never consumes an attempt. */
 export async function GET(req: Request) {
   try {
-    const user = await requireUser({ allowUnverified: true })
+    const user = await requireUser({ allowUnverified: true, allowPlanless: true })
     const state = await getVerificationResendState(identityFor(req, user.id, user.email))
     return ok({ resend: state }, { headers: { "Cache-Control": "no-store" } })
   } catch (e) {
@@ -51,7 +51,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     await checkAuthRequest(req, "resend_verification")
-    const user = await requireUser({ allowUnverified: true })
+    const user = await requireUser({ allowUnverified: true, allowPlanless: true })
     logger.info("api.auth.resend_verification", "requested", { userId: user.id })
     if (user.emailVerified) {
       return ok({ alreadyVerified: true })

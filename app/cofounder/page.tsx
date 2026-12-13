@@ -1,8 +1,7 @@
 import type { Metadata } from "next"
-import { redirect } from "next/navigation"
 
 import { CofounderWorkspace } from "./cofounder-workspace"
-import { getCurrentUser } from "@/lib/auth/session"
+import { requireOnboardedPage } from "@/lib/auth/page-guard"
 import { store } from "@/lib/store/store"
 import { businessWorkspaceAccess } from "@/lib/business/flags"
 import { listBusinessesForUser } from "@/lib/business/service"
@@ -46,9 +45,7 @@ export default async function CofounderPage({
   searchParams: Promise<{ scope?: string; scopeId?: string; prompt?: string }>
 }) {
   const { scope: requestedScope, scopeId: requestedScopeId, prompt: requestedPrompt } = await searchParams
-  const user = await getCurrentUser()
-  if (!user) redirect("/login?next=%2Fcofounder")
-  if (!user.emailVerified) redirect("/verify-email-required?next=%2Fcofounder")
+  const user = await requireOnboardedPage("/cofounder")
 
   const [settings, tiers, storedTier, resolved, projects, latest, access] = await Promise.all([
     readCofounderSettings(user.id),

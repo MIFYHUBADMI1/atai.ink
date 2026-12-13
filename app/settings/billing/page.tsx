@@ -3,7 +3,7 @@
 import { useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { SettingsShell } from "@/components/settings/settings-shell"
-import { ArrowRight, Calendar, Check, AlertTriangle } from "lucide-react"
+import { Calendar, Check, AlertTriangle } from "lucide-react"
 import { useSession, jsonFetcher } from "@/lib/client/api"
 import { CREDIT_UNIT_NAME, LEGACY_SUBSCRIPTION_PLANS, formatUSD } from "@/lib/billing/config"
 import type { PermanentCreditPack, SubscriptionPlan } from "@/lib/billing/config"
@@ -23,6 +23,9 @@ type BillingOverview = {
     cancelAtPeriodEnd: boolean
     priceUSD?: number | null
     monthlyCredits?: number | null
+    billingCycle?: "monthly" | "annual" | null
+    annualCredits?: number | null
+    annualIssuance?: "monthly" | "upfront" | null
   } | null
   usageAlerts?: {
     creditsNearLimit: boolean
@@ -114,6 +117,8 @@ export default function BillingSettingsPage() {
     activeSubscription?.priceUSD ?? legacyPlan?.priceUSD ?? activePlan?.priceUSD ?? 0
   const activeMonthlyCredits =
     activeSubscription?.monthlyCredits ?? legacyPlan?.mirrorCredits ?? activePlan?.mirrorCredits ?? 0
+  const activeBillingCycle = activeSubscription?.billingCycle ?? "monthly"
+  const activeAnnualCredits = activeSubscription?.annualCredits ?? null
 
   return (
     <SettingsShell title="Billing">
@@ -249,8 +254,11 @@ export default function BillingSettingsPage() {
                 </p>
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  {formatUSD(activePriceUSD)}/month
-                  {" · "}{activeMonthlyCredits.toLocaleString()} {CREDIT_UNIT_NAME}/month
+                  {formatUSD(activePriceUSD)}{activeBillingCycle === "annual" ? "/year" : "/month"}
+                  {" · "}
+                  {activeBillingCycle === "annual" && activeAnnualCredits
+                    ? `${activeAnnualCredits.toLocaleString()} ${CREDIT_UNIT_NAME}/year`
+                    : `${activeMonthlyCredits.toLocaleString()} ${CREDIT_UNIT_NAME}/month`}
                 </p>
               )}
               {currentPeriodEnd && (
@@ -270,6 +278,7 @@ export default function BillingSettingsPage() {
                         periodEnd={currentPeriodEnd}
                         monthlyCredits={activeMonthlyCredits}
                         priceUSD={activePriceUSD}
+                        billingCycle={activeBillingCycle}
                         currentPlanId={activePlanId}
                         plans={plans}
                       />
@@ -340,6 +349,8 @@ export default function BillingSettingsPage() {
                   welcomeBonusCredits={billingData?.welcomeBonusCredits}
                   activePriceUSD={activePriceUSD}
                   activeMonthlyCredits={activeMonthlyCredits}
+                  activeBillingCycle={activeBillingCycle}
+                  activeAnnualCredits={activeAnnualCredits}
                 />
               ))}
             </div>

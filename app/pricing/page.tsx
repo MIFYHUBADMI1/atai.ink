@@ -159,7 +159,7 @@ const FAQS = [
   },
   {
     q: "Do my credits run out?",
-    a: "Monthly credits from your plan are used first and expire at the end of the month. Permanent credits — the welcome bonus and any top-up packs — never expire and stay yours even if you cancel a plan.",
+    a: "Plan credits are used first and expire at the end of their grant period — the month for a monthly grant, the year for an upfront annual grant. Permanent credits — the welcome bonus and any top-up packs — never expire and stay yours even if you cancel a plan.",
   },
   {
     q: "What happens if I run out in the middle of something?",
@@ -175,7 +175,7 @@ const FAQS = [
   },
   {
     q: "How do I pay, and can I stop?",
-    a: "Plans are billed by card through a secure checkout provider — monthly, or yearly at 12 months for the price of 11. Yearly plans are paid upfront and still receive credits every month. You can change or cancel at any time, and your published business stays hosted.",
+    a: "Plans are billed by card through a secure checkout provider — monthly, or yearly at a discount. The exact yearly saving is calculated on each plan above, so you see the real amount rather than a headline. Yearly plans are charged once for the year, and the plan states whether its credits arrive monthly or upfront. You can change or cancel at any time, and your published business stays hosted.",
   },
 ]
 
@@ -381,10 +381,11 @@ export default async function PricingPage() {
               </p>
             </div>
             <div>
-              <p className="font-medium">A plan gives you monthly credits</p>
+              <p className="font-medium">A plan gives you credits</p>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                Your plan refills your credits each month. Those are used first and
-                expire when the month ends.
+                A monthly plan refills each month. An annual plan delivers its credits
+                the way the plan states — monthly across the year or upfront. Plan credits
+                are used first and expire at the end of their period.
               </p>
             </div>
             <div>
@@ -539,7 +540,10 @@ export default async function PricingPage() {
             </p>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {packs.map((pack) => (
+              {packs.map((pack) => {
+                const bonus = Math.max(0, Math.trunc(pack.bonusCredits ?? 0))
+                const total = pack.credits + bonus
+                return (
                 <div
                   key={pack.id}
                   className={`rounded-xl border bg-card p-5 ${pack.popular ? "border-primary/50 shadow-lg shadow-primary/5" : "border-border"}`}
@@ -549,11 +553,14 @@ export default async function PricingPage() {
                       Most popular
                     </div>
                   )}
-                  <p className="text-2xl font-bold">{pack.credits.toLocaleString()}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">{CREDIT_UNIT_NAME}, yours for good</p>
+                  <p className="text-2xl font-bold">{total.toLocaleString()}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {CREDIT_UNIT_NAME}, yours for good
+                    {bonus > 0 ? ` · includes ${bonus.toLocaleString()} bonus` : ""}
+                  </p>
                   <p className="mt-3 text-xl font-semibold">{formatUSD(pack.priceUSD)}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {pack.credits > 0 ? `$${(pack.priceUSD / pack.credits).toFixed(4)} per credit` : "—"}
+                    {total > 0 ? `$${(pack.priceUSD / total).toFixed(4)} per credit` : "—"}
                   </p>
                   {user ? (
                     <CheckoutButton
@@ -573,7 +580,8 @@ export default async function PricingPage() {
                     </AuthTrigger>
                   )}
                 </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>

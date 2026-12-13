@@ -14,7 +14,7 @@ const CreateBusinessSchema = z.object({
 
 export async function GET() {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
     await requireWorkspace(user.id, "read")
     return ok({ businesses: await listBusinessesForUser({ actor: actorOf(user) }) })
   } catch (error) {

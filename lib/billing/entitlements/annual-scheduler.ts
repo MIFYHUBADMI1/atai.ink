@@ -80,6 +80,8 @@ export function computeDueGrantMonths(
   if (!annualPaymentSucceeded) return []
   if (sub.status !== "active" && sub.status !== "trialing") return []
   if (sub.currentPeriodEnd <= now) return []
+  // An upfront annual plan received its whole year at activation.
+  if (sub.purchasedTerms?.annual?.issuance === "upfront") return []
 
   const due: DueGrantMonth[] = []
   // The purchased annual issuance rules govern how many monthly windows exist.

@@ -58,6 +58,20 @@ describe("annual scheduler month math (Gate 5, §Issue 3)", () => {
     expect(computeDueGrantMonths(sub, true, Date.UTC(2026, 2, 15))).toEqual([])
   })
 
+  it("does not sweep an upfront annual plan — the year was granted at activation", () => {
+    const sub = annualSub({
+      purchasedTerms: {
+        annual: {
+          months: 12,
+          monthlyCredits: 25_000,
+          totalCredits: 300_000,
+          issuance: "upfront",
+        },
+      } as SubscriptionRecord["purchasedTerms"],
+    })
+    expect(computeDueGrantMonths(sub, true, Date.UTC(2026, 2, 15))).toEqual([])
+  })
+
   it("resolves commercial plan id from stored field, else legacy", () => {
     expect(getCommercialPlanId(annualSub({}))).toBe("growth")
     expect(getCommercialPlanId(annualSub({ commercialPlanId: "scale", planId: "professional" }))).toBe("scale")

@@ -35,6 +35,10 @@ vi.mock("@/lib/onboarding/activate", () => ({
   recordOnboardingDismissed: vi.fn(),
 }))
 
+vi.mock("@/lib/billing/checkout-return-client", () => ({
+  applyCheckoutReturn: vi.fn(),
+}))
+
 vi.mock("@/components/brand-logo", () => ({
   BrandMark: () => createElement("span", null, "Atai"),
 }))
@@ -61,8 +65,9 @@ vi.mock("@/components/video-embed", () => ({
 
 import { FirstMission } from "./first-mission"
 
-function session(overrides: { onboarding?: Record<string, unknown> } = {}) {
+function session(overrides: { onboarding?: Record<string, unknown>; planRequired?: boolean } = {}) {
   return {
+    planRequired: overrides.planRequired ?? false,
     user: {
       id: "user_1",
       name: "Ada",
@@ -104,6 +109,7 @@ describe("FirstMission project-load gate", () => {
   })
 
   it("opens the mission for a loaded account with no projects", () => {
+    mocks.useSession.mockReturnValue({ session: session({ planRequired: true }), refresh: vi.fn() })
     const html = render()
 
     expect(html).toContain("data-onboarding-mission")
@@ -117,19 +123,45 @@ describe("FirstMission project-load gate", () => {
     expect(render()).toBe("")
   })
 
-  it("does not show the mission after onboarding was dismissed", () => {
+  it("does not show the mission after a plan-holder dismissed it", () => {
     mocks.useSession.mockReturnValue({
-      session: session({ onboarding: { dismissedAt: 123 } }),
+      session: session({ onboarding: { dismissedAt: 123, selectedPlanId: "free_plan" } }),
       refresh: vi.fn(),
     })
 
     expect(render()).toBe("")
   })
 
+  it("keeps the mission open after an old dismissal when no plan was chosen", () => {
+    mocks.useSession.mockReturnValue({
+      session: session({ planRequired: true, onboarding: { dismissedAt: 123 } }),
+      refresh: vi.fn(),
+    })
+
+    expect(render()).toContain("data-onboarding-mission")
+  })
+
+  it("does not offer skip before a plan is chosen", () => {
+    mocks.useSession.mockReturnValue({ session: session({ planRequired: true }), refresh: vi.fn() })
+    const html = render()
+
+    expect(html).toContain("Choose a plan to continue")
+    expect(html).not.toContain("Skip for now")
+  })
+
+  it("holds the mission while a checkout return is confirmed", () => {
+    mocks.search = new URLSearchParams("mission=1&subscription_id=sub_1")
+
+    const html = render()
+
+    expect(html).toContain("Confirming your plan")
+    expect(html).not.toContain("THEME_PICKER")
+  })
+
   it("reopens the mission when the founder explicitly asks for it", () => {
     mocks.search = new URLSearchParams("mission=1")
     mocks.useSession.mockReturnValue({
-      session: session({ onboarding: { dismissedAt: 123 } }),
+      session: session({ onboarding: { dismissedAt: 123, selectedPlanId: "free_plan" } }),
       refresh: vi.fn(),
     })
 

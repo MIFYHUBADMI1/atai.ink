@@ -21,6 +21,8 @@ import type {
   CatalogProductType,
   CatalogProductView,
 } from "@/lib/billing/catalog/types"
+import { formatUSD } from "@/lib/billing/config"
+import { annualPlanSaving, formatMonthsFree } from "@/lib/billing/plan-savings"
 
 type FormState = {
   type: CatalogProductType
@@ -75,6 +77,13 @@ function integer(value: string): number | null {
   if (!trimmed) return null
   const parsed = Number(trimmed)
   return Number.isFinite(parsed) ? Math.round(parsed) : null
+}
+
+function dollars(value: string): number | null {
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  const parsed = Number(trimmed)
+  return Number.isFinite(parsed) ? parsed : null
 }
 
 function optionalText(value: string): string | undefined {
@@ -266,6 +275,68 @@ function FormField({
       {children}
       {hint ? <span className="block text-[11px] text-muted-foreground">{hint}</span> : null}
     </label>
+  )
+}
+
+function PlanTermsPreview({ form }: { form: FormState }) {
+  if (form.type === "infrastructure") return null
+
+  const monthlyPrice = dollars(form.priceUsd)
+  const annualPrice = form.annual ? dollars(form.annualPriceUsd) : null
+  const enteredMonths = integer(form.annualMonths)
+  const annualMonths = enteredMonths && enteredMonths > 0 ? enteredMonths : 12
+  const baseCredits = Math.max(
+    0,
+    (form.type === "credit_pack"
+      ? integer(form.oneTimeGrant)
+      : integer(form.monthlyGrant)) ?? 0,
+  )
+  const annualTotal = form.type === "subscription" && form.annual
+    ? integer(form.annualTotalCredits) ?? (baseCredits > 0 ? baseCredits * annualMonths : null)
+    : null
+  const bonusCredits = Math.max(0, integer(form.bonusCredits) ?? 0)
+  const saving = monthlyPrice && annualPrice
+    ? annualPlanSaving({ priceUSD: monthlyPrice, annualPriceUSD: annualPrice, annualMonths })
+    : null
+
+  if (!saving && baseCredits === 0 && bonusCredits === 0) return null
+
+  return (
+    <div className="rounded-xl border border-border bg-muted/30 p-4 text-sm">
+      <p className="font-medium">What the customer will see</p>
+      {saving ? (
+        <p className="mt-1 text-muted-foreground">
+          {formatMonthsFree(saving.monthsFree)} · save {formatUSD(saving.savingUSD)} ({saving.savingPct}%)
+        </p>
+      ) : null}
+      {form.type === "credit_pack" && baseCredits > 0 ? (
+        <p className="mt-1 text-muted-foreground">
+          {baseCredits.toLocaleString()} permanent credits per pack
+        </p>
+      ) : null}
+      {form.type === "subscription" && baseCredits > 0 ? (
+        <p className="mt-1 text-muted-foreground">
+          {baseCredits.toLocaleString()} credits/month
+          {annualTotal !== null ? ` · ${annualTotal.toLocaleString()} across ${annualMonths} months` : ""}
+        </p>
+      ) : null}
+      {form.type === "subscription" && annualTotal !== null ? (
+        <p className="mt-1 text-muted-foreground">
+          {form.annualIssuance === "upfront"
+            ? `${annualTotal.toLocaleString()} credits upfront for the year`
+            : `${Math.floor(annualTotal / annualMonths).toLocaleString()} credits/month for ${annualMonths} months`}
+          {annualTotal > baseCredits * annualMonths
+            ? ` · ${(annualTotal - baseCredits * annualMonths).toLocaleString()} extra annual credits`
+            : ""}
+        </p>
+      ) : null}
+      {bonusCredits > 0 ? (
+        <p className="mt-1 font-medium text-primary">
+          +{bonusCredits.toLocaleString()} bonus credits
+          {form.type === "subscription" ? " once with the purchase" : " with each pack"}
+        </p>
+      ) : null}
+    </div>
   )
 }
 
@@ -576,14 +647,17 @@ export function CatalogProductForm({
                 required={form.saleMode !== "contact"}
               />
             </FormField>
-            <FormField label="Annual total credits">
+            <FormField
+              label="Annual total credits"
+              hint="Leave blank to deliver the monthly grant × annual months."
+            >
               <Input
                 value={form.annualTotalCredits}
                 onChange={(event) => set("annualTotalCredits", event.target.value)}
                 inputMode="numeric"
               />
             </FormField>
-            <FormField label="Annual months">
+            <FormField label="Annual months" hint="Defaults to 12.">
               <Input
                 value={form.annualMonths}
                 onChange={(event) => set("annualMonths", event.target.value)}
@@ -619,7 +693,10 @@ export function CatalogProductForm({
 
         {form.type !== "infrastructure" ? (
           <>
-            <FormField label="Bonus credits">
+            <FormField
+              label="Bonus credits"
+              hint="One-time credits added to the first purchase. Not renewed."
+            >
               <Input
                 value={form.bonusCredits}
                 onChange={(event) => set("bonusCredits", event.target.value)}
@@ -635,6 +712,8 @@ export function CatalogProductForm({
             </FormField>
           </>
         ) : null}
+
+        <PlanTermsPreview form={form} />
 
         {form.type === "infrastructure" ? (
           <>

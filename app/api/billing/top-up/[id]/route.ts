@@ -5,7 +5,7 @@ import { getTopUp } from "@/lib/billing/topup-service"
 /** Get the status and details of a specific top-up. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
     const { id } = await params
     const topUp = await getTopUp(id, user.id)
     if (!topUp) {

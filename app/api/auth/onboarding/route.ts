@@ -5,6 +5,9 @@ import { store } from "@/lib/store/store"
 import type { UserOnboarding } from "@/lib/types/db"
 import { parseOnboardingProfile } from "@/lib/onboarding/profile"
 import { projectIdFromActivationDestination } from "@/lib/onboarding/state"
+import { getCustomerCatalogSnapshot } from "@/lib/billing/catalog/customer-catalog"
+import { selectablePlans } from "@/lib/onboarding/plan"
+import { logger } from "@/lib/logging/logger"
 
 /**
  * POST /api/auth/onboarding
@@ -19,7 +22,7 @@ import { projectIdFromActivationDestination } from "@/lib/onboarding/state"
  */
 export async function POST(req: Request) {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
 
     const body = (await req.json().catch(() => ({}))) as {
       businessDescription?: string
@@ -78,6 +81,16 @@ export async function POST(req: Request) {
     const parsed = parseOnboardingProfile(body)
     const col = await usersCol()
     const existing = (user.onboarding ?? {}) as UserOnboarding
+
+    // A founder leaves the mission only after choosing a plan. Without this,
+    // closing the overlay was a way to reach the app with no plan at all.
+    if (dismissed) {
+      const chosenPlan = parsed.selectedPlanId ?? existing.selectedPlanId
+      if (!chosenPlan) {
+        return fail("PLAN_REQUIRED", "Choose a plan before leaving onboarding.", 422)
+      }
+    }
+
     const now = Date.now()
     const next: UserOnboarding = { ...existing }
     const set: Record<string, unknown> = { updatedAt: now }
@@ -101,6 +114,26 @@ export async function POST(req: Request) {
     apply("intent", parsed.intent)
     apply("selectedPlanId", parsed.selectedPlanId)
     apply("path", parsed.path)
+
+    // A free plan is a real plan, whatever its catalog id. Record the
+    // confirmation server-side so the plan gate does not have to re-read the
+    // catalog on every request. Paid plans stay unconfirmed until a live
+    // subscription exists; the gate checks that separately.
+    if (parsed.selectedPlanId && !existing.planConfirmedAt) {
+      try {
+        const catalog = await getCustomerCatalogSnapshot()
+        const selected = selectablePlans(catalog.plans).find((plan) => plan.id === parsed.selectedPlanId)
+        if (selected && selected.active !== false && selected.priceUSD === 0) {
+          set["onboarding.planConfirmedAt"] = now
+          next.planConfirmedAt = now
+        }
+      } catch (error) {
+        logger.warn("api.auth.onboarding", "could not resolve selected plan; plan gate will retry", {
+          userId: user.id,
+          message: error instanceof Error ? error.message : String(error),
+        })
+      }
+    }
 
     if (dismissed) {
       const dismissedAt = existing.dismissedAt ?? now

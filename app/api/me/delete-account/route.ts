@@ -20,7 +20,7 @@ const ACTIVE_SUBSCRIPTION_STATUSES = new Set(["trialing", "active", "past_due", 
 export async function POST(req: Request) {
   try {
     await checkAuthRequest(req, "delete_account")
-    const user = await requireUser({ allowUnverified: true })
+    const user = await requireUser({ allowUnverified: true, allowPlanless: true })
     const body = await readAuthBody(req)
 
     if (body.confirm !== true) {

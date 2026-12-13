@@ -24,7 +24,7 @@ export const PLAN_LIMIT_EVENT = "atai:plan-limit"
 export function isPlanLimitCode(code?: string | null): boolean {
   if (!code) return false
   if (code === "RATE_LIMIT" || code === "RATE_LIMITED" || code === "RATE_LIMIT_EXCEEDED") return false
-  if (code === "PLAN_LIMIT" || code === "ENTITLEMENT_DENIED") return true
+  if (code === "PLAN_LIMIT" || code === "PLAN_REQUIRED" || code === "ENTITLEMENT_DENIED") return true
   if (code === "NO_TEAMS" || code === "BUSINESS_LIMIT_REACHED") return true
   return (
     code.endsWith("_UNAVAILABLE") ||

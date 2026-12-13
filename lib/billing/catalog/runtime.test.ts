@@ -156,7 +156,11 @@ describe("A7.5 runtime catalog product resolution", () => {
     expect(product).toMatchObject({
       planId: "growth",
       billingCycle: "annual",
-      priceMinor: 219_989,
+      priceMinor: 199_990,
+      annualTotalCredits: 4_320_000,
+      annualMonths: 12,
+      annualIssuance: "monthly",
+      bonusCredits: null,
     })
   })
 

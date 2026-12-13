@@ -19,6 +19,7 @@ export type FirstMissionSurface = "hide" | "redirect-pending" | "mission" | "emp
 
 export const MISSION_BEATS = [
   "theme",
+  "plan",
   "path",
   "vision",
   "tour",
@@ -30,7 +31,6 @@ export const MISSION_BEATS = [
   "users",
   "pace",
   "intent",
-  "plan",
 ] as const
 
 export type MissionBeat = (typeof MISSION_BEATS)[number]
@@ -55,11 +55,14 @@ export type FirstMissionDraft = {
 }
 
 export function missionBeatList(includeContext: boolean, includeVerify = false, includeVideo = false): MissionBeat[] {
-  const beats: MissionBeat[] = ["theme", "path", "vision"]
-  if (includeVideo) beats.push("tour")
+  const beats: MissionBeat[] = ["theme"]
+  // Billing needs a verified account, so verification gates the plan choice
+  // instead of sitting after it.
   if (includeVerify) beats.push("verify")
+  beats.push("plan", "path", "vision")
+  if (includeVideo) beats.push("tour")
   if (includeContext) beats.push("context")
-  beats.push("source", "role", "win", "users", "pace", "intent", "plan")
+  beats.push("source", "role", "win", "users", "pace", "intent")
   return beats
 }
 
@@ -201,9 +204,14 @@ export function resolveFirstMissionSurface(input: {
   dismissedAt?: number
   hasPendingStart: boolean
   forceMission?: boolean
+  /** False for a new account that has not chosen a plan yet. Such an account
+   * must see the mission, even when it has a pending landing start or an old
+   * dismissal, because the plan step is mandatory. */
+  hasPlan?: boolean
 }): FirstMissionSurface {
   if (!input.isReady) return "hide"
   if (input.projectCount > 0 || input.completedAt) return "hide"
+  if (input.hasPlan === false) return "mission"
   if (input.hasPendingStart) return "redirect-pending"
   if (input.forceMission) return "mission"
   if (input.dismissedAt) return "empty-cta"

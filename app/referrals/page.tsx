@@ -1,6 +1,5 @@
 import type { Metadata } from "next"
-import { redirect } from "next/navigation"
-import { getCurrentUser } from "@/lib/auth/session"
+import { requireOnboardedPage } from "@/lib/auth/page-guard"
 import { ReferralDashboard } from "@/components/referral-dashboard"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
 
@@ -11,9 +10,7 @@ export const metadata: Metadata = {
 }
 
 export default async function ReferralsPage() {
-  const user = await getCurrentUser()
-  if (!user) redirect("/login?next=%2Freferrals")
-  if (!user.emailVerified) redirect("/verify-email-required?next=%2Freferrals")
+  await requireOnboardedPage("/referrals")
 
   return (
     <DashboardShell title="Referrals">

@@ -22,7 +22,7 @@ import { readAuthBody } from "@/lib/api/request-body"
 export async function POST(req: Request) {
   try {
     await checkAuthRequest(req, "change_email")
-    const user = await requireUser({ allowUnverified: true })
+    const user = await requireUser({ allowUnverified: true, allowPlanless: true })
     const body = await readAuthBody(req)
 
     if (!body.newEmail || typeof body.newEmail !== "string") {
@@ -149,7 +149,7 @@ export async function POST(req: Request) {
 export async function GET(req: Request) {
   try {
     await checkAuthRequest(req, "change_email_state")
-    const user = await requireUser({ allowUnverified: true })
+    const user = await requireUser({ allowUnverified: true, allowPlanless: true })
     const emailParam = new URL(req.url).searchParams.get("email")
     const email = emailParam ? normalizeEmail(emailParam) : null
     const state: EmailChangeState = await getEmailChangeState({

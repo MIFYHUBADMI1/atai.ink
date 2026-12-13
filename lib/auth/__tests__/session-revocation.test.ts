@@ -9,10 +9,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
-const { mockSessionFindOne, mockDeleteMany, mockFindUserById } = vi.hoisted(() => ({
+const { mockSessionFindOne, mockDeleteMany, mockFindUserById, mockSubscriptionFindOne, mockProjectFindOne } = vi.hoisted(() => ({
   mockSessionFindOne: vi.fn(),
   mockDeleteMany: vi.fn(async () => ({ deletedCount: 0 })),
   mockFindUserById: vi.fn(),
+  mockSubscriptionFindOne: vi.fn(async () => null),
+  mockProjectFindOne: vi.fn(async () => null),
 }))
 
 vi.mock("next/headers", () => ({
@@ -30,6 +32,8 @@ vi.mock("@/lib/db/collections", () => ({
     deleteMany: mockDeleteMany,
     insertOne: vi.fn(async () => ({})),
   })),
+  subscriptionRecordsCol: vi.fn(async () => ({ findOne: mockSubscriptionFindOne })),
+  projectsCol: vi.fn(async () => ({ findOne: mockProjectFindOne })),
 }))
 
 vi.mock("@/lib/auth/users", () => ({
@@ -44,7 +48,7 @@ const TOKEN_HASH = hashToken("tok_banned_user")
 function userDoc(overrides: Record<string, unknown> = {}) {
   return {
     id: "u1", email: "u1@example.com", isAdmin: false, emailVerified: true,
-    banned: false, suspended: false, ...overrides,
+    banned: false, suspended: false, onboarding: { selectedPlanId: "explorer" }, ...overrides,
   } as never
 }
 
@@ -52,6 +56,10 @@ beforeEach(() => {
   mockSessionFindOne.mockReset()
   mockFindUserById.mockReset()
   mockDeleteMany.mockClear()
+  mockSubscriptionFindOne.mockReset()
+  mockProjectFindOne.mockReset()
+  mockSubscriptionFindOne.mockResolvedValue(null)
+  mockProjectFindOne.mockResolvedValue(null)
 })
 
 describe("requireUser — ban enforcement", () => {
@@ -83,6 +91,30 @@ describe("requireUser — email verification enforcement", () => {
     mockFindUserById.mockResolvedValue(userDoc({ emailVerified: false }))
 
     await expect(requireUser({ allowUnverified: true })).resolves.toMatchObject({ id: "u1" })
+  })
+})
+
+describe("requireUser — onboarding plan enforcement", () => {
+  it("rejects a new account that has not chosen a plan", async () => {
+    mockSessionFindOne.mockResolvedValue({ userId: "u1", expiresAt: new Date(Date.now() + 60_000) })
+    mockFindUserById.mockResolvedValue(userDoc({ onboarding: {} }))
+
+    await expect(requireUser()).rejects.toMatchObject({ code: "PLAN_REQUIRED" })
+  })
+
+  it("lets bootstrap routes opt out", async () => {
+    mockSessionFindOne.mockResolvedValue({ userId: "u1", expiresAt: new Date(Date.now() + 60_000) })
+    mockFindUserById.mockResolvedValue(userDoc({ onboarding: {} }))
+
+    await expect(requireUser({ allowPlanless: true })).resolves.toMatchObject({ id: "u1" })
+  })
+
+  it("exempts a legacy account with a live subscription or a project", async () => {
+    mockSessionFindOne.mockResolvedValue({ userId: "u1", expiresAt: new Date(Date.now() + 60_000) })
+    mockFindUserById.mockResolvedValue(userDoc({ onboarding: {} }))
+    mockProjectFindOne.mockResolvedValue({ _id: "p1" })
+
+    await expect(requireUser()).resolves.toMatchObject({ id: "u1" })
   })
 })
 

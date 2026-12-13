@@ -136,8 +136,8 @@ describe("POST /api/billing/checkout — commercial cycles", () => {
     expect(res.status).toBe(200)
     expect(createProduct).toHaveBeenCalledTimes(1)
     const created = createProduct.mock.calls[0][0]
-    expect(created.name).toBe("Atai — Growth — $2199.89/yr")
-    expect(created.price.price).toBe(219989)
+    expect(created.name).toBe("Atai — Growth — $1999.9/yr")
+    expect(created.price.price).toBe(199990)
     expect(created.price.payment_frequency_interval).toBe("Year")
     const session = createSession.mock.calls[0][0]
     expect(session.product_cart).toEqual([{ product_id: "pdt_created", quantity: 1 }])

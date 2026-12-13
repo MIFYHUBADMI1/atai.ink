@@ -21,7 +21,7 @@ const PatchSchema = z.object({ tier: z.string().min(1).max(60) }).strict()
  */
 export async function GET() {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
     // `current` comes from the same resolver the co-founder and the intake read
     // use, so this screen can never claim an engine that is not the one running.
     const [stored, resolved, tiers] = await Promise.all([
@@ -45,7 +45,7 @@ export async function GET() {
 
 export async function PATCH(req: Request) {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
     const body = PatchSchema.safeParse(await req.json().catch(() => null))
     if (!body.success) {
       return fail("VALIDATION", "Pick one of the available co-founder engines.", 422)

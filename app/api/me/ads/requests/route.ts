@@ -9,7 +9,7 @@ import { listAdRequestsForUser } from "@/lib/marketing/ads/requests"
  */
 export async function GET() {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
     const requests = await listAdRequestsForUser(user.id, { limit: 20 })
     return ok({
       requests: requests.map((request) => ({

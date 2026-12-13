@@ -506,7 +506,7 @@ export default async function TermsPage() {
                 <Link href="/pricing" className="text-primary hover:underline">Atai pricing page</Link>.
               </p>
             ) : null}
-            <p>Paid plans can be billed monthly or annually. Annual billing is 12 months for the price of 11 (about 8% saved), charged once for the year, with credits issued monthly. Each paid plan includes a monthly credit allowance; the current allowance for each plan, permanent credit packs, and any promotional rates are shown on the <Link href="/pricing" className="text-primary hover:underline">Atai pricing page</Link>. Prices, credit allowances, and plan features may change with notice. Cancelling or downgrading a plan never deletes your data.</p>
+            <p>Paid plans can be billed monthly or annually. Annual billing is charged once for the year at a discount; the exact saving and the credit delivery for each plan (monthly across the year or upfront) are shown on the <Link href="/pricing" className="text-primary hover:underline">Atai pricing page</Link>, alongside the monthly allowance, permanent credit packs and any promotional rates. Prices, credit allowances, and plan features may change with notice. Cancelling or downgrading a plan never deletes your data.</p>
           </Section>
 
           <Section id="payments" number="13" icon={CreditCard} title="Payments">

@@ -156,12 +156,13 @@ After you verify, Atai runs a short, friendly setup conversation — usually und
 
 ### What it asks
 
+- **Choose your plan.** Pick the free plan or a paid plan from the current catalog. This step is required: you cannot close or skip onboarding until a plan is chosen. A paid plan opens checkout and brings you straight back here to finish setup. Until a plan is chosen, the workspace stays closed: every internal page sends you back to this step, and workspace actions are refused by the server. Billing, account security and public pages remain reachable while you decide.
 - **What are you building?** One clear sentence is enough.
 - **Who is it for?** Your audience — freelancers, small shops, students, and so on.
 - **How do you want to start?** An idea, a website, an existing codebase, or a business you already run. (See [Section 5](#5-choose-how-you-want-to-start).)
 - A few optional questions about your goals and experience.
 
-You can **skip** optional questions. Your answers simply help Atai make a better first plan — nothing is locked in, and you can change everything later.
+You can **skip** the optional questions after choosing a plan. Your answers simply help Atai make a better first plan — nothing is locked in, and you can change everything later.
 
 ### What happens next
 
@@ -173,7 +174,7 @@ Atai creates your workspace and takes you to your first project, where you'll de
 
 ## 5. Choose how you want to start
 
-You can start a new business at any time from your dashboard, or go straight to the **[start page](/start)**. Atai asks which kind of starting point you have before anything else, then offers four ways in. Each suits a different situation.
+You can start a new business at any time from your dashboard, or go straight to the **[start page](/start)**. After you choose a plan, Atai asks which kind of starting point you have, then offers four ways in. Each suits a different situation.
 
 > **Already running a business?** You do not have to rebuild it. The **[connect an existing business](/new/existing)** path keeps your live app exactly where it is and connects it to Atai. See [A business you already run](#a-business-you-already-run-connect-it-as-it-is) below.
 
@@ -492,7 +493,7 @@ Atai has six plans. You can start free and upgrade when you're ready to launch. 
 
 ### Monthly or annual billing
 
-Paid plans can be billed **monthly** or **annually**. Annual billing is **12 months for the price of 11** — about **8% saved** versus paying monthly. You're charged once for the year, and your **credits are still issued every month**: your monthly allowance refreshes each month, just like a monthly plan. Choose the cycle on the [Pricing page](/pricing) or in **Settings → Billing**.
+Paid plans can be billed **monthly** or **annually**. Annual billing is charged once for the year at a discount; the [Pricing page](/pricing) calculates the exact saving from the monthly and annual prices and states whether the plan's credits arrive monthly or upfront. Choose the cycle on the [Pricing page](/pricing) or in **Settings → Billing**.
 
 ### How credits work
 
@@ -846,7 +847,7 @@ Reach it four ways:
 
 ### A.2 Subscription plans
 
-Currency is **USD**. Billing provider is **Dodo Payments**. Annual billing is **12 months for the price of 11** (about **8% saved**); you're charged once for the year and **credits are issued monthly** even on annual plans.
+Currency is **USD**. Billing provider is **Dodo Payments**. Annual billing is charged once for the year at a discount; the exact saving and whether credits are issued monthly or upfront are shown on the [Pricing page](/pricing).
 
 | Plan | Monthly | Annual | Monthly credits | Businesses | Custom domains |
 |---|---|---|---|---|---|

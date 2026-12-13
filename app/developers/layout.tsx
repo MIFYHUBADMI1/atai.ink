@@ -1,7 +1,6 @@
 import type { ReactNode } from "react"
 import type { Metadata } from "next"
-import { redirect } from "next/navigation"
-import { getCurrentUser } from "@/lib/auth/session"
+import { requireOnboardedPage } from "@/lib/auth/page-guard"
 import { store } from "@/lib/store/store"
 import { DeveloperNav } from "@/components/developers/nav"
 import { ProjectPicker } from "@/components/developers/project-picker"
@@ -37,9 +36,7 @@ export const metadata: Metadata = {
  * same subtree by proxy.ts; nothing is required in production.
  */
 export default async function DevelopersLayout({ children }: { children: ReactNode }) {
-  const user = await getCurrentUser()
-  if (!user) redirect("/login?next=/developers")
-  if (!user.emailVerified) redirect("/verify-email-required?next=/developers")
+  const user = await requireOnboardedPage("/developers")
 
   const projects = await store.listProjects(user.id)
 

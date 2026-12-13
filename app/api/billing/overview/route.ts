@@ -25,7 +25,7 @@ import { LEGACY_SUBSCRIPTION_PLANS } from "@/lib/billing/config"
  */
 export async function GET() {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
 
     const [balance, history, subRows, catalog, rewards] = await Promise.all([
       getBalance(user.id),
@@ -59,6 +59,9 @@ export async function GET() {
             priceUSD: typeof sub.priceUSD === "number" ? sub.priceUSD : (legacyPlan?.priceUSD ?? null),
             monthlyCredits:
               typeof sub.mirrorCredits === "number" ? sub.mirrorCredits : (legacyPlan?.mirrorCredits ?? null),
+            billingCycle: sub.billingCycle === "annual" ? "annual" : "monthly",
+            annualCredits: sub.purchasedTerms?.annual?.totalCredits ?? null,
+            annualIssuance: sub.purchasedTerms?.annual?.issuance ?? null,
           }
         : null
 

@@ -164,6 +164,12 @@ export function toSubscriptionPlan(
   const annualAvailable =
     annual !== null && version.billingIntervals.includes("annual")
   const mirrorCredits = version.credits?.monthlyGrant ?? 0
+  const annualMonths = annualAvailable ? version.credits?.annualMonths ?? 12 : null
+  const annualCredits = annualAvailable
+    ? version.credits?.annualTotalCredits ??
+      (mirrorCredits > 0 && annualMonths ? mirrorCredits * annualMonths : null)
+    : null
+  const annualIssuance = annualAvailable ? version.credits?.annualIssuance ?? "monthly" : null
 
   return {
     id: alias,
@@ -187,6 +193,10 @@ export function toSubscriptionPlan(
     provisionalCredits: presentation?.provisionalCredits ?? false,
     annualPriceUSD: annual,
     annualSavingsPct: annualSavingsPct(monthly, annual),
+    annualCredits,
+    annualMonths,
+    annualIssuance,
+    bonusCredits: version.credits?.bonusCredits ?? null,
     annualDodoProductId: version.dodo?.annualProductId,
     annualPurchaseState: custom
       ? "contact"
@@ -209,6 +219,7 @@ export function toCreditPack(
     priceUSD: minorToUsd(version.priceMinor),
     label: version.name,
     popular: version.presentation?.popular,
+    bonusCredits: version.credits?.bonusCredits ?? null,
     saleMode: version.saleMode,
     dodoProductId: version.dodo?.oneTimeProductId,
   }

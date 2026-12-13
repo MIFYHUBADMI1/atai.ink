@@ -818,7 +818,7 @@ describe("commercial terms builder", () => {
       plan,
       "annual",
     )
-    expect(terms.priceMinor).toBe(22_000)
+    expect(terms.priceMinor).toBe(20_000)
     expect(terms.monthlyCredits).toBe(24_000)
     expect(terms.annual?.totalCredits).toBe(288_000)
     expect(terms.pricingVersion).toBe(PRICE_BOOK_VERSION)
@@ -1109,7 +1109,7 @@ describe("plan change re-pinning", () => {
     )
 
     expect(h.state.subs[0].purchasedTerms.billingInterval).toBe("annual")
-    expect(h.state.subs[0].purchasedTerms.priceMinor).toBe(22_000)
+    expect(h.state.subs[0].purchasedTerms.priceMinor).toBe(20_000)
     expect(h.state.subs[0].purchasedTerms.annual?.totalCredits).toBe(288_000)
   })
 

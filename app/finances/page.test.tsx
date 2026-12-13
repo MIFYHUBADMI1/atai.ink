@@ -9,6 +9,10 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock("@/lib/auth/session", () => ({ getCurrentUser: mocks.getCurrentUser }))
+vi.mock("@/lib/auth/page-guard", () => ({
+  requireOnboardedPage: vi.fn(async () => mocks.getCurrentUser()),
+  redirectIfPlanlessPage: vi.fn(),
+}))
 vi.mock("@/lib/dashboard/business-access", () => ({
   userHasBuiltBusiness: mocks.userHasBuiltBusiness,
 }))

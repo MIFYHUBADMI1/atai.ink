@@ -16,7 +16,7 @@ import type { BillingInterval } from "@/lib/billing/billing-types"
 import { LEGACY_SUBSCRIPTION_PLANS } from "@/lib/billing/config"
 import { PLAN_DEFINITIONS, PLAN_ORDER } from "@/lib/billing/catalog/plans"
 
-export const PRICE_BOOK_VERSION = "PRICE_BOOK_V2"
+export const PRICE_BOOK_VERSION = "PRICE_BOOK_V3"
 /**
  * Marker for a price reconstructed from a pre-versioning subscription record.
  * It is a real published version (seeded by `versions.ts`) whose entries are

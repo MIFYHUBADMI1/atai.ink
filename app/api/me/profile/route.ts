@@ -8,7 +8,7 @@ import { ok, fail, handleRouteError } from "@/lib/api/respond"
  */
 export async function PATCH(req: Request) {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
     const body = (await req.json().catch(() => ({}))) as { name?: string }
 
     const name = body.name?.trim()

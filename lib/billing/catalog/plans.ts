@@ -130,7 +130,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
     id: "starter",
     name: "Starter",
     tagline: "Launch one simple business and start selling.",
-    pricing: { monthly: 20, annual: 220 },
+    pricing: { monthly: 20, annual: 200 },
     monthlyCredits: 24_000,
     base: {
       businesses: 1,
@@ -175,7 +175,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
     id: "premium_starter",
     name: "Premium Starter",
     tagline: "Launch your first real business with the full toolkit.",
-    pricing: { monthly: 89.99, annual: 989.89 },
+    pricing: { monthly: 89.99, annual: 899.9 },
     monthlyCredits: 117_000,
     base: {
       businesses: 1,
@@ -220,7 +220,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
     id: "growth",
     name: "Growth",
     tagline: "Run several businesses and grow them with ads.",
-    pricing: { monthly: 199.99, annual: 2199.89 },
+    pricing: { monthly: 199.99, annual: 1999.9 },
     monthlyCredits: 360_000,
     popular: true,
     base: {
@@ -265,7 +265,7 @@ export const PLAN_DEFINITIONS: Record<CommercialPlanId, PlanDefinition> = {
     id: "scale",
     name: "Scale",
     tagline: "Operate at scale across unlimited businesses.",
-    pricing: { monthly: 499.99, annual: 5499.89 },
+    pricing: { monthly: 499.99, annual: 4999.9 },
     monthlyCredits: 1_000_000,
     base: {
       businesses: "unlimited",

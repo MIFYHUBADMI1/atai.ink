@@ -8,6 +8,7 @@ import { SESSION_COOKIE_NAME, sessionCookieHeaders } from "@/lib/auth/session-co
 import type { SessionDoc } from "@/lib/types/db"
 import { AppError } from "@/lib/errors"
 import { assertEmailVerified } from "@/lib/auth/verification-policy"
+import { userNeedsOnboardingPlan } from "@/lib/onboarding/access"
 
 /**
  * Real, database-backed sessions (spec section 6). A random opaque token is
@@ -297,6 +298,10 @@ export interface RequireUserOptions {
   /** Only the handful of routes that must work before verification
    * (session bootstrap, resend, change-email/password, account deletion). */
   allowUnverified?: boolean
+  /** Bootstrap, billing and account routes that must work before the founder
+   * has chosen an onboarding plan (session bootstrap, theme, checkout, top-up,
+   * profile/security). Everything else is locked until a plan exists. */
+  allowPlanless?: boolean
 }
 
 /** Resolve the current user or throw a typed 401 — the standard guard for
@@ -309,6 +314,9 @@ export async function requireUser(options: RequireUserOptions = {}): Promise<Use
   if (!user) throw new AppError("UNAUTHORIZED")
   if (user.banned || user.suspended) throw new AppError("UNAUTHORIZED")
   if (!options.allowUnverified) assertEmailVerified(user)
+  if (!options.allowPlanless && (await userNeedsOnboardingPlan(user))) {
+    throw new AppError("PLAN_REQUIRED")
+  }
   return user
 }
 

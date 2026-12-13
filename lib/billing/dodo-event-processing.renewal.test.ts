@@ -199,6 +199,68 @@ describe("subscription.renewed — active database catalog", () => {
     )
   })
 
+  it("renews an upfront annual plan with the full annual total", async () => {
+    const periodStart = Date.now() - 365 * 86_400_000
+    subFindOne.mockResolvedValue({
+      id: "sub_upfront",
+      userId: "u1",
+      dodoSubscriptionId: "sub_upfront",
+      planId: "starter",
+      planName: "Starter",
+      priceUSD: 200,
+      mirrorCredits: 25_000,
+      status: "active",
+      currentPeriodStart: periodStart,
+      currentPeriodEnd: periodStart + 365 * 86_400_000,
+      cancelAtPeriodEnd: false,
+      billingCycle: "annual",
+      purchasedTerms: {
+        subscriptionId: "sub_upfront",
+        dodoSubscriptionId: "sub_upfront",
+        planId: "starter",
+        planName: "Starter",
+        billingInterval: "annual",
+        priceMinor: 20_000,
+        currency: "USD",
+        monthlyCredits: 25_000,
+        annual: {
+          months: 12,
+          monthlyCredits: 25_000,
+          totalCredits: 300_000,
+          issuance: "upfront",
+        },
+        bonusCredits: 5_000,
+        entitlementSnapshot: {},
+        entitlementEvidence: "purchase",
+        entitlementVersion: "ENT_V2",
+        pricingVersion: "PRICE_BOOK_V3",
+        activatedAt: periodStart,
+        periodStart,
+        periodEnd: periodStart + 365 * 86_400_000,
+        source: "activation",
+      },
+      createdAt: periodStart,
+      updatedAt: periodStart,
+    })
+
+    const nextBilling = new Date(Date.now() + 365 * 86_400_000).toISOString()
+    const outcome = await processDodoEvent(
+      "subscription.renewed",
+      {
+        subscription_id: "sub_upfront",
+        product_id: "dodo_starter_y",
+        metadata: { userId: "u1", billingCycle: "annual" },
+        next_billing_date: nextBilling,
+      },
+      "evt_renew_upfront",
+    )
+
+    expect(outcome).toEqual({ status: "processed" })
+    const grant = grantSubscriptionCredits.mock.calls[0][0]
+    expect(grant).toMatchObject({ userId: "u1", amount: 300_000, planId: "starter" })
+    expect(grant.periodEnd).toBe(new Date(nextBilling).getTime())
+  })
+
   it("keeps a legacy renewal on the legacy allocation", async () => {
     const outcome = await processDodoEvent(
       "subscription.renewed",

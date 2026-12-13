@@ -1,8 +1,7 @@
 import type { Metadata } from "next"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
 import { ProjectsWorkspace, type ConnectedBusinessItem } from "./workspace"
-import { getCurrentUser } from "@/lib/auth/session"
-import { redirect } from "next/navigation"
+import { requireOnboardedPage } from "@/lib/auth/page-guard"
 import { store } from "@/lib/store/store"
 import { getPlatformFinances } from "@/lib/finances/platform-finances"
 import { getPortfolioAnalyticsSummary } from "@/lib/analytics/product/service"
@@ -27,9 +26,7 @@ export const metadata: Metadata = {
  * missing data is labeled "No financial data yet," never fabricated.
  */
 export default async function ProjectsPage() {
-  const user = await getCurrentUser()
-  if (!user) redirect("/login?next=/projects")
-  if (!user.emailVerified) redirect("/verify-email-required?next=/projects")
+  const user = await requireOnboardedPage("/projects")
 
   const actor = userActor(user.id)
   const planDenied = entitlementDenial(await authorizeBI(user.id))

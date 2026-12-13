@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import { CheckoutButton } from "@/components/billing/checkout-button"
 import { PlanChangeDialog } from "@/components/billing/plan-change-dialog"
 import { formatUSD, CREDIT_UNIT_NAME } from "@/lib/billing/config"
+import { annualPlanSaving, formatMonthsFree, planCreditSummary } from "@/lib/billing/plan-savings"
 import { translateFeature } from "@/lib/billing/feature-copy"
 import type { PlanAvailability, SubscriptionPlan } from "@/lib/billing/config"
 import { planCustomerInitiatedDowngrade } from "@/lib/billing/entitlements/downgrade"
@@ -43,6 +44,11 @@ interface PlanCardProps {
   activePriceUSD?: number | null
   /** The grant the subscriber actually holds, which may be pinned to a legacy amount. */
   activeMonthlyCredits?: number | null
+  /** The cycle the subscriber actually holds, so an annual price is never
+   *  rendered as a monthly one. */
+  activeBillingCycle?: "monthly" | "annual" | null
+  /** The annual total the subscriber actually holds, when it is pinned. */
+  activeAnnualCredits?: number | null
   /** Where checkout should return; keeps an in-page purchase on the page that
    *  opened it instead of dropping the founder on billing. */
   returnPath?: string
@@ -85,6 +91,8 @@ export function PlanCard({
   welcomeBonusCredits,
   activePriceUSD,
   activeMonthlyCredits,
+  activeBillingCycle,
+  activeAnnualCredits,
   returnPath,
 }: PlanCardProps) {
   const [selected, setSelected] = useState(false)
@@ -103,6 +111,20 @@ export function PlanCard({
     isActive && activePriceUSD != null ? activePriceUSD : plan.priceUSD
   const displayedCredits =
     isActive && activeMonthlyCredits != null ? activeMonthlyCredits : plan.mirrorCredits
+  const saving = annualPlanSaving(plan)
+  const creditSummary = planCreditSummary(plan)
+  const annualCredits =
+    isActive && activeAnnualCredits != null
+      ? activeAnnualCredits
+      : creditSummary.annualCredits === null
+        ? null
+        : isActive && activeMonthlyCredits != null
+          ? activeMonthlyCredits * creditSummary.months
+          : creditSummary.annualCredits
+  const annualCreditsBeyondMonthly = annualCredits === null
+    ? 0
+    : Math.max(0, annualCredits - displayedCredits * creditSummary.months)
+  const bonusCredits = creditSummary.bonusCredits
   const planSource = allPlans
   const activePlan = planSource.find((p) => p.id === activePlanId) ?? null
   // A free account (legacy "free" or the commercial "explorer") is not an
@@ -121,9 +143,25 @@ export function PlanCard({
   // Annual checkout is purchasable whenever the plan has an annual price —
   // checkout creates the annual Dodo product on demand when the owner has not
   // pre-provisioned one.
-  const annualAvailable = Boolean(plan.annualPriceUSD) && plan.annualPurchaseState === "available"
-  const effectiveCycle = billingCycle === "annual" && annualAvailable ? "annual" : "monthly"
-  const annualRequestedButUnavailable = billingCycle === "annual" && !annualAvailable && !isFree && !isContact
+  const annualAvailable =
+    Boolean(plan.annualPriceUSD) &&
+    (plan.annualPurchaseState === "available" || (isActive && activeBillingCycle === "annual"))
+  const effectiveCycle =
+    isActive && activeBillingCycle === "annual" && activePriceUSD != null
+      ? "annual"
+      : billingCycle === "annual" && annualAvailable
+        ? "annual"
+        : "monthly"
+  const annualPrice =
+    isActive && activeBillingCycle === "annual" && activePriceUSD != null
+      ? activePriceUSD
+      : plan.annualPriceUSD
+  const annualRequestedButUnavailable =
+    billingCycle === "annual" &&
+    !annualAvailable &&
+    !isFree &&
+    !isContact &&
+    !(isActive && activeBillingCycle === "annual")
   const isPurchasable =
     !isFree &&
     (effectiveCycle === "annual"
@@ -244,43 +282,101 @@ export function PlanCard({
       </div>
 
       <div className="mt-5 pb-5 border-b border-border">
-        {plan.priceUSD === 0 ? (
+        {plan.custom || plan.purchaseState === "contact" ? (
+          <span className="text-3xl font-bold">Custom</span>
+        ) : plan.purchaseState === "soon" ? (
+          <span className="text-3xl font-bold">Soon</span>
+        ) : plan.priceUSD === 0 ? (
           <span className="text-3xl font-bold">Free</span>
-        ) : effectiveCycle === "annual" && plan.annualPriceUSD ? (
+        ) : effectiveCycle === "annual" && annualPrice ? (
           <>
-            <span className="text-3xl font-bold">{formatUSD(plan.annualPriceUSD)}</span>
-            <span className="ml-1 text-sm text-muted-foreground">/year</span>
-            {plan.annualSavingsPct ? (
-              <span className="ml-2 text-xs font-medium text-primary">save {plan.annualSavingsPct}%</span>
+            <div className="flex items-baseline gap-1">
+              <span className="text-3xl font-bold">{formatUSD(annualPrice)}</span>
+              <span className="text-sm text-muted-foreground">/year</span>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {formatUSD(annualPrice / creditSummary.months)}/month, billed once
+            </p>
+            {saving && saving.monthsFree > 0 ? (
+              <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary">
+                  {formatMonthsFree(saving.monthsFree)}
+                </span>
+                <span className="text-muted-foreground">
+                  save {formatUSD(saving.savingUSD)} ({saving.savingPct}%)
+                </span>
+              </p>
             ) : null}
-            <p className="mt-1 text-xs text-muted-foreground">12 months for the price of 11 · credits issued monthly</p>
+            {saving && Number.isInteger(saving.monthsFree) && saving.monthsFree > 0 ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {creditSummary.months} months for the price of {creditSummary.months - saving.monthsFree}
+              </p>
+            ) : null}
           </>
         ) : (
           <>
-            <span className="text-3xl font-bold">{formatUSD(displayedPriceUSD)}</span>
-            <span className="ml-1 text-sm text-muted-foreground">/month</span>
-            {annualAvailable && plan.annualPriceUSD ? (
-              <span className="ml-2 text-xs text-muted-foreground">
-                or {formatUSD(plan.annualPriceUSD)}/yr
-                {plan.annualSavingsPct ? (
-                  <span className="ml-1 font-medium text-primary">save {plan.annualSavingsPct}%</span>
+            <div className="flex items-baseline gap-1">
+              <span className="text-3xl font-bold">{formatUSD(displayedPriceUSD)}</span>
+              <span className="text-sm text-muted-foreground">/month</span>
+            </div>
+            {annualAvailable && annualPrice && saving ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                or {formatUSD(annualPrice)}/year
+                {saving.monthsFree > 0 ? (
+                  <span className="ml-1 font-medium text-primary">
+                    {formatMonthsFree(saving.monthsFree)}
+                  </span>
                 ) : null}
-              </span>
+                {saving.savingUSD > 0 ? (
+                  <span className="ml-1">(save {formatUSD(saving.savingUSD)})</span>
+                ) : null}
+              </p>
             ) : null}
           </>
         )}
+
+        <div className="mt-2.5 flex flex-col gap-0.5">
+          <p className="text-xs text-muted-foreground font-mono">
+            {effectiveCycle === "annual" && annualCredits !== null
+              ? creditSummary.annualIssuance === "upfront"
+                ? `${annualCredits.toLocaleString()} ${CREDIT_UNIT_NAME} upfront for the year`
+                : `${displayedCredits.toLocaleString()} ${CREDIT_UNIT_NAME}/month for ${creditSummary.months} months`
+              : plan.custom || plan.purchaseState === "contact"
+                ? "Credit volume shaped around your business"
+                : plan.purchaseState === "soon"
+                  ? "Pricing and credits to be announced"
+                  : displayedCredits > 0
+                    ? `${displayedCredits.toLocaleString()} ${CREDIT_UNIT_NAME}/month`
+                    : welcomeBonusCredits
+                      ? `${welcomeBonusCredits.toLocaleString()} credits on verification`
+                      : "Free credits on verification"}
+          </p>
+          {effectiveCycle === "annual" && annualCredits !== null && creditSummary.annualIssuance !== "upfront" ? (
+            <p className="text-xs text-muted-foreground">
+              {annualCredits.toLocaleString()} credits total this year
+              {annualCreditsBeyondMonthly > 0
+                ? ` · ${annualCreditsBeyondMonthly.toLocaleString()} more than the monthly grant`
+                : ""}
+            </p>
+          ) : null}
+          {effectiveCycle === "annual" && annualCredits !== null && creditSummary.annualIssuance === "upfront" && annualCreditsBeyondMonthly > 0 ? (
+            <p className="text-xs text-muted-foreground">
+              {annualCreditsBeyondMonthly.toLocaleString()} more than the monthly grant would deliver
+            </p>
+          ) : null}
+          {bonusCredits > 0 ? (
+            <p className="text-xs font-medium text-primary">
+              +{bonusCredits.toLocaleString()} bonus credits
+              {plan.priceUSD === 0 ? " with this plan" : " once with this purchase"}
+            </p>
+          ) : null}
+        </div>
+
         {annualRequestedButUnavailable ? (
           <p className="mt-1 text-[11px] leading-snug text-muted-foreground/80">
             Annual billing isn&rsquo;t available on this plan yet — checkout bills monthly.
           </p>
         ) : null}
-        <p className="mt-1 text-xs text-muted-foreground font-mono">
-          {displayedCredits > 0
-            ? `${displayedCredits.toLocaleString()} ${CREDIT_UNIT_NAME}`
-            : welcomeBonusCredits
-              ? `${welcomeBonusCredits.toLocaleString()} credits on verification`
-              : "Free credits on verification"}
-        </p>
       </div>
 
       {outcomes && (

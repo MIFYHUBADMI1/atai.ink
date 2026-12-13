@@ -3,8 +3,7 @@ import { AppHeader } from "@/components/app-header"
 import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
 import { PlatformFinancesView } from "@/components/finances/platform-finances-view"
 import { getPlatformFinances } from "@/lib/finances/platform-finances"
-import { getCurrentUser } from "@/lib/auth/session"
-import { redirect } from "next/navigation"
+import { requireOnboardedPage } from "@/lib/auth/page-guard"
 import { userHasBuiltBusiness } from "@/lib/dashboard/business-access"
 import { BusinessLockedPage } from "@/components/workspace/business-locked"
 import { authorizeBI, entitlementDenial } from "@/lib/billing/entitlements/require"
@@ -25,9 +24,7 @@ export const metadata: Metadata = {
  * Read-only assembly: viewing never charges credits.
  */
 export default async function FinancesPage() {
-  const user = await getCurrentUser()
-  if (!user) redirect("/login?next=/finances")
-  if (!user.emailVerified) redirect("/verify-email-required?next=/finances")
+  const user = await requireOnboardedPage("/finances")
   if (!(await userHasBuiltBusiness(user.id))) return <BusinessLockedPage section="Business finances" />
   const planDenied = entitlementDenial(await authorizeBI(user.id))
   if (planDenied) {

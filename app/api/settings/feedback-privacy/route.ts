@@ -19,7 +19,7 @@ function cleanPrefs(input: unknown): Partial<Record<Key, boolean>> | null {
 
 export async function GET() {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
     const col = await usersCol()
     const doc = await col.findOne({ id: user.id }, { projection: { feedbackPrivacy: 1 } })
     return ok({ prefs: doc?.feedbackPrivacy ?? null })
@@ -30,7 +30,7 @@ export async function GET() {
 
 export async function PATCH(req: Request) {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
     const body = await req.json().catch(() => null)
     const prefs = cleanPrefs(body?.prefs ?? body)
     if (!prefs || Object.keys(prefs).length === 0) {

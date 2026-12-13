@@ -205,7 +205,7 @@ describe("activatePaidSubscription — commercial attribution", () => {
 
     const record = subInsertOne.mock.calls[0][0]
     expect(record.billingCycle).toBe("annual")
-    expect(record.priceUSD).toBe(989.89)
+    expect(record.priceUSD).toBe(899.9)
     // The stored paid period spans the full year for the sweep to slice.
     expect(record.currentPeriodEnd).toBe(new Date(nextBilling).getTime())
   })

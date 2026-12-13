@@ -15,7 +15,7 @@ import { cryptoId } from "@/lib/store/store"
 export async function POST(req: Request) {
   let release: (() => Promise<void>) | undefined
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
     await checkRateLimit({ action: "image_upload", identifier: user.id, limit: 20, windowMs: 60_000 })
     const file = await readImageFile(req)
     release = await acquireAiLease(user.id, "image_upload")

@@ -54,6 +54,9 @@ export interface SessionUser {
 export interface SessionInfo {
   userId: string
   user: SessionUser
+  /** Server-authoritative onboarding plan gate. The client never infers it
+   *  from a plan id. */
+  planRequired?: boolean
   credits: {
     balance: number
     reserved: number

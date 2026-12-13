@@ -11,7 +11,7 @@ import { listUserTopUps } from "@/lib/billing/topup-service"
 /** List the authenticated user's historical top-ups (read-only). */
 export async function GET() {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
     const topUps = await listUserTopUps(user.id)
     return ok({ topUps })
   } catch (e) {

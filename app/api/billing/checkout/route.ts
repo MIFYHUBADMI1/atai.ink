@@ -284,7 +284,8 @@ export async function POST(req: Request) {
         }
 
         const offer = resolvePromotionalOffer(promotionalOffers, "credit_pack", pack.id)
-        const bonusCredits = offer?.bonusCredits ?? 0
+        const catalogBonusCredits = Math.max(0, Math.trunc(pack.bonusCredits ?? 0))
+        const bonusCredits = (offer?.bonusCredits ?? 0) + catalogBonusCredits
 
         // Auto-provision the product if not configured
         const product = await getOrCreatePermanentProduct(
@@ -316,6 +317,9 @@ export async function POST(req: Request) {
             packageId: pack.id,
             baseCredits: String(pack.credits),
             credits: String(pack.credits + bonusCredits),
+            ...(catalogBonusCredits > 0
+              ? { catalogBonusCredits: String(catalogBonusCredits) }
+              : {}),
             ...(offer
               ? { offerId: offer.id, offerBonusCredits: String(offer.bonusCredits) }
               : {}),

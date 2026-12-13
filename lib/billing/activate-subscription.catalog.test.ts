@@ -118,6 +118,103 @@ describe("activatePaidSubscription — active database catalog", () => {
     expect(subInsertOne.mock.calls[0][0]).toMatchObject({ priceUSD: 79, mirrorCredits: 300_000 })
   })
 
+  it("uses the catalog's annual total, months, issuance and bonus credits", async () => {
+    resolveRuntimeCatalogProduct.mockResolvedValue({
+      productId: "prod_subscription_starter",
+      versionId: "prod_subscription_starter_v2",
+      planId: "starter",
+      planName: "Starter Database",
+      productType: "subscription",
+      billingCycle: "annual",
+      priceMinor: 20_000,
+      monthlyCredits: 24_000,
+      oneTimeCredits: 0,
+      annualTotalCredits: 300_001,
+      annualMonths: 12,
+      annualIssuance: "monthly",
+      bonusCredits: 5_000,
+      dodoProductId: "pdt_db_starter_y",
+      entitlementSnapshot: SNAPSHOT,
+      entitlementVersion: "ENT_DB_V1",
+      pricingVersion: "PRICE_BOOK_DB",
+      commercialPlanId: "starter",
+    })
+
+    const nextBilling = new Date(Date.now() + 365 * DAY_MS).toISOString()
+    const result = await activatePaidSubscription({
+      subscriptionId: "dodo_sub_db",
+      productId: "pdt_db_starter_y",
+      metadata: { userId: "u1", planId: "starter", billingCycle: "annual" },
+      nextBillingDate: nextBilling,
+    })
+
+    expect(result).toEqual({ ok: true, planId: "starter" })
+    // 300,001 / 12 = 25,000 floor, plus the 1-credit remainder and 5,000 bonus.
+    expect(grantSubscriptionCredits).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 30_001, planId: "starter" }),
+    )
+    const record = subInsertOne.mock.calls[0][0]
+    expect(record.mirrorCredits).toBe(25_000)
+    expect(record.currentPeriodEnd).toBe(new Date(nextBilling).getTime())
+    expect(record.purchasedTerms).toMatchObject({
+      monthlyCredits: 25_000,
+      annual: {
+        months: 12,
+        monthlyCredits: 25_000,
+        totalCredits: 300_001,
+        issuance: "monthly",
+      },
+      bonusCredits: 5_000,
+    })
+  })
+
+  it("grants an upfront annual total once for the full paid year", async () => {
+    resolveRuntimeCatalogProduct.mockResolvedValue({
+      productId: "prod_subscription_starter",
+      versionId: "prod_subscription_starter_v2",
+      planId: "starter",
+      planName: "Starter Database",
+      productType: "subscription",
+      billingCycle: "annual",
+      priceMinor: 20_000,
+      monthlyCredits: 24_000,
+      oneTimeCredits: 0,
+      annualTotalCredits: 300_000,
+      annualMonths: 12,
+      annualIssuance: "upfront",
+      bonusCredits: 5_000,
+      dodoProductId: "pdt_db_starter_y",
+      entitlementSnapshot: SNAPSHOT,
+      entitlementVersion: "ENT_DB_V1",
+      pricingVersion: "PRICE_BOOK_DB",
+      commercialPlanId: "starter",
+    })
+
+    const nextBilling = new Date(Date.now() + 365 * DAY_MS).toISOString()
+    await activatePaidSubscription({
+      subscriptionId: "dodo_sub_db",
+      productId: "pdt_db_starter_y",
+      metadata: { userId: "u1", planId: "starter", billingCycle: "annual" },
+      nextBillingDate: nextBilling,
+    })
+
+    expect(grantSubscriptionCredits).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 305_000, planId: "starter" }),
+    )
+    const record = subInsertOne.mock.calls[0][0]
+    expect(record.currentPeriodEnd).toBe(new Date(nextBilling).getTime())
+    expect(record.purchasedTerms).toMatchObject({
+      monthlyCredits: 25_000,
+      annual: {
+        months: 12,
+        monthlyCredits: 25_000,
+        totalCredits: 300_000,
+        issuance: "upfront",
+      },
+      bonusCredits: 5_000,
+    })
+  })
+
   it("does not use the database catalog for a non-subscription product", async () => {
     resolveRuntimeCatalogProduct.mockResolvedValue({
       productId: "prod_pack_perm_500k_v2",

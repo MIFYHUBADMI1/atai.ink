@@ -20,6 +20,7 @@ import { useOnboardingVideoEmbedUrl } from "@/lib/client/onboarding-video"
 import { VideoEmbed } from "@/components/video-embed"
 import { peekPendingStart, restorePendingStart, resendVerificationEmail, savePendingStart } from "@/lib/auth/client-intent"
 import { recordOnboardingDismissed, saveOnboardingProfile } from "@/lib/onboarding/activate"
+import { applyCheckoutReturn } from "@/lib/billing/checkout-return-client"
 import { ONBOARDING_COPY } from "@/lib/onboarding/copy"
 import type { OnboardingPlanCheck } from "@/lib/onboarding/plan"
 import {
@@ -99,8 +100,8 @@ const BEAT_TITLE: Record<MissionBeat, { heading: string; description: string }> 
     description: "Builder only, or product and business together.",
   },
   plan: {
-    heading: "Choose how you want to start.",
-    description: "Stay on Explorer to plan, or pick a paid plan to build and launch. You can change this in billing anytime.",
+    heading: "Choose your plan",
+    description: "Pick a plan to continue. You can change it later in billing.",
   },
   verify: {
     heading: ONBOARDING_COPY.verifyHeading,
@@ -139,8 +140,11 @@ function FirstMissionInner() {
   const [effortScale, setEffortScale] = useState<number | null>(null)
   const [hoursPerDay, setHoursPerDay] = useState("")
   const [intent, setIntent] = useState("")
-  const [selectedPlanId, setSelectedPlanId] = useState("explorer")
+  const [selectedPlanId, setSelectedPlanId] = useState("")
+  const [confirmedPlanId, setConfirmedPlanId] = useState<string | null>(null)
   const [planCheck, setPlanCheck] = useState<OnboardingPlanCheck>({ requiresCheckout: false, ready: false })
+  const [checkoutReady, setCheckoutReady] = useState(() => !searchParams.get("subscription_id"))
+  const checkoutSynced = useRef(false)
   const [closed, setClosed] = useState(false)
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([])
   const [projectTitle, setProjectTitle] = useState("")
@@ -150,8 +154,14 @@ function FirstMissionInner() {
 
   const handlePlanCheck = useCallback((check: OnboardingPlanCheck) => {
     setPlanCheck((current) =>
-      current.ready === check.ready && current.requiresCheckout === check.requiresCheckout ? current : check,
+      current.ready === check.ready &&
+      current.requiresCheckout === check.requiresCheckout &&
+      current.confirmedPlanId === check.confirmedPlanId
+        ? current
+        : check,
     )
+    if (check.confirmedPlanId) setConfirmedPlanId(check.confirmedPlanId)
+    else if (check.requiresCheckout) setConfirmedPlanId(null)
   }, [])
 
   useEffect(() => {
@@ -159,6 +169,9 @@ function FirstMissionInner() {
   }, [beat])
 
   const pending = typeof window === "undefined" ? null : peekPendingStart()
+  // The server resolves "has a plan" from the published catalog, live
+  // subscriptions and legacy work. Never infer it from a plan id here.
+  const hasPlan = session?.planRequired === false
   const surface = resolveFirstMissionSurface({
     isReady: Boolean(session) && projectsLoaded,
     projectCount: projects.length,
@@ -166,6 +179,7 @@ function FirstMissionInner() {
     dismissedAt: session?.user.onboarding?.dismissedAt,
     hasPendingStart: Boolean(pending?.prompt && pending.href),
     forceMission: !closed && searchParams.get("mission") === "1",
+    hasPlan,
   })
 
   useEffect(() => {
@@ -179,10 +193,12 @@ function FirstMissionInner() {
     if (surface !== "mission" || !session || hydrated.current) return
     hydrated.current = true
     const existing = session.user.onboarding
+    const pendingStart = peekPendingStart()
     let draft: ReturnType<typeof parseFirstMissionDraft> = null
     try {
       draft = parseFirstMissionDraft(sessionStorage.getItem(`${FIRST_MISSION_DRAFT_KEY}:${session.user.id}`))
       if (draft?.vision) setVision(draft.vision)
+      if (!draft?.vision && pendingStart?.prompt) setVision(pendingStart.prompt)
       if (draft?.followUp) setFollowUp(draft.followUp)
       if (draft?.mode) setMode(draft.mode)
       if (draft?.modeTouched) setModeTouched(true)
@@ -208,7 +224,9 @@ function FirstMissionInner() {
     if (existing?.effortScale) setEffortScale((current) => current ?? existing.effortScale ?? null)
     if (existing?.hoursPerDay) setHoursPerDay((current) => current || existing.hoursPerDay || "")
     if (existing?.intent) setIntent((current) => current || existing.intent || "")
-    if (existing?.selectedPlanId) setSelectedPlanId((current) => (current !== "explorer" ? current : existing.selectedPlanId || "explorer"))
+    if (existing?.selectedPlanId) {
+      setSelectedPlanId((current) => current || existing.selectedPlanId || "")
+    }
     if (existing?.path) {
       const restoredPath = ONBOARDING_PATHS.find((option) => option.id === existing.path)
       if (restoredPath) setPath((current) => current || restoredPath.id)
@@ -244,7 +262,7 @@ function FirstMissionInner() {
     // would spend the 3-minute cooldown and the 24-hour budget just by walking
     // back and forth through the mission.
     if (beat !== "verify") return
-    if (session?.user.emailVerified) setBeat("context")
+    if (session?.user.emailVerified) setBeat("plan")
   }, [beat, session?.user.emailVerified])
 
   const includeVerify = Boolean(session && !session.user.emailVerified) || beat === "verify"
@@ -300,12 +318,73 @@ function FirstMissionInner() {
   ])
 
   useEffect(() => {
+    const subscriptionId = searchParams.get("subscription_id")
+    if (!subscriptionId || checkoutSynced.current) return
+    checkoutSynced.current = true
+    let cancelled = false
+    setCheckoutReady(false)
+    void (async () => {
+      try {
+        const result = await applyCheckoutReturn(searchParams)
+        if (cancelled) return
+        if (result.planId) {
+          setSelectedPlanId(result.planId)
+          try {
+            const key = `${FIRST_MISSION_DRAFT_KEY}:${session?.user.id ?? "pending"}`
+            const draft = parseFirstMissionDraft(sessionStorage.getItem(key)) ?? {}
+            sessionStorage.setItem(
+              key,
+              JSON.stringify({ ...draft, selectedPlanId: result.planId, beat: "plan" }),
+            )
+          } catch {
+            /* the plan step still reads the live catalog */
+          }
+        }
+        await refresh()
+      } catch {
+        /* A failed sync is not fatal: the plan step re-reads the catalog. */
+      } finally {
+        if (!cancelled) {
+          setCheckoutReady(true)
+          const next = new URLSearchParams(searchParams.toString())
+          for (const key of ["subscription_id", "status", "payment_id", "customer_id", "product_id"]) {
+            next.delete(key)
+          }
+          const query = next.toString()
+          router.replace(`/dashboard${query ? `?${query}` : ""}`, { scroll: false })
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [searchParams, router, refresh, session?.user.id])
+
+  useEffect(() => {
     return () => {
       if (advanceTimer.current) window.clearTimeout(advanceTimer.current)
     }
   }, [])
 
   if (closed || surface !== "mission") return null
+
+  if (!checkoutReady) {
+    return (
+      <div
+        data-onboarding-mission
+        className="fixed inset-0 z-50 flex h-dvh flex-col items-center justify-center gap-4 bg-background px-6 text-center text-foreground"
+      >
+        <BrandMark />
+        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+          Confirming your plan
+        </p>
+        <h1 className="text-2xl font-black tracking-tight">Almost there.</h1>
+        <p className="max-w-sm text-sm leading-6 text-muted-foreground">
+          We are confirming your checkout and bringing you back to onboarding. This can take a moment.
+        </p>
+      </div>
+    )
+  }
 
   const firstName = session?.user.name?.trim().split(/\s+/)[0]
   const profilePayload = {
@@ -319,7 +398,7 @@ function FirstMissionInner() {
     effortScale: effortScale ?? undefined,
     hoursPerDay: hoursPerDay || undefined,
     intent: intent || undefined,
-    selectedPlanId: planCheck.ready && !planCheck.requiresCheckout ? selectedPlanId : "explorer",
+    selectedPlanId: confirmedPlanId ?? undefined,
     path: path || undefined,
   }
 
@@ -360,6 +439,10 @@ function FirstMissionInner() {
   }
 
   async function skip() {
+    if (!confirmedPlanId || confirmedPlanId !== selectedPlanId) {
+      setError("Choose a plan before leaving onboarding.")
+      return
+    }
     setBusy(true)
     setError(null)
     setClosed(true)
@@ -377,16 +460,43 @@ function FirstMissionInner() {
 
   /** The beat that follows the vision step when no tour video is queued. */
   function postVisionBeat(): MissionBeat {
-    if (session && !session.user.emailVerified) return "verify"
     return "context"
   }
 
-  async function finish() {
-    if (!planCheck.ready || planCheck.requiresCheckout) return
+  async function continueFromPlan() {
+    if (!confirmedPlanId || confirmedPlanId !== selectedPlanId) return
     setBusy(true)
     setError(null)
     try {
       await saveOnboardingProfile(profilePayload)
+      // `/api/me` owns the plan gate now, so refresh before the next surface
+      // reads it. Otherwise a just-chosen free plan looks planless for a beat.
+      await refresh()
+      const index = beats.indexOf("plan")
+      const next = beats[index + 1]
+      if (next) go(next)
+    } catch {
+      setError(ONBOARDING_COPY.skipError)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function finish() {
+    if (!confirmedPlanId || confirmedPlanId !== selectedPlanId) {
+      setError("Choose a plan before starting.")
+      setBeat("plan")
+      return
+    }
+    if (!intent) {
+      setError("Choose what Atai should help with.")
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      await saveOnboardingProfile(profilePayload)
+      await refresh()
       goToCreate()
     } catch {
       setError(ONBOARDING_COPY.skipError)
@@ -447,14 +557,14 @@ function FirstMissionInner() {
   }
 
   async function prepareCheckout() {
-    persistStartIntent()
-    await saveOnboardingProfile(profilePayload)
+    await saveOnboardingProfile({ ...profilePayload, selectedPlanId: selectedPlanId || undefined })
   }
 
   const title = beat === "context" ? followUpPrompt(effectiveMode) : BEAT_TITLE[beat].heading
   const description = beat === "context" ? "One line is enough. Skip if you already said it." : BEAT_TITLE[beat].description
   const showContinue =
-    beat === "theme" || beat === "context" || beat === "plan" || hasBeatValue(beat, { source, role, revenueTarget, targetUsers, effortScale, intent })
+    beat === "theme" || beat === "context" || hasBeatValue(beat, { source, role, revenueTarget, targetUsers, effortScale, intent })
+  const planSelectionConfirmed = Boolean(confirmedPlanId && confirmedPlanId === selectedPlanId)
 
   return (
     <div
@@ -472,9 +582,10 @@ function FirstMissionInner() {
             variant="ghost"
             size="sm"
             onClick={() => void skip()}
-            disabled={busy}
+            disabled={busy || !planSelectionConfirmed}
             className="text-muted-foreground"
             aria-label="Close onboarding"
+            title={confirmedPlanId ? undefined : "Choose a plan to continue"}
           >
             Close
           </Button>
@@ -538,8 +649,7 @@ function FirstMissionInner() {
                       businessDescription: draft.prompt.trim(),
                       businessGoal: draft.prompt.trim(),
                     })
-                    const next = session && !session.user.emailVerified ? "verify" : "context"
-                    go(includeVideo ? "tour" : next)
+                    go(includeVideo ? "tour" : "context")
                   }}
                   autoDetectMode
                   submitLabel="Continue"
@@ -669,7 +779,7 @@ function FirstMissionInner() {
               options={ONBOARDING_INTENTS}
               onChange={(id) => {
                 setIntent(id)
-                advanceTo("plan", { intent: id })
+                persistQuiet({ intent: id })
               }}
             />
           </BeatShell>
@@ -728,8 +838,14 @@ function FirstMissionInner() {
                 Back
               </Button>
             ) : null}
-            <Button variant="ghost" onClick={() => void skip()} disabled={busy} className="text-muted-foreground">
-              {ONBOARDING_COPY.secondaryCta}
+            <Button
+              variant="ghost"
+              onClick={() => void skip()}
+              disabled={busy || !planSelectionConfirmed}
+              className="text-muted-foreground"
+              title={planSelectionConfirmed ? undefined : "Choose a plan to continue"}
+            >
+              {planSelectionConfirmed ? ONBOARDING_COPY.secondaryCta : "Choose a plan to continue"}
             </Button>
           </div>
           {beat === "context" ? (
@@ -740,13 +856,13 @@ function FirstMissionInner() {
           ) : null}
           {beat === "verify" ? (
             <Button
-              onClick={() => go("context")}
+              onClick={() => go("plan")}
               disabled={busy || !session?.user.emailVerified}
             >
               Continue
             </Button>
           ) : null}
-          {beat !== "vision" && beat !== "context" && beat !== "plan" && showContinue ? (
+          {beat !== "vision" && beat !== "context" && beat !== "plan" && beat !== "intent" && showContinue ? (
             <Button
               onClick={() => {
                 const list = beats
@@ -760,14 +876,23 @@ function FirstMissionInner() {
             </Button>
           ) : null}
           {beat === "plan" ? (
-            <Button onClick={() => void finish()} disabled={busy || !planCheck.ready || planCheck.requiresCheckout}>
+            <Button
+              onClick={() => void continueFromPlan()}
+              disabled={busy || !planCheck.ready || planCheck.requiresCheckout || !planSelectionConfirmed}
+            >
               {!planCheck.ready
                 ? "Loading plans…"
                 : planCheck.requiresCheckout
                   ? "Complete checkout above"
-                  : selectedPlanId === "explorer"
-                    ? ONBOARDING_COPY.primaryCta
-                    : "Continue with this plan"}
+                  : "Continue"}
+            </Button>
+          ) : null}
+          {beat === "intent" ? (
+            <Button
+              onClick={() => void finish()}
+              disabled={busy || !planSelectionConfirmed || !intent}
+            >
+              Start building
             </Button>
           ) : null}
         </div>

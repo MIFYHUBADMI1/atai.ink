@@ -114,7 +114,7 @@ This ensures you always get maximum value from your subscription credits while m
 | Scale | $499.99 | $5,499.89 | 1,200,000 credits/mo | Unlimited businesses, priority compute, premium support |
 | Enterprise | Custom | Custom | Negotiated | Dedicated infrastructure, SLA and account manager |
 
-Yearly plans are paid upfront for 12 months at the price of 11 and still receive credits every month.
+Yearly plans are paid once for 12 months at a two-month discount, and the plan card states whether credits arrive monthly or upfront.
 Credit amounts are provisional until the launch financial model ratifies them.
 
 ### Credit Costs

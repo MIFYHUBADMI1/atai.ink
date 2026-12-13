@@ -21,6 +21,14 @@ export interface RuntimeCatalogProduct {
   priceMinor: number
   monthlyCredits: number
   oneTimeCredits: number
+  /** Total credits across the annual term, when annual billing is offered. */
+  annualTotalCredits: number | null
+  /** Months in the annual term. */
+  annualMonths: number | null
+  /** Monthly across the year, or one grant at activation. */
+  annualIssuance: "monthly" | "upfront" | null
+  /** One-time promotional credits included with the purchase. */
+  bonusCredits: number | null
   dodoProductId: string
   entitlementSnapshot: EntitlementSet | null
   entitlementVersion: string
@@ -73,6 +81,10 @@ function toRuntimeProduct(
     priceMinor,
     monthlyCredits: version.credits?.monthlyGrant ?? 0,
     oneTimeCredits: version.credits?.oneTimeGrant ?? 0,
+    annualTotalCredits: annual ? version.credits?.annualTotalCredits ?? null : null,
+    annualMonths: annual ? version.credits?.annualMonths ?? null : null,
+    annualIssuance: annual ? version.credits?.annualIssuance ?? null : null,
+    bonusCredits: version.credits?.bonusCredits ?? null,
     dodoProductId:
       cycle === "annual"
         ? (version.dodo?.annualProductId ?? "")

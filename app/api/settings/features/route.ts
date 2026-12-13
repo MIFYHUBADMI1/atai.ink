@@ -39,7 +39,7 @@ const ENV_BLOCKED: Record<FeaturePreferenceKey, { name: string; blocked: () => b
  */
 export async function PATCH(req: Request) {
   try {
-    const user = await requireUser()
+    const user = await requireUser({ allowPlanless: true })
     const body = PatchSchema.safeParse(await req.json().catch(() => null))
     if (!body.success) {
       return fail("VALIDATION", "Send the switches to flip, e.g. { \"seoAudit\": true }.", 422)
