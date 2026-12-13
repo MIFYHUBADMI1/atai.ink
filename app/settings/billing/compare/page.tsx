@@ -8,7 +8,7 @@ import { ArrowLeft, RefreshCw } from "lucide-react"
 import { BillingCycleToggle } from "@/components/billing/billing-cycle-toggle"
 import { CatalogSourceNotice } from "@/components/billing/catalog-source-notice"
 import { PlanComparisonTable } from "@/components/billing/plan-comparison-table"
-import { SettingsShell } from "@/components/settings/settings-shell"
+import { BillingShell } from "@/components/billing/billing-shell"
 import { useBillingOverview } from "@/lib/client/billing-overview"
 import {
   annualOfferForPlans,
@@ -38,7 +38,7 @@ export default function ComparePlansPage() {
   const loading = isLoading && !data
 
   return (
-    <SettingsShell title="Compare plans">
+    <BillingShell title="Billing">
       <div className="flex flex-col gap-6">
         <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
@@ -112,6 +112,6 @@ export default function ComparePlansPage() {
           />
         )}
       </div>
-    </SettingsShell>
+    </BillingShell>
   )
 }

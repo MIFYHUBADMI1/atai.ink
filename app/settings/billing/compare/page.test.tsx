@@ -53,8 +53,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
 }))
 
-vi.mock("@/components/settings/settings-shell", () => ({
-  SettingsShell: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+vi.mock("@/components/billing/billing-shell", () => ({
+  BillingShell: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }))
 
 vi.mock("@/components/billing/plan-action-button", () => ({

@@ -129,5 +129,7 @@ describe("PlanComparisonTable", () => {
     expect(html).toContain("overflow-x-auto")
     expect(html).toContain("sticky left-0")
     expect(html).toContain("min-w-[760px]")
+    expect(html).toContain("md:hidden")
+    expect(html).toContain("md:block")
   })
 })
