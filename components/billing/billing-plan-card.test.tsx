@@ -71,8 +71,19 @@ describe("BillingPlanCard", () => {
     expect(html).toContain("$200")
     expect(html).toContain("/yr")
     expect(html).toContain("Billed $200/yr")
-    expect(html).toContain("Save 17%")
+    expect(html).toContain("Save 17% · $39.88")
     expect(html).not.toContain("$19.99")
+  })
+
+  it("shows the catalog's bonus credits on the plan", () => {
+    const html = renderToStaticMarkup(
+      createElement(BillingPlanCard, {
+        plan: { ...starter, bonusCredits: 5_000 },
+        allPlans: [starter],
+      }),
+    )
+
+    expect(html).toContain("+5,000 bonus credits")
   })
 
   it("marks the database's popular plan without hardcoding a plan name", () => {

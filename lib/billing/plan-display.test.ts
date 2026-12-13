@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest"
 import type { SubscriptionPlan } from "./config"
 import {
   annualOfferForPlans,
+  bestValuePlanId,
   buildComparisonGroups,
+  formatCreditValue,
   formatFeatureLabel,
   formatLimit,
+  isStructuredFeatureLabel,
+  planCreditValue,
   planHighlights,
   planPriceView,
   sortPlansForDisplay,
@@ -72,6 +76,16 @@ describe("formatFeatureLabel", () => {
     expect(formatFeatureLabel("10 apps")).toBe("10 Apps")
     expect(formatFeatureLabel("1 projects")).toBe("1 Project")
   })
+
+  it("drops feature copy that repeats a structured comparison row", () => {
+    expect(isStructuredFeatureLabel("280,000 monthly credits")).toBe(true)
+    expect(isStructuredFeatureLabel("Support tier: priority")).toBe(true)
+    expect(isStructuredFeatureLabel("Social publishing")).toBe(true)
+    expect(isStructuredFeatureLabel("Marketing automation")).toBe(true)
+    expect(isStructuredFeatureLabel("Multi-business analytics")).toBe(true)
+    expect(isStructuredFeatureLabel("1 GB hosting")).toBe(false)
+    expect(isStructuredFeatureLabel("Priority builds")).toBe(false)
+  })
 })
 
 describe("planPriceView", () => {
@@ -98,6 +112,7 @@ describe("planPriceView", () => {
     expect(price.suffix).toBe("/yr")
     expect(price.note).toBe("Billed $200/yr")
     expect(price.savingsPct).toBe(17)
+    expect(price.savingsUSD).toBe(40)
   })
 
   it("does not show a saving when the annual price is not cheaper", () => {
@@ -173,5 +188,73 @@ describe("buildComparisonGroups", () => {
     expect(projects?.values.pro).toBe("Unlimited Projects")
     expect(apps?.values.free).toBe("No apps")
     expect(apps?.values.pro).toBe("10 Apps")
+  })
+})
+
+describe("credit value", () => {
+  it("calculates credits per dollar from the selected cycle", () => {
+    const starter = plan({
+      id: "starter",
+      name: "Starter",
+      priceUSD: 20,
+      annualPriceUSD: 200,
+      annualPurchaseState: "available",
+      annualCredits: 288_000,
+      annualMonths: 12,
+      mirrorCredits: 24_000,
+      bonusCredits: 5_000,
+    })
+
+    expect(planCreditValue(starter, "monthly")?.creditsPerDollar).toBe(1_200)
+    expect(formatCreditValue(starter, "monthly")).toBe("1,200 / $1")
+    expect(planCreditValue(starter, "annual")?.creditsPerDollar).toBe(1_440)
+    expect(formatCreditValue(starter, "annual")).toBe("1,440 / $1")
+  })
+
+  it("does not invent a value for a free or contact plan", () => {
+    expect(planCreditValue(plan({ id: "free", name: "Free", priceUSD: 0, mirrorCredits: 500 }))).toBeNull()
+    expect(
+      planCreditValue(plan({ id: "enterprise", name: "Enterprise", priceUSD: 0, custom: true, mirrorCredits: 1_000_000 })),
+    ).toBeNull()
+  })
+})
+
+describe("bestValuePlanId", () => {
+  it("marks the plan with the most credits per dollar, not a hardcoded middle plan", () => {
+    const starter = plan({ id: "starter", name: "Starter", priceUSD: 20, mirrorCredits: 24_000 })
+    const pro = plan({ id: "pro", name: "Atai Pro", priceUSD: 75, mirrorCredits: 100_000 })
+    const scale = plan({ id: "scale", name: "Scale", priceUSD: 200, mirrorCredits: 280_000 })
+
+    expect(bestValuePlanId([starter, pro, scale])).toBe("scale")
+  })
+
+  it("prefers the catalog's popular plan when the value is tied", () => {
+    const first = plan({ id: "first", name: "First", priceUSD: 10, mirrorCredits: 10_000 })
+    const second = plan({ id: "second", name: "Second", priceUSD: 20, mirrorCredits: 20_000, popular: true })
+
+    expect(bestValuePlanId([first, second])).toBe("second")
+  })
+
+  it("does not badge a single paid plan", () => {
+    expect(bestValuePlanId([plan({ id: "starter", name: "Starter", priceUSD: 20, mirrorCredits: 24_000 })])).toBeNull()
+  })
+})
+
+describe("comparison credit rows", () => {
+  it("shows bonus credits and credits per dollar", () => {
+    const groups = buildComparisonGroups([
+      plan({
+        id: "starter",
+        name: "Starter",
+        priceUSD: 20,
+        mirrorCredits: 24_000,
+        bonusCredits: 5_000,
+        limits,
+      }),
+    ])
+
+    const rows = groups.flatMap((group) => group.rows)
+    expect(rows.find((row) => row.label === "Bonus credits")?.values.starter).toBe("+5,000 one-time")
+    expect(rows.find((row) => row.label === "Credits per $1")?.values.starter).toBe("1,200 / $1")
   })
 })

@@ -36,7 +36,7 @@ const free: SubscriptionPlan = {
   mirrorCredits: 500,
   interval: "monthly",
   active: true,
-  features: ["Community support"],
+  features: ["1 GB hosting"],
   sellable: true,
   limits: { ...limits, businesses: 1, productionApps: 0, monthlyCredits: 500 },
 }
@@ -52,7 +52,7 @@ const starter: SubscriptionPlan = {
   interval: "monthly",
   active: true,
   popular: true,
-  features: ["Custom domains"],
+  features: ["Priority builds"],
   sellable: true,
   limits,
 }

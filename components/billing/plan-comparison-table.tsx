@@ -4,8 +4,9 @@ import { Fragment, type ReactNode } from "react"
 import { Check } from "lucide-react"
 
 import { PlanActionButton } from "@/components/billing/plan-action-button"
-import type { SubscriptionPlan } from "@/lib/billing/config"
+import { formatUSD, type SubscriptionPlan } from "@/lib/billing/config"
 import {
+  bestValuePlanId,
   buildComparisonGroups,
   planPriceView,
   type BillingCycle,
@@ -48,7 +49,8 @@ export function PlanComparisonTable({
   isLoggedIn = true,
   headerExtra,
 }: PlanComparisonTableProps) {
-  const groups = buildComparisonGroups(plans)
+  const groups = buildComparisonGroups(plans, billingCycle)
+  const bestValue = bestValuePlanId(plans, billingCycle)
 
   return (
     <div className="overflow-x-auto rounded-xl border border-border bg-card">
@@ -70,6 +72,7 @@ export function PlanComparisonTable({
             {plans.map((plan) => {
               const price = planPriceView(plan, billingCycle)
               const popular = plan.popular === true
+              const bonus = Math.max(0, Math.trunc(plan.bonusCredits ?? 0))
               return (
                 <th
                   key={plan.id}
@@ -80,12 +83,24 @@ export function PlanComparisonTable({
                   )}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="font-semibold">{plan.name}</span>
-                    {popular ? (
-                      <span className="shrink-0 rounded-full bg-amber-500/10 px-2 py-0.5 text-[9px] font-medium uppercase tracking-wide text-amber-600 dark:text-amber-400">
-                        Popular
-                      </span>
-                    ) : null}
+                    <div className="min-w-0">
+                      <span className="font-semibold">{plan.name}</span>
+                      <p className="mt-1 line-clamp-2 text-[11px] font-normal leading-4 text-muted-foreground">
+                        {plan.tagline}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      {popular ? (
+                        <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[9px] font-medium uppercase tracking-wide text-amber-600 dark:text-amber-400">
+                          Popular
+                        </span>
+                      ) : null}
+                      {bestValue === plan.id ? (
+                        <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] font-medium uppercase tracking-wide text-emerald-600 dark:text-emerald-400">
+                          Best value
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
                   <div className="mt-2 flex items-baseline gap-1 whitespace-nowrap">
                     <span className="text-xl font-semibold tracking-tight">{price.amount}</span>
@@ -95,7 +110,12 @@ export function PlanComparisonTable({
                   </div>
                   {billingCycle === "annual" && price.savingsPct > 0 ? (
                     <p className="mt-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">
-                      Save {price.savingsPct}%
+                      Save {price.savingsPct}% · {formatUSD(price.savingsUSD)}
+                    </p>
+                  ) : null}
+                  {bonus > 0 ? (
+                    <p className="mt-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                      +{bonus.toLocaleString()} bonus credits
                     </p>
                   ) : null}
                   <div className="mt-3">

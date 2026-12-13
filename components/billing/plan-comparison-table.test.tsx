@@ -36,7 +36,7 @@ const free: SubscriptionPlan = {
   mirrorCredits: 500,
   interval: "monthly",
   active: true,
-  features: ["Community support"],
+  features: ["1 GB hosting"],
   notIncluded: ["Custom domains"],
   sellable: true,
   limits: { ...limits, businesses: 1, productionApps: 0, customDomains: 0, monthlyCredits: 500 },
@@ -51,7 +51,7 @@ const pro: SubscriptionPlan = {
   interval: "monthly",
   active: true,
   popular: true,
-  features: ["Community support", "Custom domains"],
+  features: ["1 GB hosting", "Priority builds"],
   sellable: true,
   limits: {
     ...limits,
@@ -61,6 +61,18 @@ const pro: SubscriptionPlan = {
     monthlyCredits: 100_000,
     cofounderTier: "advanced",
   },
+}
+
+const scale: SubscriptionPlan = {
+  ...pro,
+  id: "scale",
+  name: "Scale",
+  tagline: "Operate at scale",
+  priceUSD: 199.99,
+  mirrorCredits: 280_000,
+  popular: false,
+  bonusCredits: 10_000,
+  limits: { ...pro.limits!, monthlyCredits: 280_000 },
 }
 
 describe("PlanComparisonTable", () => {
@@ -82,8 +94,27 @@ describe("PlanComparisonTable", () => {
     expect(html).toContain("10 Apps")
     expect(html).toContain("Custom domains")
     expect(html).toContain("Plan features")
-    expect(html).toContain("Community support")
+    expect(html).toContain("1 GB hosting")
+    expect(html).not.toContain("280,000 monthly credits")
+    expect(html).not.toContain("Support tier: priority")
     expect(html).toContain("action:Atai Pro")
+  })
+
+  it("shows bonus credits and badges the actual best credit value", () => {
+    const html = renderToStaticMarkup(
+      createElement(PlanComparisonTable, {
+        plans: [free, pro, scale],
+        allPlans: [free, pro, scale],
+        billingCycle: "monthly",
+      }),
+    )
+
+    expect(html).toContain("Best value")
+    expect(html).toContain("+10,000 bonus credits")
+    expect(html).toContain("Credits per $1")
+    expect(html).toContain("1,400 / $1")
+    expect(html).toContain("+10,000 one-time")
+    expect(html.indexOf("Best value")).toBeGreaterThan(-1)
   })
 
   it("is horizontally scrollable with a sticky feature column", () => {

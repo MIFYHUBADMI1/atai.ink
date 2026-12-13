@@ -59,6 +59,9 @@ export function PricingPlanTable({
             ) : undefined
           }
         />
+        <p className="mt-3 text-center text-xs text-muted-foreground">
+          Best value is calculated from credits per $1 in the selected billing cycle.
+        </p>
       </div>
     </>
   )

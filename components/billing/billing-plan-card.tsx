@@ -4,7 +4,7 @@ import Link from "next/link"
 import { Check } from "lucide-react"
 
 import { PlanActionButton } from "@/components/billing/plan-action-button"
-import type { SubscriptionPlan } from "@/lib/billing/config"
+import { formatUSD, type SubscriptionPlan } from "@/lib/billing/config"
 import {
   planHighlights,
   planPriceView,
@@ -34,6 +34,7 @@ export function BillingPlanCard({
   const price = planPriceView(plan, billingCycle)
   const highlights = planHighlights(plan)
   const popular = plan.popular === true
+  const bonus = Math.max(0, Math.trunc(plan.bonusCredits ?? 0))
 
   return (
     <article
@@ -63,7 +64,12 @@ export function BillingPlanCard({
           {price.note ? <span>{price.note}</span> : null}
           {billingCycle === "annual" && price.savingsPct > 0 ? (
             <span className="rounded-full bg-amber-500/10 px-2 py-0.5 font-medium text-amber-600 dark:text-amber-400">
-              Save {price.savingsPct}%
+              Save {price.savingsPct}% · {formatUSD(price.savingsUSD)}
+            </span>
+          ) : null}
+          {bonus > 0 ? (
+            <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-600 dark:text-emerald-400">
+              +{bonus.toLocaleString()} bonus credits
             </span>
           ) : null}
         </div>

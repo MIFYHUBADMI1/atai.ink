@@ -11,8 +11,8 @@ vi.mock("@/components/auth/auth-trigger", () => ({
 }))
 
 vi.mock("@/components/billing/checkout-button", () => ({
-  CheckoutButton: ({ children }: { children?: React.ReactNode }) => (
-    <span data-checkout>{children}</span>
+  CheckoutButton: ({ children, className }: { children?: React.ReactNode; className?: string }) => (
+    <span data-checkout className={className}>{children}</span>
   ),
 }))
 
@@ -83,6 +83,8 @@ describe("PlanActionButton pricing mode", () => {
     )
 
     expect(html).toContain("data-checkout")
-    expect(html).toContain("Upgrade")
+    expect(html).toContain("Upgrade plan")
+    expect(html).toContain("bg-primary")
+    expect(html).toContain("text-primary-foreground")
   })
 })

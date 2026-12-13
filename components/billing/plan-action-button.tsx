@@ -84,7 +84,7 @@ export function PlanActionButton({
         )
       : null
 
-  const size = compact ? "px-3 py-2 text-xs" : "px-4 py-2.5 text-sm"
+  const size = compact ? "px-3 py-2.5 text-xs" : "px-4 py-2.5 text-sm"
 
   function startSwitch() {
     if (!currentPlan) return
@@ -153,12 +153,7 @@ export function PlanActionButton({
     <button
       type="button"
       onClick={startSwitch}
-      className={cn(
-        base,
-        plan.popular
-          ? "bg-primary text-primary-foreground hover:bg-primary/90"
-          : "border border-border bg-background hover:bg-accent",
-      )}
+      className={cn(base, "bg-primary text-primary-foreground hover:bg-primary/90")}
     >
       Switch to {plan.name}
     </button>
@@ -181,12 +176,7 @@ export function PlanActionButton({
       <AuthTrigger
         view="signup"
         next="/pricing"
-        className={cn(
-          base,
-          plan.popular
-            ? "bg-primary text-primary-foreground hover:bg-primary/90"
-            : "border border-border bg-background hover:bg-accent",
-        )}
+        className={cn(base, "bg-primary text-primary-foreground hover:bg-primary/90")}
       >
         Get Started
       </AuthTrigger>
@@ -196,15 +186,9 @@ export function PlanActionButton({
         productId={plan.id}
         billingCycle={effectiveCycle}
         returnPath={returnPath}
-        className={cn(
-          "w-full",
-          size,
-          plan.popular
-            ? "bg-primary text-primary-foreground hover:bg-primary/90"
-            : "border border-border bg-background hover:bg-accent",
-        )}
+        className={cn("w-full", size, "bg-primary text-primary-foreground hover:bg-primary/90")}
       >
-        Upgrade
+        Upgrade plan
       </CheckoutButton>
     )
   ) : (
