@@ -1,8 +1,11 @@
 import type { IntakeView } from "./view"
 import type {
   AssessmentFailureReason,
+  AssessmentFinding,
+  AssessmentRecommendation,
   BusinessAssessment,
   BusinessConnectionStatus,
+  IntakeEngineRef,
   IntakeStageStatus,
 } from "@/lib/types/business-intake"
 
@@ -69,6 +72,118 @@ function connectionStatus(value: unknown): BusinessConnectionStatus {
     : "not_connected"
 }
 
+const FINDING_BASES: readonly AssessmentFinding["basis"][] = [
+  "observed",
+  "inferred",
+  "owner_stated",
+  "assumption",
+]
+
+const RECOMMENDATION_PRIORITIES: readonly AssessmentRecommendation["priority"][] = [
+  "immediate",
+  "short_term",
+  "later",
+]
+
+const ACTION_HORIZONS: readonly BusinessAssessment["actionPlan"][number]["horizon"][] = [
+  "immediate",
+  "short_term",
+  "later",
+]
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value : ""
+}
+
+function textList(value: unknown): string[] {
+  return list(value).filter((item): item is string => typeof item === "string")
+}
+
+/** One finding. A stored row may be missing a field or carry a non-string; it
+ *  becomes a safe finding rather than a render failure. */
+function findingItem(value: unknown): AssessmentFinding | null {
+  const row = record(value)
+  const title = text(row.title).trim()
+  const detail = text(row.detail).trim()
+  if (!title && !detail) return null
+  const basis = FINDING_BASES.includes(row.basis as AssessmentFinding["basis"])
+    ? (row.basis as AssessmentFinding["basis"])
+    : "assumption"
+  const evidence = text(row.evidence).trim()
+  return {
+    title: title || "Untitled finding",
+    detail,
+    basis,
+    ...(evidence ? { evidence } : {}),
+  }
+}
+
+function findingList(value: unknown): AssessmentFinding[] {
+  return list(value)
+    .map(findingItem)
+    .filter((item): item is AssessmentFinding => item !== null)
+}
+
+function recommendationItem(value: unknown): AssessmentRecommendation | null {
+  const row = record(value)
+  const title = text(row.title).trim()
+  if (!title) return null
+  const priority = RECOMMENDATION_PRIORITIES.includes(
+    row.priority as AssessmentRecommendation["priority"],
+  )
+    ? (row.priority as AssessmentRecommendation["priority"])
+    : "short_term"
+  const needs = text(row.needs).trim()
+  return {
+    title,
+    explanation: text(row.explanation),
+    whyItMatters: text(row.whyItMatters),
+    expectedOutcome: text(row.expectedOutcome),
+    priority,
+    ataiSection: text(row.ataiSection),
+    route: text(row.route),
+    executableNow: row.executableNow === true,
+    ...(needs ? { needs } : {}),
+  }
+}
+
+function recommendationList(value: unknown): AssessmentRecommendation[] {
+  return list(value)
+    .map(recommendationItem)
+    .filter((item): item is AssessmentRecommendation => item !== null)
+}
+
+function actionPlanList(value: unknown): BusinessAssessment["actionPlan"] {
+  return list(value).flatMap((entry) => {
+    const row = record(entry)
+    if (!ACTION_HORIZONS.includes(row.horizon as BusinessAssessment["actionPlan"][number]["horizon"])) {
+      return []
+    }
+    return [
+      {
+        horizon: row.horizon as BusinessAssessment["actionPlan"][number]["horizon"],
+        items: textList(row.items),
+      },
+    ]
+  })
+}
+
+export function completeEngineRef(value: unknown): IntakeEngineRef | undefined {
+  const row = record(value)
+  const tierId = text(row.tierId).trim()
+  const tierName = text(row.tierName).trim()
+  const modelId = text(row.modelId).trim()
+  if (!tierId && !tierName && !modelId) return undefined
+  return {
+    tierId,
+    tierName,
+    modelId,
+    ...(typeof row.creditsPerMessage === "number" && Number.isFinite(row.creditsPerMessage)
+      ? { creditsPerMessage: row.creditsPerMessage }
+      : {}),
+  }
+}
+
 function stageError(value: unknown): IntakeView["assessment"]["error"] | undefined {
   const error = record(value)
   if (typeof error.code !== "string" || typeof error.message !== "string") return undefined
@@ -84,7 +199,7 @@ function stageError(value: unknown): IntakeView["assessment"]["error"] | undefin
  * the report renders, without inventing findings. `undefined` means the value
  * was not an object at all. */
 export function completeAssessmentResult(value: unknown): BusinessAssessment | undefined {
-  if (!value || typeof value !== "object") return undefined
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined
   const result = record(value)
   const evidence = record(result.evidence)
   return {
@@ -95,16 +210,16 @@ export function completeAssessmentResult(value: unknown): BusinessAssessment | u
       ownerDescription: evidence.ownerDescription === true,
       domainVerified: evidence.domainVerified === true,
     },
-    understanding: typeof result.understanding === "string" ? result.understanding : "",
-    currentPosition: typeof result.currentPosition === "string" ? result.currentPosition : "",
-    strengths: list(result.strengths),
-    challenges: list(result.challenges),
-    growthOpportunities: list(result.growthOpportunities),
-    technicalOpportunities: list(result.technicalOpportunities),
-    marketingOpportunities: list(result.marketingOpportunities),
-    priorities: list(result.priorities),
-    actionPlan: list(result.actionPlan),
-    openQuestions: list(result.openQuestions),
+    understanding: text(result.understanding),
+    currentPosition: text(result.currentPosition),
+    strengths: findingList(result.strengths),
+    challenges: findingList(result.challenges),
+    growthOpportunities: findingList(result.growthOpportunities),
+    technicalOpportunities: findingList(result.technicalOpportunities),
+    marketingOpportunities: findingList(result.marketingOpportunities),
+    priorities: recommendationList(result.priorities),
+    actionPlan: actionPlanList(result.actionPlan),
+    openQuestions: textList(result.openQuestions),
   }
 }
 
@@ -115,9 +230,7 @@ function completeAssessment(value: unknown): IntakeView["assessment"] {
   return {
     status: stageStatus(assessment.status),
     ...(typeof assessment.generatedAt === "number" ? { generatedAt: assessment.generatedAt } : {}),
-    ...(assessment.engine && typeof assessment.engine === "object"
-      ? { engine: assessment.engine as IntakeView["assessment"]["engine"] }
-      : {}),
+    ...(completeEngineRef(assessment.engine) ? { engine: completeEngineRef(assessment.engine) } : {}),
     ...(error ? { error } : {}),
     ...(result ? { result } : {}),
   }

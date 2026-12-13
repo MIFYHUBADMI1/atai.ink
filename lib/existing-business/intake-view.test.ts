@@ -98,6 +98,67 @@ describe("completeAssessmentResult", () => {
   it("returns undefined for a non-object", () => {
     expect(completeAssessmentResult(null)).toBeUndefined()
     expect(completeAssessmentResult("nope")).toBeUndefined()
+    expect(completeAssessmentResult([])).toBeUndefined()
+  })
+
+  it("normalises malformed item rows so the report cannot throw on them", () => {
+    const result = completeAssessmentResult({
+      priorities: [
+        null,
+        { title: { unexpected: "object" }, priority: "later" },
+        {
+          title: "Fix the checkout",
+          priority: "immediate",
+          executableNow: true,
+          needs: "a developer",
+        },
+      ],
+      strengths: [
+        { title: 42, detail: { unexpected: "object" }, basis: "not-a-basis" },
+        { title: "Clear pricing", detail: "It is easy to compare.", basis: "observed" },
+      ],
+      actionPlan: [
+        { horizon: "immediate", items: ["Ship the fix", 42, null] },
+        { horizon: "someday", items: ["Ignored"] },
+        null,
+      ],
+      openQuestions: ["Who buys first?", 7, null],
+    })
+
+    expect(result?.priorities).toEqual([
+      {
+        title: "Fix the checkout",
+        explanation: "",
+        whyItMatters: "",
+        expectedOutcome: "",
+        priority: "immediate",
+        ataiSection: "",
+        route: "",
+        executableNow: true,
+        needs: "a developer",
+      },
+    ])
+    expect(result?.strengths).toEqual([
+      {
+        title: "Clear pricing",
+        detail: "It is easy to compare.",
+        basis: "observed",
+      },
+    ])
+    expect(result?.actionPlan).toEqual([{ horizon: "immediate", items: ["Ship the fix"] }])
+    expect(result?.openQuestions).toEqual(["Who buys first?"])
+  })
+})
+
+describe("completeIntakeView — engine", () => {
+  it("normalises a malformed engine ref before it reaches the UI", () => {
+    const view = completeIntakeView({
+      assessment: {
+        engine: { tierId: 7, tierName: { unexpected: "object" }, modelId: "model-1" },
+      },
+    })
+
+    expect(view.assessment.engine).toEqual({ tierId: "", tierName: "", modelId: "model-1" })
   })
 })
 

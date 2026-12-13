@@ -92,7 +92,10 @@ export function SeoSummaryCard({
   const scoreValue =
     audit?.status === "completed" && audit.auditScore?.value != null ? audit.auditScore.value : null
   const scoreLabel = scoreValue === null ? "SEO score not measured yet" : `SEO score ${scoreValue}/100`
-  const finding = audit?.analysis?.mostCriticalFinding?.title ?? null
+  const finding =
+    typeof audit?.analysis?.mostCriticalFinding?.title === "string"
+      ? audit.analysis.mostCriticalFinding.title
+      : null
 
   return (
     <SectionCard
@@ -226,7 +229,9 @@ export function BuilderSummaryCard({
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/80 bg-card p-3">
               <div className="min-w-0">
                 <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Latest task</p>
-                <p className="mt-0.5 break-words text-sm font-medium">{latest.title}</p>
+                <p className="mt-0.5 break-words text-sm font-medium">
+                  {typeof latest.title === "string" ? latest.title : "Untitled task"}
+                </p>
               </div>
               <Chip tone={IMPLEMENTATION_STATUS_TONE[latest.status]}>{IMPLEMENTATION_STATUS_LABEL[latest.status]}</Chip>
             </div>

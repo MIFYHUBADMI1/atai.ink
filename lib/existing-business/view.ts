@@ -27,6 +27,7 @@ import { CONNECTION_STATUS_LABEL, businessConnectionStatus } from "@/lib/connect
 import type { MirrorProject } from "@/lib/types/project"
 import { objectiveLabel } from "./objectives"
 import { intakeProgress } from "./intake"
+import { completeAssessmentResult, completeEngineRef } from "./intake-view"
 
 export { intakeStatusLabel } from "./stage-labels"
 
@@ -210,15 +211,9 @@ export function buildIntakeView(project: MirrorProject, domains: BusinessDomainD
   const assessmentStatus = viewStageStatus(intake?.assessment?.status, "pending")
   const assessmentGeneratedAt = viewNumber(intake?.assessment?.generatedAt)
   const assessmentAttemptedAt = viewNumber(intake?.assessment?.attemptedAt)
-  const assessmentEngine =
-    intake?.assessment?.engine && typeof intake.assessment.engine === "object"
-      ? intake.assessment.engine
-      : undefined
+  const assessmentEngine = completeEngineRef(intake?.assessment?.engine)
   const assessmentError = stageError(intake?.assessment)
-  const assessmentResult =
-    intake?.assessment?.result && typeof intake.assessment.result === "object"
-      ? intake.assessment.result
-      : undefined
+  const assessmentResult = completeAssessmentResult(intake?.assessment?.result)
 
   return {
     startingPoint,

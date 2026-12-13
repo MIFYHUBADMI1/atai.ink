@@ -50,6 +50,22 @@ describe("AssessmentReport", () => {
     expect(html).not.toContain("1970")
   })
 
+  it("normalises malformed item rows instead of throwing on them", () => {
+    const html = renderToStaticMarkup(
+      createElement(AssessmentReport, {
+        assessment: {
+          ...assessment,
+          priorities: [null, { title: { unexpected: "object" } }],
+          strengths: [null, { title: 7, detail: { unexpected: "object" } }],
+          actionPlan: [{ horizon: "immediate", items: null }],
+          openQuestions: [null, 7],
+        } as unknown as BusinessAssessment,
+      }),
+    )
+
+    expect(html).toContain("A neighbourhood bakery selling bread and pastries.")
+  })
+
   it("can render only the parts a caller has not already shown", () => {
     const html = renderToStaticMarkup(
       createElement(AssessmentReport, {
