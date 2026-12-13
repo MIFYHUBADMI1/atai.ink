@@ -2,6 +2,7 @@ import { getPublicBaseUrl } from "@/lib/env"
 
 const ALLOWED_RETURN_PATHS = new Set([
   "/settings/billing",
+  "/settings/billing/compare",
   "/start",
   "/dashboard",
   "/projects",

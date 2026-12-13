@@ -5,6 +5,7 @@ import {
   type PermanentCreditPack,
   type SubscriptionPlan,
 } from "@/lib/billing/config"
+import { planLimitsFromEntitlement } from "@/lib/billing/plan-limits"
 import { getCommercialPlans } from "@/lib/billing/entitlements/commercial-plans"
 import { ALL_PLAN_ORDER, INFRASTRUCTURE_PLANS } from "@/lib/infrastructure/plans"
 import {
@@ -183,6 +184,7 @@ export function toSubscriptionPlan(
     popular: presentation?.popular,
     features: presentation?.features ?? (version.description ? [version.description] : []),
     notIncluded: presentation?.notIncluded,
+    limits: planLimitsFromEntitlement(version.entitlement?.snapshot),
     dodoProductId: version.dodo?.monthlyProductId,
     purchaseState: custom ? "contact" : "available",
     availability: presentation?.availability ?? {

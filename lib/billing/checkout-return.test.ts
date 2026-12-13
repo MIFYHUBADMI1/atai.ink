@@ -5,6 +5,7 @@ describe("checkout return path", () => {
   it("keeps onboarding and billing returns", () => {
     expect(checkoutReturnPath("/start")).toBe("/start")
     expect(checkoutReturnPath("/settings/billing")).toBe("/settings/billing")
+    expect(checkoutReturnPath("/settings/billing/compare")).toBe("/settings/billing/compare")
     expect(checkoutReturnPath("/dashboard")).toBe("/dashboard")
   })
 

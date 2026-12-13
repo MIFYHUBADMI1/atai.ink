@@ -38,6 +38,8 @@ import type {
  * surface must filter on `sellable`.
  */
 export interface CustomerCatalogSnapshot {
+  /** Bumped when the projection gains a field the stored snapshot must carry. */
+  displayVersion: number
   revision: number
   source: "db" | "code"
   plans: SubscriptionPlan[]
@@ -54,7 +56,8 @@ interface CatalogEntry {
   sellable: boolean
 }
 
-const CACHE_KEY = ["billing-customer-catalog"]
+const CUSTOMER_CATALOG_DISPLAY_VERSION = 2
+const CACHE_KEY = ["billing-customer-catalog", String(CUSTOMER_CATALOG_DISPLAY_VERSION)]
 const CACHE_SECONDS = 300
 
 let cachedLoader: (() => Promise<CustomerCatalogSnapshot>) | null = null
@@ -215,6 +218,7 @@ export function buildCustomerCatalogSnapshot(input: {
   ).map((entry) => toInfrastructure(entry.product, entry.version))
 
   return {
+    displayVersion: CUSTOMER_CATALOG_DISPLAY_VERSION,
     revision: input.revision,
     source: "db",
     plans,
@@ -235,6 +239,7 @@ async function codeSnapshot(
     now,
   })
   return {
+    displayVersion: CUSTOMER_CATALOG_DISPLAY_VERSION,
     revision: 0,
     source: "code",
     plans: resolved.plans,
@@ -253,7 +258,9 @@ async function codeSnapshot(
 
 function usableStoredSnapshot(doc: CatalogSnapshotDoc | null): CustomerCatalogSnapshot | null {
   const snapshot = doc?.snapshot as unknown as CustomerCatalogSnapshot | undefined
-  if (!snapshot || snapshot.source !== "db" || !Array.isArray(snapshot.plans)) return null
+  if (!snapshot || snapshot.source !== "db") return null
+  if (snapshot.displayVersion !== CUSTOMER_CATALOG_DISPLAY_VERSION) return null
+  if (!Array.isArray(snapshot.plans)) return null
   if (!Array.isArray(snapshot.packs) || !Array.isArray(snapshot.infrastructure)) return null
   const expected = catalogChecksum({
     revision: snapshot.revision,

@@ -117,6 +117,8 @@ export async function GET() {
       usageAlerts,
       plans: catalog.plans,
       packs: catalog.packs,
+      catalogSource: catalog.source,
+      catalogResolvedAt: catalog.resolvedAt,
       activeCommercialPlanId,
       businessCount,
       welcomeBonusCredits: rewards.welcomeBonus,

@@ -9,6 +9,7 @@
 
 import type { RuntimeLedgerTransactionType } from "@/runtime/contracts/billing"
 import type { CatalogSaleMode } from "@/lib/billing/catalog/types"
+import type { SubscriptionPlanLimits } from "@/lib/billing/plan-limits"
 
 // ─── Currency ────────────────────────────────────────────────────────────────
 
@@ -103,6 +104,8 @@ export interface SubscriptionPlan {
   features: string[]
   /** Features explicitly NOT included — rendered with an X for contrast */
   notIncluded?: string[]
+  /** Client-safe limits and capability flags projected from the published plan. */
+  limits?: SubscriptionPlanLimits
   /** Dodo product ID — set in environment or database */
   dodoProductId?: string
   /** Dodo price ID — set in environment or database */

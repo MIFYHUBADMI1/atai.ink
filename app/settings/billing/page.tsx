@@ -1,51 +1,26 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { SettingsShell } from "@/components/settings/settings-shell"
 import { Calendar, Check, AlertTriangle } from "lucide-react"
-import { useSession, jsonFetcher } from "@/lib/client/api"
 import { CREDIT_UNIT_NAME, LEGACY_SUBSCRIPTION_PLANS, formatUSD } from "@/lib/billing/config"
 import type { PermanentCreditPack, SubscriptionPlan } from "@/lib/billing/config"
 import { cn } from "@/lib/utils"
 import { CheckoutButton } from "@/components/billing/checkout-button"
-import { PlanCard } from "@/components/billing/plan-card"
+import { BillingPlanCard, BillingPlanSkeletons } from "@/components/billing/billing-plan-card"
+import { BillingCycleToggle } from "@/components/billing/billing-cycle-toggle"
+import { CatalogSourceNotice } from "@/components/billing/catalog-source-notice"
 import { CancelSubscriptionButton } from "@/components/billing/cancel-subscription-button"
 import { BillingCheckoutReturn } from "@/components/billing/billing-checkout-return"
-import useSWR from "swr"
+import { useBillingOverview } from "@/lib/client/billing-overview"
+import {
+  annualOfferForPlans,
+  sortPlansForDisplay,
+  type BillingCycle,
+} from "@/lib/billing/plan-display"
 
-type BillingOverview = {
-  balance: { total: number; subscription: number; permanent: number }
-  history: Array<{ id: string; reason: string; creditType: string; createdAt: number; amount: number }>
-  subscription: {
-    planId: string
-    currentPeriodEnd: number | null
-    cancelAtPeriodEnd: boolean
-    priceUSD?: number | null
-    monthlyCredits?: number | null
-    billingCycle?: "monthly" | "annual" | null
-    annualCredits?: number | null
-    annualIssuance?: "monthly" | "upfront" | null
-  } | null
-  usageAlerts?: {
-    creditsNearLimit: boolean
-    creditsAtLimit: boolean
-    creditUsageRatio: number | null
-    businessCapReached: boolean
-    businessCapNear: boolean
-    warnings: string[]
-  } | null
-  /** Active plan catalog from the published resolver. */
-  plans?: SubscriptionPlan[]
-  /** Active permanent-credit catalog from the published resolver. */
-  packs?: PermanentCreditPack[]
-  /** The commercial plan id the user's subscription maps to. */
-  activeCommercialPlanId?: string | null
-  /** The user's current business count. */
-  businessCount?: number
-  /** Welcome credits granted on email verification. */
-  welcomeBonusCredits?: number
-}
 
 function formatCredits(amount: number): string {
   const abs = Math.abs(amount)
@@ -79,18 +54,21 @@ function formatPeriodEnd(timestamp: number): string {
 
 export default function BillingSettingsPage() {
   const router = useRouter()
-  const { session, isLoading } = useSession()
-
-  const { data: billingData, error: billingError, isLoading: billingLoading, mutate: refreshBilling } = useSWR<BillingOverview>(
-    session ? "/api/billing/overview" : null,
-    jsonFetcher,
-  )
+  const [cycle, setCycle] = useState<BillingCycle>("monthly")
+  const {
+    session,
+    sessionLoading,
+    data: billingData,
+    error: billingError,
+    isLoading: billingLoading,
+    refresh: refreshBilling,
+  } = useBillingOverview()
 
   useEffect(() => {
-    if (!isLoading && !session) router.replace("/login?next=%2Fsettings%2Fbilling")
-  }, [session, isLoading, router])
+    if (!sessionLoading && !session) router.replace("/login?next=%2Fsettings%2Fbilling")
+  }, [session, sessionLoading, router])
 
-  if (isLoading || !session) return null
+  if (sessionLoading || !session) return null
 
   const balance = billingData?.balance ?? null
   const creditHistory = billingData?.history ?? []
@@ -100,11 +78,14 @@ export default function BillingSettingsPage() {
 
   // The server resolves one published catalog for pricing, overview, upgrade
   // options and this page. Do not fall back to a second code catalog here.
-  const plans: SubscriptionPlan[] = billingData?.plans ?? []
+  const plans: SubscriptionPlan[] = sortPlansForDisplay(billingData?.plans ?? [])
   const sellablePlans = plans.filter((plan) => plan.sellable !== false)
+  const annualOffer = annualOfferForPlans(sellablePlans)
+  const billingCycle: BillingCycle = annualOffer.offered ? cycle : "monthly"
   const packs: PermanentCreditPack[] = billingData?.packs ?? []
   const freePlan = sellablePlans.find((p) => p.priceUSD === 0) ?? null
-  const activePlanId = billingData?.activeCommercialPlanId ?? activeSubscription?.planId ?? "explorer"
+  const activePlanId =
+    billingData?.activeCommercialPlanId ?? activeSubscription?.planId ?? freePlan?.id ?? null
   const activePlan = activeSubscription
     ? (plans.find((p) => p.id === activePlanId) ?? freePlan)
     : freePlan
@@ -279,7 +260,7 @@ export default function BillingSettingsPage() {
                         monthlyCredits={activeMonthlyCredits}
                         priceUSD={activePriceUSD}
                         billingCycle={activeBillingCycle}
-                        currentPlanId={activePlanId}
+                        currentPlanId={activePlanId ?? activePlan.id}
                         plans={plans}
                       />
                     </div>
@@ -324,36 +305,80 @@ export default function BillingSettingsPage() {
 
         {/* ── Subscription Plans ── */}
         <section className="border border-border bg-card p-6">
-          <h2 className="text-xl font-medium">Subscription Plans</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {activePlan?.priceUSD === 0
-              ? "Choose a plan to unlock monthly credits and more capabilities."
-              : <>Monthly subscriptions with recurring credit grants.{" "}
-                <span className="font-medium text-primary">Our most popular plan is recommended</span> for best value.
-              </>
-            }
-          </p>
-          {sellablePlans.length === 0 ? (
-            <p className="mt-5 text-sm text-muted-foreground">{billingLoading ? "Loading plans…" : "Plan catalog is temporarily unavailable."}</p>
-          ) : (
-            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 items-start">
-              {sellablePlans.filter((p) => !p.custom).map((plan) => (
-                <PlanCard
-                  key={plan.id}
-                  plan={plan}
-                  activePlanId={billingData ? activePlanId : null}
-                  currentPeriodEnd={currentPeriodEnd}
-                  isLoggedIn={true}
-                  allPlans={plans}
-                  currentBusinesses={currentBusinesses}
-                  welcomeBonusCredits={billingData?.welcomeBonusCredits}
-                  activePriceUSD={activePriceUSD}
-                  activeMonthlyCredits={activeMonthlyCredits}
-                  activeBillingCycle={activeBillingCycle}
-                  activeAnnualCredits={activeAnnualCredits}
-                />
-              ))}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <h2 className="text-xl font-medium">Subscription Plans</h2>
+              <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
+                {activePlan?.priceUSD === 0
+                  ? "Choose a plan to unlock monthly credits and more capabilities."
+                  : "Monthly credits, projects and deployment capacity, priced exactly as the published catalog sells them."}
+              </p>
             </div>
+            <BillingCycleToggle cycle={billingCycle} onChange={setCycle} offer={annualOffer} />
+          </div>
+          <CatalogSourceNotice source={billingData?.catalogSource} />
+
+          {billingError ? (
+            <div className="mt-5 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-medium text-destructive">Plans couldn&apos;t be loaded</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    The published plan catalog could not be read. No placeholder prices are shown.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void refreshBilling()}
+                  className="w-fit rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-accent"
+                >
+                  Retry
+                </button>
+              </div>
+            </div>
+          ) : billingLoading && !billingData ? (
+            <BillingPlanSkeletons />
+          ) : sellablePlans.length === 0 ? (
+            <div className="mt-5 rounded-lg border border-border bg-background/40 p-4">
+              <p className="text-sm font-medium">No plans are published right now</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                The catalog is empty or every plan has been withdrawn. Try again once a plan is published.
+              </p>
+              <button
+                type="button"
+                onClick={() => void refreshBilling()}
+                className="mt-3 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-accent"
+              >
+                Refresh
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="mt-5 grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 xl:grid-cols-4">
+                {sellablePlans
+                  .filter((plan) => !plan.custom)
+                  .map((plan) => (
+                    <BillingPlanCard
+                      key={plan.id}
+                      plan={plan}
+                      allPlans={plans}
+                      activePlanId={activePlanId}
+                      currentPeriodEnd={currentPeriodEnd}
+                      currentBusinesses={currentBusinesses}
+                      billingCycle={billingCycle}
+                      returnPath="/settings/billing"
+                    />
+                  ))}
+              </div>
+              <div className="mt-5 flex justify-center sm:justify-end">
+                <Link
+                  href="/settings/billing/compare"
+                  className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground transition-colors hover:text-primary"
+                >
+                  Compare all plans &amp; features <span aria-hidden="true">→</span>
+                </Link>
+              </div>
+            </>
           )}
         </section>
 

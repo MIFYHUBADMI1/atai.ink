@@ -20,6 +20,7 @@ import {
   type PlanDefinition,
 } from "@/lib/billing/catalog/plans"
 import type { PlanAvailability, PurchaseState, SubscriptionPlan } from "@/lib/billing/config"
+import { planLimitsFromBase } from "@/lib/billing/plan-limits"
 
 export interface CommercialPlan extends SubscriptionPlan {
   commercialPlanId: CommercialPlanId
@@ -167,6 +168,7 @@ function buildCommercialPlan(
     popular: definition.popular || id === POPULAR_PLAN || undefined,
     features: copy.features,
     notIncluded: copy.notIncluded,
+    limits: planLimitsFromBase(definition.base, credits),
     dodoProductId,
     purchaseState,
     availability: COMMERCIAL_AVAILABILITY[id],

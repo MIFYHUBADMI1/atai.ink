@@ -77,6 +77,7 @@ describe("GET /api/billing/overview catalog source", () => {
     expect(response.status).toBe(200)
     expect(body.data.plans).toEqual([PLAN])
     expect(body.data.packs).toEqual([PACK])
+    expect(body.data.catalogSource).toBe("db")
     expect(getCustomerCatalogSnapshot).toHaveBeenCalledTimes(1)
   })
 

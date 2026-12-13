@@ -489,6 +489,7 @@ describe("loadCustomerCatalogSnapshot", () => {
       publicationVersion: null,
       checksum,
       snapshot: {
+        displayVersion: 2,
         revision: 7,
         source: "db",
         plans: [],
@@ -517,6 +518,7 @@ describe("loadCustomerCatalogSnapshot", () => {
       publicationVersion: null,
       checksum: "bad",
       snapshot: {
+        displayVersion: 2,
         revision: 7,
         source: "db",
         plans: [],
@@ -542,6 +544,7 @@ describe("loadCustomerCatalogSnapshot", () => {
       publicationVersion: null,
       checksum: "bad",
       snapshot: {
+        displayVersion: 2,
         revision: 7,
         source: "db",
         plans: [],
@@ -570,6 +573,7 @@ describe("loadCustomerCatalogSnapshot", () => {
       publicationVersion: null,
       checksum: "stale",
       snapshot: {
+        displayVersion: 2,
         revision: 7,
         source: "db",
         plans: [],

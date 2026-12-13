@@ -50,7 +50,7 @@ vi.mock("swr", () => ({
       history: [],
       subscription: null,
       usageAlerts: null,
-      plans: [FREE_PLAN, PLAN, ARCHIVED_PLAN],
+      plans: [PLAN, FREE_PLAN, ARCHIVED_PLAN],
       packs: [PACK],
       activeCommercialPlanId: "explorer",
       businessCount: 0,
@@ -102,5 +102,8 @@ describe("/settings/billing catalog source", () => {
     expect(html).toContain("SENTINEL_PLAN")
     expect(html).toContain("SENTINEL_PACK")
     expect(html).not.toContain("SENTINEL_ARCHIVED_PLAN")
+    // The database rows arrive unsorted; the page must put the free plan first.
+    expect(html.indexOf("SENTINEL_FREE")).toBeLessThan(html.indexOf("SENTINEL_PLAN"))
+    expect(html).toContain('href="/settings/billing/compare"')
   })
 })
