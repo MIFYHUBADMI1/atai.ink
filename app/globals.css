@@ -2601,6 +2601,23 @@ html.heavy-mode-active>body>* {
   contain-intrinsic-size: auto 120px;
 }
 
+/* The docs hub is long-form prose written directly in JSX. Long identifiers,
+   URLs and inline code must wrap on a phone instead of widening the page. */
+.prose-custom {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.prose-custom li,
+.prose-custom li > * {
+  min-width: 0;
+}
+
+.prose-custom pre,
+.prose-custom pre code {
+  overflow-wrap: normal;
+}
+
 /* ═══ Analytics: a window change should feel like the board redrew itself ═══
    The report block is keyed by the active window, so switching 30 → 7 → 90
    replays this once: a short rise, a hair of scale and a soft de-blur. The

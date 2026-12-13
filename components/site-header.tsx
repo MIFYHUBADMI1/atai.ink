@@ -42,8 +42,8 @@ const defaultLinks: NavLink[] = [
 ]
 
 const NAV_LINK =
-  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-const NAV_LINK_ACTIVE = "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-primary/10 px-3 py-1.5 text-sm font-medium text-primary"
+  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+const NAV_LINK_ACTIVE = "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-primary/10 px-2 py-1.5 text-sm font-medium text-primary"
 
 export function SiteHeader({ activePage, links = defaultLinks, variant = "default" }: SiteHeaderProps) {
   const { session, isLoading: sessionLoading } = useSession()
@@ -95,7 +95,7 @@ export function SiteHeader({ activePage, links = defaultLinks, variant = "defaul
               Explore
             </Link>
             {session ? (
-              <Link href="/dashboard" className={NAV_LINK}>
+              <Link href="/dashboard" className={cn(NAV_LINK, "hidden min-[1440px]:inline-flex")}>
                 <LayoutDashboard className="size-3.5" />
                 Dashboard
               </Link>
@@ -118,7 +118,10 @@ export function SiteHeader({ activePage, links = defaultLinks, variant = "defaul
               Explore
             </Link>
             {session ? (
-              <Link href="/dashboard" className={activePage === "/dashboard" ? NAV_LINK_ACTIVE : NAV_LINK}>
+              <Link
+                href="/dashboard"
+                className={cn(activePage === "/dashboard" ? NAV_LINK_ACTIVE : NAV_LINK, "hidden min-[1440px]:inline-flex")}
+              >
                 <LayoutDashboard className="size-3.5" />
                 Dashboard
               </Link>

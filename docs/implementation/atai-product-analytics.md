@@ -200,7 +200,7 @@ what do they do, and where does engagement break down.
 
 ### 1. At a glance — is the business moving?
 
-![At a glance dashboard showing visits, visitors, page views, conversion, median visit, one-page exits, pages per visit and revenue compared with the previous 30 days](../../public/landing-images/analytics-at-a-glance.webp)
+![At a glance dashboard showing visits, visitors, page views, conversion, median visit, one-page exits, pages per visit and revenue compared with the previous 30 days](/landing-images/analytics-at-a-glance.webp)
 
 The first screen is a comparison, not a pile of totals. Every card shows the
 current window and the same-length window before it, so a founder can see
@@ -212,7 +212,7 @@ Use it for a weekly check-in, or as the first screen after a launch.
 
 ### 2. Traffic over time and where visits come from
 
-![Traffic over time chart and a donut chart grouping sessions by direct, referral, organic search and social media](../../public/landing-images/analytics-traffic.webp)
+![Traffic over time chart and a donut chart grouping sessions by direct, referral, organic search and social media](/landing-images/analytics-traffic.webp)
 
 The traffic chart separates page views, visits and visitors per day. The
 latest day is compared with the day before, so a sudden change is visible
@@ -225,7 +225,7 @@ changed the traffic, and which source did it.
 
 ### 3. Audience and paths — who arrives, and where they go next
 
-![Where they are globe map with located visitors, top countries and visitor share](../../public/landing-images/analytics-audience-paths.webp)
+![Where they are globe map with located visitors, top countries and visitor share](/landing-images/analytics-audience-paths.webp)
 
 The audience view starts with geography: which countries the located visitors
 come from and how the share is split. Alongside it, the same read model carries
@@ -237,7 +237,7 @@ Use it to find the pages, countries and steps that deserve more attention.
 
 ### 4. Engagement detail — how far people read and where they stop
 
-![Engagement detail with an intent score and scroll depth by page, including median and per-session scroll percentages](../../public/landing-images/analytics-engagement.webp)
+![Engagement detail with an intent score and scroll depth by page, including median and per-session scroll percentages](/landing-images/analytics-engagement.webp)
 
 Engagement detail shows how far people read, which forms they finish, where
 they get stuck and the zones they press most. The intent score summarises the

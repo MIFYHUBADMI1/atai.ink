@@ -22,6 +22,7 @@ const knowledgePages: Array<{ path: string; changeFrequency: Freq; priority: num
   { path: "/docs/database-manager", changeFrequency: "weekly", priority: 0.85 },
   { path: "/docs/growth-marketing", changeFrequency: "weekly", priority: 0.8 },
   { path: "/docs/analytics", changeFrequency: "weekly", priority: 0.8 },
+  { path: "/docs/blog-writing", changeFrequency: "weekly", priority: 0.75 },
   { path: "/docs/troubleshooting", changeFrequency: "weekly", priority: 0.9 },
   { path: "/developers", changeFrequency: "weekly", priority: 0.85 },
   { path: "/sdk", changeFrequency: "weekly", priority: 0.8 },

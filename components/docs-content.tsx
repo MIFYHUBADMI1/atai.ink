@@ -5,7 +5,6 @@ import Link from "next/link"
 import { AuthTrigger } from "@/components/auth/auth-trigger"
 import {
   ArrowRight,
-  BarChart3,
   Code2,
   Compass,
   Globe,
@@ -24,8 +23,6 @@ import {
   Database,
   GitCompare,
   DollarSign,
-  KeyRound,
-  LifeBuoy,
   Megaphone,
   BookOpen,
   RefreshCw,
@@ -39,6 +36,7 @@ import { SiteHeader } from "@/components/site-header"
 import { SiteFooter } from "@/components/site-footer"
 import { DocsSearch } from "@/components/docs-search"
 import { DocsResourceBridge } from "@/components/docs-resource-bridge"
+import { PUBLIC_DOCS, publicDocHref } from "@/lib/docs/public-docs"
 import { VideoEmbed } from "@/components/video-embed"
 import { useOnboardingVideoEmbedUrl } from "@/lib/client/onboarding-video"
 import { ScrollProgress } from "@/components/scroll-progress"
@@ -124,16 +122,18 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
             database, payments, users, an AI co-founder, growth tools, marketing
             and infrastructure included.
           </p>
-          <div className="mt-7 flex flex-wrap items-center gap-3 rounded-xl border border-primary/25 bg-primary/5 px-5 py-4">
-            <BookOpen className="size-5 shrink-0 text-primary" />
-            <p className="min-w-0 flex-1 text-sm leading-6 text-muted-foreground">
-              <strong className="text-foreground">New to Atai?</strong> Read the complete onboarding
-              guide — every step from start to scale, billing &amp; credits, and
-              fixes for common problems.
-            </p>
+          <div className="mt-7 flex flex-col gap-3 rounded-xl border border-primary/25 bg-primary/5 px-5 py-4 sm:flex-row sm:items-center">
+            <div className="flex min-w-0 items-start gap-3 sm:flex-1">
+              <BookOpen className="mt-0.5 size-5 shrink-0 text-primary" />
+              <p className="min-w-0 text-sm leading-6 text-muted-foreground">
+                <strong className="text-foreground">New to Atai?</strong> Read the complete onboarding
+                guide — every step from start to scale, billing &amp; credits, and
+                fixes for common problems.
+              </p>
+            </div>
             <Link
               href="/docs/onboarding"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+              className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 sm:w-auto"
             >
               Extended guide <ArrowRight className="size-3.5" />
             </Link>
@@ -148,27 +148,51 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
         </aside>
 
         {/* Content */}
-        <div className="prose-custom max-w-3xl space-y-16">
+        <div className="prose-custom min-w-0 max-w-3xl space-y-16">
 
           {/* Mobile search */}
           <div className="lg:hidden">
             <DocsSearch sections={sectionMeta} onFilter={handleFilter} />
           </div>
 
+          {/* ─── DOCUMENTATION LIBRARY ─── */}
+          <section className="not-prose">
+            <p className="mb-3 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+              Documentation library — every public guide
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {PUBLIC_DOCS.map((doc) => {
+                const Icon = doc.group === "Engineering notes" ? Code2 : BookOpen
+                return (
+                  <Link
+                    key={doc.slug}
+                    href={publicDocHref(doc)}
+                    className="group flex flex-col rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                      <Icon className="size-3.5 text-primary" aria-hidden />
+                      {doc.group}
+                      {doc.noindex ? <span className="rounded-full border border-border px-1.5 py-0.5">Engineering</span> : null}
+                    </div>
+                    <p className="mt-2 text-sm font-semibold text-foreground">{doc.title}</p>
+                    <p className="mt-1 text-xs leading-5 text-muted-foreground">{doc.description}</p>
+                    <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary">
+                      Read guide <ArrowRight className="size-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
+                    </span>
+                  </Link>
+                )
+              })}
+            </div>
+          </section>
+
           {/* ─── QUICK LINKS ─── */}
           <section className="not-prose">
-            <p className="mb-3 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Quick links — all pages</p>
+            <p className="mb-3 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Quick links — product pages</p>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {[
-                { href: "/docs/onboarding", icon: BookOpen, label: "New User Onboarding Guide", desc: "Extended manual — every step, every fix", color: "text-primary", bg: "bg-primary/10" },
-                { href: "/docs/runtime-api", icon: KeyRound, label: "Runtime API, SDK & API Keys", desc: "Unified capability API, @atai-group/sdk 1.1.1 (including analytics), key create/rotate & endpoints", color: "text-cyan-600 dark:text-cyan-400", bg: "bg-cyan-500/10" },
-                { href: "/docs/database-manager", icon: Database, label: "Database Manager Handbook", desc: "Modeling tables & records, field types, relations, and the REST API", color: "text-violet-600 dark:text-violet-400", bg: "bg-violet-500/10" },
-                { href: "/docs/growth-marketing", icon: Megaphone, label: "Growth & Marketing Playbook", desc: "Growth overview, Studio, SEO audit, ads, market research & referrals", color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-500/10" },
-                { href: "/docs/analytics", icon: BarChart3, label: "Product Analytics Guide", desc: "At a glance, traffic, audience and engagement — with annotated screenshots", color: "text-sky-600 dark:text-sky-400", bg: "bg-sky-500/10" },
                 { href: "/new/existing", icon: Globe, label: "Connect an existing business", desc: "Keep a live app and connect it as it is", color: "text-teal-600 dark:text-teal-400", bg: "bg-teal-500/10" },
                 { href: "/cofounder", icon: Users, label: "AI co-founder", desc: "Ask, plan, and get work moving", color: "text-fuchsia-600 dark:text-fuchsia-400", bg: "bg-fuchsia-500/10" },
                 { href: "/tours", icon: BookOpen, label: "Guided tours", desc: "Interactive walkthroughs on the real product", color: "text-indigo-600 dark:text-indigo-400", bg: "bg-indigo-500/10" },
-                { href: "/docs/troubleshooting", icon: LifeBuoy, label: "Troubleshooting & Error Reference", desc: "Symptom → cause → fix for every common Atai problem", color: "text-rose-600 dark:text-rose-400", bg: "bg-rose-500/10" },
                 { href: "/sdk", icon: Code2, label: "Atai SDK & API", desc: "@atai-group/sdk + Runtime API reference — keys, endpoints, limits", color: "text-cyan-600 dark:text-cyan-400", bg: "bg-cyan-500/10" },
                 { href: "/developers", icon: Zap, label: "Developer Portal", desc: "Infrastructure services, quickstart, and API access", color: "text-violet-600 dark:text-violet-400", bg: "bg-violet-500/10" },
                 { href: "/pricing", icon: DollarSign, label: "Pricing", desc: "Plans, credit packs & build costs", color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-500/10" },
@@ -184,12 +208,12 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
                 <Link
                   key={href}
                   href={href}
-                  className="group flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 transition-all hover:border-primary/40 hover:shadow-md hover:shadow-primary/5 hover:-translate-y-0.5"
+                  className="group flex min-w-0 items-center gap-3 overflow-hidden rounded-xl border border-border bg-card px-4 py-3 transition-all hover:border-primary/40 hover:shadow-md hover:shadow-primary/5 hover:-translate-y-0.5"
                 >
                   <div className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${bg}`}>
                     <Icon className={`size-4 ${color}`} />
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{label}</p>
                     <p className="text-[11px] text-muted-foreground truncate">{desc}</p>
                   </div>
@@ -1491,12 +1515,12 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
             <Link
               key={href}
               href={href}
-              className="group flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 transition-all hover:border-primary/40 hover:shadow-md hover:-translate-y-0.5"
+              className="group flex min-w-0 items-center gap-3 overflow-hidden rounded-xl border border-border bg-card px-4 py-3 transition-all hover:border-primary/40 hover:shadow-md hover:-translate-y-0.5"
             >
               <div className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${bg}`}>
                 <Icon className={`size-4 ${color}`} />
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{label}</p>
                 <p className="text-[11px] text-muted-foreground truncate">{desc}</p>
               </div>

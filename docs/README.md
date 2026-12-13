@@ -66,8 +66,9 @@ co-founder. This file is the index; `AGENTS.md` is the detail.
 | [`GROWTH_MARKETING_PLAYBOOK.md`](GROWTH_MARKETING_PLAYBOOK.md) | User-facing growth playbook (renders `/docs/growth-marketing`) |
 | [`DATABASE_MANAGER.md`](DATABASE_MANAGER.md) | User-facing Database Manager handbook (renders `/docs/database-manager`) |
 | [`RUNTIME_API_SDK_KEYS.md`](RUNTIME_API_SDK_KEYS.md) | User-facing Runtime API, SDK, and API keys (renders `/docs/runtime-api`) |
+| [`BLOG_WRITING_PLAYBOOK.md`](BLOG_WRITING_PLAYBOOK.md) | User-facing blog writing guide for Blog Studio (renders `/docs/blog-writing`) |
 | [`PRODUCT_ANALYTICS_GUIDE.md`](PRODUCT_ANALYTICS_GUIDE.md) | User-facing analytics guide: four views, metrics, event model and screenshots (renders `/docs/analytics`) |
-| [`implementation/atai-product-analytics.md`](implementation/atai-product-analytics.md) | Product analytics: browser snippet, collector, SDK 1.1.1, read model, Growth panel and annotated screenshots |
+| [`implementation/atai-product-analytics.md`](implementation/atai-product-analytics.md) | Product analytics implementation note: browser snippet, collector, SDK 1.1.1, read model, Growth panel and annotated screenshots (renders `/docs/implementation/atai-product-analytics`; engineering note, noindex) |
 | [`DEVELOPER_PORTAL_SETUP.md`](DEVELOPER_PORTAL_SETUP.md) | Developer portal and API key setup |
 | [`runbooks/connected-business-migration.md`](runbooks/connected-business-migration.md) | Preflight → dry-run → apply → verify → rollback procedure |
 

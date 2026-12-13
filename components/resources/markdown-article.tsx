@@ -22,7 +22,7 @@ export function MarkdownArticle({
 }) {
   const idsByLine = markdownHeadingIdsByLine(markdown)
   return (
-    <div className={cn("flex min-w-0 flex-col gap-5 text-[15px] leading-7 text-foreground", className)}>
+    <div className={cn("flex min-w-0 max-w-full flex-col gap-5 text-[15px] leading-7 text-foreground", className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -53,14 +53,14 @@ export function MarkdownArticle({
               </h4>
             )
           },
-          p: ({ children }) => <p className="text-pretty">{children}</p>,
+          p: ({ children }) => <p className="text-pretty break-words">{children}</p>,
           ul: ({ children }) => <ul className="list-disc space-y-2 pl-5">{children}</ul>,
           ol: ({ children }) => <ol className="list-decimal space-y-2 pl-5">{children}</ol>,
-          li: ({ children }) => <li className="[&>p]:m-0">{children}</li>,
+          li: ({ children }) => <li className="break-words [&>p]:m-0">{children}</li>,
           a: ({ href, children }) => (
             <a
               href={href}
-              className="font-medium text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary"
+              className="break-words font-medium text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary"
               target={href?.startsWith("http") ? "_blank" : undefined}
               rel={href?.startsWith("http") ? "noreferrer noopener" : undefined}
             >
@@ -79,7 +79,7 @@ export function MarkdownArticle({
                 {children}
               </code>
             ) : (
-              <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.85em]">{children}</code>
+              <code className="break-words rounded bg-muted px-1.5 py-0.5 font-mono text-[0.85em]">{children}</code>
             )
           },
           pre: ({ children }) => <pre className="overflow-x-auto">{children}</pre>,

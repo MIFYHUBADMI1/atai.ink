@@ -84,6 +84,7 @@ export async function GET() {
   const dbLines = loadDoc("DATABASE_MANAGER.md", `${SITE_URL}/docs/database-manager`)
   const growthLines = loadDoc("GROWTH_MARKETING_PLAYBOOK.md", `${SITE_URL}/docs/growth-marketing`)
   const analyticsLines = loadDoc("PRODUCT_ANALYTICS_GUIDE.md", `${SITE_URL}/docs/analytics`)
+  const blogWritingLines = loadDoc("BLOG_WRITING_PLAYBOOK.md", `${SITE_URL}/docs/blog-writing`)
   const troubleshootingLines = loadDoc("TROUBLESHOOTING_USER.md", `${SITE_URL}/docs/troubleshooting`)
 
   const lines: string[] = [
@@ -127,6 +128,12 @@ export async function GET() {
     `Canonical URL: ${SITE_URL}/docs/growth-marketing`,
     "",
     ...growthLines,
+    "",
+    "## Blog writing playbook (extended doc)",
+    "",
+    `Canonical URL: ${SITE_URL}/docs/blog-writing`,
+    "",
+    ...blogWritingLines,
     "",
     "## Product analytics guide (extended doc)",
     "",
