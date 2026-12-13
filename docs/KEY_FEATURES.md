@@ -337,7 +337,9 @@ geography, revenue, funnels, retention and conversions) is first-party: the
 browser snippet in `public/atai-analytics.js` or the SDK
 (`@atai-group/sdk` 1.1.1, `atai.analytics.track()` / `summary()` / `funnel()` /
 `retention()` / `timeline()` / `query()`) reports into `analytics_events`, and
-`components/marketing/product-analytics.tsx` renders the read. No PostHog or Mixpanel key is required.
+`components/marketing/product-analytics.tsx` renders the read. No PostHog or Mixpanel key is required. See
+[`implementation/atai-product-analytics.md#what-the-founder-sees`](implementation/atai-product-analytics.md#what-the-founder-sees)
+for annotated screenshots of the four analytics views.
 
 ---
 

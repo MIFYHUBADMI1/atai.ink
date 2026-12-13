@@ -13,6 +13,7 @@ import {
   Film,
   GitBranch,
   Globe2,
+  Heart,
   Lightbulb,
   Link2,
   Rocket,
@@ -56,6 +57,49 @@ const INFRA = [
   { icon: Globe2, title: "Your web address", body: "Use an Atai subdomain or connect your own domain so people can find you." },
   { icon: Zap, title: "AI features", body: "Add AI features where they support what your business offers." },
   { icon: BarChart3, title: "Usage and limits", body: "See storage, usage, and limits for your website or product." },
+]
+
+const ANALYTICS_SHOTS = [
+  {
+    src: "/landing-images/analytics-at-a-glance.webp",
+    alt: "Atai analytics At a glance dashboard showing visits, visitors, page views, conversion, median visit, one-page exits, pages per visit and revenue compared with the previous 30 days",
+    width: 1600,
+    height: 816,
+    label: "At a glance",
+    title: "At a glance: the business in one screen",
+    body: "Visits, visitors, page views, conversion, time on site and revenue, each compared with the 30 days before it. Small trend lines show whether the direction is improving or slipping.",
+    use: "a weekly check-in, or the first screen you open after a launch.",
+  },
+  {
+    src: "/landing-images/analytics-traffic.webp",
+    alt: "Atai analytics Traffic over time chart and Where visits come from donut chart grouped by direct, referral, organic search and social media",
+    width: 1600,
+    height: 835,
+    label: "Traffic & sources",
+    title: "Traffic over time, and where it comes from",
+    body: "Page views, visits and visitors per day, with the latest day compared with the day before. Sessions are grouped by channel, referrer or device, so a post, campaign or search result can be credited for what it brought.",
+    use: "seeing whether a specific piece of work changed the traffic, and which source did it.",
+  },
+  {
+    src: "/landing-images/analytics-audience-paths.webp",
+    alt: "Atai analytics Where they are globe map with located visitors, countries and visitor share",
+    width: 1600,
+    height: 815,
+    label: "Audience & paths",
+    title: "Audience and paths: who arrives, and where they go next",
+    body: "See where visitors are, where they land, the routes they take and the events the app records. The map shows the countries behind the visits; the path and event detail shows what people do after they arrive.",
+    use: "finding the pages, countries and steps that deserve more attention.",
+  },
+  {
+    src: "/landing-images/analytics-engagement.webp",
+    alt: "Atai analytics Engagement detail with an intent score and scroll depth by page, including median and per-session scroll percentages",
+    width: 1600,
+    height: 836,
+    label: "Engagement detail",
+    title: "Engagement detail: how far people read and where they stop",
+    body: "How far people read, which forms they finish, where they get stuck and the zones they press most. Intent scores and scroll depth by page show whether people are engaging with the content or leaving early.",
+    use: "improving a page that gets traffic but not the action you wanted.",
+  },
 ]
 
 const AUDIENCE = [
@@ -505,6 +549,68 @@ export function LandingGrow() {
             </FadeIn>
           ))}
         </div>
+      </div>
+    </section>
+  )
+}
+
+
+export function LandingAnalytics() {
+  return (
+    <section id="analytics" className="scroll-mt-24 border-y border-border/60 bg-card/20 py-24">
+      <div className="mx-auto max-w-6xl px-6 lg:px-10">
+        <FadeIn>
+          <div className="max-w-3xl">
+            <p className="font-mono text-xs font-semibold uppercase tracking-[0.2em] text-indigo-600 dark:text-indigo-300">Grow · Analytics</p>
+            <h2 className="mt-4 text-4xl font-black tracking-tight sm:text-5xl">Know what visitors do after they arrive.</h2>
+            <p className="mt-4 text-lg leading-8 text-muted-foreground">
+              A launch is not the finish line. Atai records the visits, paths, sources and engagement that matter, then
+              puts them in one readable workspace. You can see whether the site is doing its job without stitching
+              together a separate analytics tool.
+            </p>
+          </div>
+          <div className="mt-6 flex flex-wrap gap-2">
+            {["Traffic", "Sources", "Audience", "Paths and events", "Engagement", "Revenue"].map((item) => (
+              <span key={item} className="rounded-full border border-border bg-background px-3 py-1 text-xs text-muted-foreground">
+                {item}
+              </span>
+            ))}
+          </div>
+        </FadeIn>
+
+        <div className="mt-12 grid gap-6 lg:grid-cols-2">
+          {ANALYTICS_SHOTS.map((shot, index) => (
+            <FadeIn key={shot.title} delay={index * 70}>
+              <article className="flex h-full flex-col rounded-2xl border border-border/70 bg-card p-4 sm:p-6">
+                <ProductShot
+                  src={shot.src}
+                  alt={shot.alt}
+                  width={shot.width}
+                  height={shot.height}
+                  label={shot.label}
+                />
+                <h3 className="mt-5 text-xl font-bold tracking-tight">{shot.title}</h3>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">{shot.body}</p>
+                <p className="mt-3 text-xs leading-5 text-muted-foreground">
+                  <span className="font-medium text-foreground">Use it for:</span> {shot.use}
+                </p>
+              </article>
+            </FadeIn>
+          ))}
+        </div>
+
+        <FadeIn delay={140}>
+          <div className="mt-8 flex flex-col gap-3 rounded-2xl border border-border/70 bg-background/60 p-5 sm:flex-row sm:items-start">
+            <Heart className="size-5 shrink-0 text-rose-500" aria-hidden />
+            <div>
+              <p className="text-sm leading-6 text-muted-foreground">
+                <span className="font-medium text-foreground">Thank you to one of our first users.</span> These
+                screenshots were shared as a way of appreciating the work. Feedback like this is what shapes Atai.
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">The figures in these example views are illustrative.</p>
+            </div>
+          </div>
+        </FadeIn>
       </div>
     </section>
   )

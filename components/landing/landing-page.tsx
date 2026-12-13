@@ -10,6 +10,7 @@ import { LandingHero } from "@/components/landing/hero"
 import {
   LandingAudience,
   LandingBuild,
+  LandingAnalytics,
   LandingDifferentiation,
   LandingFinalCta,
   LandingGrow,
@@ -43,6 +44,7 @@ export default function LandingPage() {
       <LandingInfra />
       <LandingManage />
       <LandingGrow />
+      <LandingAnalytics />
       <LandingAudience />
       <ReferralProgramSection rewards={publicBilling?.rewards} />
       <LandingFinalCta

@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowRight, BookOpen, Code2, Compass, DollarSign, Info, LayoutDashboard, Menu, Newspaper, X, Zap } from "lucide-react"
+import { ArrowRight, BarChart3, BookOpen, Code2, Compass, DollarSign, Info, LayoutDashboard, Menu, Newspaper, X, Zap } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { AccountMenu } from "@/components/account-menu"
 import { useSession } from "@/lib/client/api"
@@ -73,6 +73,9 @@ export function SiteHeader({ activePage, links = defaultLinks, variant = "defaul
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => { document.getElementById("plan")?.scrollIntoView({ behavior: "smooth" }) }}>
                   Plan your business
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => { document.getElementById("analytics")?.scrollIntoView({ behavior: "smooth" }) }}>
+                  See the analytics
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => router.push("/new/idea")}>Start a business idea</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => router.push("/new/website")}>Start with inspiration</DropdownMenuItem>
@@ -191,6 +194,9 @@ export function SiteHeader({ activePage, links = defaultLinks, variant = "defaul
               <>
                 <a href="#how-it-works" className={NAV_LINK} onClick={() => setMobileOpen(false)}>
                   <Zap className="size-3.5" /> How Atai works
+                </a>
+                <a href="#analytics" className={NAV_LINK} onClick={() => setMobileOpen(false)}>
+                  <BarChart3 className="size-3.5" /> See the analytics
                 </a>
                 <Link href="/new/idea" className={NAV_LINK} onClick={() => setMobileOpen(false)}>Start a business idea</Link>
                 <Link href="/new/website" className={NAV_LINK} onClick={() => setMobileOpen(false)}>Start with inspiration</Link>

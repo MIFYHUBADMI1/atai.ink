@@ -187,6 +187,80 @@ as exact.
   channels, campaigns, geo, revenue and the full journey/click/page detail the
   panel uses.
 
+## What the founder sees
+
+These screenshots were shared by one of our first users as a way of
+appreciating the work. Thank you. The figures in these example views are
+illustrative; the point is the shape of the read, not the size of the numbers.
+
+The surface answers four questions in the order a founder usually asks them:
+is the business moving, where did the traffic come from, who is arriving and
+what do they do, and where does engagement break down.
+
+### 1. At a glance — is the business moving?
+
+![At a glance dashboard showing visits, visitors, page views, conversion, median visit, one-page exits, pages per visit and revenue compared with the previous 30 days](../../public/landing-images/analytics-at-a-glance.webp)
+
+The first screen is a comparison, not a pile of totals. Every card shows the
+current window and the same-length window before it, so a founder can see
+whether visits, visitors, page views, conversion, visit length, one-page exits,
+pages per visit and revenue are improving or slipping. The small sparklines
+show the direction inside the window.
+
+Use it for a weekly check-in, or as the first screen after a launch.
+
+### 2. Traffic over time and where visits come from
+
+![Traffic over time chart and a donut chart grouping sessions by direct, referral, organic search and social media](../../public/landing-images/analytics-traffic.webp)
+
+The traffic chart separates page views, visits and visitors per day. The
+latest day is compared with the day before, so a sudden change is visible
+without doing arithmetic. The source view groups sessions by channel,
+referrer or device, whichever the top selector is set to, and names the top
+referrer.
+
+Use it to see whether a post, campaign, search result or referral actually
+changed the traffic, and which source did it.
+
+### 3. Audience and paths — who arrives, and where they go next
+
+![Where they are globe map with located visitors, top countries and visitor share](../../public/landing-images/analytics-audience-paths.webp)
+
+The audience view starts with geography: which countries the located visitors
+come from and how the share is split. Alongside it, the same read model carries
+where visitors land, the routes they take and the events the application
+records, so the map is not the whole story. A country is context; the path and
+event detail is what tells a founder what to change.
+
+Use it to find the pages, countries and steps that deserve more attention.
+
+### 4. Engagement detail — how far people read and where they stop
+
+![Engagement detail with an intent score and scroll depth by page, including median and per-session scroll percentages](../../public/landing-images/analytics-engagement.webp)
+
+Engagement detail shows how far people read, which forms they finish, where
+they get stuck and the zones they press most. The intent score summarises the
+scored sessions; scroll depth by page shows whether a page is being read or
+abandoned early. The same surface carries form abandonment, rage/dead clicks
+and the click heatmap.
+
+Use it to improve a page that gets traffic but not the action the founder
+wanted.
+
+### How to read them in order
+
+1. Start with **At a glance** to see whether the direction is healthy.
+2. Open **Traffic over time** to explain a change by source and day.
+3. Use **Audience and paths** to see which countries, pages and routes are
+   involved.
+4. Finish with **Engagement detail** to find the page or step that is losing
+   people.
+
+Customer insights is a separate Scale capability layered on the same events:
+cohort retention, activation correlation, health segments, at-risk people and
+timelines. A plan without it gets a plain locked card, not a preview of the
+report.
+
 ## What is deliberately not here
 
 - **No automatic per-person identity.** A `visitorId` is a random id in
