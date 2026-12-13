@@ -94,8 +94,8 @@ export function MarkdownArticle({
           td: ({ children }) => <td className="border-b border-border/60 px-3 py-2">{children}</td>,
           hr: () => <hr className="border-border" />,
           img: ({ src, alt }) =>
-            typeof src === "string" && src.startsWith("https://") ? (
-              // Admin-authored content; external images stay lazy and isolated.
+            typeof src === "string" && (src.startsWith("https://") || (src.startsWith("/") && !src.startsWith("//"))) ? (
+              // Admin-authored content and bundled docs images stay lazy and isolated.
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={src}

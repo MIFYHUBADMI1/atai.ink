@@ -192,6 +192,7 @@ as exact.
 These screenshots were shared by one of our first users as a way of
 appreciating the work. Thank you. The figures in these example views are
 illustrative; the point is the shape of the read, not the size of the numbers.
+The public version of this guide is at `/docs/analytics`.
 
 The surface answers four questions in the order a founder usually asks them:
 is the business moving, where did the traffic come from, who is arriving and

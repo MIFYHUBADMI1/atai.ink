@@ -610,6 +610,11 @@ export function LandingAnalytics() {
               <p className="mt-1 text-xs text-muted-foreground">The figures in these example views are illustrative.</p>
             </div>
           </div>
+          <div className="mt-6">
+            <Link href="/docs/analytics" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "gap-1.5")}>
+              Read the full analytics guide <ArrowRight className="size-4" aria-hidden />
+            </Link>
+          </div>
         </FadeIn>
       </div>
     </section>

@@ -83,6 +83,7 @@ export async function GET() {
   const runtimeLines = loadDoc("RUNTIME_API_SDK_KEYS.md", `${SITE_URL}/docs/runtime-api`)
   const dbLines = loadDoc("DATABASE_MANAGER.md", `${SITE_URL}/docs/database-manager`)
   const growthLines = loadDoc("GROWTH_MARKETING_PLAYBOOK.md", `${SITE_URL}/docs/growth-marketing`)
+  const analyticsLines = loadDoc("PRODUCT_ANALYTICS_GUIDE.md", `${SITE_URL}/docs/analytics`)
   const troubleshootingLines = loadDoc("TROUBLESHOOTING_USER.md", `${SITE_URL}/docs/troubleshooting`)
 
   const lines: string[] = [
@@ -126,6 +127,12 @@ export async function GET() {
     `Canonical URL: ${SITE_URL}/docs/growth-marketing`,
     "",
     ...growthLines,
+    "",
+    "## Product analytics guide (extended doc)",
+    "",
+    `Canonical URL: ${SITE_URL}/docs/analytics`,
+    "",
+    ...analyticsLines,
     "",
     "## Troubleshooting & error reference (extended doc)",
     "",

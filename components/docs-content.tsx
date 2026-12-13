@@ -5,6 +5,7 @@ import Link from "next/link"
 import { AuthTrigger } from "@/components/auth/auth-trigger"
 import {
   ArrowRight,
+  BarChart3,
   Code2,
   Compass,
   Globe,
@@ -163,6 +164,7 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
                 { href: "/docs/runtime-api", icon: KeyRound, label: "Runtime API, SDK & API Keys", desc: "Unified capability API, @atai-group/sdk 1.1.1 (including analytics), key create/rotate & endpoints", color: "text-cyan-600 dark:text-cyan-400", bg: "bg-cyan-500/10" },
                 { href: "/docs/database-manager", icon: Database, label: "Database Manager Handbook", desc: "Modeling tables & records, field types, relations, and the REST API", color: "text-violet-600 dark:text-violet-400", bg: "bg-violet-500/10" },
                 { href: "/docs/growth-marketing", icon: Megaphone, label: "Growth & Marketing Playbook", desc: "Growth overview, Studio, SEO audit, ads, market research & referrals", color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-500/10" },
+                { href: "/docs/analytics", icon: BarChart3, label: "Product Analytics Guide", desc: "At a glance, traffic, audience and engagement — with annotated screenshots", color: "text-sky-600 dark:text-sky-400", bg: "bg-sky-500/10" },
                 { href: "/new/existing", icon: Globe, label: "Connect an existing business", desc: "Keep a live app and connect it as it is", color: "text-teal-600 dark:text-teal-400", bg: "bg-teal-500/10" },
                 { href: "/cofounder", icon: Users, label: "AI co-founder", desc: "Ask, plan, and get work moving", color: "text-fuchsia-600 dark:text-fuchsia-400", bg: "bg-fuchsia-500/10" },
                 { href: "/tours", icon: BookOpen, label: "Guided tours", desc: "Interactive walkthroughs on the real product", color: "text-indigo-600 dark:text-indigo-400", bg: "bg-indigo-500/10" },
@@ -1038,7 +1040,7 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
               <ul className="space-y-2">
                 <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Connected business: <strong className="text-foreground">Studio</strong>, <strong className="text-foreground">Social</strong>, <strong className="text-foreground">SEO &amp; conversion</strong> and <strong className="text-foreground">Analytics</strong> in the business rail.</li>
                 <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Built app: <strong className="text-foreground">Market &amp; grow</strong>, <strong className="text-foreground">Studio</strong>, <strong className="text-foreground">Social</strong>, <strong className="text-foreground">Ads</strong>, <strong className="text-foreground">Campaigns</strong> and <strong className="text-foreground">Competition</strong> in the workspace.</li>
-                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Deeper guidance: the <Link href="/docs/growth-marketing" className="text-primary underline">Growth &amp; Marketing playbook</Link>.</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Deeper guidance: the <Link href="/docs/growth-marketing" className="text-primary underline">Growth &amp; Marketing playbook</Link> and the <Link href="/docs/analytics" className="text-primary underline">Product analytics guide with screenshots</Link>.</li>
               </ul>
             </div>
             <SectionFeedbackInline sectionId="growth" />

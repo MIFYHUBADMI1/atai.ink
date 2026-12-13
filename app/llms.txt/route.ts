@@ -51,6 +51,7 @@ export async function GET() {
     `- [Runtime API, SDK & API Keys](${SITE_URL}/docs/runtime-api): the unified capability API, @atai-group/sdk, keeping API keys safe, security, and usage.`,
     `- [Database Manager handbook](${SITE_URL}/docs/database-manager): modeling tables and records, field types, relations, and the REST API behind the Database Manager.`,
     `- [Growth & marketing playbook](${SITE_URL}/docs/growth-marketing): growth overview, Studio, SEO audit, SEO suggestion files, ads & campaigns, market research, referrals, learning, and feature gating.`,
+    `- [Product analytics guide](${SITE_URL}/docs/analytics): At a glance, traffic and sources, audience and paths, engagement detail, what the numbers mean, and how the snippet and SDK report events — with annotated screenshots.`,
     `- [Troubleshooting & error reference](${SITE_URL}/docs/troubleshooting): symptom → cause → fix for every common Atai problem, with clear steps to resolve it.`,
     `- [Resource library](${SITE_URL}/resources): guides, playbooks, tutorials, roadmaps, templates, documents, images, and videos for founders.`,
     "",

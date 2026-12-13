@@ -18,6 +18,7 @@ export default function robots(): MetadataRoute.Robots {
     "/docs/runtime-api",
     "/docs/database-manager",
     "/docs/growth-marketing",
+    "/docs/analytics",
     "/docs/troubleshooting",
     "/blog",
     "/blog/",
