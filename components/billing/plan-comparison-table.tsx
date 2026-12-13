@@ -1,6 +1,6 @@
 "use client"
 
-import { Fragment } from "react"
+import { Fragment, type ReactNode } from "react"
 import { Check } from "lucide-react"
 
 import { PlanActionButton } from "@/components/billing/plan-action-button"
@@ -21,6 +21,11 @@ interface PlanComparisonTableProps {
   currentBusinesses?: number
   billingCycle: BillingCycle
   returnPath?: string
+  /** Public pricing sends logged-out buyers to signup. */
+  pricing?: boolean
+  isLoggedIn?: boolean
+  /** Optional control rendered in the sticky comparison header. */
+  headerExtra?: ReactNode
 }
 
 function CellValue({ value }: { value: PlanCellValue }) {
@@ -39,6 +44,9 @@ export function PlanComparisonTable({
   currentBusinesses,
   billingCycle,
   returnPath,
+  pricing = false,
+  isLoggedIn = true,
+  headerExtra,
 }: PlanComparisonTableProps) {
   const groups = buildComparisonGroups(plans)
 
@@ -57,6 +65,7 @@ export function PlanComparisonTable({
               <p className="mt-1 text-xs font-normal leading-5 text-muted-foreground">
                 Every limit below comes from the published plan catalog.
               </p>
+              {headerExtra ? <div className="mt-3">{headerExtra}</div> : null}
             </th>
             {plans.map((plan) => {
               const price = planPriceView(plan, billingCycle)
@@ -99,6 +108,8 @@ export function PlanComparisonTable({
                       currentBusinesses={currentBusinesses}
                       billingCycle={billingCycle}
                       returnPath={returnPath}
+                      pricing={pricing}
+                      isLoggedIn={isLoggedIn}
                     />
                   </div>
                 </th>

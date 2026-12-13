@@ -84,9 +84,9 @@ vi.mock("@/components/site-footer", () => ({
   SiteFooter: () => null,
 }))
 
-vi.mock("@/components/billing/pricing-plan-grid", () => ({
-  PricingPlanGrid: ({ plans }: { plans: Array<{ id: string; name: string }> }) => (
-    <div data-testid="pricing-grid">
+vi.mock("@/components/billing/pricing-plan-table", () => ({
+  PricingPlanTable: ({ plans }: { plans: Array<{ id: string; name: string }> }) => (
+    <div data-testid="pricing-table">
       {plans.map((plan) => (
         <span key={plan.id}>{plan.name}</span>
       ))}

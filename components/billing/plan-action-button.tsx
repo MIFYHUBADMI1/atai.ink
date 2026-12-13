@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Mail } from "lucide-react"
 import { toast } from "sonner"
 
+import { AuthTrigger } from "@/components/auth/auth-trigger"
 import { CheckoutButton } from "@/components/billing/checkout-button"
 import { PlanChangeDialog } from "@/components/billing/plan-change-dialog"
 import { planCustomerInitiatedDowngrade } from "@/lib/billing/entitlements/downgrade"
@@ -25,6 +26,9 @@ interface PlanActionButtonProps {
   returnPath?: string
   className?: string
   compact?: boolean
+  /** Public pricing sends logged-out buyers to signup instead of checkout. */
+  pricing?: boolean
+  isLoggedIn?: boolean
 }
 
 /**
@@ -43,6 +47,8 @@ export function PlanActionButton({
   returnPath,
   className,
   compact = false,
+  pricing = false,
+  isLoggedIn = true,
 }: PlanActionButtonProps) {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [checkoutPending, setCheckoutPending] = useState(false)
@@ -157,25 +163,50 @@ export function PlanActionButton({
       Switch to {plan.name}
     </button>
   ) : isFree ? (
-    <button type="button" disabled className={cn(base, "border border-border bg-background/40 text-muted-foreground opacity-70")}>
-      Free plan
-    </button>
+    pricing && !isLoggedIn ? (
+      <AuthTrigger
+        view="signup"
+        next="/pricing"
+        className={cn(base, "bg-primary text-primary-foreground hover:bg-primary/90")}
+      >
+        Get Started Free
+      </AuthTrigger>
+    ) : (
+      <button type="button" disabled className={cn(base, "border border-border bg-background/40 text-muted-foreground opacity-70")}>
+        Free plan
+      </button>
+    )
   ) : isPurchasable ? (
-    <CheckoutButton
-      type="subscription"
-      productId={plan.id}
-      billingCycle={effectiveCycle}
-      returnPath={returnPath}
-      className={cn(
-        "w-full",
-        size,
-        plan.popular
-          ? "bg-primary text-primary-foreground hover:bg-primary/90"
-          : "border border-border bg-background hover:bg-accent",
-      )}
-    >
-      Upgrade
-    </CheckoutButton>
+    pricing && !isLoggedIn ? (
+      <AuthTrigger
+        view="signup"
+        next="/pricing"
+        className={cn(
+          base,
+          plan.popular
+            ? "bg-primary text-primary-foreground hover:bg-primary/90"
+            : "border border-border bg-background hover:bg-accent",
+        )}
+      >
+        Get Started
+      </AuthTrigger>
+    ) : (
+      <CheckoutButton
+        type="subscription"
+        productId={plan.id}
+        billingCycle={effectiveCycle}
+        returnPath={returnPath}
+        className={cn(
+          "w-full",
+          size,
+          plan.popular
+            ? "bg-primary text-primary-foreground hover:bg-primary/90"
+            : "border border-border bg-background hover:bg-accent",
+        )}
+      >
+        Upgrade
+      </CheckoutButton>
+    )
   ) : (
     <button type="button" disabled className={cn(base, "border border-border bg-background/40 text-muted-foreground opacity-70")}>
       Unavailable

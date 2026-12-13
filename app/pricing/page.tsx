@@ -14,9 +14,8 @@ import {
   type SubscriptionPlan,
 } from "@/lib/billing/config"
 import { getCustomerCatalogSnapshot } from "@/lib/billing/catalog/customer-catalog"
-import { PLAN_BASE } from "@/lib/billing/entitlements/catalog"
 import { getPublicBillingConfig } from "@/lib/billing/public-config"
-import { PricingPlanGrid } from "@/components/billing/pricing-plan-grid"
+import { PricingPlanTable } from "@/components/billing/pricing-plan-table"
 import { CheckoutButton } from "@/components/billing/checkout-button"
 import { AuthTrigger } from "@/components/auth/auth-trigger"
 
@@ -29,71 +28,6 @@ import { AuthTrigger } from "@/components/auth/auth-trigger"
  * top-up prices come from the active database catalog; only the framing lives
  * here.
  */
-
-const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
-
-function businessCount(max: number | "unlimited"): string {
-  if (max === "unlimited") return "Unlimited businesses"
-  if (max === 1) return "One business"
-  return `Up to ${NUMBER_WORDS[max] ?? max} businesses`
-}
-
-/** Per plan: what a founder can actually do with it this month. */
-function planGuidanceFor(welcomeBonus: number): Record<string, { bestFor: string; outcomes: string[] }> {
-  const starterBusinesses = businessCount(PLAN_BASE.starter.businesses).toLowerCase()
-  const growthBusinesses = businessCount(PLAN_BASE.growth.businesses).toLowerCase()
-  const scaleBusinesses = businessCount(PLAN_BASE.scale.businesses)
-  return {
-  explorer: {
-    bestFor: "Map it out first",
-    outcomes: [
-      "Plan your business with the AI co-founder before spending a cent",
-      `${welcomeBonus.toLocaleString()} planning credits on email verification — enough to explore, not to launch`,
-      "Upgrade when you are ready to go live",
-    ],
-  },
-  starter: {
-    bestFor: "Your first live business",
-    outcomes: [
-      `Launch ${starterBusinesses} and take real customers`,
-      "A production app on your Atai subdomain, with sign-in and records",
-      "Basic hosting and standard support",
-    ],
-  },
-  premium_starter: {
-    bestFor: "Launch with the full toolkit",
-    outcomes: [
-      "Everything in Starter, with a bigger monthly credit grant",
-      "Specialist teams and SEO & content marketing",
-      "Business intelligence basics and 1 GB hosting",
-    ],
-  },
-  growth: {
-    bestFor: "Running several businesses",
-    outcomes: [
-      `Launch ${growthBusinesses} in the same month`,
-      "Your own domain, ads, and competition monitoring",
-      "Direct support when you need a person",
-    ],
-  },
-  scale: {
-    bestFor: "Operating at full tilt",
-    outcomes: [
-      `${scaleBusinesses} and production apps`,
-      "Premium AI co-founder, full BI suite and priority compute",
-      "Premium support",
-    ],
-  },
-  enterprise: {
-    bestFor: "A portfolio or an organisation",
-    outcomes: [
-      "Credit volume and integrations shaped around your operation",
-      "Dedicated infrastructure, an uptime commitment and an account manager",
-      "We help your first businesses go out the door",
-    ],
-  },
-  }
-}
 
 /** What launching costs, in the size of business rather than lines of work. */
 const LAUNCH_SIZES = [
@@ -400,7 +334,7 @@ export default async function PricingPage() {
       </section>
 
       {/* Plans, framed by what you can do with them */}
-      <section id="plans" className="mx-auto max-w-5xl scroll-mt-24 px-6 py-20">
+      <section id="plans" className="mx-auto max-w-6xl scroll-mt-24 px-6 py-20">
         <div className="mb-4 text-center">
           <p className="font-mono text-xs uppercase tracking-[0.2em] text-primary">Plans</p>
           <h2 className="mt-3 text-3xl font-semibold tracking-tight">Pick by how much work you need done</h2>
@@ -416,11 +350,11 @@ export default async function PricingPage() {
             Plan pricing is temporarily unavailable. Please try again shortly.
           </p>
         ) : (
-          <PricingPlanGrid
+          <PricingPlanTable
             plans={plans}
-            isLoggedIn={!!user}
-            guidance={planGuidanceFor(rewards.welcomeBonus)}
             allPlans={allPlans}
+            isLoggedIn={!!user}
+            catalogSource={catalog?.source}
           />
         )}
       </section>
