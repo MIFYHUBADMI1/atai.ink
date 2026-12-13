@@ -2,7 +2,6 @@ import Link from "next/link"
 import {
   AlertTriangle,
   BarChart3,
-  Check,
   ChevronRight,
   Clock,
   Copy,
@@ -1247,19 +1246,15 @@ export function CustomerInsightsLocked({
           <ShieldAlert className="size-5" aria-hidden />
         </span>
         <div>
-          <h2 className="text-lg font-semibold tracking-tight">Customer insights is a Scale feature</h2>
+          <h2 className="text-lg font-semibold tracking-tight">Customer insights is not included in your plan</h2>
           <p className="mt-1 max-w-xl text-sm leading-6 text-muted-foreground">
-            {denialMessage ??
-              "Cohort retention, activation correlation and churn diagnosis are included on Scale and Enterprise."}
+            {denialMessage ?? "Customer insights is included on Scale and Enterprise."}
+          </p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Nothing about this report is shown until your plan includes it.
           </p>
         </div>
       </div>
-      <ul className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
-        <li className="flex items-center gap-2"><Check className="size-4 text-emerald-500" aria-hidden /> Retention cohorts by signup week</li>
-        <li className="flex items-center gap-2"><Check className="size-4 text-emerald-500" aria-hidden /> The early action that predicts staying</li>
-        <li className="flex items-center gap-2"><Check className="size-4 text-emerald-500" aria-hidden /> RFM health segments and churn risk</li>
-        <li className="flex items-center gap-2"><Check className="size-4 text-emerald-500" aria-hidden /> One-click user timelines and exports</li>
-      </ul>
       <div className="flex flex-wrap gap-2">
         <Link href="/settings/billing" className={buttonVariants({ size: "sm" })}>
           See plans

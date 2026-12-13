@@ -171,10 +171,12 @@ describe("CustomerInsightsView", () => {
     expect(view({ data: empty, window: 30 })).toContain("No customer data yet")
   })
 
-  it("shows the Scale gate instead of an empty report", () => {
+  it("shows the plan gate instead of an empty report or a feature preview", () => {
     const html = renderToStaticMarkup(<CustomerInsightsLocked denialMessage="Customer insights requires Scale." />)
-    expect(html).toContain("Scale feature")
+    expect(html).toContain("not included in your plan")
     expect(html).toContain("Customer insights requires Scale.")
     expect(html).toContain("See plans")
+    expect(html).not.toContain("Retention cohorts by signup week")
+    expect(html).not.toContain("One-click user timelines and exports")
   })
 })

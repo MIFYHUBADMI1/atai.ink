@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { ArrowUpRight, Sparkles, Users } from "lucide-react"
+import { ArrowUpRight, LockKeyhole, Sparkles, Users } from "lucide-react"
 import { toast } from "sonner"
 
 import { SectionCard } from "@/components/connected-business/page-ui"
@@ -222,6 +222,29 @@ export function CustomerInsightsPanel({
   const exportHref = urlFor(timeframe, { format: "csv", segment })
   const atRiskExportHref = urlFor(timeframe, { format: "csv", segment: "at_risk" })
 
+  if (!canAccess) {
+    return (
+      <SectionCard
+        icon={LockKeyhole}
+        title={title}
+        description="This report is not included in your current plan."
+        actions={
+          <Link href="/settings/billing" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <Sparkles className="size-3.5" aria-hidden />
+            See plans
+          </Link>
+        }
+      >
+        <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
+          {denialMessage ?? "Customer insights is included on Scale and Enterprise."}
+        </p>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Nothing about this report is shown until your plan includes it.
+        </p>
+      </SectionCard>
+    )
+  }
+
   return (
     <>
       <SectionCard
@@ -255,11 +278,7 @@ export function CustomerInsightsPanel({
             </div>
           ))}
         </div>
-        {!canAccess ? (
-          <p className="mt-3 text-xs text-muted-foreground">
-            {denialMessage ?? "Customer insights is included on Scale and Enterprise."}
-          </p>
-        ) : businessName ? (
+        {businessName ? (
           <p className="mt-3 flex items-center gap-1 text-xs text-muted-foreground">
             Reads the analytics for {businessName}. The anchor project id stays on the server.
             <ArrowUpRight className="size-3" aria-hidden />
