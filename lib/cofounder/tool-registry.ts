@@ -33,6 +33,7 @@ import {
 import { getGrowthOverviewTool } from "./tools/growth"
 import { getProductAnalyticsTool } from "./tools/analytics"
 import { getBusinessAssessmentTool } from "./tools/business"
+import { getBusinessFindingsTool, getMarketResearchTool } from "./tools/findings"
 import { searchBusinessKnowledgeTool } from "./tools/knowledge"
 import { runBusinessSeoAuditTool, runSeoAuditTool } from "./tools/seo"
 import {
@@ -79,6 +80,11 @@ const REGISTRY: readonly ToolDefinition[] = [
   // READ — existing-business initial assessment (owner-gated; full founder
   // artifact, never verification tokens)
   getBusinessAssessmentTool,
+  // READ — shared findings from the autonomous agent team, so the co-founder
+  // and every agent build on the same intelligence instead of re-deriving it
+  getBusinessFindingsTool,
+  // READ — already-paid competitor research (never runs a search or spends)
+  getMarketResearchTool,
   // READ — cited search over the connected business's knowledge base
   searchBusinessKnowledgeTool,
   // READ — growth task list (Phase 5; read-only projection of the founder's own tasks)

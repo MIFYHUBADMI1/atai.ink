@@ -1,10 +1,11 @@
 import "server-only"
 
+import { after } from "next/server"
 import { z } from "zod"
 import { requireUser } from "@/lib/auth/session"
 import { tryConsumeRateLimit } from "@/lib/auth/rate-limit"
 import { fail, handleRouteError, ok } from "@/lib/api/respond"
-import { deleteAgent, getAgentDetailView, updateAgent } from "@/lib/agents/service"
+import { deleteAgent, getAgentDetailView, runAgentSweep, updateAgent } from "@/lib/agents/service"
 
 const PatchSchema = z
   .object({
@@ -14,12 +15,20 @@ const PatchSchema = z
     notifyByEmail: z.boolean().optional(),
     name: z.string().max(120).optional(),
     objective: z.string().max(2_000).optional(),
+    budget: z
+      .object({
+        maxRunsPerDay: z.number().int().min(1).max(24).optional(),
+        maxCreditsPerDay: z.number().int().min(0).max(100_000).optional(),
+      })
+      .strip()
+      .optional(),
   })
   .strip()
 
 export async function GET(_req: Request, { params }: { params: Promise<{ agentId: string }> }) {
   try {
     const user = await requireUser()
+    after(() => runAgentSweep({ limit: 2 }))
     const { agentId } = await params
     const detail = await getAgentDetailView(user.id, agentId)
     if (!detail) return fail("NOT_FOUND", "We couldn't find that agent.", 404)
@@ -48,7 +57,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ agentI
       parsed.data.intervalHours === undefined &&
       parsed.data.notifyByEmail === undefined &&
       parsed.data.name === undefined &&
-      parsed.data.objective === undefined
+      parsed.data.objective === undefined &&
+      parsed.data.budget === undefined
     ) {
       return fail("VALIDATION", "No agent changes provided.", 422)
     }
@@ -63,6 +73,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ agentI
         ...(parsed.data.notifyByEmail !== undefined ? { notifyByEmail: parsed.data.notifyByEmail } : {}),
         ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
         ...(parsed.data.objective !== undefined ? { objective: parsed.data.objective } : {}),
+        ...(parsed.data.budget !== undefined ? { budget: parsed.data.budget } : {}),
       }),
     )
   } catch (error) {

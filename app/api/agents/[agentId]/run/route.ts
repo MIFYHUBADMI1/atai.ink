@@ -3,8 +3,9 @@ import "server-only"
 import { after } from "next/server"
 import { requireUser } from "@/lib/auth/session"
 import { tryConsumeRateLimit } from "@/lib/auth/rate-limit"
-import { failInsufficientCredits, handleRouteError, ok } from "@/lib/api/respond"
+import { fail, failInsufficientCredits, handleRouteError, ok } from "@/lib/api/respond"
 import {
+  AgentBudgetError,
   AgentCreditError,
   enqueueAgentRun,
   processAgentRuns,
@@ -35,6 +36,9 @@ export async function POST(_req: Request, { params }: { params: Promise<{ agentI
         message: error.message,
         meta: { step: "agent_run" },
       })
+    }
+    if (error instanceof AgentBudgetError) {
+      return fail("VALIDATION", error.message, 409)
     }
     return handleRouteError("api.agents.run", error)
   }

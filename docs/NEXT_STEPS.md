@@ -126,17 +126,22 @@ refund discipline as the builder outbox.
 **Owner**: growth.
 
 ### 8. Autonomous agents — shipped
-The surface launched at `/agents` with `/api/agents/**`, five read-only kinds
-(`start`, `scout`, `optimize`, `watch`, `brief`), manual/hourly/daily/weekly/custom
-schedules, plan gating (Scale/Enterprise), read-only tool filtering, credit-charged
-runs with refunds, and the `AUTONOMOUS_AGENTS_ENABLED` kill switch. A completed
-scheduled report can reach the founder by email and the notification centre, and
-any report can be exported as Markdown, compared with an earlier run, or shared
-through a 30-day read-only link. The daily sweep is the durable floor; the
-`/agents` and reports GETs run the same claim, so an hourly schedule is
-best-effort on a host that rejects sub-daily crons. Remaining work is a monthly
-cost preview on the create dialog and an external scheduler for hosts without a
-faster cron — not a launch decision.
+The workforce launched at `/agents`, `/agents/<id>` and `/business/<id>/agents`
+with `/api/agents/**`, five read-only kinds (`start`, `scout`, `optimize`,
+`watch`, `brief`), manual/hourly/daily/weekly/custom schedules, plan gating
+(Scale/Enterprise), read-only tool filtering, credit-charged runs (250 default)
+with refunds and per-agent daily budgets, and the `AUTONOMOUS_AGENTS_ENABLED`
+kill switch. Runs share deduplicated findings, business memory, metric snapshots,
+proposed/approved tasks and event routing; high-severity findings and approvals
+reach the notification inbox, and `/admin/agents` gives operators fleet health
+without exposing customer reports. A completed scheduled report can reach the
+founder by email and the notification centre, and any report can be exported as
+Markdown, compared with an earlier run, or shared through a 30-day read-only
+link. The daily sweep is the durable floor; the `/agents` and reports GETs run the
+same claim, so an hourly schedule is best-effort on a host that rejects sub-daily
+crons. The create dialog shows the monthly cost estimate for the chosen schedule
+(`runsPerMonth` / `monthlyCostEstimate`). Remaining work is an external scheduler
+for hosts without a faster cron — not a launch decision.
 
 **Owner**: product + platform.
 

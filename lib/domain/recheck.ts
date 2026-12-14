@@ -13,6 +13,7 @@ import { logger } from "@/lib/logging/logger"
 import { notifyBusinessConnectionFailure } from "@/lib/notifications/business-security"
 import { refreshConnectionStatus } from "@/lib/connected-business/service"
 import { verifyDomainOwnership } from "@/lib/domain/service"
+import { notifyAgentEvent } from "@/lib/agents/triggers"
 import type { BusinessDomainDoc } from "@/lib/types/business-intake"
 
 /** A verified domain is re-checked at most once a day, so repeated runs (or a
@@ -107,6 +108,14 @@ export async function recheckVerifiedDomains(input: {
       const noticeDue =
         !doc.connectionNoticeAt || now - doc.connectionNoticeAt >= CONNECTION_NOTICE_INTERVAL_MS
       if (doc.businessId && (startedFailing || ended) && noticeDue) {
+        await notifyAgentEvent({
+          userId: doc.userId,
+          projectId: doc.projectId,
+          businessId: doc.businessId,
+          type: "business_connection_lost",
+          dedupeKey: `business_connection_lost:${doc.id}:${ended ? "expired" : "failing"}:${new Date(now).toISOString().slice(0, 10)}`,
+          payload: { hostname: doc.hostname, ended },
+        })
         const result = await notifyBusinessConnectionFailure({
           businessId: doc.businessId,
           hostname: doc.hostname,

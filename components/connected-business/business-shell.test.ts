@@ -13,6 +13,7 @@ describe("business workspace navigation", () => {
       "Studio",
       "Social",
       "Knowledge",
+      "AI team",
       "Builder",
       "Plan",
       "Money",

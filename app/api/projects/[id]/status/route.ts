@@ -16,6 +16,7 @@ import { pushProjectToGitHub } from "@/lib/integrations/github/push"
 import { keepAlive } from "@/lib/server/keep-alive"
 import { ensureRuntimeProvisioned, environmentForLifecycle, RuntimeProvisioningError } from "@/lib/runtime/provisioning"
 import { STALE_BUILD_MS } from "@/lib/projects/build-recovery"
+import { notifyAgentEvent } from "@/lib/agents/triggers"
 import type { ConversationMessage, ProjectEvent, BuildSummary } from "@/lib/types/project"
 
 /**
@@ -199,6 +200,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
             })
             await store.appendEvent(id, event("deploy", `Deployed to production${productionUrl ? `: ${productionUrl}` : ""}`))
             await releaseSubdomainSlot(project.userId, id)
+            await notifyAgentEvent({
+              userId: project.userId,
+              projectId: id,
+              ...(project.businessId ? { businessId: project.businessId } : {}),
+              type: "deployment_completed",
+              payload: { productionUrl: productionUrl ?? null },
+            })
             if (resumedFromGap) {
               await store.appendEvent(id, event("deploy", "Launch finished while you were away — welcome back!"))
             }

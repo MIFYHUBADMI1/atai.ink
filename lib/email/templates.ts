@@ -301,11 +301,14 @@ export function agentReportEmail(
     findings: { title: string; severity: string }[]
     actions: { title: string }[]
     reportUrl: string
+    /** Why the run happened: "its schedule" or "an event: a deployment finished". */
+    trigger: string
   },
 ) {
   const rows = [
     { label: "Agent", value: agentName },
     { label: "Business", value: businessName },
+    { label: "Ran because of", value: input.trigger },
     ...input.findings.slice(0, 3).map((finding) => ({
       label: `${finding.severity === "high" ? "High" : finding.severity === "low" ? "Low" : "Medium"} finding`,
       value: finding.title,
@@ -315,13 +318,13 @@ export function agentReportEmail(
   const bodyHtml = [
     emailParagraph(`Hey ${emailStrong(name)},`),
     emailParagraph(
-      `${emailStrong(agentName)} finished a scheduled report for ${emailStrong(businessName)}.`,
+      `${emailStrong(agentName)} finished a report for ${emailStrong(businessName)} because of ${escapeHtml(input.trigger)}.`,
     ),
     emailParagraph(escapeHtml(input.summary)),
     emailMetaTable(rows),
     emailButton(input.reportUrl, "Read the full report"),
     emailNote(
-      "You are receiving this because a scheduled report landed and email is on for this agent. Turn it off in the agent's settings.",
+      "You are receiving this because a background report landed and email is on for this agent. Turn it off in the agent's settings.",
     ),
   ].join("")
   return {
@@ -332,9 +335,63 @@ export function agentReportEmail(
       eyebrow: "Agent report",
       heading: `${agentName} finished a report`,
       bodyHtml,
-      footerNote: "You are receiving this because a scheduled agent report landed.",
+      footerNote: "You are receiving this because a background agent report landed.",
     }),
-    text: `Hey ${name}, ${agentName} finished a scheduled report for ${businessName}: ${input.summary} Read it: ${input.reportUrl}`,
+    text: `Hey ${name}, ${agentName} finished a report for ${businessName} because of ${input.trigger}: ${input.summary} Read it: ${input.reportUrl}`,
+  }
+}
+
+/** A background agent could not finish, or stopped itself. The founder gets the
+ * reason, whether the charge was refunded, and where to fix it. */
+export function agentProblemEmail(
+  name: string,
+  agentName: string,
+  businessName: string,
+  input: {
+    kind: "failed" | "paused"
+    reason: string
+    trigger: string
+    /** True when the run charge was reversed. */
+    refunded?: boolean
+    nextStep: string
+    actionUrl: string
+    actionLabel: string
+  },
+) {
+  const heading =
+    input.kind === "failed" ? `${agentName} could not finish its run` : `${agentName} paused`
+  const rows = [
+    { label: "Agent", value: agentName },
+    { label: "Business", value: businessName },
+    { label: "Ran because of", value: input.trigger },
+    ...(input.refunded ? [{ label: "Charge", value: "Refunded to your Atai Credits" }] : []),
+  ]
+  const bodyHtml = [
+    emailParagraph(`Hey ${emailStrong(name)},`),
+    emailParagraph(
+      input.kind === "failed"
+        ? `${emailStrong(agentName)} tried to run for ${emailStrong(businessName)} because of ${escapeHtml(input.trigger)}, but it could not finish.`
+        : `${emailStrong(agentName)} stopped running for ${emailStrong(businessName)}.`,
+    ),
+    emailNote(escapeHtml(input.reason)),
+    emailMetaTable(rows),
+    emailParagraph(escapeHtml(input.nextStep)),
+    emailButton(input.actionUrl, input.actionLabel),
+    emailNote(
+      "You are receiving this because email is on for this agent. Turn it off in the agent's settings.",
+    ),
+  ].join("")
+  return {
+    subject: `${agentName.replace(/[\r\n]+/g, " ")} ${input.kind === "failed" ? "could not finish a run" : "paused"} — ${businessName.replace(/[\r\n]+/g, " ")}`,
+    html: renderEmailShell({
+      title: heading,
+      preheader: input.reason.slice(0, 160),
+      eyebrow: "Agent needs attention",
+      heading,
+      bodyHtml,
+      footerNote: "You are receiving this because email is on for this agent.",
+    }),
+    text: `Hey ${name}, ${heading} for ${businessName} because of ${input.trigger}. ${input.reason} ${input.nextStep} ${input.actionUrl}`,
   }
 }
 

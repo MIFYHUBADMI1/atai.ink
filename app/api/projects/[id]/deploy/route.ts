@@ -1,4 +1,5 @@
 import { requireUser } from "@/lib/auth/session"
+import { notifyAgentEvent } from "@/lib/agents/triggers"
 import { store, cryptoId } from "@/lib/store/store"
 import { fail, failInsufficientCredits, handleRouteError, ok } from "@/lib/api/respond"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
@@ -33,6 +34,8 @@ function event(stage: string, message: string, level: ProjectEvent["level"] = "i
  * Deploy a project to production (hosted subdomain).
  * Charges the admin-configured deploy credits for lifetime hosting.
  */
+export const maxDuration = 300
+
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await requireUser()
@@ -288,6 +291,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
           },
         })
         await store.appendEvent(id, event("deploy", `Deployed to production${productionUrl ? `: ${productionUrl}` : ""}`))
+        await notifyAgentEvent({
+          userId: project.userId,
+          projectId: id,
+          ...(project.businessId ? { businessId: project.businessId } : {}),
+          type: "deployment_completed",
+          payload: { productionUrl: productionUrl ?? null },
+        })
 
         // Phase 8 — automatic runtime provisioning (production). Same
         // idempotent service as build completion; the deployed application

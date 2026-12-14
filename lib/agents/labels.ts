@@ -2,6 +2,8 @@ import type {
   AutonomousAgentKind,
   AutonomousAgentSchedule,
   AutonomousAgentStatus,
+  AgentEventType,
+  AgentRunSource,
   AgentRunStatus,
 } from "@/lib/types/autonomous-agents"
 
@@ -130,4 +132,46 @@ export function scheduleLabel(schedule: AutonomousAgentSchedule, intervalHours?:
 
 export function isRecurring(schedule: AutonomousAgentSchedule): boolean {
   return schedule !== "manual"
+}
+
+const RUNS_PER_MONTH = 30
+
+/** How many runs a schedule implies in a 30-day month. An estimate, not a
+ * promise: the scheduler's floor and the credit balance still decide. */
+export function runsPerMonth(schedule: AutonomousAgentSchedule, intervalHours?: number): number {
+  if (schedule === "manual") return 0
+  if (schedule === "hourly") return 24 * RUNS_PER_MONTH
+  if (schedule === "daily") return RUNS_PER_MONTH
+  if (schedule === "weekly") return Math.round(RUNS_PER_MONTH / 7)
+  const hours = normalizeIntervalHours(intervalHours) ?? 24
+  return Math.floor((24 * RUNS_PER_MONTH) / hours)
+}
+
+export function monthlyCostEstimate(
+  schedule: AutonomousAgentSchedule,
+  runCost: number,
+  intervalHours?: number,
+): number {
+  return runsPerMonth(schedule, intervalHours) * Math.max(0, Math.round(runCost))
+}
+
+export const AGENT_EVENT_LABELS: Record<AgentEventType, string> = {
+  deployment_completed: "a deployment finished",
+  seo_audit_completed: "an SEO audit finished",
+  analytics_period_ready: "a new analytics period is ready",
+  conversion_threshold_crossed: "a conversion threshold was crossed",
+  site_unavailable: "the site was unavailable",
+  business_connection_lost: "the business connection was lost",
+  task_completed: "a task was completed",
+  competitor_intelligence_available: "competitor intelligence is available",
+}
+
+/** Why a run happened, in the founder's words. */
+export function describeRunTrigger(source: AgentRunSource | undefined, trigger?: string | null): string {
+  if (source === "schedule") return "its schedule"
+  if (source === "event") {
+    const label = trigger ? (AGENT_EVENT_LABELS as Record<string, string>)[trigger] : undefined
+    return label ? `an event: ${label}` : "a business event"
+  }
+  return "a manual run"
 }

@@ -40,6 +40,7 @@ export const TOUR_TARGETS = {
   "nav-business-studio": { label: "Studio", shell: "workspace", risk: "none" },
   "nav-business-social": { label: "Social", shell: "workspace", risk: "none" },
   "nav-business-knowledge": { label: "Knowledge", shell: "workspace", risk: "none" },
+  "nav-business-agents": { label: "AI team", shell: "workspace", risk: "none" },
   "nav-business-builder": { label: "Builder", shell: "workspace", risk: "none" },
   "nav-business-plan": { label: "Plan", shell: "workspace", risk: "none" },
   "nav-business-money": { label: "Money", shell: "workspace", risk: "none" },

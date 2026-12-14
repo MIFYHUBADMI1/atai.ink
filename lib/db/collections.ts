@@ -35,7 +35,18 @@ import type {
   SocialWorkspaceDoc,
 } from "@/lib/types/social"
 import type { CofounderModelTierDoc } from "@/lib/cofounder/models"
-import type { AutonomousAgentDoc, AgentRunDoc, AgentReportShareDoc } from "@/lib/types/autonomous-agents"
+import type {
+  AutonomousAgentDoc,
+  AgentRunDoc,
+  AgentReportShareDoc,
+  AgentFindingDoc,
+  AgentMetricSnapshotDoc,
+  AgentMemoryDoc,
+  AgentTaskDoc,
+  AgentActivityDoc,
+  AgentEventDoc,
+  AgentSweepRecordDoc,
+} from "@/lib/types/autonomous-agents"
 import type { CronRunDoc } from "@/lib/types/cron"
 import type { ProjectChatMongoDoc } from "@/lib/types/collab-chat"
 import type { CreditLedgerEntry, BuildAuthorization, PaymentRecord, SubscriptionRecord, EntitlementVersionRecord, PlanCatalogVersionRecord } from "@/lib/billing/billing-types"
@@ -436,6 +447,41 @@ export async function agentRunsCol() {
 /** Read-only public links to completed agent reports. */
 export async function agentReportSharesCol() {
   return (await getDbCached()).collection<AgentReportShareDoc>("agent_report_shares")
+}
+
+/** Shared, deduplicated business findings. One row per real issue/opportunity. */
+export async function agentFindingsCol() {
+  return (await getDbCached()).collection<AgentFindingDoc>("agent_findings")
+}
+
+/** Numeric business readings captured per run for change detection. */
+export async function agentMetricSnapshotsCol() {
+  return (await getDbCached()).collection<AgentMetricSnapshotDoc>("agent_metric_snapshots")
+}
+
+/** Bounded business memory shared by every agent on a business. */
+export async function agentMemoryCol() {
+  return (await getDbCached()).collection<AgentMemoryDoc>("agent_memory")
+}
+
+/** Proposed/approved work produced by agents. */
+export async function agentTasksCol() {
+  return (await getDbCached()).collection<AgentTaskDoc>("agent_tasks")
+}
+
+/** Append-only activity trail for the AI team workspace. */
+export async function agentActivityCol() {
+  return (await getDbCached()).collection<AgentActivityDoc>("agent_activity")
+}
+
+/** Durable, deduplicated event queue for event-driven agent runs. */
+export async function agentEventsCol() {
+  return (await getDbCached()).collection<AgentEventDoc>("agent_events")
+}
+
+/** One row per scheduler sweep, so the UI can state when it actually ran. */
+export async function agentSweepsCol() {
+  return (await getDbCached()).collection<AgentSweepRecordDoc>("agent_sweeps")
 }
 
 /** One row per scheduled-job invocation, including its returned values. */
@@ -1265,7 +1311,7 @@ async function runEnsureIndexes(): Promise<void> {
   // business_domains; these indexes enforce the model's own invariants. A
   // failure here is logged and retried on a later call, but it does prevent
   // __mirrorIndexesReady from being set for that attempt.
-  const [businesses, applications, members, domains, rollout, notificationPreferences, notificationDeliveries, builderConnections, implementationTasks, implementationTaskEvents, builderDispatchJobs, builderOAuthStates, autonomousAgents, agentRuns, agentReportShares, cronRuns, knowledgeDocuments, knowledgeChunks] = await Promise.all([
+  const [businesses, applications, members, domains, rollout, notificationPreferences, notificationDeliveries, builderConnections, implementationTasks, implementationTaskEvents, builderDispatchJobs, builderOAuthStates, autonomousAgents, agentRuns, agentReportShares, agentFindings, agentSnapshots, agentMemory, agentTasks, agentActivity, agentEvents, agentSweeps, cronRuns, knowledgeDocuments, knowledgeChunks] = await Promise.all([
     businessesCol(),
     connectedApplicationsCol(),
     businessMembersCol(),
@@ -1281,6 +1327,13 @@ async function runEnsureIndexes(): Promise<void> {
     autonomousAgentsCol(),
     agentRunsCol(),
     agentReportSharesCol(),
+    agentFindingsCol(),
+    agentMetricSnapshotsCol(),
+    agentMemoryCol(),
+    agentTasksCol(),
+    agentActivityCol(),
+    agentEventsCol(),
+    agentSweepsCol(),
     cronRunsCol(),
     businessKnowledgeDocumentsCol(),
     businessKnowledgeChunksCol(),
@@ -1370,15 +1423,82 @@ async function runEnsureIndexes(): Promise<void> {
     autonomousAgents.createIndex({ id: 1 }, { unique: true, name: "autonomous_agents_id_unique" }),
     autonomousAgents.createIndex({ userId: 1, updatedAt: -1 }, { name: "autonomous_agents_user_time" }),
     autonomousAgents.createIndex({ status: 1, nextRunAt: 1 }, { name: "autonomous_agents_due" }),
+    // One agent of each kind per business. The read-then-insert check in
+    // `createAgent` cannot stop two concurrent creates; the database does.
+    autonomousAgents.createIndex(
+      { userId: 1, projectId: 1, kind: 1 },
+      { unique: true, name: "autonomous_agents_kind_unique" },
+    ),
     agentRuns.createIndex({ id: 1 }, { unique: true, name: "agent_runs_id_unique" }),
     agentRuns.createIndex({ agentId: 1, createdAt: -1 }, { name: "agent_runs_agent_time" }),
     agentRuns.createIndex({ userId: 1, createdAt: -1 }, { name: "agent_runs_user_time" }),
     agentRuns.createIndex({ status: 1, nextAttemptAt: 1 }, { name: "agent_runs_ready" }),
     agentRuns.createIndex({ agentId: 1, status: 1 }, { name: "agent_runs_agent_status" }),
+    // One active run per agent. A partial unique index is the database fact
+    // behind "this agent is already working" — a read-then-insert check cannot
+    // stop two concurrent manual runs from both charging.
+    agentRuns.createIndex(
+      { agentId: 1 },
+      {
+        unique: true,
+        partialFilterExpression: { active: true },
+        name: "agent_runs_active_unique",
+      },
+    ),
     agentReportShares.createIndex({ id: 1 }, { unique: true, name: "agent_report_shares_id_unique" }),
     agentReportShares.createIndex({ tokenHash: 1 }, { unique: true, name: "agent_report_shares_token_unique" }),
     agentReportShares.createIndex({ userId: 1, agentId: 1, runId: 1 }, { name: "agent_report_shares_owner" }),
     agentReportShares.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: "agent_report_shares_ttl" }),
+    agentFindings.createIndex({ id: 1 }, { unique: true, name: "agent_findings_id_unique" }),
+    agentFindings.createIndex(
+      { projectId: 1, key: 1 },
+      { unique: true, name: "agent_findings_project_key_unique" },
+    ),
+    agentFindings.createIndex(
+      { userId: 1, projectId: 1, status: 1, lastSeenAt: -1 },
+      { name: "agent_findings_owner_status" },
+    ),
+    agentFindings.createIndex({ userId: 1, lastSeenAt: -1 }, { name: "agent_findings_owner_time" }),
+    agentSnapshots.createIndex({ id: 1 }, { unique: true, name: "agent_metric_snapshots_id_unique" }),
+    agentSnapshots.createIndex(
+      { projectId: 1, capturedAt: -1 },
+      { name: "agent_metric_snapshots_project_time" },
+    ),
+    agentSnapshots.createIndex({ runId: 1 }, { name: "agent_metric_snapshots_run" }),
+    agentMemory.createIndex({ id: 1 }, { unique: true, name: "agent_memory_id_unique" }),
+    agentMemory.createIndex({ projectId: 1 }, { unique: true, name: "agent_memory_project_unique" }),
+    agentTasks.createIndex({ id: 1 }, { unique: true, name: "agent_tasks_id_unique" }),
+    agentTasks.createIndex(
+      { userId: 1, projectId: 1, status: 1, updatedAt: -1 },
+      { name: "agent_tasks_owner_status" },
+    ),
+    agentTasks.createIndex({ projectId: 1, dedupeKey: 1 }, { name: "agent_tasks_dedupe" }),
+    // One open task per dedupe key. `proposeTask` checks first, but two agents
+    // finishing at the same time could both pass the check; the database settles it.
+    agentTasks.createIndex(
+      { projectId: 1, dedupeKey: 1 },
+      {
+        unique: true,
+        partialFilterExpression: {
+          status: { $in: ["proposed", "awaiting_approval", "approved", "in_progress", "blocked"] },
+        },
+        name: "agent_tasks_open_dedupe_unique",
+      },
+    ),
+    agentTasks.createIndex({ userId: 1, updatedAt: -1 }, { name: "agent_tasks_owner_time" }),
+    agentActivity.createIndex({ id: 1 }, { unique: true, name: "agent_activity_id_unique" }),
+    agentActivity.createIndex(
+      { userId: 1, projectId: 1, at: -1 },
+      { name: "agent_activity_owner_time" },
+    ),
+    agentActivity.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: "agent_activity_ttl" }),
+    agentEvents.createIndex({ id: 1 }, { unique: true, name: "agent_events_id_unique" }),
+    agentEvents.createIndex({ dedupeKey: 1 }, { unique: true, name: "agent_events_dedupe_unique" }),
+    agentEvents.createIndex({ status: 1, createdAt: 1 }, { name: "agent_events_pending" }),
+    agentEvents.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: "agent_events_ttl" }),
+    agentSweeps.createIndex({ id: 1 }, { unique: true, name: "agent_sweeps_id_unique" }),
+    agentSweeps.createIndex({ startedAt: -1 }, { name: "agent_sweeps_recent" }),
+    agentSweeps.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: "agent_sweeps_ttl" }),
     cronRuns.createIndex({ id: 1 }, { unique: true, name: "cron_runs_id_unique" }),
     cronRuns.createIndex({ jobId: 1, startedAt: -1 }, { name: "cron_runs_job_time" }),
     cronRuns.createIndex({ status: 1, startedAt: -1 }, { name: "cron_runs_status_time" }),
