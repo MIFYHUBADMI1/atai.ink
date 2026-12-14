@@ -327,9 +327,9 @@ export function CreateAgentDialog({
               className="mt-0.5 size-4 accent-primary"
             />
             <span className="min-w-0">
-              <span className="block text-sm font-medium">Email me when a scheduled report lands</span>
+              <span className="block text-sm font-medium">Email me when a run finishes</span>
               <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
-                One email per scheduled report, with the summary and a link. Manual runs never send one.
+                One email per run with the findings, the next step and a link back to Atai. Turn it off any time.
               </span>
             </span>
           </label>
@@ -1306,9 +1306,9 @@ function EditAgentDialog({
               className="mt-0.5 size-4 accent-primary"
             />
             <span className="min-w-0">
-              <span className="block text-sm font-medium">Email me when a scheduled report lands</span>
+              <span className="block text-sm font-medium">Email me when a run finishes</span>
               <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
-                Manual runs never send one.
+                One email per run with the findings, the next step and a link back to Atai.
               </span>
             </span>
           </label>

@@ -56,7 +56,7 @@ export interface AutonomousAgentDoc {
   schedule: AutonomousAgentSchedule
   /** Hours between runs for `custom`; ignored for every other schedule. */
   intervalHours?: number
-  /** Email the owner when a scheduled run completes. Missing means on. */
+  /** Email the owner when a run completes or fails. Missing means on. */
   notifyByEmail?: boolean
   status: AutonomousAgentStatus
   nextRunAt: number | null

@@ -26,16 +26,15 @@ async function loadRecipient(userId: string): Promise<Recipient | null> {
   return { email, name }
 }
 
-function shouldEmail(run: AgentRunDoc, agent: AutonomousAgentDoc): boolean {
-  // A manual run is watched by the founder in the UI; background work is not.
-  if (run.source === "manual") return false
+function shouldEmail(agent: AutonomousAgentDoc): boolean {
   return agent.notifyByEmail !== false
 }
 
 /**
- * Email the owner when a background report lands. A manual run is watched by
- * the founder, so it is skipped; the per-agent switch is the opt-out. A failed
- * send is logged and never fails the run that produced the report.
+ * Email the owner whenever a report lands, including a manual run. The email is
+ * the pull back into Atai: it carries the summary, the findings and the exact
+ * next step. The per-agent switch is the opt-out, and a failed send is logged
+ * and never fails the run that produced the report.
  */
 export async function sendAgentReportEmail(input: {
   run: AgentRunDoc
@@ -44,18 +43,25 @@ export async function sendAgentReportEmail(input: {
   report: AgentReport
   send?: typeof sendMail
 }): Promise<AgentReportNotificationResult> {
-  if (!shouldEmail(input.run, input.agent)) return "skipped"
+  if (!shouldEmail(input.agent)) return "skipped"
   const recipient = await loadRecipient(input.run.userId)
   if (!recipient) return "skipped"
 
   try {
+    const appUrl = getAppUrl()
     await (input.send ?? sendMail)({
       to: recipient.email,
+      idempotencyKey: `agent-report-${input.run.id}`,
       ...agentReportEmail(recipient.name, input.agent.name, input.projectName, {
         summary: input.report.summary,
-        findings: input.report.findings.map((finding) => ({ title: finding.title, severity: finding.severity })),
-        actions: input.report.actions.map((action) => ({ title: action.title })),
-        reportUrl: `${getAppUrl()}/agents/${input.agent.id}?run=${input.run.id}`,
+        findings: input.report.findings.map((finding) => ({
+          title: finding.title,
+          detail: finding.detail,
+          severity: finding.severity,
+        })),
+        actions: input.report.actions.map((action) => ({ title: action.title, detail: action.detail })),
+        reportUrl: `${appUrl}/agents/${input.agent.id}?run=${input.run.id}`,
+        dashboardUrl: `${appUrl}/dashboard`,
         trigger: describeRunTrigger(input.run.source, input.run.trigger),
       }),
     })
@@ -72,9 +78,9 @@ export async function sendAgentReportEmail(input: {
 }
 
 /**
- * Email the owner when a background run finally fails or an agent pauses
- * itself. The message names the trigger, the reason, whether the charge was
- * refunded, and where to act, so the founder is not left with a silent stall.
+ * Email the owner when a run finally fails or an agent pauses itself. The
+ * message names the trigger, the reason, whether the charge was refunded, and
+ * where to act, so the founder is not left with a silent stall.
  */
 export async function sendAgentProblemEmail(input: {
   agent: AutonomousAgentDoc
@@ -87,8 +93,6 @@ export async function sendAgentProblemEmail(input: {
   send?: typeof sendMail
 }): Promise<AgentReportNotificationResult> {
   if (input.agent.notifyByEmail === false) return "skipped"
-  // A manual failure is already on the screen the founder started it from.
-  if (input.run?.source === "manual") return "skipped"
   const recipient = await loadRecipient(input.agent.userId)
   if (!recipient) return "skipped"
 
@@ -111,6 +115,7 @@ export async function sendAgentProblemEmail(input: {
   try {
     await (input.send ?? sendMail)({
       to: recipient.email,
+      idempotencyKey: input.run ? `agent-problem-${input.run.id}` : undefined,
       ...agentProblemEmail(recipient.name, input.agent.name, input.projectName, {
         kind: input.kind,
         reason: input.reason,
@@ -119,6 +124,7 @@ export async function sendAgentProblemEmail(input: {
         nextStep,
         actionUrl,
         actionLabel,
+        dashboardUrl: `${appUrl}/dashboard`,
       }),
     })
     return "sent"

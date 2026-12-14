@@ -4,10 +4,36 @@ import {
   emailMetaTable,
   emailNote,
   emailParagraph,
+  emailSectionLabel,
+  emailStatGrid,
   emailStrong,
   renderEmailShell,
   escapeHtml,
+  type EmailAccent,
 } from "@/lib/email/layout"
+
+/** The agent report uses Atai's orange action colour, not the indigo account accent. */
+const AGENT_EMAIL_ACCENT: EmailAccent = {
+  primary: "#ea580c",
+  primaryDark: "#fb923c",
+  soft: "#fff4ed",
+  softDark: "#431407",
+  softBorder: "#fed7aa",
+  softBorderDark: "#7c2d12",
+  text: "#9a3412",
+  textDark: "#fdba74",
+}
+
+const SEVERITY_STYLES = {
+  high: { label: "High priority", background: "#fef2f2", border: "#fecaca", text: "#b91c1c" },
+  medium: { label: "Medium priority", background: "#fffbeb", border: "#fde68a", text: "#b45309" },
+  low: { label: "Low priority", background: "#ecfdf5", border: "#a7f3d0", text: "#047857" },
+} as const
+
+function truncate(value: string, max: number): string {
+  const clean = value.replace(/\s+/g, " ").trim()
+  return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean
+}
 
 export function verificationEmail(name: string, verifyUrl: string) {
   const bodyHtml = [
@@ -298,46 +324,83 @@ export function agentReportEmail(
   businessName: string,
   input: {
     summary: string
-    findings: { title: string; severity: string }[]
-    actions: { title: string }[]
+    findings: { title: string; detail?: string; severity: string }[]
+    actions: { title: string; detail?: string }[]
     reportUrl: string
-    /** Why the run happened: "its schedule" or "an event: a deployment finished". */
+    dashboardUrl: string
+    /** Why the run happened: "its schedule", "an event: a deployment finished" or "a manual run". */
     trigger: string
   },
 ) {
-  const rows = [
-    { label: "Agent", value: agentName },
-    { label: "Business", value: businessName },
-    { label: "Ran because of", value: input.trigger },
-    ...input.findings.slice(0, 3).map((finding) => ({
-      label: `${finding.severity === "high" ? "High" : finding.severity === "low" ? "Low" : "Medium"} finding`,
-      value: finding.title,
-    })),
-    ...(input.actions[0] ? [{ label: "Next step", value: input.actions[0].title }] : []),
-  ]
+  const count = input.findings.length
+  const highCount = input.findings.filter((finding) => finding.severity === "high").length
+  const actionCount = input.actions.length
+  const findingLabel = `${count} finding${count === 1 ? "" : "s"}`
+  const subjectBusiness = truncate(businessName, 36)
+  const subject = count
+    ? `${findingLabel}${highCount > 0 ? `, ${highCount} high priority` : ""} from ${agentName} — ${subjectBusiness}`
+    : `${agentName} finished a run for ${subjectBusiness}`
+  const summaryLine = count
+    ? `${emailStrong(agentName)} finished a run for ${emailStrong(businessName)} and found ${emailStrong(findingLabel)} worth your attention.${highCount > 0 ? ` ${emailStrong(`${highCount} ${highCount === 1 ? "is" : "are"} high priority`)}.` : ""}`
+    : `${emailStrong(agentName)} finished a run for ${emailStrong(businessName)} and did not find anything that needs attention right now.`
+
+  const severityRank = { high: 0, medium: 1, low: 2 } as const
+  const orderedFindings = [...input.findings].sort(
+    (a, b) =>
+      (severityRank[a.severity as keyof typeof severityRank] ?? 1) -
+      (severityRank[b.severity as keyof typeof severityRank] ?? 1),
+  )
+  const findingRows = orderedFindings.slice(0, 4).map((finding) => {
+    const severity = SEVERITY_STYLES[finding.severity as keyof typeof SEVERITY_STYLES] ?? SEVERITY_STYLES.medium
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="email-finding" bgcolor="#ffffff" style="margin:0 0 8px 0;background-color:#ffffff;border:1px solid #e4e4e7;border-radius:12px;">
+      <tr>
+        <td style="padding:14px 16px;">
+          <span style="display:inline-block;padding:3px 9px;background-color:${severity.background};border:1px solid ${severity.border};border-radius:999px;font-size:10px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:${severity.text};">${severity.label}</span>
+          <div class="email-finding-title" style="margin-top:8px;font-size:14px;line-height:1.5;font-weight:700;color:#18181b;">${escapeHtml(finding.title)}</div>
+          ${finding.detail ? `<div class="email-finding-detail" style="margin-top:4px;font-size:13px;line-height:1.6;color:#52525b;">${escapeHtml(truncate(finding.detail, 180))}</div>` : ""}
+        </td>
+      </tr>
+    </table>`
+  }).join("")
+
+  const remaining = count - Math.min(count, 4)
+  const topAction = input.actions[0]
   const bodyHtml = [
     emailParagraph(`Hey ${emailStrong(name)},`),
-    emailParagraph(
-      `${emailStrong(agentName)} finished a report for ${emailStrong(businessName)} because of ${escapeHtml(input.trigger)}.`,
-    ),
-    emailParagraph(escapeHtml(input.summary)),
-    emailMetaTable(rows),
-    emailButton(input.reportUrl, "Read the full report"),
+    emailParagraph(summaryLine),
+    emailStatGrid([
+      { label: "Findings", value: String(count) },
+      { label: "High priority", value: String(highCount) },
+      { label: "Next steps", value: String(actionCount) },
+    ]),
+    emailSectionLabel("What it found"),
+    findingRows || emailNote("No findings this time. The agent will keep watching and email you when something changes."),
+    remaining > 0
+      ? emailParagraph(`<span class="email-muted" style="color:#52525b;">Plus ${remaining} more finding${remaining === 1 ? "" : "s"} in the full report.</span>`)
+      : "",
+    topAction
+      ? emailNote(`<strong class="email-strong" style="color:#18181b;">Recommended next step:</strong> ${escapeHtml(topAction.title)}${topAction.detail ? `<br /><span class="email-faint" style="font-size:12px;color:#71717a;">${escapeHtml(truncate(topAction.detail, 160))}</span>` : ""}`)
+      : "",
+    emailParagraph(`<span class="email-faint" style="font-size:12px;color:#71717a;">Ran because of ${escapeHtml(input.trigger)}. Your full report is waiting in Atai.</span>`),
+    emailButton(input.reportUrl, count ? `See all ${count} finding${count === 1 ? "" : "s"}` : "Open the report", AGENT_EMAIL_ACCENT),
+    emailParagraph(`<a href="${escapeHtml(input.dashboardUrl)}" class="email-link" style="color:${AGENT_EMAIL_ACCENT.text};font-weight:600;">Open your Atai dashboard</a>`),
     emailNote(
-      "You are receiving this because a background report landed and email is on for this agent. Turn it off in the agent's settings.",
+      "You are receiving this because email notifications are on for this agent. Turn them off any time in the agent's settings.",
     ),
   ].join("")
+
   return {
-    subject: `${agentName.replace(/[\r\n]+/g, " ")} finished a report for ${businessName.replace(/[\r\n]+/g, " ")}`,
+    subject: subject.replace(/[\r\n]+/g, " "),
     html: renderEmailShell({
       title: `${agentName} finished a report`,
-      preheader: input.summary.slice(0, 160),
+      preheader: `${truncate(input.summary, 150)} See the findings and next step.`,
       eyebrow: "Agent report",
-      heading: `${agentName} finished a report`,
+      heading: `${agentName} finished a run`,
       bodyHtml,
-      footerNote: "You are receiving this because a background agent report landed.",
+      accent: AGENT_EMAIL_ACCENT,
+      footerNote: "You are receiving this because email notifications are on for this agent.",
     }),
-    text: `Hey ${name}, ${agentName} finished a report for ${businessName} because of ${input.trigger}: ${input.summary} Read it: ${input.reportUrl}`,
+    text: `Hey ${name}, ${agentName} finished a run for ${businessName} because of ${input.trigger}. ${count} finding${count === 1 ? "" : "s"}${highCount > 0 ? `, ${highCount} high priority` : ""}. ${input.summary} Read the full report: ${input.reportUrl} Open Atai: ${input.dashboardUrl}`,
   }
 }
 
@@ -356,16 +419,15 @@ export function agentProblemEmail(
     nextStep: string
     actionUrl: string
     actionLabel: string
+    dashboardUrl: string
   },
 ) {
   const heading =
     input.kind === "failed" ? `${agentName} could not finish its run` : `${agentName} paused`
-  const rows = [
-    { label: "Agent", value: agentName },
-    { label: "Business", value: businessName },
-    { label: "Ran because of", value: input.trigger },
-    ...(input.refunded ? [{ label: "Charge", value: "Refunded to your Atai Credits" }] : []),
-  ]
+  const subject =
+    input.kind === "failed"
+      ? `Action needed: ${agentName} could not finish — ${businessName}`
+      : `Action needed: ${agentName} paused — ${businessName}`
   const bodyHtml = [
     emailParagraph(`Hey ${emailStrong(name)},`),
     emailParagraph(
@@ -373,25 +435,31 @@ export function agentProblemEmail(
         ? `${emailStrong(agentName)} tried to run for ${emailStrong(businessName)} because of ${escapeHtml(input.trigger)}, but it could not finish.`
         : `${emailStrong(agentName)} stopped running for ${emailStrong(businessName)}.`,
     ),
-    emailNote(escapeHtml(input.reason)),
-    emailMetaTable(rows),
-    emailParagraph(escapeHtml(input.nextStep)),
-    emailButton(input.actionUrl, input.actionLabel),
+    emailNote(`<strong class="email-strong" style="color:#18181b;">What happened:</strong> ${escapeHtml(truncate(input.reason, 400))}`),
     emailNote(
-      "You are receiving this because email is on for this agent. Turn it off in the agent's settings.",
+      input.refunded
+        ? "The run charge was refunded to your Atai Credits."
+        : "No refund is due for this run.",
+    ),
+    emailParagraph(escapeHtml(input.nextStep)),
+    emailButton(input.actionUrl, input.actionLabel, AGENT_EMAIL_ACCENT),
+    emailParagraph(`<a href="${escapeHtml(input.dashboardUrl)}" class="email-link" style="color:${AGENT_EMAIL_ACCENT.text};font-weight:600;">Open your Atai dashboard</a>`),
+    emailNote(
+      "You are receiving this because email notifications are on for this agent. Turn them off any time in the agent's settings.",
     ),
   ].join("")
   return {
-    subject: `${agentName.replace(/[\r\n]+/g, " ")} ${input.kind === "failed" ? "could not finish a run" : "paused"} — ${businessName.replace(/[\r\n]+/g, " ")}`,
+    subject: subject.replace(/[\r\n]+/g, " "),
     html: renderEmailShell({
       title: heading,
-      preheader: input.reason.slice(0, 160),
+      preheader: `${truncate(input.reason, 150)} ${input.nextStep}`,
       eyebrow: "Agent needs attention",
       heading,
       bodyHtml,
-      footerNote: "You are receiving this because email is on for this agent.",
+      accent: AGENT_EMAIL_ACCENT,
+      footerNote: "You are receiving this because email notifications are on for this agent.",
     }),
-    text: `Hey ${name}, ${heading} for ${businessName} because of ${input.trigger}. ${input.reason} ${input.nextStep} ${input.actionUrl}`,
+    text: `Hey ${name}, ${heading} for ${businessName} because of ${input.trigger}. ${input.reason} ${input.nextStep} ${input.actionUrl} Open Atai: ${input.dashboardUrl}`,
   }
 }
 
