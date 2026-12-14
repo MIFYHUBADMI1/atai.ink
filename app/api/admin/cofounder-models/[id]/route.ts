@@ -7,10 +7,30 @@ import { z } from "zod"
 
 const PatchSchema = z
   .object({
-    name: z.string().min(1).max(60).optional(),
-    strength: z.string().min(1).max(300).optional(),
-    modelId: z.string().min(1).max(120).optional(),
-    creditsPerMessage: z.number().int().min(0).max(10000).optional(),
+    name: z
+      .string()
+      .trim()
+      .min(1, "Enter an engine name.")
+      .max(60, "Engine name must be 60 characters or fewer.")
+      .optional(),
+    strength: z
+      .string()
+      .trim()
+      .min(1, "Describe what this engine is good at.")
+      .max(300, "Strength must be 300 characters or fewer.")
+      .optional(),
+    modelId: z
+      .string()
+      .trim()
+      .min(1, "Enter the OpenRouter model id.")
+      .max(120, "Model id must be 120 characters or fewer.")
+      .optional(),
+    creditsPerMessage: z
+      .number()
+      .int()
+      .min(0, "Credits can't be negative.")
+      .max(10000, "Credits can't exceed 10,000.")
+      .optional(),
     position: z.number().int().optional(),
     enabled: z.boolean().optional(),
   })
@@ -24,7 +44,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const { id } = await params
     const body = PatchSchema.safeParse(await req.json().catch(() => null))
     if (!body.success) {
-      return fail("VALIDATION", "Send only name, strength, modelId, creditsPerMessage, position or enabled.", 422)
+      return fail(
+        "VALIDATION",
+        body.error.issues[0]?.message ?? "Send only name, strength, modelId, creditsPerMessage, position or enabled.",
+        422,
+      )
     }
     const result = await updateCofounderTier(id, body.data)
     if (!result) return fail("NOT_FOUND", "That engine doesn't exist.", 404)

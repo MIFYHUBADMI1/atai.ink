@@ -12,6 +12,7 @@ import "server-only"
  */
 
 import { cofounderModelTiersCol } from "@/lib/db/collections"
+import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logging/logger"
 import {
   COFOUNDER_MODEL_TIERS,
@@ -77,15 +78,23 @@ export interface TierInput {
   creditsPerMessage: number
 }
 
-function validateTierInput(input: TierInput): TierInput {
+export function validateTierInput(input: TierInput): TierInput {
   const name = input.name.trim()
   const strength = input.strength.trim()
   const modelId = input.modelId.trim()
   const credits = Math.max(0, Math.round(input.creditsPerMessage))
-  if (!name || name.length > 60) throw new Error("Tier name must be 1–60 characters.")
-  if (!strength || strength.length > 300) throw new Error("Strength description must be 1–300 characters.")
-  if (!/^[a-z0-9][a-z0-9._/-]{1,80}$/i.test(modelId)) throw new Error("Enter a valid OpenRouter model id.")
-  if (!Number.isFinite(credits) || credits > 10000) throw new Error("Credit cost must be 0–10,000.")
+  if (!name || name.length > 60) throw new AppError("VALIDATION", "Tier name must be 1–60 characters.", 422)
+  if (!strength || strength.length > 300) {
+    throw new AppError("VALIDATION", "Strength description must be 1–300 characters.", 422)
+  }
+  // OpenRouter ids look like `vendor/model` and may carry a variant suffix
+  // (`:free`, `:nitro`, …), so `:` is a valid character here.
+  if (!/^[a-z0-9][a-z0-9._~:/-]{1,100}$/i.test(modelId)) {
+    throw new AppError("VALIDATION", "Enter a valid OpenRouter model id (for example openai/gpt-5.2).", 422)
+  }
+  if (!Number.isFinite(credits) || credits > 10000) {
+    throw new AppError("VALIDATION", "Credit cost must be 0–10,000.", 422)
+  }
   return { name, strength, modelId, creditsPerMessage: credits }
 }
 

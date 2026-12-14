@@ -7,10 +7,26 @@ import { z } from "zod"
 
 const CreateSchema = z
   .object({
-    name: z.string().min(1).max(60),
-    strength: z.string().min(1).max(300),
-    modelId: z.string().min(1).max(120),
-    creditsPerMessage: z.number().int().min(0).max(10000),
+    name: z
+      .string()
+      .trim()
+      .min(1, "Enter an engine name.")
+      .max(60, "Engine name must be 60 characters or fewer."),
+    strength: z
+      .string()
+      .trim()
+      .min(1, "Describe what this engine is good at.")
+      .max(300, "Strength must be 300 characters or fewer."),
+    modelId: z
+      .string()
+      .trim()
+      .min(1, "Enter the OpenRouter model id.")
+      .max(120, "Model id must be 120 characters or fewer."),
+    creditsPerMessage: z
+      .number()
+      .int()
+      .min(0, "Credits can't be negative.")
+      .max(10000, "Credits can't exceed 10,000."),
   })
   .strict()
 
@@ -30,7 +46,11 @@ export async function POST(req: Request) {
     await requireAdmin()
     const body = CreateSchema.safeParse(await req.json().catch(() => null))
     if (!body.success) {
-      return fail("VALIDATION", "Send name, strength, modelId and creditsPerMessage.", 422)
+      return fail(
+        "VALIDATION",
+        body.error.issues[0]?.message ?? "Send name, strength, modelId and creditsPerMessage.",
+        422,
+      )
     }
     const doc = await createCofounderTier(body.data)
     const tier: CofounderModelTier = {
