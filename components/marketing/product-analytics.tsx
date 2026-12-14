@@ -3,6 +3,7 @@ import { BarChart3, Clock, DollarSign, Download, Globe2, MousePointerClick, Rout
 
 import { Chip, EmptyPanel, SectionCard, StatTile } from "@/components/connected-business/page-ui"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
+import { formatCompactMoney, formatCompactNumber } from "@/lib/client/format"
 
 /**
  * What visitors do — the product-analytics panel.
@@ -108,7 +109,11 @@ function ClickList({ summary }: { summary: ProductSummary }) {
 }
 
 function money(minor: number, currency: string): string {
-  return `${(minor / 100).toFixed(2)} ${currency}`
+  return formatCompactMoney(minor, currency)
+}
+
+function count(value: number): string {
+  return formatCompactNumber(value, { plus: true })
 }
 
 export function ProductAnalyticsPanel({
@@ -170,13 +175,13 @@ export function ProductAnalyticsPanel({
       ) : (
         <div className="flex flex-col gap-6">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <StatTile label="Visitors" value={summary.visitors} hint={`${summary.returningVisitors} came back`} />
-            <StatTile label="Visits" value={summary.sessions} hint={`${summary.pagesPerSession} pages each`} />
-            <StatTile label="Page views" value={summary.pageViews} />
+            <StatTile label="Visitors" value={count(summary.visitors)} hint={`${count(summary.returningVisitors)} came back`} />
+            <StatTile label="Visits" value={count(summary.sessions)} hint={`${summary.pagesPerSession} pages each`} />
+            <StatTile label="Page views" value={count(summary.pageViews)} />
             <StatTile
               label="Leave after one page"
               value={`${Math.round(summary.bounceRate * 100)}%`}
-              hint={`${summary.totalEvents} events recorded`}
+              hint={`${count(summary.totalEvents)} events recorded`}
             />
             <StatTile
               label="Median visit"
@@ -216,7 +221,7 @@ export function ProductAnalyticsPanel({
               <div className="mt-2 flex flex-wrap gap-2">
                 {summary.devices.map((device) => (
                   <Chip key={device.device}>
-                    {device.device} · {device.sessions}
+                    {device.device} · {count(device.sessions)}
                   </Chip>
                 ))}
               </div>
@@ -227,7 +232,7 @@ export function ProductAnalyticsPanel({
                 {summary.directSessions > 0 ? <Chip>direct · {summary.directSessions}</Chip> : null}
                 {summary.referrers.map((referrer) => (
                   <Chip key={referrer.host}>
-                    {referrer.host} · {referrer.sessions}
+                    {referrer.host} · {count(referrer.sessions)}
                   </Chip>
                 ))}
                 {summary.directSessions === 0 && summary.referrers.length === 0 ? (
@@ -244,13 +249,13 @@ export function ProductAnalyticsPanel({
                 <div className="mt-2 flex flex-wrap gap-2">
                   {summary.channels.map((channel) => (
                     <Chip key={channel.channel}>
-                      {channel.channel} · {channel.sessions}
+                      {channel.channel} · {count(channel.sessions)}
                     </Chip>
                   ))}
                 </div>
                 {summary.firstTouchChannels.length > 0 ? (
                   <p className="mt-2 text-xs text-muted-foreground">
-                    First touch: {summary.firstTouchChannels.map((row) => `${row.channel} (${row.sessions})`).join(", ")}
+                    First touch: {summary.firstTouchChannels.map((row) => `${row.channel} (${count(row.sessions)})`).join(", ")}
                   </p>
                 ) : null}
               </div>
@@ -265,7 +270,7 @@ export function ProductAnalyticsPanel({
                         <span className="min-w-0 flex-1 truncate">
                           {[campaign.source, campaign.medium, campaign.campaign].filter(Boolean).join(" / ") || campaign.channel}
                         </span>
-                        <span className="shrink-0 tabular-nums text-muted-foreground">{campaign.sessions} visits</span>
+                        <span className="shrink-0 tabular-nums text-muted-foreground">{count(campaign.sessions)} visits</span>
                       </li>
                     ))}
                   </ul>
@@ -283,14 +288,14 @@ export function ProductAnalyticsPanel({
               <div className="mt-2 flex flex-wrap gap-2">
                 {summary.geo.countries.map((country) => (
                   <Chip key={country.name}>
-                    {country.name} · {country.sessions}
+                    {country.name} · {count(country.sessions)}
                   </Chip>
                 ))}
                 {summary.geo.regions.slice(0, 5).map((region) => (
-                  <Chip key={`region-${region.name}`}>{region.name} · {region.sessions}</Chip>
+                  <Chip key={`region-${region.name}`}>{region.name} · {count(region.sessions)}</Chip>
                 ))}
                 {summary.geo.cities.slice(0, 5).map((city) => (
-                  <Chip key={`city-${city.name}`}>{city.name} · {city.sessions}</Chip>
+                  <Chip key={`city-${city.name}`}>{city.name} · {count(city.sessions)}</Chip>
                 ))}
               </div>
             </div>
@@ -389,7 +394,7 @@ export function ProductAnalyticsPanel({
                 {summary.journeys.map((journey) => (
                   <li key={journey.steps.join(">")} className="flex min-w-0 items-center gap-3 text-xs">
                     <span className="min-w-0 flex-1 truncate font-mono">{journey.steps.join(" → ")}</span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">{journey.sessions} visits</span>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">{count(journey.sessions)} visits</span>
                   </li>
                 ))}
               </ul>

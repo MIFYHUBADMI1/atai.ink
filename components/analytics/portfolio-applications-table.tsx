@@ -5,7 +5,7 @@ import { Chip, SectionCard } from "@/components/connected-business/page-ui"
 import type { ProductComparison, ProductComparisonMetric } from "@/lib/analytics/product/insights"
 import { emptyProductSummary, type ProductSummary } from "@/lib/analytics/product/summary"
 import type { PortfolioApplication, PortfolioProjectAnalytics } from "@/lib/analytics/product/portfolio-types"
-import { formatNumber } from "@/lib/client/format"
+import { formatCompactMoney, formatCompactNumber } from "@/lib/client/format"
 
 function percent(value: number): string {
   return `${Math.round(value * 1000) / 10}%`
@@ -13,14 +13,18 @@ function percent(value: number): string {
 
 function money(summary: ProductSummary): string {
   if (summary.revenue.totalMinor !== undefined && summary.revenue.currency) {
-    return `${(summary.revenue.totalMinor / 100).toFixed(2)} ${summary.revenue.currency}`
+    return formatCompactMoney(summary.revenue.totalMinor, summary.revenue.currency)
   }
   if (summary.revenue.byCurrency.length > 0) {
     return summary.revenue.byCurrency
-      .map((row) => `${(row.totalMinor / 100).toFixed(2)} ${row.currency}`)
+      .map((row) => formatCompactMoney(row.totalMinor, row.currency))
       .join(" · ")
   }
   return "—"
+}
+
+function count(value: number): string {
+  return formatCompactNumber(value, { plus: true })
 }
 
 function lastEvent(summary: ProductSummary, missingFromSample = false): string {
@@ -124,13 +128,13 @@ export function PortfolioApplicationsTable({
                   <Chip>Portfolio</Chip>
                 </td>
                 <td className="py-2.5 pr-3">
-                  <span className="tabular-nums">{formatNumber(summary.sessions)}</span>
+                  <span className="tabular-nums">{count(summary.sessions)}</span>
                   {aggregateDelta ? (
                     <span className={`ml-1.5 text-[10px] ${aggregateDelta.className}`}>{aggregateDelta.text}</span>
                   ) : null}
                 </td>
-                <td className="py-2.5 pr-3 tabular-nums">{formatNumber(summary.visitors)}</td>
-                <td className="py-2.5 pr-3 tabular-nums">{formatNumber(summary.pageViews)}</td>
+                <td className="py-2.5 pr-3 tabular-nums">{count(summary.visitors)}</td>
+                <td className="py-2.5 pr-3 tabular-nums">{count(summary.pageViews)}</td>
                 <td className="py-2.5 pr-3 tabular-nums">{summary.sessions > 0 ? percent(summary.conversionRate) : "—"}</td>
                 <td className="py-2.5 pr-3">{money(summary)}</td>
                 <td className="py-2.5 pr-3">{lastEvent(summary)}</td>
@@ -160,7 +164,7 @@ export function PortfolioApplicationsTable({
                     </td>
                     <td className="py-2.5 pr-3">
                       <div className="flex items-center gap-2">
-                        <span className="w-12 shrink-0 tabular-nums">{formatNumber(current.sessions)}</span>
+                        <span className="w-12 shrink-0 tabular-nums">{count(current.sessions)}</span>
                         <span className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-muted" aria-hidden>
                           <span className="block h-full rounded-full bg-primary" style={{ width: `${share}%` }} />
                         </span>
@@ -169,8 +173,8 @@ export function PortfolioApplicationsTable({
                         <span className={`mt-0.5 block text-[10px] ${change.className}`}>{change.text}</span>
                       ) : null}
                     </td>
-                    <td className="py-2.5 pr-3 tabular-nums">{formatNumber(current.visitors)}</td>
-                    <td className="py-2.5 pr-3 tabular-nums">{formatNumber(current.pageViews)}</td>
+                    <td className="py-2.5 pr-3 tabular-nums">{count(current.visitors)}</td>
+                    <td className="py-2.5 pr-3 tabular-nums">{count(current.pageViews)}</td>
                     <td className="py-2.5 pr-3 tabular-nums">
                       {current.sessions > 0 ? percent(current.conversionRate) : "—"}
                     </td>

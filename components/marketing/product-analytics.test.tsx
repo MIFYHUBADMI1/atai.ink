@@ -118,7 +118,7 @@ describe("ProductAnalyticsPanel", () => {
     expect(html).toContain("Where they are")
     expect(html).toContain("GB · 1")
     expect(html).toContain("Revenue")
-    expect(html).toContain("49.00 USD")
+    expect(html).toContain("$49.00")
     expect(html).toContain("Forms finished")
     expect(html).toContain('href="/api/projects/p1/analytics?format=csv"')
     expect(html).toContain("Export CSV")

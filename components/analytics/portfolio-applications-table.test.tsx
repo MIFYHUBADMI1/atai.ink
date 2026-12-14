@@ -58,7 +58,7 @@ describe("PortfolioApplicationsTable", () => {
     expect(html).toContain("Atai-built app")
     expect(html).toContain("Not reporting yet")
     expect(html).toContain('href="/project/proj_quiet/runtime/keys"')
-    expect(html).toContain("45.00 USD")
+    expect(html).toContain("$45.00")
   })
 
   it("says a missing row is outside the sample, not that the application never reported", () => {

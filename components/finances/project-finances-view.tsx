@@ -8,6 +8,7 @@ import {
 import type { ReactNode } from "react"
 import type { ProjectFinances } from "@/lib/finances/project-finances"
 import { netPosition } from "@/lib/finances/net-position"
+import { formatCompactMoney, formatCompactNumber } from "@/lib/client/format"
 import { ShareBar } from "./finance-charts"
 import { BreakdownBarsChart, MoneyTrendChart } from "./finance-trend-charts"
 
@@ -21,17 +22,11 @@ import { BreakdownBarsChart, MoneyTrendChart } from "./finance-trend-charts"
 
 /** Minor units → major-unit money string (Dodo reports minor units). */
 export function money(minor: number | null, currency: string | null): string {
-  if (minor === null) return "—"
-  const major = minor / 100
-  const formatted = major.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })
-  return currency ? `${currency} ${formatted}` : formatted
+  return formatCompactMoney(minor, currency)
 }
 
 export function compact(n: number): string {
-  return n.toLocaleString("en-US")
+  return formatCompactNumber(n)
 }
 
 function shortDate(date: string): string {

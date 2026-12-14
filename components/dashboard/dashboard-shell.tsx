@@ -38,7 +38,8 @@ import { CofounderPanel, useCofounderPanel } from "@/components/cofounder/cofoun
 import { PageTourLauncher } from "@/components/tour/page-tour-launcher"
 import { RefreshWorkspaceButton } from "@/components/workspace/refresh-workspace-button"
 import { workspaceGrowNav, workspaceIntelligenceNav, workspaceProjectNav, type AtaiNavItem } from "@/components/workspace/atai-nav"
-import { useProjects } from "@/lib/client/api"
+import { useProjects, useSession } from "@/lib/client/api"
+import { hidesCofounderForDemo } from "@/lib/demo/constants"
 import { AuthGate } from "@/components/auth/auth-gate"
 import { interpretProjectState, selectActiveProject } from "@/lib/dashboard/view-model"
 import { projectIsBuilt } from "@/lib/dashboard/built-states"
@@ -106,6 +107,8 @@ export function DashboardShell({
 }) {
   const pathname = usePathname()
   const { projects, hasLoaded: projectsLoaded, error: projectsError } = useProjects()
+  const { session } = useSession()
+  const hideCofounder = hidesCofounderForDemo(session?.user)
   const resolvedProjectId = projectId ?? pathname.match(/^\/project\/([^/]+)/)?.[1]
   const [collapsed, setCollapsed] = useState(false)
   const [hidden, setHidden] = useState(false)
@@ -114,7 +117,14 @@ export function DashboardShell({
   const workspaceProject = resolvedProjectId ? projects.find((p) => p.id === resolvedProjectId) ?? null : null
   const active = workspaceProject ?? selectActiveProject(projects)
   const askHref = active ? `/project/${active.id}/collaborate` : "/new"
-  const nav = useMemo(() => shellNavigation(), [])
+  const nav = useMemo(
+    () =>
+      shellNavigation().filter((item) => {
+        if (!hideCofounder) return true
+        return item.href !== "/cofounder" && item.href !== "/new"
+      }),
+    [hideCofounder],
+  )
   const hasBuilt = projects.some((p) => projectIsBuilt(p.state))
   // A connected business is a real business even though Atai did not build it.
   const hasRealBusiness = projects.some((p) => projectIsBuilt(p.state) || isConnectedBusiness(p))
@@ -150,7 +160,7 @@ export function DashboardShell({
   return (
     <AuthGate next={pathname || "/dashboard"}>
     <div className="min-h-svh bg-background text-foreground">
-      <CofounderPanel />
+      {hideCofounder ? null : <CofounderPanel />}
       <div className="flex min-h-svh">
         {!hidden ? (
         <aside
@@ -526,6 +536,8 @@ function SidebarBody({
 
 function WorkspaceAskButton() {
   const { open } = useCofounderPanel()
+  const { session } = useSession()
+  if (hidesCofounderForDemo(session?.user)) return null
   return (
     <button
       type="button"

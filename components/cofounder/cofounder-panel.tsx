@@ -14,7 +14,8 @@ import { CofounderWorklog, buildCofounderWorklogSteps } from "@/components/cofou
 import { CofounderMarkdown } from "@/components/cofounder/markdown"
 import { PromptContextChip } from "@/components/cofounder/prompt-context"
 import { useCofounderConversations } from "@/components/cofounder/use-cofounder-conversations"
-import { jsonFetcher } from "@/lib/client/api"
+import { jsonFetcher, useSession } from "@/lib/client/api"
+import { hidesCofounderForDemo } from "@/lib/demo/constants"
 import { sendCofounderMessage } from "@/lib/client/cofounder"
 import { useVoiceDictation } from "@/lib/client/use-voice-dictation"
 import { resolveNavigationTarget } from "@/lib/navigation/routes"
@@ -81,6 +82,7 @@ function greetingForHour(hour: number): string {
 export function CofounderPanel() {
   const router = useRouter()
   const pathname = usePathname()
+  const { session } = useSession()
 
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState<CofounderConversationMessage[]>([])
@@ -284,6 +286,8 @@ export function CofounderPanel() {
   }
 
   const hour = new Date().getHours()
+
+  if (hidesCofounderForDemo(session?.user)) return null
 
   return (
     <>

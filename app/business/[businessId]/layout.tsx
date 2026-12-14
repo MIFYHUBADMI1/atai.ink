@@ -8,6 +8,7 @@ import { requireBusinessAccess } from "@/lib/business/access"
 import { businessWorkspaceAccess } from "@/lib/business/flags"
 import { userActor } from "@/lib/business/permissions"
 import { AppError } from "@/lib/errors"
+import { isPublicDemo } from "@/lib/demo/constants"
 
 export const dynamic = "force-dynamic"
 
@@ -32,6 +33,7 @@ export default async function BusinessLayout({
   const { businessId } = await params
   const user = await getCurrentUser()
   if (!user) redirect(`/login?next=${encodeURIComponent(`/business/${businessId}`)}`)
+  if (isPublicDemo(user)) redirect(`/demo/unlock?next=${encodeURIComponent(`/business/${businessId}`)}`)
   if (!user.emailVerified) redirect(`/verify-email-required?next=${encodeURIComponent(`/business/${businessId}`)}`)
 
   const surface = await businessWorkspaceAccess(user.id, businessId)

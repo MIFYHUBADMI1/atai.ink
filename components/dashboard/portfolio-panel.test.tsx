@@ -84,7 +84,7 @@ describe("PortfolioPanel — the dashboard's real earnings/spend chart", () => {
     expect(html).toContain("30d")
     expect(html).toContain("90d")
     expect(html).toContain("Attributed earnings (30d)")
-    expect(html).toContain("USD 59.00")
+    expect(html).toContain("$59.00")
     expect(html).toContain("2,000 credits")
     expect(html).toContain("$3.50")
     expect(html).toContain("420")
@@ -117,7 +117,7 @@ describe("PortfolioPanel — the dashboard's real earnings/spend chart", () => {
     expect(html).toContain("No platform payment provider is configured.")
     expect(html).toContain("unavailable")
     expect(html).toContain("earnings not reported")
-    expect(html).not.toContain("USD 0.00")
+    expect(html).not.toContain("$0.00")
   })
 
   it("says so when there is no prior window to compare against", () => {

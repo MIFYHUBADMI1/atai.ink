@@ -25,7 +25,7 @@ import { VisitorCountriesList } from "@/components/connected-business/visitor-co
 import { buildVisitorCountryRows } from "@/components/connected-business/visitor-geo"
 import { buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { formatNumber, relativeTime } from "@/lib/client/format"
+import { formatCompactNumber, relativeTime } from "@/lib/client/format"
 import {
   usePortfolioAnalytics,
   type AnalyticsRange,
@@ -33,6 +33,10 @@ import {
 } from "@/lib/client/api"
 import type { ProductSummary } from "@/lib/analytics/product/summary"
 import { cn } from "@/lib/utils"
+
+function count(value: number): string {
+  return formatCompactNumber(value, { plus: true })
+}
 
 // The globe is a large map module; keep it out of the dashboard's first chunk.
 const VisitorWorldMap = dynamic(
@@ -187,9 +191,9 @@ export function AnalyticsSummaryView({
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        <MiniStat label="Visitors" value={formatNumber(summary.visitors)} hint={`${formatNumber(summary.newVisitors)} new`} />
-        <MiniStat label="Sessions" value={formatNumber(summary.sessions)} hint={`${summary.pagesPerSession.toFixed(1)} pages/session`} />
-        <MiniStat label="Page views" value={formatNumber(summary.pageViews)} hint={`${formatNumber(summary.totalEvents)} events`} />
+        <MiniStat label="Visitors" value={count(summary.visitors)} hint={`${count(summary.newVisitors)} new`} />
+        <MiniStat label="Sessions" value={count(summary.sessions)} hint={`${summary.pagesPerSession.toFixed(1)} pages/session`} />
+        <MiniStat label="Page views" value={count(summary.pageViews)} hint={`${count(summary.totalEvents)} events`} />
         <MiniStat label="Bounce rate" value={`${Math.round(summary.bounceRate * 100)}%`} hint="single-page visits" />
       </div>
 
@@ -222,9 +226,9 @@ export function AnalyticsSummaryView({
 
 function MiniStat({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
-    <div className="rounded-xl border border-border bg-background/40 px-3 py-2.5">
+    <div className="rounded-xl border border-border bg-background/40 px-3.5 py-3">
       <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">{label}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums tracking-tight">{value}</p>
+      <p className="mt-1.5 text-xl font-semibold tabular-nums tracking-tight">{value}</p>
       <p className="text-[10px] text-muted-foreground">{hint}</p>
     </div>
   )
@@ -294,7 +298,7 @@ function SourcesSummary({ summary }: { summary: ProductSummary }) {
       <DistributionDonut
         slices={slices}
         centerLabel="visits"
-        centerValue={formatNumber(summary.sessions)}
+        centerValue={count(summary.sessions)}
         size={132}
       />
       {summary.devices.length > 0 ? (
@@ -302,7 +306,7 @@ function SourcesSummary({ summary }: { summary: ProductSummary }) {
           Devices:{" "}
           {summary.devices
             .slice(0, 3)
-            .map((device) => `${deviceLabel(device.device)} ${formatNumber(device.sessions)}`)
+            .map((device) => `${deviceLabel(device.device)} ${count(device.sessions)}`)
             .join(" · ")}
         </p>
       ) : null}
@@ -336,7 +340,7 @@ function PathsSummary({ summary }: { summary: ProductSummary }) {
         <div className="border-t border-border/70 pt-2.5">
           <div className="flex items-baseline justify-between gap-2">
             <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">A usual path</p>
-            <span className="text-[10px] text-muted-foreground">{formatNumber(journey.sessions)} visits</span>
+            <span className="text-[10px] text-muted-foreground">{count(journey.sessions)} visits</span>
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-1">
             {journey.steps.map((step, index) => (
@@ -361,7 +365,7 @@ function PathsSummary({ summary }: { summary: ProductSummary }) {
             {events.map((event, index) => (
               <Chip key={`${event.name}-${index}`}>
                 <MousePointerClick className="size-3" aria-hidden />
-                <span className="max-w-[8rem] truncate">{event.name}</span> · {formatNumber(event.count)}
+                <span className="max-w-[8rem] truncate">{event.name}</span> · {count(event.count)}
               </Chip>
             ))}
           </div>
@@ -400,7 +404,7 @@ function GeoSummary({ summary }: { summary: ProductSummary }) {
         <div className="relative flex items-center justify-between gap-2 px-2.5 pt-2">
           <span className="inline-flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-cyan-200/70">
             <Globe2 className="size-3" aria-hidden />
-            {formatNumber(located)} located · {rows.length} {rows.length === 1 ? "country" : "countries"}
+            {count(located)} located · {rows.length} {rows.length === 1 ? "country" : "countries"}
           </span>
           <span className="font-mono text-[9px] text-cyan-100/50">last {summary.windowDays}d</span>
         </div>

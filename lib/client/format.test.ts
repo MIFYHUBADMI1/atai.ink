@@ -1,7 +1,7 @@
 import { formatLocalDate, formatLocalDateTime } from "./format"
 import { describe, expect, it } from "vitest"
 
-import { formatNumber, formatTimestamp } from "./format"
+import { formatCompactMoney, formatCompactNumber, formatNumber, formatTimestamp } from "./format"
 
 /**
  * These pin the locale and timezone. The failure they prevent is not cosmetic:
@@ -9,6 +9,28 @@ import { formatNumber, formatTimestamp } from "./format"
  * `de-DE`/far-east browser, which is a hydration mismatch on every business
  * page that shows a date or a credit count.
  */
+describe("formatCompactNumber", () => {
+  it("keeps small counts exact and shortens large ones", () => {
+    expect(formatCompactNumber(999)).toBe("999")
+    expect(formatCompactNumber(382_200, { plus: true })).toBe("382.2K+")
+    expect(formatCompactNumber(2_890_000, { plus: true })).toBe("2.89M+")
+    expect(formatCompactNumber(5_600_000, { plus: true })).toBe("5.6M+")
+    expect(formatCompactNumber(12_800_000, { plus: true })).toBe("12.8M+")
+    expect(formatCompactNumber(1_240_000_000, { plus: true })).toBe("1.24B+")
+  })
+})
+
+describe("formatCompactMoney", () => {
+  it("uses a currency symbol, keeps cents for small amounts and compacts millions", () => {
+    expect(formatCompactMoney(1_999, "USD")).toBe("$19.99")
+    expect(formatCompactMoney(289_000_000, "USD")).toBe("$2.89M")
+    expect(formatCompactMoney(289_000_000, "USD", { plus: true })).toBe("$2.89M+")
+    expect(formatCompactMoney(1_999, "EUR")).toBe("€19.99")
+    expect(formatCompactMoney(1_999, "JPY")).toBe("JPY 19.99")
+    expect(formatCompactMoney(null, "USD")).toBe("—")
+  })
+})
+
 describe("formatNumber", () => {
   it("uses en-US grouping regardless of the runtime locale", () => {
     expect(formatNumber(1_234_567)).toBe("1,234,567")

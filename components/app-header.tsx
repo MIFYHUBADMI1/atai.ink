@@ -10,6 +10,7 @@ import { ThemeToggle } from "@/components/theme-toggle"
 import { BrandLogo } from "@/components/brand-logo"
 import { CofounderLauncherButton } from "@/components/cofounder/cofounder-launcher"
 import { CofounderPanel, useCofounderPanel } from "@/components/cofounder/cofounder-panel"
+import { hidesCofounderForDemo } from "@/lib/demo/constants"
 import { useSession } from "@/lib/client/api"
 import {
   DropdownMenu,
@@ -84,11 +85,15 @@ function AppHeaderMenu() {
             <DropdownMenuSeparator />
           </>
         ) : null}
-        <DropdownMenuItem onClick={() => open()} className="gap-2">
-          <Sparkles className="size-4 text-primary" />
-          Ask your co-founder
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
+        {hidesCofounderForDemo(session?.user) ? null : (
+          <>
+            <DropdownMenuItem onClick={() => open()} className="gap-2">
+              <Sparkles className="size-4 text-primary" />
+              Ask your co-founder
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
         <DropdownMenuItem onClick={() => router.push("/dashboard")} className="gap-2">
           <LayoutDashboard className="size-4" />
           Dashboard

@@ -35,7 +35,7 @@ export function DemoModeBanner() {
           <Sparkles className="size-4 shrink-0" aria-hidden />
           <span className="min-w-0">
             {readOnly
-              ? "You are exploring the public Atai demo. Everything is filled in, and changes are disabled."
+              ? "You are exploring the public Atai demo. The dashboard and its pages are filled in. Opening a project or business workspace asks you to create your own account."
               : "You are exploring the private Atai demo account."}
           </span>
         </p>

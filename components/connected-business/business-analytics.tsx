@@ -51,7 +51,7 @@ import type {
   ProductTimelineSession,
 } from "@/lib/analytics/product/insights"
 import type { ProductDayStat, ProductSummary } from "@/lib/analytics/product/summary"
-import { formatNumber } from "@/lib/client/format"
+import { formatCompactMoney, formatCompactNumber, formatNumber } from "@/lib/client/format"
 import { formatPromotionDate, type PromotionImpactView } from "@/lib/types/promotions"
 import { cn } from "@/lib/utils"
 
@@ -71,7 +71,12 @@ function percent(value: number): string {
 }
 
 function money(minor: number, currency: string): string {
-  return `${(minor / 100).toFixed(2)} ${currency}`
+  return formatCompactMoney(minor, currency)
+}
+
+/** A KPI count stays short: 382K+, 3.82M+, 1.24B+. */
+function count(value: number): string {
+  return formatCompactNumber(value, { plus: true })
 }
 
 function duration(ms?: number): string {
@@ -196,9 +201,9 @@ function KpiCard({
         </span>
       </div>
 
-      <p className="mt-2 break-words text-3xl font-semibold tabular-nums tracking-tight">{value}</p>
+      <p className="mt-3 break-words text-3xl font-semibold tabular-nums tracking-tight">{value}</p>
 
-      <div className="mt-1.5 flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+      <div className="mt-2 flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         {trend ? (
           <TrendBadge metric={trend} previousLabel={previousLabel} from={trendFrom} invert={trendInvert} />
         ) : null}
@@ -352,26 +357,26 @@ function PromotionImpactCard({ impact }: { impact: PromotionImpactView }) {
         <ImpactMetric
           label="Visits"
           metric={comparison.sessions}
-          format={formatNumber}
-          from={formatNumber(comparison.sessions.previous)}
+          format={count}
+          from={count(comparison.sessions.previous)}
         />
         <ImpactMetric
           label="Visitors"
           metric={comparison.visitors}
-          format={formatNumber}
-          from={formatNumber(comparison.visitors.previous)}
+          format={count}
+          from={count(comparison.visitors.previous)}
         />
         <ImpactMetric
           label="Page views"
           metric={comparison.pageViews}
-          format={formatNumber}
-          from={formatNumber(comparison.pageViews.previous)}
+          format={count}
+          from={count(comparison.pageViews.previous)}
         />
         <ImpactMetric
           label="Conversions"
           metric={comparison.conversions}
-          format={formatNumber}
-          from={formatNumber(comparison.conversions.previous)}
+          format={count}
+          from={count(comparison.conversions.previous)}
         />
         <ImpactMetric
           label="Conversion rate"
@@ -429,26 +434,26 @@ export function AnalyticsKpiGrid({
 
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           previousLabel={previousLabel}
           label="Visits"
-          value={summary.sessions}
+          value={count(summary.sessions)}
           icon={Activity}
           trend={comparison?.sessions}
-          trendFrom={promotion && comparison ? formatNumber(comparison.sessions.previous) : undefined}
-          hint={`${summary.totalEvents} events recorded`}
+          trendFrom={promotion && comparison ? count(comparison.sessions.previous) : undefined}
+          hint={`${count(summary.totalEvents)} events recorded`}
           spark={dailySessions}
           accent="primary"
         />
         <KpiCard
           previousLabel={previousLabel}
           label="Visitors"
-          value={summary.visitors}
+          value={count(summary.visitors)}
           icon={Users}
           trend={comparison?.visitors}
-          trendFrom={promotion && comparison ? formatNumber(comparison.visitors.previous) : undefined}
-          hint={`${summary.newVisitors} new · ${summary.returningVisitors} returning`}
+          trendFrom={promotion && comparison ? count(comparison.visitors.previous) : undefined}
+          hint={`${count(summary.newVisitors)} new · ${count(summary.returningVisitors)} returning`}
           ratio={{ part: summary.newVisitors, whole: summary.visitors }}
           spark={dailyVisitors}
           accent="emerald"
@@ -456,10 +461,10 @@ export function AnalyticsKpiGrid({
         <KpiCard
           previousLabel={previousLabel}
           label="Page views"
-          value={summary.pageViews}
+          value={count(summary.pageViews)}
           icon={BarChart3}
           trend={comparison?.pageViews}
-          trendFrom={promotion && comparison ? formatNumber(comparison.pageViews.previous) : undefined}
+          trendFrom={promotion && comparison ? count(comparison.pageViews.previous) : undefined}
           hint={`${summary.daily.length} active day${summary.daily.length === 1 ? "" : "s"}`}
           spark={dailyViews}
           accent="violet"
@@ -471,12 +476,12 @@ export function AnalyticsKpiGrid({
           icon={TrendingUp}
           trend={comparison?.conversionRate}
           trendFrom={promotion && comparison ? percent(comparison.conversionRate.previous) : undefined}
-          hint={`${summary.uniqueConverters} of ${summary.visitors} visitors`}
+          hint={`${count(summary.uniqueConverters)} of ${count(summary.visitors)} visitors`}
           accent="amber"
         />
       </div>
 
-      <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           previousLabel={previousLabel}
           label="Median visit"
@@ -501,7 +506,7 @@ export function AnalyticsKpiGrid({
           trendFrom={
             promotion && comparison?.bounceRate ? percent(comparison.bounceRate.previous) : undefined
           }
-          hint={`${Math.round(summary.bounceRate * summary.sessions)} of ${summary.sessions} visits`}
+          hint={`${count(Math.round(summary.bounceRate * summary.sessions))} of ${count(summary.sessions)} visits`}
           accent="amber"
         />
         <KpiCard

@@ -292,8 +292,8 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
             <SectionHeader icon={PlayCircle} title="Demo Accounts" />
             <div className="space-y-6 text-muted-foreground leading-7">
               <p>
-                Atai has two curated demo workspaces. Both are real accounts with sample rows, so every page behaves
-                the way it does for a founder — there is no separate demo data path to learn.
+                Atai has two curated demo accounts. Both are real accounts with sample rows, so the pages they open behave
+                the way they do for a founder — there is no separate demo data path to learn.
               </p>
 
               <div className="rounded-xl border border-primary/30 bg-primary/5 p-5">
@@ -304,18 +304,20 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
                   create-account form. No sign-up is needed.
                 </p>
                 <p className="mt-3 text-sm">
-                  The public demo is seeded with a connected business, a built app, analytics, agent reports, a
-                  knowledge base and Studio content. Reads are open. Writes, builds, purchases and credit spending
-                  are disabled at the edge, so the demo stays ready for the next visitor.
+                  The public demo is seeded for the dashboard and the pages in its sidebar: analytics, agent
+                  reports, finance and the credit ledger. Reads are open. A project or connected-business workspace
+                  is not part of the public demo — opening one asks you to create your own account. Writes, builds,
+                  purchases and credit spending are disabled at the edge, so the demo stays ready for the next
+                  visitor.
                 </p>
               </div>
 
               <h3 className="text-lg font-semibold text-foreground mt-8">What the public demo includes</h3>
               <ul className="space-y-2">
-                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> A connected business with a verified domain, assessment and SEO audit</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> A dashboard with revenue, visits, agent findings and the next action</li>
                 <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Product analytics with traffic, funnels, retention and page-level detail</li>
                 <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Autonomous agents with completed runs, findings, tasks and reports</li>
-                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> A cited business knowledge base, Studio content, referrals and billing history</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Finance, referrals and billing history in the sidebar</li>
                 <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> A seeded credit balance. Agent runs show the fixed 250-credit charge, but the demo cannot start a new paid run</li>
               </ul>
 

@@ -4,6 +4,8 @@ import { Lightbulb, Sparkles } from "lucide-react"
 import Link from "next/link"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { CofounderPanel, useCofounderPanel } from "@/components/cofounder/cofounder-panel"
+import { useSession } from "@/lib/client/api"
+import { hidesCofounderForDemo } from "@/lib/demo/constants"
 import { cn } from "@/lib/utils"
 
 /**
@@ -21,6 +23,8 @@ export function CofounderLauncherButton({
   withPanel?: boolean
 }) {
   const { open } = useCofounderPanel()
+  const { session } = useSession()
+  if (hidesCofounderForDemo(session?.user)) return null
 
   if (mobile) {
     return (
@@ -61,6 +65,8 @@ export function CofounderLauncherButton({
  * entry with the co-founder framing. Launches the shared panel. */
 export function CofounderLauncherInline() {
   const { open } = useCofounderPanel()
+  const { session } = useSession()
+  if (hidesCofounderForDemo(session?.user)) return null
   return (
     <section className="flex flex-col justify-between gap-6 rounded-2xl border border-border/80 bg-card/60 p-6 backdrop-blur-sm lg:flex-row lg:items-center">
       <div className="flex min-w-0 items-start gap-3 lg:w-[65%]">

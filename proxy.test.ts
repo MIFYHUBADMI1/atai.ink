@@ -9,7 +9,7 @@
 
 import { describe, expect, it, beforeAll } from "vitest"
 import { NextRequest } from "next/server"
-import { proxy, config, PUBLIC_API_PREFIXES, referralCodeFrom } from "./proxy"
+import { proxy, config, PUBLIC_API_PREFIXES, referralCodeFrom, isDemoBlockedPath, isWorkspacePath } from "./proxy"
 
 // The portal host is read lazily per proxy() call — set it for the dev-host
 // tests (vitest runs with NODE_ENV=test, where no default host applies).
@@ -139,6 +139,55 @@ describe("proxy — intentionally-anonymous public surfaces", () => {
   it("keeps /api/health/planning session-gated at the edge (operator diagnostics)", () => {
     const result = proxy(runtimeRequest("/api/health/planning"))
     expect(result.status).toBe(401)
+  })
+})
+
+describe("proxy — the public demo cannot open a workspace", () => {
+  function demoPage(pathname: string, kind: "public" | "private" = "public") {
+    const req = new NextRequest(new URL(`https://atai.ink${pathname}`))
+    req.cookies.set("Atai_demo", kind)
+    return proxy(req)
+  }
+
+  it.each(["/project/proj_demo_public_build", "/project/proj_demo_public_build/ads", "/business/biz_demo_public", "/business/biz_demo_public/analytics", "/new", "/new/idea", "/start"])(
+    "sends %s to the unlock page",
+    (pathname) => {
+      const result = demoPage(pathname)
+      expect(result.status).toBe(307)
+      const location = result.headers.get("location") ?? ""
+      expect(location).toContain("/demo/unlock")
+      expect(location).toContain(encodeURIComponent(pathname))
+    },
+  )
+
+  it("keeps the dashboard and sidebar pages open", () => {
+    for (const pathname of ["/dashboard", "/analytics", "/finances", "/agents", "/projects", "/notifications", "/referrals"]) {
+      expect(demoPage(pathname).headers.get("x-middleware-Next")).toBe("1")
+    }
+  })
+
+  it("keeps API reads open so the dashboard can render", () => {
+    const req = new NextRequest(new URL("https://atai.ink/api/projects"))
+    req.cookies.set("Atai_demo", "public")
+    req.cookies.set("Atai_session", "cookie-present")
+    expect(proxy(req).headers.get("x-middleware-Next")).toBe("1")
+  })
+
+  it("does not lock the private demo out of its workspace", () => {
+    expect(demoPage("/project/proj_demo_private_build", "private").headers.get("x-middleware-Next")).toBe("1")
+    expect(demoPage("/business/biz_demo_private", "private").headers.get("x-middleware-Next")).toBe("1")
+  })
+
+  it("recognises exactly the workspace roots", () => {
+    expect(isWorkspacePath("/project")).toBe(true)
+    expect(isWorkspacePath("/project/1")).toBe(true)
+    expect(isWorkspacePath("/business")).toBe(true)
+    expect(isWorkspacePath("/business/1/analytics")).toBe(true)
+    expect(isWorkspacePath("/projects")).toBe(false)
+    expect(isWorkspacePath("/business-plan")).toBe(false)
+    expect(isDemoBlockedPath("/new")).toBe(true)
+    expect(isDemoBlockedPath("/start")).toBe(true)
+    expect(isDemoBlockedPath("/dashboard")).toBe(false)
   })
 })
 

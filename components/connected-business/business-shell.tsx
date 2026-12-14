@@ -36,6 +36,8 @@ import { DashboardNotifications } from "@/components/dashboard/dashboard-notific
 import { DemoModeBanner } from "@/components/demo/demo-mode-banner"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { RefreshWorkspaceButton } from "@/components/workspace/refresh-workspace-button"
+import { useSession } from "@/lib/client/api"
+import { hidesCofounderForDemo } from "@/lib/demo/constants"
 import { cn } from "@/lib/utils"
 import type { BusinessStatus } from "@/lib/types/business"
 
@@ -212,6 +214,8 @@ export function BusinessShell({
   children: React.ReactNode
 }) {
   const pathname = usePathname()
+  const { session } = useSession()
+  const hideCofounder = hidesCofounderForDemo(session?.user)
   const root = `/business/${businessId}`
   const [mobileOpen, setMobileOpen] = useState(false)
   const drawerId = useId()
@@ -327,7 +331,7 @@ export function BusinessShell({
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-                {onPlan ? null : (
+                {onPlan || hideCofounder ? null : (
                   <Link
                     href={`/cofounder?scope=business&scopeId=${encodeURIComponent(businessId)}`}
                     className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3 sm:text-sm"

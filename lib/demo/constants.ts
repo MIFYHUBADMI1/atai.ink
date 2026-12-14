@@ -36,6 +36,17 @@ export function demoCookieValue(kind: DemoKind): string {
   return kind
 }
 
+/** The public demo is the only one that hides write-shaped surfaces. */
+export function isPublicDemo(user: { isDemo?: boolean; demoKind?: DemoKind } | null | undefined): boolean {
+  return user?.isDemo === true && user.demoKind === "public"
+}
+
+/** The public demo shows the product, not the assistant that would need a
+ * write-capable account. The private demo keeps it. */
+export function hidesCofounderForDemo(user: { isDemo?: boolean; demoKind?: DemoKind } | null | undefined): boolean {
+  return isPublicDemo(user)
+}
+
 export function isReadOnlyDemoCookie(value: string | undefined | null): boolean {
   return value === "public"
 }

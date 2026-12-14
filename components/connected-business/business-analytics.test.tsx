@@ -160,7 +160,7 @@ describe("BusinessAnalyticsView", () => {
     expect(html).toContain("#s1")
     expect(html).toContain("Nov 20, 2026 • 10:00")
     expect(html).toContain("1 action")
-    expect(html).toContain("19.99 USD")
+    expect(html).toContain("$19.99")
     expect(html).toContain("Entry, exit and referrers")
     expect(html).toContain("https://google.com/search?q=atai")
     expect(html).toContain("Engagement detail")
@@ -380,6 +380,41 @@ describe("sample confidence note", () => {
     expect(html).not.toContain("Early data preview")
     expect(html).not.toContain("Directional trends")
     expect(html).not.toContain("Statistically reliable")
+  })
+})
+
+describe("At a glance cards — large numbers stay readable", () => {
+  it("uses compact counts and money instead of raw digits", () => {
+    const html = render({
+      summary: {
+        ...summary,
+        sessions: 5_600_000,
+        visitors: 4_500_000,
+        pageViews: 12_800_000,
+        totalEvents: 31_000_000,
+        newVisitors: 3_700_000,
+        returningVisitors: 800_000,
+        revenue: {
+          totalMinor: 289_000_000,
+          currency: "USD",
+          byCurrency: [{ currency: "USD", totalMinor: 289_000_000, conversions: 12_000 }],
+          averageOrderValueMinor: 24_083,
+        },
+      },
+      comparison: {
+        ...comparison,
+        sessions: { current: 5_600_000, previous: 4_500_000, changePct: 24.4 },
+        visitors: { current: 4_500_000, previous: 3_700_000, changePct: 21.6 },
+        pageViews: { current: 12_800_000, previous: 9_700_000, changePct: 31.9 },
+      },
+    })
+
+    expect(html).toContain("5.6M+")
+    expect(html).toContain("4.5M+")
+    expect(html).toContain("12.8M+")
+    expect(html).toContain("$2.89M")
+    expect(html).not.toContain(">5600000<")
+    expect(html).not.toContain(">12800000<")
   })
 })
 

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
-import { DEMO_COOKIE_NAME, demoWriteBlocked } from "@/lib/demo/constants"
+import { DEMO_COOKIE_NAME, demoWriteBlocked, isReadOnlyDemoCookie } from "@/lib/demo/constants"
 
 /**
  * Edge-level proxy (Next.js 16 — renamed from middleware.ts).
@@ -83,6 +83,26 @@ function isDeveloperHost(hostname: string): boolean {
   const portal = developerPortalHost()
   return portal !== "" && (hostname === portal || hostname.endsWith(`.${portal}`))
 }
+
+/** A demo visitor may browse the product's own pages, but never a workspace. */
+export function isWorkspacePath(pathname: string): boolean {
+  return (
+    pathname === "/project" ||
+    pathname.startsWith("/project/") ||
+    pathname === "/business" ||
+    pathname.startsWith("/business/")
+  )
+}
+
+/** Workspaces and the create-a-workspace flow both need a real account. */
+export function isDemoBlockedPath(pathname: string): boolean {
+  return (
+    isWorkspacePath(pathname) ||
+    pathname === "/new" ||
+    pathname.startsWith("/new/") ||
+    pathname === "/start"
+  )
+}
 // API routes that are intentionally public (no session required).
 // Exported for the edge-gate regression tests (proxy.test.ts).
 export const PUBLIC_API_PREFIXES = [
@@ -139,6 +159,15 @@ export function proxy(request: NextRequest) {
   if (isDeveloperHost(hostname) && !pathname.startsWith("/api/") && !pathname.startsWith("/_next/")) {
     const target = pathname === "/" ? "/developers" : `/developers${pathname}`
     return withReferral(request, NextResponse.rewrite(new URL(target, request.url)))
+  }
+
+  // The public demo is a product tour, not a workspace. A project or business
+  // workspace needs an account of its own, so a demo visitor is sent to the
+  // unlock page before any workspace data is fetched.
+  if (isReadOnlyDemoCookie(request.cookies.get(DEMO_COOKIE_NAME)?.value) && isDemoBlockedPath(pathname)) {
+    const target = new URL("/demo/unlock", request.url)
+    target.searchParams.set("next", `${pathname}${request.nextUrl.search}`)
+    return withReferral(request, NextResponse.redirect(target))
   }
 
   // Only gate /api/* routes — page routes handle their own redirects client-side.

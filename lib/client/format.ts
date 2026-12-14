@@ -47,6 +47,56 @@ export function formatNumber(value: number | null | undefined): string {
   return new Intl.NumberFormat("en-US").format(value)
 }
 
+function compactDecimal(value: number, digits: number): string {
+  const fixed = value.toFixed(digits)
+  return fixed.replace(/\.0+$/, "").replace(/(\.\d*[1-9])0+$/, "$1")
+}
+
+/**
+ * A short count for a KPI card: `382K`, `3.82M`, `1.24B`. The plus sign is
+ * optional because a rounded figure is an approximation, and a founder should
+ * be told when the card is not showing every unit.
+ */
+export function formatCompactNumber(
+  value: number | null | undefined,
+  options: { plus?: boolean; digits?: number } = {},
+): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—"
+  const abs = Math.abs(value)
+  const sign = value < 0 ? "−" : ""
+  const suffix = options.plus ? "+" : ""
+  const digits = options.digits ?? 2
+  if (abs >= 1_000_000_000) return `${sign}${compactDecimal(abs / 1_000_000_000, digits)}B${suffix}`
+  if (abs >= 1_000_000) return `${sign}${compactDecimal(abs / 1_000_000, digits)}M${suffix}`
+  if (abs >= 10_000) return `${sign}${compactDecimal(abs / 1_000, digits)}K${suffix}`
+  return formatNumber(value)
+}
+
+const CURRENCY_SYMBOL: Record<string, string> = { USD: "$", EUR: "€", GBP: "£" }
+
+/**
+ * Money in the shape a founder reads at a glance. Large amounts are compact
+ * (`$2.89M`); small amounts keep their cents (`$24,760.50`). The currency code
+ * is used when there is no familiar symbol, so a figure is never ambiguous.
+ */
+export function formatCompactMoney(
+  minor: number | null | undefined,
+  currency: string | null | undefined,
+  options: { plus?: boolean; digits?: number } = {},
+): string {
+  if (minor === null || minor === undefined || !Number.isFinite(minor)) return "—"
+  const major = minor / 100
+  const abs = Math.abs(major)
+  const symbol = currency ? CURRENCY_SYMBOL[currency.toUpperCase()] : undefined
+  const prefix = symbol ?? (currency ? `${currency} ` : "")
+  const sign = major < 0 ? "−" : ""
+  if (abs >= 100_000) {
+    return `${sign}${prefix}${formatCompactNumber(abs, { plus: options.plus, digits: options.digits ?? 2 })}`
+  }
+  const formatted = abs.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return `${sign}${prefix}${formatted}`
+}
+
 /**
  * Deterministic timestamp formatting, pinned to `en-US` + `UTC` so the server
  * HTML and the first client pass are byte-identical. A founder who wants local

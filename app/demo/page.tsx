@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { ArrowRight, BarChart3, Bot, BookOpen, PlayCircle } from "lucide-react"
+import { ArrowRight, BarChart3, Bot, PlayCircle, Wallet } from "lucide-react"
 
 import { getCurrentUser } from "@/lib/auth/session"
 import { SiteFooter } from "@/components/site-footer"
@@ -10,13 +10,13 @@ export const dynamic = "force-dynamic"
 
 export const metadata = {
   title: "Explore the Atai demo",
-  description: "Open a real Atai workspace filled with a connected business, analytics, agent reports and a knowledge base.",
+  description: "Explore a real Atai dashboard filled with analytics, agent reports, finance and credits.",
 }
 
 const HIGHLIGHTS = [
   { icon: BarChart3, label: "Analytics", detail: "Traffic, funnels, retention and the pages where visits end." },
   { icon: Bot, label: "Agent reports", detail: "Scheduled findings, proposed tasks and the run history behind them." },
-  { icon: BookOpen, label: "Knowledge", detail: "A cited business knowledge base built from the site, audits and notes." },
+  { icon: Wallet, label: "Finance", detail: "Earnings, runtime spend and the credit ledger behind them." },
 ]
 
 export default async function DemoLandingPage() {
@@ -28,11 +28,12 @@ export default async function DemoLandingPage() {
       <SiteHeader />
       <main className="mx-auto flex min-h-[70vh] w-full max-w-4xl flex-col justify-center px-4 py-16 sm:px-6">
         <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Live demo</p>
-        <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Explore Atai with a real workspace</h1>
+        <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Explore Atai from a real dashboard</h1>
         <p className="mt-4 max-w-2xl text-base leading-7 text-muted-foreground">
-          The public demo is a real Atai account with curated rows: a connected business, a built app, analytics,
-          agent reports and a knowledge base. Every page works. Changes, builds and purchases are disabled, so nothing
-          you do can alter the demo or spend its credits.
+          The public demo is a real Atai account with curated rows: a dashboard filled with revenue, analytics, agent
+          reports and a credit ledger. The dashboard and the pages in its sidebar are open. A project or
+          connected-business workspace opens only with your own account. Changes, builds and purchases are disabled,
+          so nothing you do can alter the demo or spend its credits.
         </p>
 
         <div className="mt-8 grid gap-3 sm:grid-cols-3">
@@ -65,7 +66,8 @@ export default async function DemoLandingPage() {
         </div>
 
         <p className="mt-6 text-xs text-muted-foreground">
-          Read-only. To make changes, create an account and start a workspace of your own.
+          Read-only. The demo does not open a project or connected-business workspace; create your own account to work
+          inside one.
         </p>
       </main>
       <SiteFooter />
