@@ -127,6 +127,8 @@ export type ToolResultType =
   | "growth_overview"
   | "product_analytics"
   | "business_assessment"
+  | "business_findings"
+  | "market_research"
   | "knowledge_search"
   | "seo_audit"
   | "marketing_content"

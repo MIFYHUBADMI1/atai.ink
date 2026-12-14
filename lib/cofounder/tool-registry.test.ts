@@ -67,6 +67,8 @@ describe("tool registry — allow-list invariants", () => {
       "get_growth_overview",
       "get_product_analytics",
       "get_business_assessment",
+      "get_business_findings",
+      "get_market_research",
       "search_business_knowledge",
       "stop_build",
       "propose_plan_update",

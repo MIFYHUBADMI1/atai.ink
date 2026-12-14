@@ -32,6 +32,15 @@ vi.mock("@/lib/db/collections", async () => {
   const socialAccounts = fakeCollection()
   const socialPosts = fakeCollection()
   const socialUploads = fakeCollection()
+  const agentRuns = fakeCollection()
+  const agentShares = fakeCollection()
+  const agentFindings = fakeCollection()
+  const agentSnapshots = fakeCollection()
+  const agentMemory = fakeCollection()
+  const agentTasks = fakeCollection()
+  const agentActivity = fakeCollection()
+  const agentEvents = fakeCollection()
+  const autonomousAgents = fakeCollection()
   return {
     businessesCol: async () => businesses,
     connectedApplicationsCol: async () => applications,
@@ -52,6 +61,15 @@ vi.mock("@/lib/db/collections", async () => {
     socialAccountsCol: async () => socialAccounts,
     socialPostsCol: async () => socialPosts,
     socialUploadsCol: async () => socialUploads,
+    agentRunsCol: async () => agentRuns,
+    agentReportSharesCol: async () => agentShares,
+    agentFindingsCol: async () => agentFindings,
+    agentMetricSnapshotsCol: async () => agentSnapshots,
+    agentMemoryCol: async () => agentMemory,
+    agentTasksCol: async () => agentTasks,
+    agentActivityCol: async () => agentActivity,
+    agentEventsCol: async () => agentEvents,
+    autonomousAgentsCol: async () => autonomousAgents,
     __fakes: {
       businesses,
       applications,
@@ -72,6 +90,15 @@ vi.mock("@/lib/db/collections", async () => {
       socialAccounts,
       socialPosts,
       socialUploads,
+      agentRuns,
+      agentShares,
+      agentFindings,
+      agentSnapshots,
+      agentMemory,
+      agentTasks,
+      agentActivity,
+      agentEvents,
+      autonomousAgents,
     },
   }
 })
@@ -99,6 +126,15 @@ interface Fakes {
   socialAccounts: { docs: Record<string, unknown>[] }
   socialPosts: { docs: Record<string, unknown>[] }
   socialUploads: { docs: Record<string, unknown>[] }
+  agentRuns: { docs: Record<string, unknown>[] }
+  agentShares: { docs: Record<string, unknown>[] }
+  agentFindings: { docs: Record<string, unknown>[] }
+  agentSnapshots: { docs: Record<string, unknown>[] }
+  agentMemory: { docs: Record<string, unknown>[] }
+  agentTasks: { docs: Record<string, unknown>[] }
+  agentActivity: { docs: Record<string, unknown>[] }
+  agentEvents: { docs: Record<string, unknown>[] }
+  autonomousAgents: { docs: Record<string, unknown>[] }
 }
 
 const fakes = (db as unknown as { __fakes: Fakes }).__fakes
@@ -122,6 +158,15 @@ beforeEach(() => {
   fakes.assistantConversations.docs.length = 0
   fakes.knowledgeDocuments.docs.length = 0
   fakes.knowledgeChunks.docs.length = 0
+  fakes.agentRuns.docs.length = 0
+  fakes.agentShares.docs.length = 0
+  fakes.agentFindings.docs.length = 0
+  fakes.agentSnapshots.docs.length = 0
+  fakes.agentMemory.docs.length = 0
+  fakes.agentTasks.docs.length = 0
+  fakes.agentActivity.docs.length = 0
+  fakes.agentEvents.docs.length = 0
+  fakes.autonomousAgents.docs.length = 0
   requireBusinessAccess.mockResolvedValue({ business: { id: "biz_1" }, role: "owner" })
   deleteBusiness.mockResolvedValue({ business: { id: "biz_1" }, releasedClaims: 1 })
   getProject.mockResolvedValue({ id: "proj_1", userId: "u1" })

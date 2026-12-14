@@ -1,11 +1,25 @@
 import "server-only"
 
 import { generateText, stepCountIs } from "ai"
-import { agentRunsCol, usersCol } from "@/lib/db/collections"
+import { agentEventsCol, agentRunsCol, usersCol } from "@/lib/db/collections"
 import { aiSignal } from "@/lib/api/ai-context"
 import { prepareAgentTurn } from "@/lib/cofounder/agent"
 import { getTool } from "@/lib/cofounder/tool-registry"
-import type { AgentReport, AgentRunDoc, AutonomousAgentDoc } from "@/lib/types/autonomous-agents"
+import type { MirrorProject } from "@/lib/types/project"
+import type {
+  AgentEventDoc,
+  AgentExecutionTrace,
+  AgentMetricSnapshotDoc,
+  AgentReport,
+  AgentRunDoc,
+  AgentTraceStep,
+  AutonomousAgentDoc,
+} from "@/lib/types/autonomous-agents"
+import { buildAgentIntelligence } from "./intelligence"
+import type { MeasuredFinding } from "./findings"
+import { allowedToolNames } from "./registry"
+import { captureSnapshot } from "./snapshots"
+import { eventPromptBlock } from "./events"
 import { buildAgentSystemSuffix, buildAgentTaskPrompt } from "./prompt"
 import { parseAgentReport } from "./report"
 
@@ -16,20 +30,62 @@ export const AGENT_RUN_TIMEOUT_MS = 240_000
 export interface AutonomousTurnResult {
   report: AgentReport
   engine: string
+  trace: AgentExecutionTrace
+  snapshot: AgentMetricSnapshotDoc | null
+  measuredFindings: MeasuredFinding[]
+}
+
+interface TraceShape {
+  steps?: Array<{
+    toolCalls?: Array<{ toolName?: string }>
+    toolResults?: Array<{ toolName?: string }>
+  }>
+  usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number }
+}
+
+function traceSteps(
+  result: unknown,
+  startedAt: number,
+): { steps: AgentTraceStep[]; usage?: AgentExecutionTrace["usage"] } {
+  const shape = result as TraceShape
+  const steps: AgentTraceStep[] = []
+  let offset = 0
+  for (const step of shape.steps ?? []) {
+    const results = new Set((step.toolResults ?? []).map((item) => item.toolName).filter(Boolean))
+    for (const call of step.toolCalls ?? []) {
+      if (!call.toolName) continue
+      steps.push({ name: call.toolName, at: startedAt + offset, ok: results.has(call.toolName) })
+      offset += 1
+    }
+  }
+  const usage = shape.usage
+  return {
+    steps: steps.slice(0, 20),
+    ...(usage
+      ? {
+          usage: {
+            ...(typeof usage.inputTokens === "number" ? { inputTokens: usage.inputTokens } : {}),
+            ...(typeof usage.outputTokens === "number" ? { outputTokens: usage.outputTokens } : {}),
+            ...(typeof usage.totalTokens === "number" ? { totalTokens: usage.totalTokens } : {}),
+          },
+        }
+      : {}),
+  }
 }
 
 /**
- * Run one autonomous turn. The agent gets only the registry's READ tools, so
- * it cannot prepare, approve, build, deploy, publish or spend. A reply that is
- * not usable JSON is still stored verbatim; the founder sees what the model
- * said rather than an empty report.
+ * Run one autonomous turn. The role allowlist and the READ-only filter are both
+ * applied before the model sees a tool, so an agent cannot prepare, approve,
+ * build, deploy, publish or spend. A reply that is not usable JSON is still
+ * stored verbatim; the founder sees what the model said rather than an empty
+ * report.
  */
 export async function runAutonomousAgentTurn(input: {
   run: AgentRunDoc
   agent: AutonomousAgentDoc
-  projectName: string
-  connectedBusiness: boolean
+  project: MirrorProject
 }): Promise<AutonomousTurnResult> {
+  const startedAt = Date.now()
   const user = await (await usersCol()).findOne({ id: input.run.userId })
   if (!user) throw new Error("The agent owner no longer exists.")
 
@@ -51,6 +107,26 @@ export async function runAutonomousAgentTurn(input: {
       }
     : null
 
+  const connectedBusiness =
+    Boolean(input.project.businessId) || input.project.startingPoint === "existing_business"
+  const snapshot = await captureSnapshot({
+    userId: input.run.userId,
+    project: input.project,
+    runId: input.run.id,
+    agentId: input.agent.id,
+    ...(input.run.businessId ? { businessId: input.run.businessId } : {}),
+    now: startedAt,
+  }).catch(() => null)
+  const intelligence = await buildAgentIntelligence({
+    userId: input.run.userId,
+    project: input.project,
+    agent: input.agent,
+    currentSnapshot: snapshot,
+  })
+  const event = input.run.eventId
+    ? ((await (await agentEventsCol()).findOne({ id: input.run.eventId })) as unknown as AgentEventDoc | null)
+    : null
+
   const prepared = await prepareAgentTurn({
     user: {
       id: user.id,
@@ -61,26 +137,29 @@ export async function runAutonomousAgentTurn(input: {
     message: buildAgentTaskPrompt({
       kind: input.agent.kind,
       objective: input.agent.objective,
-      projectName: input.projectName,
-      connectedBusiness: input.connectedBusiness,
+      projectName: input.project.name?.trim() || "this business",
+      connectedBusiness,
       previousReport,
+      intelligenceBlock: intelligence.promptBlock,
+      eventBlock: eventPromptBlock(event),
     }),
     conversationId: `agent_${input.agent.id}_${input.run.id}`,
     activeProjectId: input.run.projectId,
     ...(input.run.businessId ? { activeBusinessId: input.run.businessId } : {}),
     currentRoute: "/agents",
-    ...(input.connectedBusiness ? { currentSurface: "business" } : {}),
+    ...(connectedBusiness ? { currentSurface: "business" } : {}),
   })
 
-  // The agent surface is read-only by construction, not by instruction. Remove
-  // every non-READ tool and the confirmation bridge before the model sees them.
+  // The role allowlist narrows the surface READ set. Neither list can grant a
+  // write: the risk filter below removes every non-READ tool regardless.
+  const allowed = allowedToolNames(input.agent.kind)
   for (const name of Object.keys(prepared.tools)) {
     if (name === "prepare_request") {
       delete prepared.tools[name]
       continue
     }
     const definition = getTool(name)
-    if (!definition || definition.risk !== "READ") delete prepared.tools[name]
+    if (!definition || definition.risk !== "READ" || !allowed.has(name)) delete prepared.tools[name]
   }
 
   const result = await generateText({
@@ -99,5 +178,21 @@ export async function runAutonomousAgentTurn(input: {
 
   const report = parseAgentReport(text)
   report.engine = prepared.resolved.modelId
-  return { report, engine: prepared.resolved.modelId }
+  const traceShape = traceSteps(result, startedAt)
+  const trace: AgentExecutionTrace = {
+    engine: prepared.resolved.modelId,
+    startedAt,
+    completedAt: Date.now(),
+    steps: traceShape.steps,
+    toolCalls: traceShape.steps.length,
+    ...(traceShape.usage ? { usage: traceShape.usage } : {}),
+    creditsCharged: input.run.creditsCharged ?? 0,
+  }
+  return {
+    report,
+    engine: prepared.resolved.modelId,
+    trace,
+    snapshot,
+    measuredFindings: intelligence.measuredFindings,
+  }
 }

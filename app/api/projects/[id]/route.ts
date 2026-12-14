@@ -19,6 +19,7 @@ import type { PlanProposal, PlanFinding } from "@/lib/types/plan-analysis"
 import type { MirrorProject, ProjectEvent } from "@/lib/types/project"
 import { planIsLocked } from "@/lib/types/project"
 import { buildProjectAccessView } from "@/lib/billing/entitlements/presentation"
+import { deleteAgentDataForProject } from "@/lib/agents/cleanup"
 
 /** Validated plan-section update request (accepted AI proposal or manual
  * section edit from the Collaborate workspace). The section allow-list and
@@ -291,6 +292,14 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
     const deleted = await store.deleteProject(id, user.id)
     logger.info("api.projects.delete", "result", { id, deleted })
     if (!deleted) return fail("UNAUTHORIZED_PROJECT_ACCESS", "We couldn't find this project.", 404)
+    // The project is already gone; a cleanup failure must not turn a successful
+    // delete into an error, but it must be visible in the logs.
+    await deleteAgentDataForProject(id).catch((error) => {
+      logger.warn("api.projects.delete", "agent cleanup failed", {
+        id,
+        message: error instanceof Error ? error.message : String(error),
+      })
+    })
     return ok({
       deleted: true,
       runtimeKeysRevoked: true,

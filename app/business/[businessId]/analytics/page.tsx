@@ -2,6 +2,7 @@ import Link from "next/link"
 import { Download, Globe2, KeyRound } from "lucide-react"
 
 import { PlanFeatureGate } from "@/components/billing/plan-feature-gate"
+import { AnalyticsConsentCard } from "@/components/connected-business/analytics-consent-card"
 import { BusinessAnalyticsLive } from "@/components/connected-business/business-analytics-live"
 import { CustomerInsightsPanel } from "@/components/analytics/customer-insights"
 import { NotConnected } from "@/components/connected-business/not-connected"
@@ -71,7 +72,7 @@ export default async function BusinessAnalyticsPage({
   searchParams: Promise<{ windowDays?: string; funnel?: string; retention?: string; timeline?: string; scope?: string; promotion?: string }>
 }) {
   const [{ businessId }, query] = await Promise.all([params, searchParams])
-  const { business, project } = await businessPageContext(businessId, "growth.read")
+  const { user, business, project } = await businessPageContext(businessId, "growth.read")
 
   if (!project) return <NotConnected businessId={business.id} what="analytics" />
 
@@ -218,6 +219,12 @@ export default async function BusinessAnalyticsPage({
         team={teams.analyticsTeam}
         settingsHref={`/business/${business.id}/settings#specialist-teams`}
         windows={windows}
+      />
+
+      <AnalyticsConsentCard
+        businessId={business.id}
+        initialEnabled={project.analyticsConsent?.enabled === true}
+        canManage={user.id === business.ownerId}
       />
     </div>
   )

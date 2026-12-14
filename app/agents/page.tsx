@@ -1,10 +1,11 @@
 import type { Metadata } from "next"
+import { after } from "next/server"
 
 import { AgentsWorkspace } from "@/components/agents/agents-workspace"
 import { LockedFeaturePage } from "@/components/billing/locked-feature"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
 import { requireOnboardedPage } from "@/lib/auth/page-guard"
-import { getAgentsPageData } from "@/lib/agents/service"
+import { getAgentsPageData, runAgentSweep } from "@/lib/agents/service"
 import { AGENT_BOT_ICON_URL } from "@/lib/agents/labels"
 import { getAgentPlanPresentation } from "@/lib/agents/plan-presentation"
 
@@ -14,10 +15,15 @@ export const metadata: Metadata = {
 }
 
 export const dynamic = "force-dynamic"
+// The sweep runs after the response; give it the same ceiling as the API.
+export const maxDuration = 300
 
 export default async function AgentsPage() {
   const user = await requireOnboardedPage("/agents")
 
+  // Opening the page is a recovery point: a due schedule or a queued run must
+  // not wait for the daily cron when the founder is already here.
+  after(() => runAgentSweep({ limit: 2 }))
   const [initial, plan] = await Promise.all([
     getAgentsPageData(user.id),
     getAgentPlanPresentation(user.id),

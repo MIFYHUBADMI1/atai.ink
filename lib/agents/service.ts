@@ -1,15 +1,26 @@
 import "server-only"
 
 import { ObjectId } from "mongodb"
-import { agentRunsCol, autonomousAgentsCol } from "@/lib/db/collections"
+import {
+  agentMetricSnapshotsCol,
+  agentReportSharesCol,
+  agentRunsCol,
+  agentSweepsCol,
+  agentTasksCol,
+  autonomousAgentsCol,
+} from "@/lib/db/collections"
 import { store, cryptoId } from "@/lib/store/store"
 import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logging/logger"
 import { authorizeAgent, entitlementDenial } from "@/lib/billing/entitlements/require"
-import { consumeCredits, getAvailableCredits, grantCredits } from "@/lib/billing/credit-service"
+import { consumeCredits, getAvailableCredits } from "@/lib/billing/credit-service"
+import { refundAgentCharge, refundAgentRunCharge } from "./refunds"
 import { getAgentCosts } from "@/lib/billing/runtime-config"
 import type {
+  AgentBudget,
+  AgentMetricSnapshotDoc,
   AgentRunDoc,
+  AgentRunSource,
   AutonomousAgentDoc,
   AutonomousAgentKind,
   AutonomousAgentSchedule,
@@ -26,12 +37,26 @@ import {
   isRecurring,
 } from "./labels"
 import { runAutonomousAgentTurn } from "./execute"
-import { sendScheduledAgentReportEmail } from "./notifications"
-import type { AgentDetailData, AgentReportsData, AgentsPageData, AgentView } from "./views"
+import { sendAgentProblemEmail, sendAgentReportEmail } from "./notifications"
+import { describeRunTrigger } from "./labels"
+import { AgentBudgetError, agentBudgetStatus, assertWithinBudget } from "./budgets"
+import { countOpenFindings, ingestMeasuredFindings, ingestReportFindings, listFindings } from "./findings"
+import { listActivity, recordActivity } from "./activity"
+import { countOpenTasks, expireStaleTaskProposals, listTasks, proposeTasksFromReport } from "./tasks"
+import { routeEventKinds, takePendingEvents } from "./events"
+import type {
+  AgentActivityView,
+  AgentDetailData,
+  AgentReportsData,
+  AgentsPageData,
+  AgentTeamStats,
+  AgentView,
+} from "./views"
 import { toAgentView, toRunView } from "./views"
 
 const RUN_LEASE_MS = 300_000
 const MAX_RUN_ATTEMPTS = 2
+const MAX_CONCURRENT_PER_PROJECT = 2
 
 /** Operator kill switch. On by default so the product is usable; set
  * `AUTONOMOUS_AGENTS_ENABLED=false` to stop every create, run and sweep. */
@@ -52,6 +77,8 @@ export class AgentCreditError extends Error {
     this.available = available
   }
 }
+
+export { AgentBudgetError }
 
 function assertEnabled(): void {
   if (!isAutonomousAgentsEnabled()) {
@@ -89,7 +116,45 @@ async function checkPlan(userId: string, kind: AutonomousAgentKind): Promise<voi
   if (denial) throw new AppError("PLAN_LIMIT", denial.message, 402)
 }
 
-/** Validate and persist a new agent. The first recurring run is due immediately. */
+function activityView(doc: {
+  id: string
+  projectId: string
+  businessId?: string
+  agentId?: string
+  kind: AgentActivityView["kind"]
+  title: string
+  detail?: string
+  href?: string
+  at: number
+}): AgentActivityView {
+  return {
+    id: doc.id,
+    projectId: doc.projectId,
+    businessId: doc.businessId ?? null,
+    agentId: doc.agentId ?? null,
+    kind: doc.kind,
+    title: doc.title,
+    detail: doc.detail ?? null,
+    href: doc.href ?? null,
+    at: doc.at,
+  }
+}
+
+function emptyStats(): AgentTeamStats {
+  return {
+    agentCount: 0,
+    activeCount: 0,
+    pausedCount: 0,
+    workingCount: 0,
+    openFindings: 0,
+    highFindings: 0,
+    openTasks: 0,
+    lastRunAt: null,
+  }
+}
+
+/** Validate and persist a new agent. One business gets at most one agent of a
+ * kind, so the team does not grow five copies of the same worker. */
 export async function createAgent(input: {
   userId: string
   projectId: string
@@ -99,6 +164,7 @@ export async function createAgent(input: {
   notifyByEmail?: boolean
   name?: string
   objective?: string
+  budget?: AgentBudget
 }): Promise<AgentView> {
   assertEnabled()
   if (!isAgentKind(input.kind)) throw new AppError("VALIDATION", "Choose a valid agent type.")
@@ -116,10 +182,24 @@ export async function createAgent(input: {
   const project = await ownedProject(input.userId, input.projectId)
   await checkPlan(input.userId, input.kind)
 
+  const existing = (await (await autonomousAgentsCol()).findOne({
+    userId: input.userId,
+    projectId: input.projectId,
+    kind: input.kind,
+  })) as unknown as AutonomousAgentDoc | null
+  if (existing) {
+    throw new AppError(
+      "VALIDATION",
+      `This business already has a ${input.kind} agent. Edit that one instead of starting a second.`,
+      409,
+    )
+  }
+
   const now = Date.now()
   const id = `agent_${cryptoId()}`
   const name = cleanText(input.name, 120) || defaultAgentName(input.kind, targetName(project))
   const objective = cleanText(input.objective, 2_000) || AGENT_DEFAULT_OBJECTIVES[input.kind]
+  const budget = normalizeBudget(input.budget)
   const doc: AutonomousAgentDoc = {
     _id: new ObjectId(),
     id,
@@ -133,13 +213,25 @@ export async function createAgent(input: {
     ...(intervalHours !== undefined ? { intervalHours } : {}),
     notifyByEmail: input.notifyByEmail ?? true,
     status: "active",
+    ...(budget ? { budget } : {}),
     nextRunAt: schedule === "manual" ? null : now,
     lastRunAt: null,
     lastError: null,
     createdAt: now,
     updatedAt: now,
   }
-  await (await autonomousAgentsCol()).insertOne(doc)
+  try {
+    await (await autonomousAgentsCol()).insertOne(doc)
+  } catch (error) {
+    if (error instanceof Error && /E11000/.test(error.message)) {
+      throw new AppError(
+        "VALIDATION",
+        `This business already has a ${input.kind} agent. Edit that one instead of starting a second.`,
+        409,
+      )
+    }
+    throw error
+  }
   logger.info("agents", "agent created", {
     userId: input.userId,
     agentId: id,
@@ -150,9 +242,25 @@ export async function createAgent(input: {
   return toAgentView(doc, targetName(project), null)
 }
 
-export async function listAgentViews(userId: string): Promise<AgentView[]> {
+function normalizeBudget(input: AgentBudget | undefined): AgentBudget | undefined {
+  if (!input) return undefined
+  const budget: AgentBudget = {}
+  if (typeof input.maxRunsPerDay === "number" && Number.isFinite(input.maxRunsPerDay)) {
+    budget.maxRunsPerDay = Math.min(24, Math.max(1, Math.round(input.maxRunsPerDay)))
+  }
+  if (typeof input.maxCreditsPerDay === "number" && Number.isFinite(input.maxCreditsPerDay)) {
+    budget.maxCreditsPerDay = Math.min(100_000, Math.max(0, Math.round(input.maxCreditsPerDay)))
+  }
+  return Object.keys(budget).length > 0 ? budget : undefined
+}
+
+export async function listAgentViews(userId: string, projectId?: string): Promise<AgentView[]> {
   const col = await autonomousAgentsCol()
-  const agents = (await col.find({ userId }).sort({ updatedAt: -1 }).limit(50).toArray()) as unknown as AutonomousAgentDoc[]
+  const agents = (await col
+    .find({ userId, ...(projectId ? { projectId } : {}) })
+    .sort({ updatedAt: -1 })
+    .limit(50)
+    .toArray()) as unknown as AutonomousAgentDoc[]
   if (agents.length === 0) return []
 
   const runsCol = await agentRunsCol()
@@ -177,6 +285,7 @@ export async function listAgentProjects(userId: string) {
     name: targetName(project),
     state: project.state,
     connectedBusiness: connectedProject(project),
+    businessId: project.businessId ?? null,
   }))
 }
 
@@ -190,9 +299,17 @@ export async function getAgentDetailView(userId: string, agentId: string): Promi
     .toArray()) as unknown as AgentRunDoc[]
   const cost = (await getAgentCosts()).runCost
   const denial = entitlementDenial(await authorizeAgent(userId, agent.kind))
+  const [findings, tasks, budget] = await Promise.all([
+    listFindings(userId, { projectId: agent.projectId, limit: 25 }),
+    listTasks(userId, { projectId: agent.projectId, limit: 25 }),
+    agentBudgetStatus(agent),
+  ])
   return {
     agent: toAgentView(agent, await projectName(agent.projectId), runs[0] ?? null),
     runs: runs.map(toRunView),
+    findings,
+    tasks,
+    budget,
     cost,
     enabled: isAutonomousAgentsEnabled(),
     planDenied: denial?.message ?? null,
@@ -204,32 +321,90 @@ export async function agentPlanDenial(userId: string): Promise<string | null> {
   return entitlementDenial(await authorizeAgent(userId, "start"))?.message ?? null
 }
 
-export async function getAgentsPageData(userId: string): Promise<AgentsPageData> {
+export async function getAgentsPageData(
+  userId: string,
+  options: { projectId?: string } = {},
+): Promise<AgentsPageData> {
   const enabled = isAutonomousAgentsEnabled()
   const costs = await getAgentCosts()
   const denial = await agentPlanDenial(userId)
+  const scheduler = await schedulerHealth(userId, options.projectId)
   if (denial) {
     // A locked surface must not ship its rows to the browser: the page renders
     // a sealed cover instead, so only the count of kept agents is returned.
-    const agentCount = await (await autonomousAgentsCol()).countDocuments({ userId })
+    const agentCount = await (await autonomousAgentsCol()).countDocuments({
+      userId,
+      ...(options.projectId ? { projectId: options.projectId } : {}),
+    })
     return {
       agents: [],
       projects: [],
+      findings: [],
+      tasks: [],
+      activity: [],
+      stats: { ...emptyStats(), agentCount },
+      scheduler,
       cost: costs.runCost,
       enabled,
       planDenied: denial,
       agentCount,
     }
   }
-  const [agents, projects] = await Promise.all([listAgentViews(userId), listAgentProjects(userId)])
+  const projectFilter = options.projectId ? { projectId: options.projectId } : {}
+  const [agents, allProjects, findings, tasks, activity, openFindings, highFindings, openTasks] = await Promise.all([
+    listAgentViews(userId, options.projectId),
+    listAgentProjects(userId),
+    listFindings(userId, { status: "open", limit: 20, ...projectFilter }),
+    listTasks(userId, { status: "open", limit: 20, ...projectFilter }),
+    listActivity(userId, { limit: 20, ...projectFilter }),
+    countOpenFindings(userId, { ...projectFilter }),
+    countOpenFindings(userId, { ...projectFilter, severity: "high" }),
+    countOpenTasks(userId, options.projectId),
+  ])
+  const projects = options.projectId
+    ? allProjects.filter((project) => project.id === options.projectId)
+    : allProjects
+  const stats: AgentTeamStats = {
+    agentCount: agents.length,
+    activeCount: agents.filter((agent) => agent.status === "active").length,
+    pausedCount: agents.filter((agent) => agent.status === "paused").length,
+    workingCount: agents.filter(
+      (agent) => agent.latestRun?.status === "queued" || agent.latestRun?.status === "running",
+    ).length,
+    openFindings,
+    highFindings,
+    openTasks,
+    lastRunAt: agents.reduce<number | null>(
+      (latest, agent) => (agent.lastRunAt && (!latest || agent.lastRunAt > latest) ? agent.lastRunAt : latest),
+      null,
+    ),
+  }
   return {
     agents,
     projects,
+    findings,
+    tasks,
+    activity: activity.map(activityView),
+    stats,
+    scheduler,
     cost: costs.runCost,
     enabled,
     planDenied: null,
     agentCount: agents.length,
   }
+}
+
+async function schedulerHealth(userId: string, projectId?: string): Promise<AgentsPageData["scheduler"]> {
+  const [sweep, next] = await Promise.all([
+    (await (await agentSweepsCol()).findOne({ finishedAt: { $exists: true } }, { sort: { startedAt: -1 } })) as unknown as {
+      finishedAt?: number
+    } | null,
+    (await (await autonomousAgentsCol()).findOne(
+      { userId, ...(projectId ? { projectId } : {}), status: "active", nextRunAt: { $ne: null } },
+      { sort: { nextRunAt: 1 }, projection: { nextRunAt: 1 } },
+    )) as unknown as { nextRunAt?: number } | null,
+  ])
+  return { lastSweepAt: sweep?.finishedAt ?? null, nextRunAt: next?.nextRunAt ?? null, mode: "request" }
 }
 
 /** The latest completed reports, one row per run, for the dashboard and inbox. */
@@ -278,7 +453,7 @@ export async function getAgentReportsData(userId: string): Promise<AgentReportsD
   return { reports: await listLatestAgentReports(userId, 5), enabled, planDenied: null }
 }
 
-/** Change pause/resume, schedule, name or objective. */
+/** Change pause/resume, schedule, name, objective or budget. */
 export async function updateAgent(input: {
   userId: string
   agentId: string
@@ -288,11 +463,17 @@ export async function updateAgent(input: {
   notifyByEmail?: boolean
   name?: string
   objective?: string
+  budget?: AgentBudget
 }): Promise<AgentView> {
   assertEnabled()
   const col = await autonomousAgentsCol()
   const existing = (await col.findOne({ id: input.agentId, userId: input.userId })) as unknown as AutonomousAgentDoc | null
   if (!existing) throw new AppError("NOT_FOUND", "We couldn't find that agent.")
+  // Resuming or rescheduling a plan-gated agent must be refused, not silently
+  // allowed until the next sweep pauses it. Pausing and deleting stay available.
+  if (input.status === "active" || input.schedule !== undefined || input.intervalHours !== undefined) {
+    await checkPlan(input.userId, existing.kind)
+  }
 
   const now = Date.now()
   const set: Record<string, unknown> = { updatedAt: now }
@@ -314,6 +495,7 @@ export async function updateAgent(input: {
   if (input.status !== undefined) {
     if (!isAgentStatus(input.status)) throw new AppError("VALIDATION", "Choose a valid agent status.")
     set.status = input.status
+    if (input.status === "active") set.pausedReason = null
   }
   if (input.schedule !== undefined) {
     if (!isAgentSchedule(input.schedule)) throw new AppError("VALIDATION", "Choose a valid schedule.")
@@ -323,6 +505,11 @@ export async function updateAgent(input: {
     set.nextRunAt = nextStatus === "active" && isRecurring(nextSchedule) ? now : null
   }
   if (input.notifyByEmail !== undefined) set.notifyByEmail = Boolean(input.notifyByEmail)
+  if (input.budget !== undefined) {
+    const budget = normalizeBudget(input.budget)
+    if (budget) set.budget = budget
+    else set.budget = null
+  }
   if (input.name !== undefined) {
     const name = cleanText(input.name, 120)
     if (!name) throw new AppError("VALIDATION", "Give the agent a name.")
@@ -344,7 +531,8 @@ export async function updateAgent(input: {
   return toAgentView(updated, await projectName(updated.projectId), latest)
 }
 
-/** Remove an agent and its history. Queued runs are refunded before they go. */
+/** Remove an agent and its run history. Queued runs are refunded before they go.
+ * Shared findings stay: they belong to the business, not to the worker. */
 export async function deleteAgent(userId: string, agentId: string): Promise<void> {
   const agent = (await (await autonomousAgentsCol()).findOne({ id: agentId, userId })) as unknown as AutonomousAgentDoc | null
   if (!agent) throw new AppError("NOT_FOUND", "We couldn't find that agent.")
@@ -354,17 +542,26 @@ export async function deleteAgent(userId: string, agentId: string): Promise<void
     throw new AppError("VALIDATION", "This agent is working. Wait for its current run to finish, then delete it.", 409)
   }
   const queued = (await runsCol.find({ agentId, status: "queued" }).toArray()) as unknown as AgentRunDoc[]
-  for (const run of queued) await refundRun(run)
+  for (const run of queued) await refundAgentRunCharge(run)
   await runsCol.deleteMany({ agentId })
+  await (await agentReportSharesCol()).deleteMany({ agentId, userId })
+  await (await agentTasksCol()).deleteMany({
+    userId,
+    sourceAgentId: agentId,
+    status: { $in: ["proposed", "awaiting_approval", "approved"] },
+  })
   await (await autonomousAgentsCol()).deleteOne({ id: agentId, userId })
   logger.info("agents", "agent deleted", { userId, agentId })
 }
 
-/** Queue one run and charge its flat price. Returns the queued run. */
+/** Queue one run and charge its flat price. The unique partial index on
+ * `agent_runs.active` is the real "one run at a time" lock. */
 export async function enqueueAgentRun(input: {
   userId: string
   agentId: string
-  source: "manual" | "schedule"
+  source: AgentRunSource
+  eventId?: string
+  trigger?: string
 }): Promise<AgentRunDoc> {
   assertEnabled()
   const agent = (await (await autonomousAgentsCol()).findOne({
@@ -377,11 +574,8 @@ export async function enqueueAgentRun(input: {
   }
   await checkPlan(input.userId, agent.kind)
 
-  const runsCol = await agentRunsCol()
-  const busy = await runsCol.findOne({ agentId: agent.id, status: { $in: ["queued", "running"] } })
-  if (busy) throw new AppError("VALIDATION", "This agent is already working. Wait for its current run to finish.", 409)
-
   const cost = (await getAgentCosts()).runCost
+  await assertWithinBudget(agent, cost)
   const available = await getAvailableCredits(input.userId)
   if (available < cost) throw new AgentCreditError(cost, available)
 
@@ -426,46 +620,42 @@ export async function enqueueAgentRun(input: {
     attempt: 0,
     maxAttempts: MAX_RUN_ATTEMPTS,
     nextAttemptAt: now,
+    active: true,
+    ...(input.eventId ? { eventId: input.eventId } : {}),
+    ...(input.trigger ? { trigger: input.trigger } : {}),
     ...(chargeKey ? { chargeKey } : {}),
     ...(charge ? { charge } : {}),
+    creditsCharged: cost,
     createdAt: now,
     updatedAt: now,
   }
   try {
-    await runsCol.insertOne(run)
+    await (await agentRunsCol()).insertOne(run)
   } catch (error) {
-    if (chargeKey) await refundCharge(input.userId, runId, chargeKey, cost, agent.kind)
+    if (chargeKey) {
+      await refundAgentCharge({ userId: input.userId, runId, chargeKey, amount: cost, kind: agent.kind })
+    }
+    if (error instanceof Error && /E11000/.test(error.message)) {
+      throw new AppError("VALIDATION", "This agent is already working. Wait for its current run to finish.", 409)
+    }
     throw error
   }
   return run
 }
 
-async function refundCharge(userId: string, runId: string, chargeKey: string, amount: number, kind: string): Promise<void> {
-  if (amount <= 0) return
-  try {
-    await grantCredits({
-      userId,
-      creditType: "permanent",
-      amount,
-      transactionType: "other_reversal",
-      idempotencyKey: `${chargeKey}_refund`,
-      referenceType: "agent_run",
-      referenceId: runId,
-      metadata: { reason: "Autonomous agent run failed — automatic refund", feature: "autonomous_agents", kind },
-    })
-  } catch (error) {
-    logger.warn("agents", "refund failed", {
-      userId,
-      runId,
-      message: error instanceof Error ? error.message : String(error),
-    })
-  }
-}
 
-async function refundRun(run: AgentRunDoc): Promise<void> {
-  if (!run.chargeKey) return
-  const amount = (run.charge?.subscriptionConsumed ?? 0) + (run.charge?.permanentConsumed ?? 0)
-  await refundCharge(run.userId, run.id, run.chargeKey, amount, run.kind)
+
+async function persistSnapshot(snapshot: AgentMetricSnapshotDoc): Promise<void> {
+  try {
+    await (await agentMetricSnapshotsCol()).insertOne(snapshot)
+  } catch (error) {
+    if (!(error instanceof Error && /E11000/.test(error.message))) {
+      logger.warn("agents", "snapshot persist failed", {
+        snapshotId: snapshot.id,
+        message: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
 }
 
 /** Execute one claimed run. A retry stays queued; a final failure is refunded. */
@@ -473,11 +663,17 @@ async function executeClaimedRun(run: AgentRunDoc): Promise<"completed" | "faile
   const runsCol = await agentRunsCol()
   const agent = (await (await autonomousAgentsCol()).findOne({ id: run.agentId })) as unknown as AutonomousAgentDoc | null
   if (!agent) {
-    await refundRun(run)
+    await refundAgentRunCharge(run)
     await runsCol.updateOne(
       { id: run.id },
       {
-        $set: { status: "failed", error: "The agent was removed before this run started.", completedAt: Date.now(), updatedAt: Date.now() },
+        $set: {
+          status: "failed",
+          error: "The agent was removed before this run started.",
+          active: false,
+          completedAt: Date.now(),
+          updatedAt: Date.now(),
+        },
         $unset: { leaseUntil: "" },
       },
     )
@@ -486,18 +682,84 @@ async function executeClaimedRun(run: AgentRunDoc): Promise<"completed" | "faile
 
   try {
     const project = await store.getProject(run.projectId)
-    const projectLabel = targetName(project ?? {})
-    const result = await runAutonomousAgentTurn({
-      run,
-      agent,
-      projectName: projectLabel,
-      connectedBusiness: connectedProject(project ?? {}),
-    })
+    if (!project) throw new Error("The business this agent watches no longer exists.")
+    const result = await runAutonomousAgentTurn({ run, agent, project })
     const finishedAt = Date.now()
+
+    // A business or agent deleted while the turn was working must not get its
+    // findings, tasks or snapshot written back. The run was paid for, so the
+    // charge is reversed.
+    const [agentStill, projectStill] = await Promise.all([
+      (await autonomousAgentsCol()).findOne({ id: agent.id }, { projection: { id: 1 } }),
+      store.getProject(run.projectId),
+    ])
+    if (!agentStill || !projectStill) {
+      await refundAgentRunCharge(run)
+      await runsCol.updateOne(
+        { id: run.id },
+        {
+          $set: {
+            status: "cancelled",
+            error: "The business was deleted while this run was working.",
+            active: false,
+            completedAt: Date.now(),
+            updatedAt: Date.now(),
+          },
+          $unset: { leaseUntil: "" },
+        },
+      )
+      return "failed"
+    }
+
+    if (result.snapshot) await persistSnapshot(result.snapshot)
+    const measured = result.snapshot
+      ? await ingestMeasuredFindings({
+          userId: run.userId,
+          projectId: run.projectId,
+          ...(run.businessId ? { businessId: run.businessId } : {}),
+          agentId: agent.id,
+          kind: agent.kind,
+          runId: run.id,
+          findings: result.measuredFindings,
+          now: finishedAt,
+        })
+      : { created: [], updated: [] }
+    const reportFindings = await ingestReportFindings({
+      userId: run.userId,
+      projectId: run.projectId,
+      ...(run.businessId ? { businessId: run.businessId } : {}),
+      agentId: agent.id,
+      kind: agent.kind,
+      runId: run.id,
+      report: result.report,
+      now: finishedAt,
+    })
+    const findingIds = [...new Set([...measured.created, ...measured.updated, ...reportFindings.created, ...reportFindings.updated])]
+    const tasks = await proposeTasksFromReport({
+      userId: run.userId,
+      projectId: run.projectId,
+      ...(run.businessId ? { businessId: run.businessId } : {}),
+      agentId: agent.id,
+      kind: agent.kind,
+      runId: run.id,
+      report: result.report,
+      findingIds,
+    })
+
     await runsCol.updateOne(
       { id: run.id },
       {
-        $set: { status: "completed", report: result.report, engine: result.engine, completedAt: finishedAt, updatedAt: finishedAt },
+        $set: {
+          status: "completed",
+          report: result.report,
+          engine: result.engine,
+          trace: result.trace,
+          ...(result.snapshot ? { snapshotId: result.snapshot.id } : {}),
+          findingIds,
+          completedAt: finishedAt,
+          updatedAt: finishedAt,
+          active: false,
+        },
         $unset: { leaseUntil: "", error: "" },
       },
     )
@@ -516,11 +778,22 @@ async function executeClaimedRun(run: AgentRunDoc): Promise<"completed" | "faile
         },
       },
     )
+    await recordActivity({
+      userId: run.userId,
+      projectId: run.projectId,
+      ...(run.businessId ? { businessId: run.businessId } : {}),
+      agentId: agent.id,
+      kind: "run_completed",
+      title: `${agent.name} finished a run`,
+      detail: `${result.report.findings.length} finding${result.report.findings.length === 1 ? "" : "s"}, ${result.report.actions.length} next step${result.report.actions.length === 1 ? "" : "s"}${tasks.length > 0 ? `, ${tasks.length} task proposed` : ""}.`,
+      href: `/agents/${agent.id}?run=${run.id}`,
+      at: finishedAt,
+    })
     try {
-      await sendScheduledAgentReportEmail({
+      await sendAgentReportEmail({
         run,
         agent,
-        projectName: projectLabel,
+        projectName: targetName(project),
         report: result.report,
       })
     } catch (error) {
@@ -546,10 +819,13 @@ async function executeClaimedRun(run: AgentRunDoc): Promise<"completed" | "faile
       return "retry"
     }
 
-    await refundRun(run)
+    const refunded = await refundAgentRunCharge(run)
     await runsCol.updateOne(
       { id: run.id },
-      { $set: { status: "failed", error: message, completedAt: Date.now(), updatedAt: Date.now() }, $unset: { leaseUntil: "" } },
+      {
+        $set: { status: "failed", error: message, active: false, completedAt: Date.now(), updatedAt: Date.now() },
+        $unset: { leaseUntil: "" },
+      },
     )
     const latestAgent = (await (await autonomousAgentsCol()).findOne({ id: agent.id })) as unknown as AutonomousAgentDoc | null
     await (await autonomousAgentsCol()).updateOne(
@@ -565,6 +841,34 @@ async function executeClaimedRun(run: AgentRunDoc): Promise<"completed" | "faile
         },
       },
     )
+    await recordActivity({
+      userId: run.userId,
+      projectId: run.projectId,
+      ...(run.businessId ? { businessId: run.businessId } : {}),
+      agentId: agent.id,
+      kind: "run_failed",
+      title: `${agent.name} could not finish its run`,
+      detail: message.slice(0, 300),
+      href: `/agents/${agent.id}`,
+    })
+    try {
+      await sendAgentProblemEmail({
+        agent,
+        projectName: await projectName(run.projectId),
+        kind: "failed",
+        reason: message,
+        trigger: describeRunTrigger(run.source, run.trigger),
+        refunded,
+        run,
+      })
+    } catch (error) {
+      logger.warn("agents", "failure notification failed", {
+        userId: run.userId,
+        agentId: agent.id,
+        runId: run.id,
+        message: error instanceof Error ? error.message : String(error),
+      })
+    }
     logger.warn("agents", "run failed", { userId: run.userId, agentId: agent.id, runId: run.id, message })
     return "failed"
   }
@@ -583,12 +887,18 @@ export async function processAgentRuns(input: { limit?: number } = {}): Promise<
     { status: "running", leaseUntil: { $lt: now } },
     { $set: { status: "queued", nextAttemptAt: now, updatedAt: now }, $unset: { leaseUntil: "" } },
   )
+  // A terminal run must never keep the active slot; this repairs a crash that
+  // happened between the terminal write and the slot release.
+  await runsCol.updateMany(
+    { active: true, status: { $in: ["completed", "failed", "cancelled"] } },
+    { $set: { active: false } },
+  )
 
   const limit = Math.min(5, Math.max(1, input.limit ?? 3))
   const claimed: AgentRunDoc[] = []
   for (let index = 0; index < limit; index += 1) {
     const run = (await runsCol.findOneAndUpdate(
-      { status: "queued", nextAttemptAt: { $lte: now } },
+      { status: "queued", active: true, nextAttemptAt: { $lte: now } },
       {
         $set: { status: "running", leaseUntil: now + RUN_LEASE_MS, startedAt: now, updatedAt: now },
         $inc: { attempt: 1 },
@@ -599,7 +909,35 @@ export async function processAgentRuns(input: { limit?: number } = {}): Promise<
     claimed.push(run)
   }
 
-  const outcomes = await Promise.allSettled(claimed.map(executeClaimedRun))
+  // Per-business concurrency: one noisy business must not consume the worker.
+  const byProject = new Map<string, AgentRunDoc[]>()
+  for (const run of claimed) {
+    const list = byProject.get(run.projectId) ?? []
+    list.push(run)
+    byProject.set(run.projectId, list)
+  }
+  const runnable: AgentRunDoc[] = []
+  for (const [projectId, runs] of byProject) {
+    const alreadyRunning = await runsCol.countDocuments({
+      projectId,
+      status: "running",
+      id: { $nin: runs.map((run) => run.id) },
+    })
+    const room = Math.max(0, MAX_CONCURRENT_PER_PROJECT - alreadyRunning)
+    runs.slice(0, room).forEach((run) => runnable.push(run))
+    for (const overflow of runs.slice(room)) {
+      await runsCol.updateOne(
+        { id: overflow.id },
+        {
+          $set: { status: "queued", nextAttemptAt: now + 5_000, updatedAt: now },
+          $inc: { attempt: -1 },
+          $unset: { leaseUntil: "" },
+        },
+      )
+    }
+  }
+
+  const outcomes = await Promise.allSettled(runnable.map(executeClaimedRun))
   let completed = 0
   let failed = 0
   for (const outcome of outcomes) {
@@ -612,7 +950,49 @@ export async function processAgentRuns(input: { limit?: number } = {}): Promise<
       })
     }
   }
-  return { processed: claimed.length, completed, failed }
+  return { processed: runnable.length, completed, failed }
+}
+
+async function pauseForReason(
+  agent: AutonomousAgentDoc,
+  reason: "credits" | "plan",
+  message: string,
+  trigger = "its schedule",
+): Promise<void> {
+  const wasPaused = agent.status === "paused"
+  await (await autonomousAgentsCol()).updateOne(
+    { id: agent.id },
+    {
+      $set: { status: "paused", pausedReason: reason, nextRunAt: null, lastError: message.slice(0, 500), updatedAt: Date.now() },
+    },
+  )
+  if (!wasPaused) {
+    try {
+      await sendAgentProblemEmail({
+        agent,
+        projectName: await projectName(agent.projectId),
+        kind: "paused",
+        reason: message,
+        trigger,
+      })
+    } catch (error) {
+      logger.warn("agents", "pause notification failed", {
+        userId: agent.userId,
+        agentId: agent.id,
+        message: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+  await recordActivity({
+    userId: agent.userId,
+    projectId: agent.projectId,
+    ...(agent.businessId ? { businessId: agent.businessId } : {}),
+    agentId: agent.id,
+    kind: "agent_paused",
+    title: `${agent.name} paused`,
+    detail: message.slice(0, 300),
+    href: `/agents/${agent.id}`,
+  })
 }
 
 /** Enqueue every active agent whose schedule is due. */
@@ -642,26 +1022,29 @@ export async function processDueAgents(input: { limit?: number } = {}): Promise<
       enqueued += 1
     } catch (error) {
       if (error instanceof AgentCreditError) {
-        await col.updateOne(
-          { id: claimed.id },
-          {
-            $set: {
-              status: "paused",
-              nextRunAt: null,
-              lastError: `Paused: not enough credits for the next run (${error.required.toLocaleString()} needed, ${error.available.toLocaleString()} available).`,
-              updatedAt: Date.now(),
-            },
-          },
+        await pauseForReason(
+          claimed,
+          "credits",
+          `Paused: not enough credits for the next run (${error.required.toLocaleString()} needed, ${error.available.toLocaleString()} available).`,
         )
         paused += 1
-        logger.warn("agents", "agent paused for credits", { userId: claimed.userId, agentId: claimed.id })
+      } else if (error instanceof AppError && error.code === "PLAN_LIMIT") {
+        await pauseForReason(claimed, "plan", error.message)
+        paused += 1
       } else {
+        // A busy agent or a spent daily budget is a normal deferral, not a
+        // failure. Advance the schedule so the sweep does not retry the same
+        // agent on every page view until the window frees.
+        const now = Date.now()
         await col.updateOne(
           { id: claimed.id },
           {
             $set: {
               lastError: error instanceof Error ? error.message.slice(0, 500) : "The scheduled run could not be queued.",
-              updatedAt: Date.now(),
+              nextRunAt: isRecurring(claimed.schedule)
+                ? nextRunAtFor(claimed.schedule, now, claimed.intervalHours)
+                : null,
+              updatedAt: now,
             },
           },
         )
@@ -676,7 +1059,73 @@ export async function processDueAgents(input: { limit?: number } = {}): Promise<
   return { enqueued, paused }
 }
 
-/** Cron and route fast-path entry point. */
+/** Turn due business events into targeted runs. An event wakes only the roles
+ * its routing table names, and each agent still runs at most one turn. */
+export async function dispatchAgentEvents(input: { limit?: number } = {}): Promise<{
+  events: number
+  enqueued: number
+}> {
+  if (!isAutonomousAgentsEnabled()) return { events: 0, enqueued: 0 }
+  const events = await takePendingEvents(input.limit ?? 5)
+  let enqueued = 0
+  for (const event of events) {
+    const kinds = routeEventKinds(event.type)
+    if (kinds.length === 0) continue
+    const agents = (await (await autonomousAgentsCol())
+      .find({
+        userId: event.userId,
+        projectId: event.projectId,
+        status: "active",
+        kind: { $in: [...kinds] },
+      })
+      .toArray()) as unknown as AutonomousAgentDoc[]
+    for (const agent of agents) {
+      try {
+        await enqueueAgentRun({
+          userId: agent.userId,
+          agentId: agent.id,
+          source: "event",
+          eventId: event.id,
+          trigger: event.type,
+        })
+        enqueued += 1
+      } catch (error) {
+        if (error instanceof AgentCreditError) {
+          await pauseForReason(
+            agent,
+            "credits",
+            `Paused: not enough credits for an event-triggered run.`,
+            describeRunTrigger("event", event.type),
+          )
+        } else if (error instanceof AppError && error.code === "PLAN_LIMIT") {
+          await pauseForReason(agent, "plan", error.message, describeRunTrigger("event", event.type))
+        } else {
+          // Busy or over budget is normal: the event is recorded, the run waits.
+          logger.info("agents", "event run skipped", {
+            agentId: agent.id,
+            eventId: event.id,
+            message: error instanceof Error ? error.message : String(error),
+          })
+        }
+      }
+    }
+    if (agents.length > 0) {
+      await recordActivity({
+        userId: event.userId,
+        projectId: event.projectId,
+        ...(event.businessId ? { businessId: event.businessId } : {}),
+        kind: "event_triggered",
+        title: `Event: ${event.type.replace(/_/g, " ")}`,
+        detail: `Woke ${agents.length} agent${agents.length === 1 ? "" : "s"}.`,
+        at: event.dispatchedAt ?? Date.now(),
+      })
+    }
+  }
+  return { events: events.length, enqueued }
+}
+
+/** Cron and route fast-path entry point. Every sweep is recorded so the UI can
+ * state when the scheduler actually ran. */
 export async function runAgentSweep(input: { limit?: number } = {}): Promise<{
   disabled: boolean
   enqueued: number
@@ -684,11 +1133,80 @@ export async function runAgentSweep(input: { limit?: number } = {}): Promise<{
   processed: number
   completed: number
   failed: number
+  eventsDispatched: number
 }> {
   if (!isAutonomousAgentsEnabled()) {
-    return { disabled: true, enqueued: 0, paused: 0, processed: 0, completed: 0, failed: 0 }
+    return { disabled: true, enqueued: 0, paused: 0, processed: 0, completed: 0, failed: 0, eventsDispatched: 0 }
   }
-  const due = await processDueAgents({ limit: input.limit })
-  const runs = await processAgentRuns({ limit: input.limit })
-  return { disabled: false, ...due, ...runs }
+  const sweeps = await agentSweepsCol()
+  const startedAt = Date.now()
+  const sweep = {
+    _id: new ObjectId(),
+    id: `sweep_${cryptoId()}`,
+    startedAt,
+    enqueued: 0,
+    paused: 0,
+    processed: 0,
+    completed: 0,
+    failed: 0,
+    eventsDispatched: 0,
+    expiresAt: startedAt + 30 * 24 * 60 * 60 * 1000,
+  }
+  await sweeps.insertOne(sweep)
+  try {
+    try {
+      const expiredTasks = await expireStaleTaskProposals(startedAt)
+      if (expiredTasks > 0) {
+        logger.info("agents", "expired task proposals", { count: expiredTasks })
+      }
+    } catch (error) {
+      logger.warn("agents", "task expiry failed", {
+        message: error instanceof Error ? error.message : String(error),
+      })
+    }
+    const events = await dispatchAgentEvents({ limit: input.limit })
+    const due = await processDueAgents({ limit: input.limit })
+    const runs = await processAgentRuns({ limit: input.limit })
+    await sweeps.updateOne(
+      { id: sweep.id },
+      {
+        $set: {
+          finishedAt: Date.now(),
+          enqueued: due.enqueued,
+          paused: due.paused,
+          processed: runs.processed,
+          completed: runs.completed,
+          failed: runs.failed,
+          eventsDispatched: events.enqueued,
+        },
+      },
+    )
+    return {
+      disabled: false,
+      enqueued: due.enqueued,
+      paused: due.paused,
+      processed: runs.processed,
+      completed: runs.completed,
+      failed: runs.failed,
+      eventsDispatched: events.enqueued,
+    }
+  } catch (error) {
+    await sweeps.updateOne(
+      { id: sweep.id },
+      {
+        $set: {
+          finishedAt: Date.now(),
+          error: error instanceof Error ? error.message.slice(0, 500) : String(error),
+        },
+      },
+    )
+    throw error
+  }
+}
+
+export { deleteAgentDataForBusiness, deleteAgentDataForProject } from "./cleanup"
+
+export async function listAgentActivity(userId: string, projectId?: string): Promise<AgentActivityView[]> {
+  const activity = await listActivity(userId, { ...(projectId ? { projectId } : {}), limit: 30 })
+  return activity.map(activityView)
 }

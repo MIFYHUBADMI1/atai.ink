@@ -110,6 +110,88 @@ describe("buildNotificationInbox", () => {
     expect(item?.href).toBe("/agents/agent1?run=run1")
     expect(item?.description).toContain("Marketly")
   })
+
+  it("raises high-severity findings but not minor observations", () => {
+    const items = buildNotificationInbox({
+      emailVerified: true,
+      now: 100,
+      projects: [],
+      agentFindings: [
+        { id: "f-high", title: "Checkout is down", severity: "high", createdAt: 80 },
+        { id: "f-low", title: "Footer copy could be tighter", severity: "low", createdAt: 90 },
+      ],
+    })
+    expect(items.some((entry) => entry.id === "agent-finding-f-high" && entry.kind === "action")).toBe(true)
+    expect(items.some((entry) => entry.id === "agent-finding-f-low")).toBe(false)
+  })
+
+  it("says when an agent paused and why", () => {
+    const items = buildNotificationInbox({
+      emailVerified: true,
+      now: 100,
+      projects: [],
+      agentPaused: [
+        { id: "a1", name: "Watch", reason: "Not enough credits.", at: 80 },
+        { id: "a2", name: "Scout", at: 70 },
+      ],
+    })
+    const paused = items.find((entry) => entry.id === "agent-paused-a1")
+    expect(paused?.kind).toBe("action")
+    expect(paused?.severity).toBe("warning")
+    expect(paused?.href).toBe("/agents/a1")
+    expect(paused?.description).toBe("Not enough credits.")
+    expect(items.find((entry) => entry.id === "agent-paused-a2")?.description).toContain("not running")
+  })
+
+  it("surfaces a background failure with the reason and hides a manual one", () => {
+    const items = buildNotificationInbox({
+      emailVerified: true,
+      now: 100,
+      projects: [],
+      agentFailures: [
+        {
+          runId: "r-fail",
+          agentId: "a1",
+          agentName: "Watch",
+          projectName: "Marketly",
+          error: "The model timed out after 240s.",
+          completedAt: 90,
+          source: "schedule",
+        },
+        {
+          runId: "r-manual",
+          agentId: "a2",
+          agentName: "Scout",
+          projectName: "Marketly",
+          error: "Cancelled.",
+          completedAt: 80,
+          source: "manual",
+        },
+      ],
+    })
+    const failure = items.find((entry) => entry.id === "agent-failure-r-fail")
+    expect(failure?.kind).toBe("action")
+    expect(failure?.severity).toBe("warning")
+    expect(failure?.href).toBe("/agents/a1?run=r-fail")
+    expect(failure?.description).toContain("The model timed out")
+    expect(items.some((entry) => entry.id === "agent-failure-r-manual")).toBe(false)
+  })
+
+  it("links a proposed task to its row in the Agents workspace", () => {
+    const items = buildNotificationInbox({
+      emailVerified: true,
+      now: 100,
+      projects: [],
+      agentTasks: [
+        { id: "t1", title: "Fix the checkout error", risk: "high", status: "awaiting_approval", createdAt: 70 },
+        { id: "t2", title: "Completed work", risk: "low", status: "completed", createdAt: 60 },
+      ],
+    })
+    const item = items.find((entry) => entry.id === "agent-task-t1-awaiting_approval")
+    expect(item?.kind).toBe("action")
+    expect(item?.href).toBe("/agents#task-t1")
+    expect(items.some((entry) => entry.id.startsWith("agent-task-t2"))).toBe(false)
+  })
 })
 
 function inboxItem(partial: Partial<InboxItem> & Pick<InboxItem, "id">): InboxItem {

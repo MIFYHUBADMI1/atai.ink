@@ -371,7 +371,42 @@ export function buildNotificationInbox(input: {
     projectName: string
     summary: string
     completedAt: number
-    source?: "manual" | "schedule"
+    source?: "manual" | "schedule" | "event"
+  }[]
+  /** Only high-severity findings reach the inbox; a low observation is not an
+   * interruption. */
+  agentFindings?: {
+    id: string
+    title: string
+    severity: "high" | "medium" | "low"
+    createdAt: number
+  }[]
+  /** Only a task waiting for the founder's decision is an action. */
+  agentTasks?: {
+    id: string
+    title: string
+    risk: "high" | "medium" | "low"
+    status: string
+    createdAt: number
+  }[]
+  /** A background run that finally failed, so the founder sees the reason
+   * without opening the agent. */
+  agentFailures?: {
+    runId: string
+    agentId: string
+    agentName: string
+    projectName: string
+    error: string
+    completedAt: number
+    source?: "manual" | "schedule" | "event"
+    trigger?: string | null
+  }[]
+  /** A paused agent stopped itself (credits, plan) or was paused by the owner. */
+  agentPaused?: {
+    id: string
+    name: string
+    reason?: string | null
+    at: number
   }[]
   maxItems?: number
   maxFeatureRequests?: number
@@ -440,6 +475,62 @@ export function buildNotificationInbox(input: {
       actionLabel: "Read report",
       severity: "success",
       kind: "update",
+    })
+  }
+
+  for (const failure of input.agentFailures ?? []) {
+    // A manual failure is already on the screen the founder started it from.
+    if (failure.source === "manual") continue
+    items.push({
+      id: `agent-failure-${failure.runId}`,
+      at: failure.completedAt,
+      title: `${failure.agentName} could not finish a run`,
+      description: `${failure.projectName}: ${failure.error}`.slice(0, 240),
+      href: `/agents/${failure.agentId}?run=${failure.runId}`,
+      actionLabel: "See what happened",
+      severity: "warning",
+      kind: "action",
+    })
+  }
+
+  for (const finding of input.agentFindings ?? []) {
+    if (finding.severity !== "high") continue
+    items.push({
+      id: `agent-finding-${finding.id}`,
+      at: finding.createdAt,
+      title: "A high-severity finding needs a look",
+      description: finding.title.slice(0, 240),
+      href: `/agents#finding-${finding.id}`,
+      actionLabel: "Read finding",
+      severity: "warning",
+      kind: "action",
+    })
+  }
+
+  for (const agent of input.agentPaused ?? []) {
+    items.push({
+      id: `agent-paused-${agent.id}`,
+      at: agent.at,
+      title: `${agent.name} is paused`,
+      description: (agent.reason ?? "This agent is paused and is not running on its schedule.").slice(0, 240),
+      href: `/agents/${agent.id}`,
+      actionLabel: "Open agent",
+      severity: "warning",
+      kind: "action",
+    })
+  }
+
+  for (const task of input.agentTasks ?? []) {
+    if (task.status !== "proposed" && task.status !== "awaiting_approval") continue
+    items.push({
+      id: `agent-task-${task.id}-${task.status}`,
+      at: task.createdAt,
+      title: "A proposed task is waiting for your approval",
+      description: task.title.slice(0, 240),
+      href: `/agents#task-${task.id}`,
+      actionLabel: "Review task",
+      severity: task.risk === "high" ? "warning" : "info",
+      kind: "action",
     })
   }
 

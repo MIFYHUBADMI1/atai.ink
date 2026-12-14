@@ -21,6 +21,7 @@ import {
 import { requireBusinessAccess } from "@/lib/business/access"
 import { deleteBusiness } from "@/lib/business/service"
 import type { Actor } from "@/lib/business/permissions"
+import { deleteAgentDataForBusiness } from "@/lib/agents/cleanup"
 import { logger } from "@/lib/logging/logger"
 import { store } from "@/lib/store/store"
 import { deleteSocialWorkspaceForOwner } from "@/lib/social/deletion"
@@ -74,6 +75,7 @@ export async function deleteConnectedBusiness(input: {
     (await assistantConversationsCol()).deleteMany({ businessId: input.businessId }),
     (await businessKnowledgeDocumentsCol()).deleteMany({ businessId: input.businessId }),
     (await businessKnowledgeChunksCol()).deleteMany({ businessId: input.businessId }),
+    deleteAgentDataForBusiness(input.businessId),
   ])
 
   // Detach the operate co-founder's references: the transcript itself is kept,

@@ -10,6 +10,7 @@ import { withAiProtection } from "@/lib/api/ai-protection"
 import { readOwnerGoals } from "@/lib/marketing/growth-overview"
 import { generateCompetitionSnapshot } from "@/lib/marketing/competition-snapshot"
 import { authorizeCompetitionIntel, entitlementDenial } from "@/lib/billing/entitlements/require"
+import { notifyAgentEvent } from "@/lib/agents/triggers"
 
 /**
  * POST /api/projects/[id]/market/competition-snapshot
@@ -63,6 +64,16 @@ async function post(_req: Request, { params }: { params: Promise<{ id: string }>
       projectId: id,
       project,
       ownerGoals: readOwnerGoals(user),
+    })
+    await notifyAgentEvent({
+      userId: user.id,
+      projectId: id,
+      ...(project.businessId ? { businessId: project.businessId } : {}),
+      type: "competitor_intelligence_available",
+      payload: {
+        snapshotId: item.id,
+        competitors: item.competitionReport?.competitors?.length ?? 0,
+      },
     })
     return ok({
       id: item.id,

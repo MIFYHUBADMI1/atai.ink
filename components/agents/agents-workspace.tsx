@@ -49,6 +49,8 @@ import {
   MAX_INTERVAL_HOURS,
   MIN_INTERVAL_HOURS,
   defaultAgentName,
+  describeRunTrigger,
+  monthlyCostEstimate,
   normalizeIntervalHours,
   scheduleLabel,
 } from "@/lib/agents/labels"
@@ -61,6 +63,7 @@ import type {
   AutonomousAgentSchedule,
 } from "@/lib/types/autonomous-agents"
 import { AgentReportView } from "./agent-report"
+import { AgentTeamPanels } from "./agent-team-panels"
 
 const KIND_ICON: Record<AutonomousAgentKind, typeof Bot> = {
   start: Sparkles,
@@ -113,18 +116,23 @@ function downloadMarkdown(filename: string, content: string) {
 
 // ── Create dialog ───────────────────────────────────────────────────────────
 
-function CreateAgentDialog({
+export function CreateAgentDialog({
   open,
   onOpenChange,
   projects,
   cost,
   onCreated,
+  endpoint = "/api/agents",
+  fixedProjectName,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   projects: AgentsPageData["projects"]
   cost: number
   onCreated: (agent: AgentView) => void
+  /** The business-addressed route omits the anchor project id from the body. */
+  endpoint?: string
+  fixedProjectName?: string
 }) {
   const [kind, setKind] = useState<AutonomousAgentKind>("start")
   const [projectId, setProjectId] = useState(projects[0]?.id ?? "")
@@ -136,7 +144,8 @@ function CreateAgentDialog({
   const [creating, setCreating] = useState(false)
 
   const project = projects.find((option) => option.id === projectId)
-  const effectiveName = name.trim() || (project ? defaultAgentName(kind, project.name) : "")
+  const businessName = fixedProjectName ?? project?.name ?? ""
+  const effectiveName = name.trim() || (businessName ? defaultAgentName(kind, businessName) : "")
 
   useEffect(() => {
     if (!projectId && projects[0]) setProjectId(projects[0].id)
@@ -147,15 +156,15 @@ function CreateAgentDialog({
   }, [kind])
 
   async function create() {
-    if (!projectId || creating) return
+    if ((!fixedProjectName && !projectId) || creating) return
     if (schedule === "custom" && normalizeIntervalHours(intervalHours) === null) {
       toast.error(`Choose between ${MIN_INTERVAL_HOURS} and ${MAX_INTERVAL_HOURS} hours.`)
       return
     }
     setCreating(true)
     try {
-      const agent = await postJson<AgentView>("/api/agents", {
-        projectId,
+      const agent = await postJson<AgentView>(endpoint, {
+        ...(fixedProjectName ? {} : { projectId }),
         kind,
         schedule,
         ...(schedule === "custom" ? { intervalHours } : {}),
@@ -222,20 +231,28 @@ function CreateAgentDialog({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <Label htmlFor="agent-project" className="mb-1.5 block">Business</Label>
-              <select
-                id="agent-project"
-                value={projectId}
-                onChange={(event) => setProjectId(event.target.value)}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-              >
-                {projects.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.name}
-                    {option.connectedBusiness ? " · connected" : ""}
-                  </option>
-                ))}
-              </select>
+              {fixedProjectName ? (
+                <Label className="mb-1.5 block">Business</Label>
+              ) : (
+                <Label htmlFor="agent-project" className="mb-1.5 block">Business</Label>
+              )}
+              {fixedProjectName ? (
+                <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">{fixedProjectName}</p>
+              ) : (
+                <select
+                  id="agent-project"
+                  value={projectId}
+                  onChange={(event) => setProjectId(event.target.value)}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                >
+                  {projects.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.name}
+                      {option.connectedBusiness ? " · connected" : ""}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
             <div>
               <Label htmlFor="agent-schedule" className="mb-1.5 block">When should it run?</Label>
@@ -324,6 +341,15 @@ function CreateAgentDialog({
               It cannot build, deploy, publish, purchase, delete or change a record. A run costs{" "}
               <span className="font-mono text-foreground">{formatNumber(cost)} credits</span> and is refunded if it
               fails.
+              {schedule !== "manual" ? (
+                <>
+                  {" "}At this schedule that is about{" "}
+                  <span className="font-mono text-foreground">
+                    {formatNumber(monthlyCostEstimate(schedule, cost, intervalHours))} credits
+                  </span>{" "}
+                  a month.
+                </>
+              ) : null}
             </p>
           </div>
 
@@ -331,7 +357,7 @@ function CreateAgentDialog({
             <p className="text-xs text-muted-foreground">
               {schedule === "manual" ? "Manual agents never run until you press Run now." : "The first run starts now."}
             </p>
-            <Button onClick={create} disabled={!projectId || creating}>
+            <Button onClick={create} disabled={(!fixedProjectName && !projectId) || creating}>
               {creating ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Plus className="mr-2 size-4" />}
               Create agent
             </Button>
@@ -406,9 +432,49 @@ export function AgentsWorkspace({ initial }: { initial: AgentsPageData }) {
   const [pendingRun, setPendingRun] = useState<string | null>(null)
   const [shortfall, setShortfall] = useState<JourneyCost | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<AgentView | null>(null)
+  const [projectFilter, setProjectFilter] = useState<string>("all")
 
-  const working = agents.filter((agent) => isWorking(agent.latestRun)).length
+  const visibleAgents =
+    projectFilter === "all" ? agents : agents.filter((agent) => agent.projectId === projectFilter)
+  const working = visibleAgents.filter((agent) => isWorking(agent.latestRun)).length
   const planDenied = initial.planDenied
+  const visibleFindings =
+    projectFilter === "all" ? initial.findings : initial.findings.filter((finding) => finding.projectId === projectFilter)
+  const visibleTasks =
+    projectFilter === "all" ? initial.tasks : initial.tasks.filter((task) => task.projectId === projectFilter)
+  const visibleActivity =
+    projectFilter === "all" ? initial.activity : initial.activity.filter((item) => item.projectId === projectFilter)
+  const visibleNextRun = visibleAgents.reduce<number | null>(
+    (next, agent) =>
+      agent.status === "active" && agent.nextRunAt && (!next || agent.nextRunAt < next) ? agent.nextRunAt : next,
+    null,
+  )
+  const panelInitial: AgentsPageData = {
+    ...initial,
+    agents: visibleAgents,
+    findings: visibleFindings,
+    tasks: visibleTasks,
+    activity: visibleActivity,
+    stats:
+      projectFilter === "all"
+        ? initial.stats
+        : {
+            ...initial.stats,
+            agentCount: visibleAgents.length,
+            activeCount: visibleAgents.filter((agent) => agent.status === "active").length,
+            pausedCount: visibleAgents.filter((agent) => agent.status === "paused").length,
+            workingCount: working,
+            openFindings: visibleFindings.length,
+            highFindings: visibleFindings.filter((finding) => finding.severity === "high").length,
+            openTasks: visibleTasks.filter((task) =>
+              task.status === "proposed" || task.status === "awaiting_approval" || task.status === "approved",
+            ).length,
+            lastRunAt: visibleAgents.reduce<number | null>(
+              (latest, agent) => (agent.lastRunAt && (!latest || agent.lastRunAt > latest) ? agent.lastRunAt : latest),
+              null,
+            ),
+          },
+  }
 
   const patchAgent = useCallback((next: AgentView) => {
     setAgents((current) => current.map((agent) => (agent.id === next.id ? next : agent)))
@@ -483,7 +549,33 @@ export function AgentsWorkspace({ initial }: { initial: AgentsPageData }) {
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-6 py-10 lg:px-10">
-      <AgentHeader count={agents.length} working={working} onCreate={planDenied ? undefined : () => setCreateOpen(true)} />
+      <AgentHeader
+        count={visibleAgents.length}
+        working={working}
+        onCreate={planDenied ? undefined : () => setCreateOpen(true)}
+      />
+
+      {initial.projects.length > 1 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Label htmlFor="agent-filter" className="text-xs text-muted-foreground">
+            Business
+          </Label>
+          <select
+            id="agent-filter"
+            value={projectFilter}
+            onChange={(event) => setProjectFilter(event.target.value)}
+            className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+          >
+            <option value="all">All businesses</option>
+            {initial.projects.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.name}
+                {project.connectedBusiness ? " · connected" : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
 
       {planDenied ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
@@ -498,14 +590,22 @@ export function AgentsWorkspace({ initial }: { initial: AgentsPageData }) {
         </div>
       ) : null}
 
-      {agents.length === 0 ? (
+      {visibleAgents.length === 0 ? (
         <SectionCard
           icon={Sparkles}
-          title={planDenied ? "No agents to manage" : "Start your first autonomous agent"}
+          title={
+            planDenied
+              ? "No agents to manage"
+              : agents.length > 0
+                ? "No agents for this business"
+                : "Start your first autonomous agent"
+          }
           description={
             planDenied
               ? "This plan does not include autonomous agents. Move to a plan that does to start a Start, Scout, Optimize, Watch or Brief agent."
-              : "An agent works without a prompt. It reads one business on a schedule you choose and writes what it found and what to do next."
+              : agents.length > 0
+                ? "Choose another business above, or start an agent for this one."
+                : "An agent works without a prompt. It reads one business on a schedule you choose and writes what it found and what to do next."
           }
         >
           <div className="flex flex-wrap items-center gap-2">
@@ -527,7 +627,7 @@ export function AgentsWorkspace({ initial }: { initial: AgentsPageData }) {
         </SectionCard>
       ) : (
         <div className="grid gap-3">
-          {agents.map((agent) => (
+          {visibleAgents.map((agent) => (
             <AgentCard
               key={agent.id}
               agent={agent}
@@ -539,6 +639,16 @@ export function AgentsWorkspace({ initial }: { initial: AgentsPageData }) {
             />
           ))}
         </div>
+      )}
+
+      {planDenied ? null : (
+        <AgentTeamPanels
+          key={projectFilter}
+          initial={panelInitial}
+          scheduler={{ ...initial.scheduler, nextRunAt: visibleNextRun }}
+          projectId={projectFilter === "all" ? undefined : projectFilter}
+          onRefresh={() => router.refresh()}
+        />
       )}
 
       <div className="rounded-xl border border-border bg-muted/20 p-4 text-xs leading-5 text-muted-foreground">
@@ -558,7 +668,10 @@ export function AgentsWorkspace({ initial }: { initial: AgentsPageData }) {
           onOpenChange={setCreateOpen}
           projects={initial.projects}
           cost={initial.cost}
-          onCreated={(agent) => setAgents((current) => [agent, ...current])}
+          onCreated={(agent) => {
+            setProjectFilter("all")
+            setAgents((current) => [agent, ...current])
+          }}
         />
       )}
       <CreditsShortfallDialog
@@ -887,8 +1000,17 @@ export function AgentDetailWorkspace({ initial, initialRunId }: { initial: Agent
                         {AGENT_RUN_STATUS_LABELS[selected.status]}
                       </span>
                       <span className="text-xs text-muted-foreground">{formatTimestamp(selected.createdAt)}</span>
-                      {selected.source === "schedule" ? (
-                        <Badge variant="secondary" className="text-[10px]">Scheduled</Badge>
+                      <Badge variant="secondary" className="text-[10px]">
+                        {selected.source === "schedule"
+                          ? "Scheduled"
+                          : selected.source === "event"
+                            ? "Event-triggered"
+                            : "Manual"}
+                      </Badge>
+                      {selected.source !== "manual" ? (
+                        <span className="text-xs text-muted-foreground">
+                          Ran because of {describeRunTrigger(selected.source, selected.trigger)}
+                        </span>
                       ) : null}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -974,6 +1096,14 @@ export function AgentDetailWorkspace({ initial, initialRunId }: { initial: Agent
           </Card>
 
           <div className="mt-3 rounded-xl border border-border bg-muted/20 p-3.5 text-xs leading-5 text-muted-foreground">
+            <p className="font-medium text-foreground">Budget</p>
+            <p className="mt-1">
+              {initial.budget.runsToday}/{initial.budget.maxRuns} runs today ·{" "}
+              {formatNumber(initial.budget.creditsToday)}/{formatNumber(initial.budget.maxCredits)} credits
+            </p>
+          </div>
+
+          <div className="mt-3 rounded-xl border border-border bg-muted/20 p-3.5 text-xs leading-5 text-muted-foreground">
             <p className="font-medium text-foreground">Read-only by design</p>
             <p className="mt-1">
               This agent has no tool that builds, deploys, publishes or spends. It reads and reports; you decide.
@@ -984,6 +1114,36 @@ export function AgentDetailWorkspace({ initial, initialRunId }: { initial: Agent
           </div>
         </aside>
       </div>
+
+      {planDenied ? null : (
+        <AgentTeamPanels
+          initial={{
+            agents: [agent],
+            projects: [],
+            findings: initial.findings,
+            tasks: initial.tasks,
+            activity: [],
+            stats: {
+              agentCount: 1,
+              activeCount: agent.status === "active" ? 1 : 0,
+              pausedCount: agent.status === "paused" ? 1 : 0,
+              workingCount: isWorking(agent.latestRun) ? 1 : 0,
+              openFindings: initial.findings.length,
+              highFindings: initial.findings.filter((finding) => finding.severity === "high").length,
+              openTasks: initial.tasks.length,
+              lastRunAt: agent.lastRunAt,
+            },
+            scheduler: { lastSweepAt: null, nextRunAt: agent.nextRunAt, mode: "request" },
+            cost: initial.cost,
+            enabled: initial.enabled,
+            planDenied: initial.planDenied,
+            agentCount: 1,
+          }}
+          scheduler={{ lastSweepAt: null, nextRunAt: agent.nextRunAt, mode: "request" }}
+          projectId={agent.projectId}
+          mode="work"
+        />
+      )}
 
       <CreditsShortfallDialog
         open={Boolean(shortfall)}

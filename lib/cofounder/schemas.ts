@@ -213,3 +213,46 @@ export const requestDeploySchema = z.object({
 
 export const accountSummarySchema = z.object({}).strip()
 export const creditCostsSchema = z.object({}).strip()
+
+/** Shared findings written by the autonomous agent team. */
+export const businessFindingsSchema = z
+  .object({
+    projectId: z.string().min(1).max(120).optional(),
+    status: z
+      .enum([
+        "open",
+        "new",
+        "investigating",
+        "confirmed",
+        "proposed",
+        "awaiting_approval",
+        "in_progress",
+        "resolved",
+        "dismissed",
+        "expired",
+      ])
+      .optional(),
+    category: z
+      .enum([
+        "opportunity",
+        "technical",
+        "seo",
+        "conversion",
+        "marketing",
+        "competitor",
+        "revenue_risk",
+        "performance",
+        "operational",
+        "launch_blocker",
+      ])
+      .optional(),
+    limit: z.number().int().min(1).max(50).optional(),
+  })
+  .strip()
+
+/** The newest already-paid competitor research for one business. */
+export const marketResearchSchema = z
+  .object({
+    projectId: z.string().min(1).max(120).optional(),
+  })
+  .strip()

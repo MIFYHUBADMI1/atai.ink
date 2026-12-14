@@ -2,6 +2,7 @@ import "server-only"
 
 import { fail, failInsufficientCredits, handleRouteError, ok } from "@/lib/api/respond"
 import { scopedIntentKey } from "@/lib/billing/operation-identity"
+import { notifyAgentEvent } from "@/lib/agents/triggers"
 import { getAvailableCredits } from "@/lib/billing/credit-service"
 import {
   chargeSeoAnalysisCredits,
@@ -89,6 +90,13 @@ export async function runSeoAuditRequest(input: {
       if (reportRefund === "refunded") refundedAnalysis = analysisCost
       await markSeoAuditReportRefund(projectId, outcome.auditId, reportRefund, analysisCost)
     }
+
+    await notifyAgentEvent({
+      userId,
+      projectId,
+      type: "seo_audit_completed",
+      payload: { auditId: outcome.auditId, score: outcome.score ?? null, url: outcome.url },
+    })
 
     const availableAfter = await getAvailableCredits(userId).catch(() => null)
     return ok({
