@@ -1,4 +1,4 @@
-import { byIso } from "country-code-lookup"
+import { byCountry, byIso, countries as countryTable } from "country-code-lookup"
 
 import type { ProductGeoStat } from "@/lib/analytics/product/summary"
 
@@ -21,6 +21,29 @@ export function normalizeCountryId(value: string | number | null | undefined): s
 }
 
 /**
+ * Stored geo values are normally ISO alpha-2 codes, but imported and demo
+ * rows have carried full country names. `byIso` throws for anything longer
+ * than three characters, so a name must never reach it unchecked.
+ */
+function lookupCountry(value: string) {
+  const trimmed = value.trim()
+  if (!trimmed) return null
+
+  try {
+    if (/^\d{1,3}$/.test(trimmed)) return byIso(Number(trimmed))
+    if (/^[A-Za-z]{2,3}$/.test(trimmed)) return byIso(trimmed.toUpperCase())
+  } catch {
+    return null
+  }
+
+  const exact = byCountry(trimmed)
+  if (exact) return exact
+
+  const lower = trimmed.toLowerCase()
+  return countryTable.find((country) => country.country.toLowerCase() === lower) ?? null
+}
+
+/**
  * Turns the stored ISO country codes into display rows for the map and the
  * ranked list. The share is taken against the window's total visitors so the
  * percentages answer "how much of my traffic is here", not "how much of the
@@ -28,15 +51,15 @@ export function normalizeCountryId(value: string | number | null | undefined): s
  */
 export function buildVisitorCountryRows(countries: ProductGeoStat[], totalVisitors: number): VisitorCountryRow[] {
   const rows = countries.flatMap((country) => {
-    const code = country.name.trim().toUpperCase()
-    if (!code) return []
+    const stored = country.name.trim()
+    if (!stored) return []
 
-    const lookup = byIso(code)
+    const lookup = lookupCountry(stored)
     return [
       {
-        code,
+        code: lookup?.iso2 ?? stored.toUpperCase(),
         numericId: normalizeCountryId(lookup?.isoNo),
-        name: lookup?.country ?? code,
+        name: lookup?.country ?? stored,
         visitors: Math.max(0, country.visitors),
         sessions: Math.max(0, country.sessions),
       },

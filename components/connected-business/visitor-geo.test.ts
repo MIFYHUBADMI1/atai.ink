@@ -30,6 +30,20 @@ describe("buildVisitorCountryRows", () => {
     expect(rows[0]).toMatchObject({ code: "ZZ", name: "ZZ", numericId: undefined, share: 20 })
   })
 
+  it("resolves full country names and long unknown values instead of throwing", () => {
+    const rows = buildVisitorCountryRows(
+      [
+        { name: "United States", sessions: 6, visitors: 5 },
+        { name: "united kingdom", sessions: 3, visitors: 3 },
+        { name: "Atlantis", sessions: 1, visitors: 1 },
+      ],
+      10,
+    )
+
+    expect(rows.map((row) => row.code)).toEqual(["US", "GB", "ATLANTIS"])
+    expect(rows.map((row) => row.name)).toEqual(["United States", "United Kingdom", "Atlantis"])
+  })
+
   it("falls back to located visitors when the window total is missing", () => {
     const rows = buildVisitorCountryRows(countries, 0)
 

@@ -93,12 +93,12 @@ function makeAnalytics(
     { value: { channel: "email", referrer: "https://mail.google.com/", referrerHost: "mail.google.com", utm: { source: "newsletter", medium: "email", campaign: "weekly" } }, weight: 0.07 },
   ]
   const geos = [
-    { country: "United States", city: "Portland" },
-    { country: "United States", city: "Brooklyn" },
-    { country: "United Kingdom", city: "London" },
-    { country: "Canada", city: "Toronto" },
-    { country: "Germany", city: "Berlin" },
-    { country: "Australia", city: "Melbourne" },
+    { country: "US", city: "Portland" },
+    { country: "US", city: "Brooklyn" },
+    { country: "GB", city: "London" },
+    { country: "CA", city: "Toronto" },
+    { country: "DE", city: "Berlin" },
+    { country: "AU", city: "Melbourne" },
   ]
   const devices = [
     { value: "mobile" as const, weight: 0.62 },
