@@ -125,6 +125,80 @@ export const ApplicationSpecificationSchema = z.object({
 })
 export type ApplicationSpecification = z.infer<typeof ApplicationSpecificationSchema>
 
+/** A valid specification with no content, used when no field can be recovered. */
+export function emptyApplicationSpecification(): ApplicationSpecification {
+  return {
+    applicationType: "web_app",
+    title: "",
+    description: "",
+    purpose: "",
+    targetUsers: [],
+    userRoles: [],
+    coreFlows: [],
+    suggestedFeatures: [],
+    dataEntities: [],
+    backendRequirements: [],
+    integrations: [],
+    additionalInstructions: "",
+  }
+}
+
+export interface SpecificationRecovery {
+  specification: ApplicationSpecification
+  /** Fields the model sent in a shape the plan could not use. */
+  droppedFields: string[]
+  /** True when the reply was not a clean, fully valid specification. */
+  recovered: boolean
+}
+
+/**
+ * Keep every usable plan field from a reply that is not fully valid.
+ *
+ * A model that runs out of tokens or writes a raw newline inside one long
+ * section should not cost the founder the whole plan. The required identity
+ * fields get safe empty defaults, each optional field is validated on its own,
+ * and the collaboration editor lets the founder fill the rest.
+ */
+export function coerceApplicationSpecification(input: unknown): SpecificationRecovery {
+  const direct = ApplicationSpecificationSchema.safeParse(input)
+  if (direct.success) {
+    return { specification: direct.data, droppedFields: [], recovered: false }
+  }
+
+  const record =
+    input && typeof input === "object" && !Array.isArray(input)
+      ? (input as Record<string, unknown>)
+      : {}
+  const base: Record<string, unknown> = {
+    applicationType: "web_app",
+    title: "",
+    description: "",
+    purpose: "",
+  }
+  const droppedFields: string[] = []
+
+  for (const [key, field] of Object.entries(ApplicationSpecificationSchema.shape)) {
+    if (!(key in record)) continue
+    const parsed = field.safeParse(record[key])
+    if (parsed.success) base[key] = parsed.data
+    else droppedFields.push(key)
+  }
+
+  try {
+    return {
+      specification: ApplicationSpecificationSchema.parse(base),
+      droppedFields,
+      recovered: true,
+    }
+  } catch {
+    return {
+      specification: emptyApplicationSpecification(),
+      droppedFields,
+      recovered: true,
+    }
+  }
+}
+
 /** Business-plan fields displayed as plan sections in the Collaborate
  * workspace. Optional — older projects may not have them yet. */
 export const BUSINESS_PLAN_FIELDS = [

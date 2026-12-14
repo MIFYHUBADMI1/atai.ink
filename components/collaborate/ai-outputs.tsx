@@ -19,7 +19,7 @@ const STATUS_STYLES: Record<AIArtifactStatus, { label: string; badge: string; do
     dot: "bg-amber-500",
   },
   unparsed: {
-    label: "Unparsed raw output",
+    label: "Raw reply kept",
     badge: "border-orange-500/25 bg-orange-500/10 text-orange-600 dark:text-orange-400",
     dot: "bg-orange-500",
   },
@@ -39,7 +39,7 @@ const KIND_LABELS: Record<string, string> = {
   validation: "Validation",
   sanitization: "Sanitization",
   final_spec: "Stored plan",
-  raw_failure: "Raw model output",
+  raw_failure: "Recovered raw reply",
 }
 
 function humanizeKey(key: string): string {
@@ -213,7 +213,7 @@ const STATUS_FILTERS: Array<{ value: AIArtifactStatus | "all"; label: string }> 
   { value: "all", label: "All" },
   { value: "ready", label: "Parsed" },
   { value: "fallback", label: "Fallback" },
-  { value: "unparsed", label: "Unparsed" },
+  { value: "unparsed", label: "Raw kept" },
   { value: "failed", label: "Failed" },
 ]
 
@@ -263,7 +263,10 @@ export function AIOutputsPanel({
           at: Date.now(),
         }
       : null)
-  const stages = sorted.filter((a) => a.kind !== "final_spec")
+  // A raw failure is an internal diagnostic. Once a plan exists, the stage
+  // cards already carry the exact model text, so the customer never sees an
+  // "unparsed" dead end beside a usable plan.
+  const stages = sorted.filter((a) => a.kind !== "final_spec" && a.kind !== "raw_failure")
   const total = stages.length + (finalArtifact ? 1 : 0)
 
   // Counts per status come from every captured stage regardless of the active
@@ -293,7 +296,7 @@ export function AIOutputsPanel({
           </div>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
             Every response the AI team produced for this plan — the parsed content, and the exact model
-            text behind it. If an answer could not be parsed, its raw output is kept here too.
+            text behind it. A reply that needed recovery keeps its raw text on the stage card.
           </p>
         </div>
         {onClose && (

@@ -136,6 +136,288 @@ export function salvageTruncatedJson(text: string): unknown | null {
   }
 }
 
+
+/** True for a plain JSON object, not an array or null. */
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value)
+}
+
+/** Decode a quoted string, tolerating raw newlines and invalid escapes. */
+function decodeJsonString(raw: string): string {
+  try {
+    return JSON.parse(`"${raw}"`) as string
+  } catch {
+    return raw
+      .replace(/\\n/g, "\n")
+      .replace(/\\r/g, "\r")
+      .replace(/\\t/g, "\t")
+      .replace(/\\"/g, '"')
+      .replace(/\\\\/g, "\\")
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, " ")
+  }
+}
+
+/** Read one JSON string starting at `start`; a truncated string is returned as-is. */
+function readJsonString(text: string, start: number): { value: string; end: number } | null {
+  if (text[start] !== '"') return null
+  let raw = ""
+  let escaped = false
+  for (let i = start + 1; i < text.length; i++) {
+    const ch = text[i]!
+    if (escaped) {
+      raw += `\\${ch}`
+      escaped = false
+      continue
+    }
+    if (ch === "\\") {
+      escaped = true
+      continue
+    }
+    if (ch === '"') return { value: decodeJsonString(raw), end: i + 1 }
+    raw += ch
+  }
+  return raw.trim() ? { value: decodeJsonString(raw), end: text.length } : null
+}
+
+/** Find the closing brace/bracket for a nested value, respecting strings. */
+function findBalancedEnd(text: string, start: number): number {
+  const open = text[start]
+  if (open !== "{" && open !== "[") return -1
+  let depth = 0
+  let inString = false
+  let escaped = false
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i]!
+    if (inString) {
+      if (escaped) escaped = false
+      else if (ch === "\\") escaped = true
+      else if (ch === '"') inString = false
+      continue
+    }
+    if (ch === '"') inString = true
+    else if (ch === "{" || ch === "[") depth += 1
+    else if (ch === "}" || ch === "]") {
+      depth -= 1
+      if (depth === 0) return i + 1
+    }
+  }
+  return -1
+}
+
+/** Parse a value, repairing raw control characters and a truncated tail. */
+function parseValueText(raw: string): unknown | null {
+  try {
+    return JSON.parse(raw)
+  } catch {
+    try {
+      return JSON.parse(escapeControlCharactersInStrings(raw))
+    } catch {
+      return salvageTruncatedJson(raw)
+    }
+  }
+}
+
+/** Read one JSON value starting at `start`. */
+function readJsonValue(text: string, start: number): { value: unknown; end: number } | null {
+  let i = start
+  while (i < text.length && /\s/.test(text[i]!)) i += 1
+  const ch = text[i]
+  if (ch === '"') {
+    const parsed = readJsonString(text, i)
+    return parsed ? { value: parsed.value, end: parsed.end } : null
+  }
+  if (ch === "{" || ch === "[") {
+    const end = findBalancedEnd(text, i)
+    if (end === -1) return null
+    const value = parseValueText(text.slice(i, end))
+    return value === null ? null : { value, end }
+  }
+  for (const literal of ["true", "false", "null"] as const) {
+    if (text.startsWith(literal, i)) {
+      return { value: JSON.parse(literal), end: i + literal.length }
+    }
+  }
+  const number = text.slice(i).match(/^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/)
+  if (number) return { value: Number(number[0]), end: i + number[0].length }
+  return null
+}
+
+/** Skip a malformed value to the next top-level comma or the object's close. */
+function skipToNextTopLevelComma(text: string, start: number): number {
+  let depth = 0
+  let inString = false
+  let escaped = false
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i]!
+    if (inString) {
+      if (escaped) escaped = false
+      else if (ch === "\\") escaped = true
+      else if (ch === '"') inString = false
+      continue
+    }
+    if (ch === '"') inString = true
+    else if (ch === "{" || ch === "[") depth += 1
+    else if (ch === "}" || ch === "]") {
+      if (depth === 0) return i
+      depth -= 1
+    } else if (ch === "," && depth === 0) {
+      return i + 1
+    }
+  }
+  return -1
+}
+
+/**
+ * Extract the top-level fields of an object even when the reply is not valid
+ * JSON. A cut-off string, a raw newline inside a string, or one malformed
+ * nested value must not throw away the fields that did arrive.
+ */
+export function parseLooseJsonObject(text: string): Record<string, unknown> | null {
+  const start = text.indexOf("{")
+  if (start === -1) return null
+  const result: Record<string, unknown> = {}
+  let i = start + 1
+
+  while (i < text.length) {
+    while (i < text.length && /[\s,]/.test(text[i]!)) i += 1
+    if (i >= text.length || text[i] === "}") break
+    if (text[i] !== '"') break
+
+    const key = readJsonString(text, i)
+    if (!key) break
+    i = key.end
+    while (i < text.length && /\s/.test(text[i]!)) i += 1
+    if (text[i] !== ":") break
+    i += 1
+
+    const value = readJsonValue(text, i)
+    if (!value) {
+      const next = skipToNextTopLevelComma(text, i)
+      if (next <= i) break
+      i = next
+      continue
+    }
+    result[key.value] = value.value
+    i = value.end
+  }
+
+  return Object.keys(result).length > 0 ? result : null
+}
+
+/** Escape raw control characters only inside JSON strings. */
+function escapeControlCharactersInStrings(text: string): string {
+  let out = ""
+  let inString = false
+  let escaped = false
+  for (const ch of text) {
+    if (inString) {
+      if (escaped) {
+        out += ch
+        escaped = false
+      } else if (ch === "\\") {
+        out += ch
+        escaped = true
+      } else if (ch === '"') {
+        out += ch
+        inString = false
+      } else if (ch === "\n") {
+        out += "\\n"
+      } else if (ch === "\r") {
+        out += "\\r"
+      } else if (ch === "\t") {
+        out += "\\t"
+      } else if (ch < " ") {
+        out += `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`
+      } else {
+        out += ch
+      }
+      continue
+    }
+    if (ch === '"') inString = true
+    out += ch
+  }
+  return out
+}
+
+/** Slice out the first object, ignoring braces inside quoted strings. */
+export function extractJsonObject(text: string): string {
+  const start = text.indexOf("{")
+  if (start === -1) return text.trim()
+  let depth = 0
+  let inString = false
+  let escaped = false
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i]!
+    if (inString) {
+      if (escaped) escaped = false
+      else if (ch === "\\") escaped = true
+      else if (ch === '"') inString = false
+      continue
+    }
+    if (ch === '"') inString = true
+    else if (ch === "{") depth += 1
+    else if (ch === "}") {
+      depth -= 1
+      if (depth === 0) return text.slice(start, i + 1)
+    }
+  }
+  return text.slice(start).trim()
+}
+
+/** True when the whole text is one complete, strict JSON object. */
+export function isCompleteJsonObject(text: string): boolean {
+  try {
+    return isJsonObject(JSON.parse(text.trim()))
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Parse an object, keeping every usable top-level field when the full reply is
+ * not valid JSON. This is the planning path's recovery entry point: a model
+ * that runs out of tokens or writes a raw newline inside a long section still
+ * produces a plan the founder can review and finish in Collaborate.
+ */
+export function parseJsonObjectWithRecovery(text: string): Record<string, unknown> | null {
+  const trimmed = text.trim()
+  if (!trimmed) return null
+
+  try {
+    const direct = JSON.parse(trimmed)
+    if (isJsonObject(direct)) return direct
+  } catch {
+    // Fall through to recovery.
+  }
+
+  // Read fields first: this keeps a string that was cut off mid-sentence,
+  // which closing the last complete structure would discard.
+  const loose = parseLooseJsonObject(trimmed)
+  const salvaged = salvageTruncatedJson(trimmed)
+  if (isJsonObject(loose) && isJsonObject(salvaged)) return { ...salvaged, ...loose }
+  if (loose) return loose
+  if (isJsonObject(salvaged)) return salvaged
+
+  const repaired = escapeControlCharactersInStrings(trimmed)
+  if (repaired !== trimmed) {
+    try {
+      const direct = JSON.parse(repaired)
+      if (isJsonObject(direct)) return direct
+    } catch {
+      // Fall through to the loose scanner on the repaired text.
+    }
+    const repairedLoose = parseLooseJsonObject(repaired)
+    const repairedSalvaged = salvageTruncatedJson(repaired)
+    if (isJsonObject(repairedLoose) && isJsonObject(repairedSalvaged)) {
+      return { ...repairedSalvaged, ...repairedLoose }
+    }
+    if (repairedLoose) return repairedLoose
+    if (isJsonObject(repairedSalvaged)) return repairedSalvaged
+  }
+
+  return null
+}
+
 /**
  * Parse JSON, recovering a response that was cut off mid-generation.
  *

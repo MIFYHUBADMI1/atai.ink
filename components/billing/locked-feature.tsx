@@ -268,13 +268,19 @@ function SealedPreview({ icon: Icon = Sparkles, iconSrc }: { icon?: IconType; ic
             className={cn(
               "relative grid place-items-center overflow-hidden rounded-2xl border shadow-xl",
               iconSrc
-                ? "size-20 border-white/30 bg-white"
+                ? "size-20 border-transparent bg-transparent"
                 : "size-16 border-primary/30 bg-background/85 text-primary",
             )}
           >
             {iconSrc ? (
               // eslint-disable-next-line @next/next/no-img-element -- the product mark is a pre-sized CDN asset
-              <img src={iconSrc} alt="" loading="lazy" decoding="async" className="size-full object-contain" />
+              <img
+                src={iconSrc}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                className="size-full object-contain drop-shadow-[0_10px_24px_rgba(0,0,0,0.35)]"
+              />
             ) : (
               <Icon className="size-7" />
             )}

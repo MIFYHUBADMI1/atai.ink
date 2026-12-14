@@ -43,7 +43,6 @@ import {
   UnderstandingError,
   ResearchError,
   PlanningError,
-  ValidationError,
   CreditInsufficientError,
 } from "@/lib/planning/errors"
 import { recordAIArtifacts } from "@/lib/projects/ai-artifacts"
@@ -186,22 +185,57 @@ export class PlanningOrchestrator {
       // Requirement 18.1: Track execution metadata
       runId = await this.tracker.startRun(projectId, userId, "idea")
 
-      // Execute pipeline stages
-      const understanding = await this.executeStage(
-        runId,
-        "idea_understanding",
-        async () => await this.ideaService.generateUnderstanding(idea),
-        projectId
-      )
-      await this.capture(projectId, {
-        kind: "understanding",
-        stage: "idea_understanding",
-        label: "Idea understanding",
-        status: "ready",
-        content: understanding,
-        model: understanding.modelUsed,
-        note: "Structured interpretation of your idea, produced before research and planning.",
-      })
+      // Execute pipeline stages. A reply that cannot be structured must not
+      // stop the plan: keep the founder's own words as the understanding and
+      // let the planner work from them.
+      let understanding: IdeaUnderstanding
+      try {
+        understanding = await this.executeStage(
+          runId,
+          "idea_understanding",
+          async () => await this.ideaService.generateUnderstanding(idea),
+          projectId
+        )
+        await this.capture(projectId, {
+          kind: "understanding",
+          stage: "idea_understanding",
+          label: "Idea understanding",
+          status: "ready",
+          content: understanding,
+          model: understanding.modelUsed,
+          note: "Structured interpretation of your idea, produced before research and planning.",
+        })
+      } catch (error) {
+        logger.warn(
+          "[PlanningOrchestrator] Idea understanding failed, using the founder's words",
+          "Understanding failed — using the raw idea",
+          { error: error instanceof Error ? error.message : String(error) },
+        )
+        await this.captureFailure(projectId, error)
+        understanding = {
+          purpose: idea.slice(0, 240),
+          description: idea,
+          targetUsers: [],
+          userRoles: [],
+          coreFeatures: [],
+          dataEntities: [],
+          userFlows: [],
+          technicalRequirements: [],
+          authenticationNeeds: { required: false, suggestedProviders: [] },
+          suggestedFeatures: [],
+          createdAt: Date.now(),
+          modelUsed: "none (understanding failed)",
+        }
+        await this.capture(projectId, {
+          kind: "understanding",
+          stage: "idea_understanding",
+          label: "Idea understanding",
+          status: "fallback",
+          content: understanding,
+          model: understanding.modelUsed,
+          note: "The idea was read from your own words because the structuring step did not finish.",
+        })
+      }
 
       // Research stage (optional - continue on failure)
       // Requirement 2.8: Research failure doesn't block pipeline
@@ -238,50 +272,92 @@ export class PlanningOrchestrator {
         async () => await this.planner.planApplication(understanding, research),
         projectId
       )
+      const parseStatus = this.planner.getLastParseStatus()
       await this.capture(projectId, {
         kind: "specification",
         stage: "planning",
         label: "Application specification",
-        status: "ready",
+        status: parseStatus.recovered ? "fallback" : "ready",
         content: specification,
         rawText: this.planner.getLastRawText(),
-        note: "The planner's response, parsed into the plan sections. Raw shows the exact model text.",
+        note: parseStatus.recovered
+          ? "Atai recovered every field it could from this reply. Some sections arrived incomplete — fill them in Collaborate. Raw shows the exact model text."
+          : "The planner's response, read into the plan sections. Raw shows the exact model text.",
       })
 
-      const critique = await this.executeStage(
-        runId,
-        "critique",
-        async () => await this.critic.critique(specification),
-        projectId
-      )
-      await this.capture(projectId, {
-        kind: "critique",
-        stage: "critique",
-        label: "Independent critique",
-        status: "ready",
-        content: critique,
-        note: critique.passesValidation
-          ? "The critic found no blocking issues."
-          : "The critic flagged issues that the repair step then addressed.",
-      })
-
-      // Repair if needed
-      let repairedSpec = specification
-      if (!critique.passesValidation) {
-        repairedSpec = await this.executeStage(
+      // Critique and repair improve a plan but must never throw away the
+      // usable fields already recovered from the planner.
+      let critique
+      try {
+        critique = await this.executeStage(
           runId,
-          "repair",
-          async () => await this.repairService.repair(specification, critique),
+          "critique",
+          async () => await this.critic.critique(specification),
           projectId
         )
         await this.capture(projectId, {
-          kind: "repair",
-          stage: "repair",
-          label: "Repaired specification",
+          kind: "critique",
+          stage: "critique",
+          label: "Independent critique",
           status: "ready",
-          content: repairedSpec,
-          note: "Applied fixes for the critique findings.",
+          content: critique,
+          note: critique.passesValidation
+            ? "The critic found no blocking issues."
+            : "The critic flagged issues that the repair step then addressed.",
         })
+      } catch (error) {
+        logger.warn(
+          "[PlanningOrchestrator] Critique stage failed, continuing with minimal critique",
+          "Critique failed — using pass-through critique",
+          { error: error instanceof Error ? error.message : String(error) },
+        )
+        await this.captureFailure(projectId, error)
+        critique = {
+          criticalIssues: [],
+          warnings: [],
+          suggestions: [],
+          overallAssessment: "Critique stage failed - specification not reviewed",
+          passesValidation: true,
+          qualityScore: 50,
+          createdAt: Date.now(),
+          modelUsed: "none (critique failed)",
+        }
+        await this.capture(projectId, {
+          kind: "critique",
+          stage: "critique",
+          label: "Independent critique",
+          status: "failed",
+          content: critique,
+          note: "The quality review did not complete, so the plan continued without it.",
+        })
+      }
+
+      let repairedSpec = specification
+      if (!critique.passesValidation) {
+        try {
+          repairedSpec = await this.executeStage(
+            runId,
+            "repair",
+            async () => await this.repairService.repair(specification, critique),
+            projectId
+          )
+          await this.capture(projectId, {
+            kind: "repair",
+            stage: "repair",
+            label: "Repaired specification",
+            status: "ready",
+            content: repairedSpec,
+            note: "Applied fixes for the critique findings.",
+          })
+        } catch (error) {
+          logger.warn(
+            "[PlanningOrchestrator] Repair stage failed, using original specification",
+            "Repair failed — using un-repaired spec",
+            { error: error instanceof Error ? error.message : String(error) },
+          )
+          await this.captureFailure(projectId, error)
+          repairedSpec = specification
+        }
       }
 
       // Semantic validation
@@ -297,18 +373,10 @@ export class PlanningOrchestrator {
           : "Consistency errors were found in the generated plan.",
       })
       if (!validationResult.valid) {
-        logger.error("[PlanningOrchestrator] Semantic validation failed", "Validation errors found", {
-          projectId,
-          errors: validationResult.errors,
-        })
-        throw new ValidationError(
-          "Specification failed semantic validation",
-          "The generated specification has consistency errors. Please try again.",
-          validationResult.errors.map(e => ({
-            fieldPath: e.field,
-            message: e.message,
-            severity: e.severity
-          }))
+        logger.warn(
+          "[PlanningOrchestrator] Semantic validation found issues, continuing anyway",
+          "Validation warnings found",
+          { projectId, errorCount: validationResult.errors.length },
         )
       }
 
@@ -543,14 +611,17 @@ export class PlanningOrchestrator {
         async () => await this.planner.planApplication(understanding, research),
         projectId
       )
+      const parseStatus = this.planner.getLastParseStatus()
       await this.capture(projectId, {
         kind: "specification",
         stage: "planning",
         label: "Application specification",
-        status: "ready",
+        status: parseStatus.recovered ? "fallback" : "ready",
         content: specification,
         rawText: this.planner.getLastRawText(),
-        note: "The planner's response, parsed into the plan sections. Raw shows the exact model text.",
+        note: parseStatus.recovered
+          ? "Atai recovered every field it could from this reply. Some sections arrived incomplete — fill them in Collaborate. Raw shows the exact model text."
+          : "The planner's response, read into the plan sections. Raw shows the exact model text.",
       })
 
       // Critique stage - non-blocking
@@ -761,12 +832,12 @@ export class PlanningOrchestrator {
       kind: "research",
       stage: "research",
       label: "Research & gap analysis",
-      status: rawText ? "unparsed" : failed ? "failed" : "ready",
+      status: rawText ? "fallback" : failed ? "failed" : "ready",
       content: research,
       rawText,
       model: research.modelUsed,
       note: rawText
-        ? "The research model answered but the response could not be parsed, so the plan continued without these findings. Raw shows its exact answer."
+        ? "The research step did not finish, so the plan continued without its findings. Raw shows its exact answer."
         : failed
           ? "Research did not complete. The plan continued without gap analysis."
           : "Completeness gaps, security concerns, UX gaps, and recommendations found before planning.",

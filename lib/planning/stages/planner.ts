@@ -19,12 +19,16 @@ import type { IdeaUnderstanding } from "@/lib/types/idea-understanding"
 import type { ProjectUnderstanding } from "@/lib/types/understanding"
 import type { ResearchFindings } from "@/lib/types/research-findings"
 import {
-  ApplicationSpecificationSchema,
+  coerceApplicationSpecification,
+  emptyApplicationSpecification,
   type ApplicationSpecification,
-  DEFAULT_FEATURES,
 } from "@/lib/types/specification"
 import { ModelRegistry } from "@/lib/planning/models/registry"
-import { parseJsonWithRecovery } from "@/lib/planning/utils/json-parser"
+import {
+  extractJsonObject,
+  isCompleteJsonObject,
+  parseJsonObjectWithRecovery,
+} from "@/lib/planning/utils/json-parser"
 import { PlanningError } from "@/lib/planning/errors"
 import { classifyPlanningFailure } from "@/lib/planning/engine"
 import type { PlanningEngineRef, PlanningFailureReason } from "@/lib/types/planning-engine"
@@ -201,6 +205,13 @@ export class PrimaryPlanner {
    * stores it with the specification so the plan can be verified against what
    * the model actually returned. */
   private lastRawText?: string
+  /** Whether the latest reply was recovered field by field instead of parsed
+   * as a complete specification. The orchestrator marks the artifact as a
+   * fallback so Collaborate shows the raw text beside the partial plan. */
+  private lastParseStatus: { recovered: boolean; droppedFields: string[] } = {
+    recovered: false,
+    droppedFields: [],
+  }
 
   constructor(modelRegistry?: ModelRegistry) {
     this.modelRegistry = modelRegistry || new ModelRegistry()
@@ -212,6 +223,10 @@ export class PrimaryPlanner {
 
   getLastRawText(): string | undefined {
     return this.lastRawText
+  }
+
+  getLastParseStatus(): { recovered: boolean; droppedFields: string[] } {
+    return this.lastParseStatus
   }
 
   /**
@@ -540,59 +555,39 @@ Return ONLY the JSON specification object.`
    * Parse and validate AI response into ApplicationSpecification
    * 
    * @param text - Raw AI response text
-   * @returns Validated ApplicationSpecification object
-   * @throws PlanningError if parsing or validation fails
+   * @returns A specification with every usable field; missing sections are empty
    */
   private parseAIResponse(text: string): ApplicationSpecification {
     try {
-      // Extract JSON from response
       const jsonText = this.extractJson(text)
-
-      // Parse JSON
-      const parsedData = parseJsonWithRecovery(jsonText) as Record<string, unknown>
-
-      // Ensure default fields are populated
-      const dataWithDefaults = {
-        targetUsers: [],
-        userRoles: [],
-        coreFlows: [],
-        suggestedFeatures: [],
-        dataEntities: [],
-        backendRequirements: [],
-        integrations: [],
-        additionalInstructions: "",
-        ...parsedData,
+      const parsedData = parseJsonObjectWithRecovery(jsonText)
+      const recovery = coerceApplicationSpecification(parsedData ?? {})
+      const partial = recovery.recovered || !isCompleteJsonObject(jsonText)
+      this.lastParseStatus = {
+        recovered: partial,
+        droppedFields: recovery.droppedFields,
       }
 
-      // Validate against schema
-      const specification = ApplicationSpecificationSchema.parse(dataWithDefaults)
+      if (partial) {
+        logger.warn(
+          "[PrimaryPlanner] Recovered a partial plan reply",
+          "Response was not fully valid JSON; keeping every usable field",
+          {
+            droppedFields: recovery.droppedFields,
+            responsePreview: text.slice(0, 200),
+          },
+        )
+      }
 
-      return specification
+      return recovery.specification
     } catch (error) {
       logger.error("[PrimaryPlanner] Failed to parse AI response", "Response parsing failed", {
         error: error instanceof Error ? error.message : String(error),
         responsePreview: text.slice(0, 200),
       })
 
-      if (error instanceof Error && "issues" in error) {
-        // Zod validation error
-        const issues = (error as any).issues
-        throw new PlanningError(
-          `Schema validation failed: ${JSON.stringify(issues)}`,
-          "The planning engine replied in a form Atai could not trust. Choose a different engine and retry.",
-          text,
-          this.engine,
-          "format",
-        )
-      }
-
-      throw new PlanningError(
-        `Failed to parse AI response: ${error instanceof Error ? error.message : String(error)}`,
-        "The planning engine replied in a form Atai could not trust. Choose a different engine and retry.",
-        text,
-        this.engine,
-        "format",
-      )
+      this.lastParseStatus = { recovered: true, droppedFields: [] }
+      return emptyApplicationSpecification()
     }
   }
 
@@ -605,21 +600,7 @@ Return ONLY the JSON specification object.`
    * @returns Extracted JSON string
    */
   private extractJson(text: string): string {
-    // Try to extract from markdown code fence
     const fenceMatch = text.match(/```(?:json)?\s*\n?([\s\S]*?)\n?\s*```/)
-    if (fenceMatch && fenceMatch[1]) {
-      return fenceMatch[1].trim()
-    }
-
-    // Try to find JSON object boundaries
-    const braceStart = text.indexOf("{")
-    const braceEnd = text.lastIndexOf("}")
-
-    if (braceStart !== -1 && braceEnd > braceStart) {
-      return text.slice(braceStart, braceEnd + 1)
-    }
-
-    // Return as-is if no fences or braces found (will likely fail parsing)
-    return text.trim()
+    return extractJsonObject(fenceMatch?.[1]?.trim() || text)
   }
 }

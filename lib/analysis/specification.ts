@@ -1,7 +1,7 @@
 import "server-only"
 import { generateText } from "ai"
 import { logger } from "@/lib/logging/logger"
-import { ApplicationSpecificationSchema, DEFAULT_FEATURES, type ApplicationSpecification } from "@/lib/types/specification"
+import { coerceApplicationSpecification, DEFAULT_FEATURES, type ApplicationSpecification } from "@/lib/types/specification"
 import type { ProjectUnderstanding } from "@/lib/types/understanding"
 import { MODEL, openRouterChatModel } from "./model"
 import { classifyPlanningFailure } from "@/lib/planning/engine"
@@ -10,7 +10,11 @@ import { PlanningOrchestrator } from "@/lib/planning/orchestrator"
 import { recordAIArtifacts } from "@/lib/projects/ai-artifacts"
 import { makeAIArtifact } from "@/lib/types/ai-artifacts"
 import { createHash } from "crypto"
-import { parseJsonWithRecovery } from "@/lib/planning/utils/json-parser"
+import {
+  extractJsonObject,
+  isCompleteJsonObject,
+  parseJsonObjectWithRecovery,
+} from "@/lib/planning/utils/json-parser"
 
 /**
  * Feature flags for enhanced planning pipeline
@@ -148,11 +152,7 @@ const SPEC_SYSTEM = [
 /** Extract raw JSON from model output — strips markdown fences and leading/trailing text. */
 function extractJson(text: string): string {
   const fenceMatch = text.match(/```(?:json)?\s*\n?([\s\S]*?)\n?\s*```/)
-  if (fenceMatch) return fenceMatch[1]!.trim()
-  const braceStart = text.indexOf("{")
-  const braceEnd = text.lastIndexOf("}")
-  if (braceStart !== -1 && braceEnd > braceStart) return text.slice(braceStart, braceEnd + 1)
-  return text.trim()
+  return extractJsonObject(fenceMatch?.[1]?.trim() || text)
 }
 
 /**
@@ -261,19 +261,19 @@ async function generateSpecFromPrompt(
         jsonLength: jsonStr.length,
       })
 
-      const parsed = ApplicationSpecificationSchema.safeParse(parseJsonWithRecovery(jsonStr))
-      if (!parsed.success) {
-        console.log(`[v0] analysis.specification: schema validation failed (${label})`, {
+      const recovery = coerceApplicationSpecification(parseJsonObjectWithRecovery(jsonStr) ?? {})
+      const parsed = recovery.specification
+      const partial = recovery.recovered || !isCompleteJsonObject(jsonStr)
+      if (partial) {
+        console.log(`[v0] analysis.specification: recovered a partial reply (${label})`, {
           attempt,
-          errors: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+          droppedFields: recovery.droppedFields,
         })
-        lastError = new Error(`Schema validation failed: ${parsed.error.issues.map((i) => i.message).join(", ")}`)
-        continue
       }
 
-      console.log(`[v0] analysis.specification: succeeded (${label})`, { attempt, type: parsed.data.applicationType })
-      logger.info("analysis.specification", `generated ${label}`, { type: parsed.data.applicationType })
-      const { spec: sanitizedSpec, sanitized } = sanitizeSpecification(parsed.data)
+      console.log(`[v0] analysis.specification: succeeded (${label})`, { attempt, type: parsed.applicationType })
+      logger.info("analysis.specification", `generated ${label}`, { type: parsed.applicationType })
+      const { spec: sanitizedSpec, sanitized } = sanitizeSpecification(parsed)
       const result = ensureFeatureCatalog(sanitizedSpec)
         ; (result as Record<string, unknown>)._sanitized = sanitized
       if (projectId) {
@@ -282,12 +282,14 @@ async function generateSpecFromPrompt(
             kind: "specification",
             stage: "legacy_planning",
             label: "Application specification",
-            status: sanitized ? "fallback" : "ready",
+            status: sanitized || partial ? "fallback" : "ready",
             content: result,
             rawText: lastRawText,
-            note: sanitized
-              ? "Single-stage planner. Unsupported technologies were swapped for Totalum equivalents — raw shows the exact model text."
-              : "Single-stage planner. Raw shows the exact model text this plan was parsed from.",
+            note: partial
+              ? "Atai recovered every field it could from this reply. Some sections arrived incomplete — fill them in Collaborate. Raw shows the exact model text."
+              : sanitized
+                ? "Single-stage planner. Unsupported technologies were swapped for Totalum equivalents — raw shows the exact model text."
+                : "Single-stage planner. Raw shows the exact model text this plan was built from.",
           }),
         ])
       }

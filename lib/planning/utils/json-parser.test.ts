@@ -4,7 +4,14 @@ vi.mock("@/lib/logging/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }))
 
-import { parseJsonWithRecovery, salvageTruncatedJson } from "./json-parser"
+import {
+  extractJsonObject,
+  isCompleteJsonObject,
+  parseJsonObjectWithRecovery,
+  parseJsonWithRecovery,
+  parseLooseJsonObject,
+  salvageTruncatedJson,
+} from "./json-parser"
 
 describe("salvageTruncatedJson", () => {
   it("recovers complete array elements from a response cut mid-object", () => {
@@ -54,5 +61,51 @@ describe("parseJsonWithRecovery", () => {
 
   it("still throws when the text is not JSON and cannot be salvaged", () => {
     expect(() => parseJsonWithRecovery("not json")).toThrow()
+  })
+})
+
+describe("extractJsonObject", () => {
+  it("does not stop at a closing brace inside a string", () => {
+    const text = 'Here is the plan: {"title":"Use { and } in copy","description":"still here"} done'
+    expect(extractJsonObject(text)).toBe('{"title":"Use { and } in copy","description":"still here"}')
+  })
+
+  it("keeps the whole object when the reply is cut off", () => {
+    const text = '{"title":"SkillHire","description":"cut'
+    expect(extractJsonObject(text)).toBe('{"title":"SkillHire","description":"cut')
+  })
+})
+
+describe("parseJsonObjectWithRecovery", () => {
+  it("keeps complete top-level fields when a raw newline breaks one long string", () => {
+    const raw = '{"title":"SkillHire","description":"Line one\nLine two","adminConsole":"Owner-only console"}'
+    const parsed = parseJsonObjectWithRecovery(raw)
+
+    expect(parsed).toMatchObject({
+      title: "SkillHire",
+      description: "Line one\nLine two",
+      adminConsole: "Owner-only console",
+    })
+    expect(isCompleteJsonObject(raw)).toBe(false)
+  })
+
+  it("keeps the fields before a cut-off string", () => {
+    const parsed = parseJsonObjectWithRecovery(
+      '{"title":"SkillHire","applicationType":"web_app","description":"A local service app","adminConsole":"Operators use /dashboard for their',
+    )
+
+    expect(parsed).toMatchObject({
+      title: "SkillHire",
+      applicationType: "web_app",
+      description: "A local service app",
+    })
+  })
+
+  it("does not let one malformed nested value discard the earlier fields", () => {
+    const parsed = parseLooseJsonObject(
+      '{"title":"SkillHire","targetUsers":["owner",], "purpose":"Book vetted pros"}',
+    )
+
+    expect(parsed).toMatchObject({ title: "SkillHire", purpose: "Book vetted pros" })
   })
 })

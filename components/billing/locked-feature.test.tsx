@@ -55,6 +55,7 @@ describe("LockedFeaturePage", () => {
 
     expect(html).toContain('src="https://cdn.example.com/bot.png"')
     expect(html).toContain("size-full object-contain")
+    expect(html).not.toContain("bg-white")
   })
 
   it("offers one honest way forward and the plan ladder", () => {

@@ -76,19 +76,40 @@ describe("PrimaryPlanner engine failures", () => {
       usage: { totalTokens: 1 },
     } as never)
 
-    const spec = await planner().planApplication(understanding, research)
+    const instance = planner()
+    const spec = await instance.planApplication(understanding, research)
 
     expect(spec.title).toBe("SkillHire")
     expect(spec.adminConsole).toBe("Owner-only console")
+    expect(instance.getLastParseStatus().recovered).toBe(true)
   })
 
-  it("does not retry a malformed reply on the same engine", async () => {
+  it("keeps every field from the SkillHire reply cut off inside adminConsole", async () => {
+    vi.mocked(generateText).mockResolvedValue({
+      text: '{"title":"SkillHire","applicationType":"web_app","description":"SkillHire turns skilled operators into bookable jobs.\\nCustomers book vetted pros.","purpose":"Make local services bookable.","targetUsers":["Homeowners","Small businesses"],"userRoles":["Customer","Operator"],"adminConsole":"Operators use /dashboard for their',
+      usage: { totalTokens: 1 },
+    } as never)
+
+    const instance = planner()
+    const spec = await instance.planApplication(understanding, research)
+
+    expect(spec.title).toBe("SkillHire")
+    expect(spec.description).toContain("bookable jobs.")
+    expect(spec.targetUsers).toEqual(["Homeowners", "Small businesses"])
+    expect(spec.userRoles).toEqual(["Customer", "Operator"])
+    expect(spec.adminConsole).toContain("Operators use /dashboard for their")
+    expect(instance.getLastParseStatus().recovered).toBe(true)
+  })
+
+  it("keeps a usable empty plan instead of retrying a malformed reply", async () => {
     vi.mocked(generateText).mockResolvedValue({ text: "not json", usage: { totalTokens: 1 } } as never)
 
-    await expect(planner().planApplication(understanding, research)).rejects.toMatchObject({
-      engine,
-      reason: "format",
-    })
+    const instance = planner()
+    const spec = await instance.planApplication(understanding, research)
+
+    expect(spec.title).toBe("")
+    expect(spec.description).toBe("")
+    expect(instance.getLastParseStatus().recovered).toBe(true)
     expect(generateText).toHaveBeenCalledTimes(1)
   })
 })
