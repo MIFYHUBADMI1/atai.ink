@@ -51,7 +51,9 @@ const NAV = [
   { href: "/projects", label: "All businesses", icon: Building2, tour: "nav-businesses" },
   { href: "/finances", label: "Finances", icon: Wallet, tour: "nav-finances", requires: "built" },
   { href: "/analytics", label: "Analytics", icon: BarChart3, tour: "nav-analytics", requires: "business" },
-  { href: "/agents", label: "Agents", icon: Bot, tour: "nav-agents", requires: "business" },
+  // The agents page handles an empty portfolio itself, so a built business
+  // is not a prerequisite for opening it.
+  { href: "/agents", label: "Agents", icon: Bot, tour: "nav-agents" },
   { href: "/notifications", label: "Notifications", icon: Bell, tour: "nav-notifications" },
   { href: "/contributions", label: "Contributions", icon: Gift, tour: "nav-contributions" },
   { href: "/referrals", label: "Referrals", icon: Share2, tour: "nav-referrals" },

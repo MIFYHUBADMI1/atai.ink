@@ -25,6 +25,12 @@ describe("shellNavigation", () => {
     expect(navItemLocked("business", { built: false, business: true, known: true })).toBe(true)
   })
 
+  it("never locks agents behind a built business", () => {
+    const agents = shellNavigation().find((item) => item.href === "/agents")
+    expect(agents?.requires).toBeUndefined()
+    expect(navItemLocked(undefined, { built: true, business: true, known: true })).toBe(false)
+  })
+
   it("unlocks analytics as soon as a real business is known", () => {
     expect(navItemLocked("business", { built: false, business: false, known: true })).toBe(false)
     expect(navItemLocked("business", { built: false, business: false, known: false })).toBe(false)
