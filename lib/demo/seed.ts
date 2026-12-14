@@ -284,6 +284,16 @@ export async function seedDemoAccount(kind: DemoKind, options: { force?: boolean
     const allEvents = [...data.analyticsEvents, ...data.buildAnalyticsEvents]
     if (allEvents.length > 0) await analytics.insertMany(allEvents)
 
+    const db = await getDb()
+    const demoProjectIds = [data.project.id, data.buildProject.id]
+    const runtimeUsage = db.collection("runtime_usage")
+    await runtimeUsage.deleteMany({ projectId: { $in: demoProjectIds } })
+    if (data.runtimeUsage.length > 0) await runtimeUsage.insertMany(data.runtimeUsage)
+
+    const demoEarnings = db.collection("demo_earnings")
+    await demoEarnings.deleteMany({ projectId: { $in: demoProjectIds } })
+    if (data.demoEarnings.length > 0) await demoEarnings.insertMany(data.demoEarnings)
+
     const chunks = await businessKnowledgeChunksCol()
     await chunks.deleteMany({ businessId: data.business.id })
     for (const document of data.knowledgeDocuments) {

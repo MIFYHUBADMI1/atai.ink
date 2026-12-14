@@ -9,7 +9,19 @@
 
 export const DEMO_COOKIE_NAME = "Atai_demo"
 export const DEMO_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30
-export const DEMO_SEED_VERSION = 1
+export const DEMO_SEED_VERSION = 2
+
+/**
+ * Demo analytics are generated from a small, inspectable event sample and then
+ * scaled at the read boundary. The public demo is meant to show the best case,
+ * not a quiet first week, and seeding millions of real event rows would make
+ * the demo expensive to build and slow to read.
+ */
+export const DEMO_ANALYTICS_SCALE = 26_000
+
+export function isDemoProjectId(projectId: string | null | undefined): boolean {
+  return typeof projectId === "string" && projectId.startsWith("proj_demo_")
+}
 
 export const DEMO_KINDS = ["public", "private"] as const
 export type DemoKind = (typeof DEMO_KINDS)[number]

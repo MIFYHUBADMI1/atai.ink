@@ -2,7 +2,7 @@ import type { ContentItemDoc } from "@/lib/types/db"
 import type { AgentFindingDoc, AgentTaskDoc, AutonomousAgentDoc } from "@/lib/types/autonomous-agents"
 import type { ConnectedApplicationDoc } from "@/lib/types/business"
 
-import type { DemoKind } from "./constants"
+import { DEMO_ANALYTICS_SCALE, type DemoKind } from "./constants"
 
 export type Brand = {
   kind: DemoKind
@@ -22,7 +22,17 @@ export type Brand = {
   build: { id: string; name: string; idea: string; appName: string; productionUrl: string; title: string; description: string; purpose: string }
   applications: Array<{ id: string; name: string; kind: ConnectedApplicationDoc["kind"]; basePath: string }>
   paths: { home: string; shop: string; plans: string; journal: string; account: string; features: string; checkout: string; thanks: string }
-  analytics: { sessions: number; buildSessions: number; conversionEvery: number; revenueMinor: number; currency: string }
+  analytics: {
+    /** Scaled, customer-facing totals — the demo's best-case headline. */
+    sessions: number
+    buildSessions: number
+    /** The event sample the scaled totals are computed from. */
+    sampleSessions: number
+    sampleBuildSessions: number
+    conversionEvery: number
+    revenueMinor: number
+    currency: string
+  }
   plan: { commercialPlanId: string; planName: string; priceUSD: number; mirrorCredits: number; billingCycle: "monthly" | "annual"; annualCredits?: number; subscriptionCredits: number; permanentCredits: number }
   copy: {
     customer: string
@@ -83,7 +93,15 @@ export const PUBLIC_BRAND: Brand = {
     { id: "app_demo_public_club", name: "Bloom Club member portal", kind: "customer_portal", basePath: "/club" },
   ],
   paths: { home: "/", shop: "/shop", plans: "/plans", journal: "/journal/brew-guide", account: "/account", features: "/how-it-works", checkout: "/checkout", thanks: "/welcome" },
-  analytics: { sessions: 340, buildSessions: 92, conversionEvery: 7, revenueMinor: 4200, currency: "USD" },
+  analytics: {
+    sessions: 340 * DEMO_ANALYTICS_SCALE,
+    buildSessions: 92 * DEMO_ANALYTICS_SCALE,
+    sampleSessions: 340,
+    sampleBuildSessions: 92,
+    conversionEvery: 7,
+    revenueMinor: 4_900,
+    currency: "USD",
+  },
   plan: { commercialPlanId: "scale", planName: "Scale", priceUSD: 499.99, mirrorCredits: 1_000_000, billingCycle: "monthly", subscriptionCredits: 870_250, permanentCredits: 15_000 },
   copy: {
     customer: "members who want a better morning without choosing a bag every week",
@@ -167,7 +185,15 @@ export const PRIVATE_BRAND: Brand = {
     { id: "app_demo_private_portal", name: "Northstar client portal", kind: "customer_portal", basePath: "/portal" },
   ],
   paths: { home: "/", shop: "/work", plans: "/engagements", journal: "/journal/design-systems", account: "/portal", features: "/approach", checkout: "/start", thanks: "/thank-you" },
-  analytics: { sessions: 520, buildSessions: 140, conversionEvery: 9, revenueMinor: 1_800_000, currency: "USD" },
+  analytics: {
+    sessions: 520 * DEMO_ANALYTICS_SCALE,
+    buildSessions: 140 * DEMO_ANALYTICS_SCALE,
+    sampleSessions: 520,
+    sampleBuildSessions: 140,
+    conversionEvery: 9,
+    revenueMinor: 18_000,
+    currency: "USD",
+  },
   plan: { commercialPlanId: "scale", planName: "Scale", priceUSD: 4_999.99, mirrorCredits: 12_000_000, billingCycle: "annual", annualCredits: 12_000_000, subscriptionCredits: 11_541_000, permanentCredits: 50_000 },
   copy: {
     customer: "B2B SaaS teams with a complex workflow and a product that feels harder than the work",

@@ -24,11 +24,12 @@ import type { BusinessKnowledgeDocumentDoc } from "@/lib/types/business-knowledg
 import type { AssistantConversationDoc } from "@/lib/types/assistant-conversation"
 import type { CofounderConversationMongoDoc } from "@/lib/cofounder/types"
 import type { CreditLedgerEntry, SubscriptionRecord } from "@/lib/billing/billing-types"
+import type { RuntimeUsageDoc } from "@/lib/runtime/types"
 import type { SeoSuggestionDoc } from "@/lib/types/seo-suggestion"
 
 import { DEMO_SEED_VERSION, type DemoKind } from "./constants"
 import { BRANDS, type Brand } from "./brands"
-import type { DemoDataset } from "./types"
+import type { DemoDataset, DemoEarningDoc } from "./types"
 
 const DAY = 86_400_000
 
@@ -108,9 +109,9 @@ function makeAnalytics(
   const clickLabels = ["Start now", "See plans", "Read the guide", "View pricing", "Book a call", "See the work"]
 
   for (let index = 0; index < sessionCount; index += 1) {
-    const ageDays = (index / Math.max(sessionCount, 1)) * 88 + rand() * 1.2
+    const ageDays = (index / Math.max(sessionCount, 1)) * 60 + rand() * 1.2
     const startedAt = Math.round(at(now, ageDays) + rand() * 18 * 60 * 60 * 1000)
-    const visitorId = `v${index % Math.max(1, Math.round(sessionCount * 0.58))}`
+    const visitorId = `v${index % Math.max(1, Math.round(sessionCount * 0.8))}`
     const sessionId = `${projectId}:s${index}`
     const channel = pick(rand, channels).value
     const geo = pick(rand, geos)
@@ -203,6 +204,88 @@ function makeAnalytics(
   }
 
   return events.sort((a, b) => a.timestamp - b.timestamp)
+}
+
+function makeRuntimeUsage(
+  brand: Brand,
+  projectId: string,
+  now: number,
+  seed: number,
+): RuntimeUsageDoc[] {
+  const rand = seededRandom(seed)
+  const rows: RuntimeUsageDoc[] = []
+  const providers = [
+    { provider: "openai", model: "gpt-5.2" },
+    { provider: "anthropic", model: "claude-sonnet-4.5" },
+    { provider: "google", model: "gemini-3-pro" },
+  ]
+  const capabilities = ["generate", "chat", "extract", "summarise", "analytics"]
+
+  for (let day = 0; day < 60; day += 1) {
+    // The demo should show growth: the current 30 days carry more calls than
+    // the 30 before it, so the dashboard's change figure has a real direction.
+    const callsToday = day < 30 ? 18 : 11
+    for (let call = 0; call < callsToday; call += 1) {
+      const provider = pick(rand, providers)
+      const failed = rand() < 0.02
+      const createdAt = Math.round(at(now, day) - rand() * 18 * 60 * 60 * 1000)
+      rows.push({
+        _id: oid(),
+        id: `usage_demo_${brand.slug}_${projectId}_${day}_${call}`,
+        requestId: `rtreq_demo_${brand.slug}_${projectId}_${day}_${call}`,
+        userId: brand.user.id,
+        projectId,
+        apiKeyId: `rkey_demo_${brand.slug}`,
+        environment: "production",
+        capability: pick(rand, capabilities),
+        operation: "request",
+        provider: provider.provider,
+        model: provider.model,
+        status: failed ? "failed" : "succeeded",
+        latencyMs: 180 + Math.round(rand() * 4_800),
+        usage: {
+          promptTokens: 800 + Math.round(rand() * 9_000),
+          completionTokens: 200 + Math.round(rand() * 3_500),
+        },
+        costMetadata: {
+          providerCost: Number((0.08 + rand() * 1.15).toFixed(4)),
+          providerCostCurrency: "USD",
+          providerCostSource: "provider",
+        },
+        creditsCharged: 350 + Math.round(rand() * 600),
+        ...(failed ? { errorCategory: "provider_error" } : {}),
+        createdAt,
+      })
+    }
+  }
+  return rows
+}
+
+function makeDemoEarnings(
+  brand: Brand,
+  projectId: string,
+  now: number,
+  seed: number,
+): DemoEarningDoc[] {
+  const rand = seededRandom(seed)
+  const amounts = [19_900, 29_900, 49_900, 99_900, 199_900]
+  const rows: DemoEarningDoc[] = []
+  for (let index = 0; index < 3_000; index += 1) {
+    const createdAt = Math.round(at(now, rand() * 60))
+    rows.push({
+      _id: oid(),
+      projectId,
+      paymentId: `demo_payment_${brand.slug}_${index}`,
+      amountMinor: pick(rand, amounts),
+      currency: "USD",
+      status: index % 41 === 0 ? "pending" : "succeeded",
+      createdAt,
+      subscriptionId: `demo_sub_${brand.slug}_${index % 6}`,
+      customerEmail: `member${index}@demo.atai.ink`,
+      checkoutId: `demo_checkout_${brand.slug}_${index}`,
+    })
+  }
+  return rows
 }
 
 function seoFindings(brand: Brand): SeoFinding[] {
@@ -554,8 +637,16 @@ export function buildDemoDataset(kind: DemoKind, now = Date.now()): DemoDataset 
   const fail = seo.filter((finding) => finding.status === "fail").length
   const notObserved = seo.filter((finding) => finding.status === "not_observed").length
   const scoreValue = pass + fail > 0 ? Math.round((pass / (pass + fail)) * 100) : null
-  const analyticsEvents = makeAnalytics(brand, anchor.id, brand.analytics.sessions, now, 11 + (kind === "private" ? 7 : 0))
-  const buildAnalyticsEvents = makeAnalytics(brand, buildProject.id, brand.analytics.buildSessions, now, 31 + (kind === "private" ? 7 : 0))
+  const analyticsEvents = makeAnalytics(brand, anchor.id, brand.analytics.sampleSessions, now, 11 + (kind === "private" ? 7 : 0))
+  const buildAnalyticsEvents = makeAnalytics(brand, buildProject.id, brand.analytics.sampleBuildSessions, now, 31 + (kind === "private" ? 7 : 0))
+  const runtimeUsage = [
+    ...makeRuntimeUsage(brand, anchor.id, now, 51 + (kind === "private" ? 7 : 0)),
+    ...makeRuntimeUsage(brand, buildProject.id, now, 71 + (kind === "private" ? 7 : 0)),
+  ]
+  const demoEarnings = [
+    ...makeDemoEarnings(brand, anchor.id, now, 91 + (kind === "private" ? 7 : 0)),
+    ...makeDemoEarnings(brand, buildProject.id, now, 111 + (kind === "private" ? 7 : 0)),
+  ]
 
   const findings: AgentFindingDoc[] = brand.findings.map((finding, index) => {
     const agent = brand.agents[finding.agentIndex]
@@ -1141,6 +1232,8 @@ export function buildDemoDataset(kind: DemoKind, now = Date.now()): DemoDataset 
     buildProject,
     analyticsEvents,
     buildAnalyticsEvents,
+    runtimeUsage,
+    demoEarnings,
     seoAudit,
     agents: brand.agents.map((agent, index) => ({
       _id: oid(),

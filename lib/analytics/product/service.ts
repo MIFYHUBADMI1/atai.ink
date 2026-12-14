@@ -1,8 +1,16 @@
 import "server-only"
 
 import { analyticsEventsCol } from "@/lib/db/collections"
+import { isDemoProjectId } from "@/lib/demo/constants"
 import type { AnalyticsEventDoc } from "@/lib/types/db"
 import { promotionBaselineRange } from "@/lib/types/promotions"
+import {
+  demoAnalyticsScaleForProject,
+  scalePageDiagnostics,
+  scaleProductFunnel,
+  scaleProductRetention,
+  scaleProductSummary,
+} from "./demo-scale"
 import {
   emptyProductSummary,
   summariseProduct,
@@ -147,7 +155,12 @@ export async function getProductAnalytics(
   filter: ProductQueryFilter = {},
 ): Promise<ProductSummary> {
   const read = await readProductEvents(projectId, { windowDays, now, filter })
-  return summariseProduct(read.events, { windowDays: read.windowDays, since: read.since, sampled: read.sampled })
+  const summary = summariseProduct(read.events, {
+    windowDays: read.windowDays,
+    since: read.since,
+    sampled: read.sampled,
+  })
+  return scaleProductSummary(summary, demoAnalyticsScaleForProject(projectId))
 }
 
 export type { PortfolioAnalyticsSummary } from "./portfolio-summary"
@@ -172,8 +185,8 @@ export async function getPortfolioAnalyticsSummary(
 
   const since = now - days * DAY_MS
   const col = await analyticsEventsCol()
-  const [row] = await col
-    .aggregate<{ sessions: number; pageViews: number }>([
+  const rows = await col
+    .aggregate<{ _id: string; sessions: number; pageViews: number }>([
       { $match: { projectId: { $in: ids }, timestamp: { $gte: since, $lte: now } } },
       {
         $project: {
@@ -216,13 +229,29 @@ export async function getPortfolioAnalyticsSummary(
           pageViews: { $sum: { $cond: ["$isPageView", 1, 0] } },
         },
       },
-      { $group: { _id: null, sessions: { $sum: 1 }, pageViews: { $sum: "$pageViews" } } },
+      {
+        $group: {
+          _id: "$_id.projectId",
+          sessions: { $sum: 1 },
+          pageViews: { $sum: "$pageViews" },
+        },
+      },
     ])
     .toArray()
 
+  const totals = (rows as Array<{ _id: string; sessions: number; pageViews: number }>).reduce(
+    (sum, row) => {
+      const factor = demoAnalyticsScaleForProject(row._id)
+      return {
+        sessions: sum.sessions + Math.round(Number(row.sessions ?? 0) * factor),
+        pageViews: sum.pageViews + Math.round(Number(row.pageViews ?? 0) * factor),
+      }
+    },
+    { sessions: 0, pageViews: 0 },
+  )
+
   return {
-    sessions: Number(row?.sessions ?? 0),
-    pageViews: Number(row?.pageViews ?? 0),
+    ...totals,
     windowDays: days,
     projects: ids.length,
   }
@@ -338,9 +367,13 @@ export async function getPortfolioProductAnalytics(
 ): Promise<PortfolioProductAnalytics> {
   const read = await readPortfolioProductEvents(projectIds, { windowDays, now, filter })
   const { summary, byProject } = summarisePortfolioRead(read)
+  const allDemo = projectIds.length > 0 && projectIds.every(isDemoProjectId)
   return {
-    summary,
-    byProject,
+    summary: scaleProductSummary(summary, allDemo ? demoAnalyticsScaleForProject(projectIds[0]) : 1),
+    byProject: byProject.map((row) => ({
+      ...row,
+      summary: scaleProductSummary(row.summary, demoAnalyticsScaleForProject(row.projectId)),
+    })),
     sampled: read.sampled,
     since: read.since,
     until: read.until,
@@ -399,6 +432,11 @@ export async function getPortfolioAnalyticsBundle(
 
   const current = summarisePortfolioRead(currentRead)
   const previous = previousRead ? summarisePortfolioRead(previousRead) : null
+  const allDemo = projectIds.length > 0 && projectIds.every(isDemoProjectId)
+  const demoScale = allDemo ? demoAnalyticsScaleForProject(projectIds[0]) : 1
+  const currentSummary = scaleProductSummary(current.summary, demoScale)
+  const previousSummary = previous ? scaleProductSummary(previous.summary, demoScale) : null
+
   const currentByProject = new Map(current.byProject.map((row) => [row.projectId, row.summary]))
   const previousByProject = new Map(previous?.byProject.map((row) => [row.projectId, row.summary]) ?? [])
   // An application that was busy last window and quiet this one is a real
@@ -407,8 +445,9 @@ export async function getPortfolioAnalyticsBundle(
   const measuredProjectIds = new Set([...currentByProject.keys(), ...previousByProject.keys()])
 
   const byProject: PortfolioProjectAnalytics[] = [...measuredProjectIds].map((projectId) => {
-    const nowSummary = currentByProject.get(projectId) ?? emptyProductSummary(days)
-    const prior = previousByProject.get(projectId) ?? emptyProductSummary(days)
+    const factor = demoAnalyticsScaleForProject(projectId)
+    const nowSummary = scaleProductSummary(currentByProject.get(projectId) ?? emptyProductSummary(days), factor)
+    const prior = scaleProductSummary(previousByProject.get(projectId) ?? emptyProductSummary(days), factor)
     return {
       projectId,
       current: nowSummary,
@@ -421,19 +460,25 @@ export async function getPortfolioAnalyticsBundle(
   const funnelSteps =
     options.funnelSteps && options.funnelSteps.length > 0
       ? options.funnelSteps
-      : defaultFunnel(current.summary)
+      : defaultFunnel(currentSummary)
 
   return {
-    summary: current.summary,
-    previousSummary: previous?.summary ?? null,
+    summary: currentSummary,
+    previousSummary,
     byProject,
-    comparison: previous ? compareSummaries(current.summary, previous.summary) : null,
-    funnel: buildFunnel(events, funnelSteps, { scope: options.scope, sampled: currentRead.sampled }),
-    retention: buildRetention(events, {
-      unit: options.retention?.unit,
-      periods: options.retention?.periods,
-      sampled: currentRead.sampled,
-    }),
+    comparison: previousSummary ? compareSummaries(currentSummary, previousSummary) : null,
+    funnel: scaleProductFunnel(
+      buildFunnel(events, funnelSteps, { scope: options.scope, sampled: currentRead.sampled }),
+      demoScale,
+    ),
+    retention: scaleProductRetention(
+      buildRetention(events, {
+        unit: options.retention?.unit,
+        periods: options.retention?.periods,
+        sampled: currentRead.sampled,
+      }),
+      demoScale,
+    ),
     timeline: buildTimeline(events, { limit: options.timelineLimit }),
     sampled: currentRead.sampled,
     since: currentRead.since,
@@ -476,13 +521,25 @@ export async function getMultiBusinessComparison(
   ])
   const current = summarisePortfolioRead(currentRead)
   const previous = summarisePortfolioRead(previousRead)
+  const allDemo = ids.every(isDemoProjectId)
+  const demoScale = allDemo ? demoAnalyticsScaleForProject(ids[0]) : 1
 
   return buildMultiBusinessComparison({
     projectIds: ids,
-    current: current.summary,
-    previous: previous.summary,
-    currentByProject: new Map(current.byProject.map((row) => [row.projectId, row.summary])),
-    previousByProject: new Map(previous.byProject.map((row) => [row.projectId, row.summary])),
+    current: scaleProductSummary(current.summary, demoScale),
+    previous: scaleProductSummary(previous.summary, demoScale),
+    currentByProject: new Map(
+      current.byProject.map((row) => [
+        row.projectId,
+        scaleProductSummary(row.summary, demoAnalyticsScaleForProject(row.projectId)),
+      ]),
+    ),
+    previousByProject: new Map(
+      previous.byProject.map((row) => [
+        row.projectId,
+        scaleProductSummary(row.summary, demoAnalyticsScaleForProject(row.projectId)),
+      ]),
+    ),
     sampled: currentRead.sampled || previousRead.sampled,
     since: currentRead.since,
     until: currentRead.until,
@@ -508,13 +565,17 @@ export async function getProductAnalyticsReport(
   now: number = Date.now(),
 ): Promise<ProductAnalyticsReport> {
   const read = await readProductEvents(projectId, { windowDays, now })
+  const factor = demoAnalyticsScaleForProject(projectId)
   return {
-    summary: summariseProduct(read.events, {
-      windowDays: read.windowDays,
-      since: read.since,
-      sampled: read.sampled,
-    }),
-    pages: buildPageDiagnostics(read.events),
+    summary: scaleProductSummary(
+      summariseProduct(read.events, {
+        windowDays: read.windowDays,
+        since: read.since,
+        sampled: read.sampled,
+      }),
+      factor,
+    ),
+    pages: scalePageDiagnostics(buildPageDiagnostics(read.events), factor),
     sampled: read.sampled,
     since: read.since,
     until: read.until,
@@ -543,11 +604,14 @@ export async function getProductAnalyticsRange(
   filter: ProductQueryFilter = {},
 ): Promise<ProductSummary> {
   const read = await readProductEvents(projectId, { range: { since, until }, filter })
-  return summariseProduct(read.events, {
-    windowDays: read.windowDays,
-    since: read.since,
-    sampled: read.sampled,
-  })
+  return scaleProductSummary(
+    summariseProduct(read.events, {
+      windowDays: read.windowDays,
+      since: read.since,
+      sampled: read.sampled,
+    }),
+    demoAnalyticsScaleForProject(projectId),
+  )
 }
 
 /**

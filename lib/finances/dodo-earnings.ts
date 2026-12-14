@@ -1,4 +1,5 @@
 import "server-only"
+import { demoEarningsForProject } from "@/lib/demo/earnings"
 import { logger } from "@/lib/logging/logger"
 import { ATTRIBUTION_METADATA_KEYS } from "@/lib/runtime/router/adapters/dodo/adapter"
 import {
@@ -72,6 +73,13 @@ export async function getProjectEarnings(projectId: string, sinceMs: number): Pr
 
   let result: EarningsResult
   try {
+    const demoPayments = await demoEarningsForProject(projectId, sinceMs)
+    if (demoPayments) {
+      result = { status: "ok", payments: demoPayments, fetchedAt: Date.now(), pages: 1 }
+      cache.set(projectId, { at: Date.now(), value: result })
+      return result
+    }
+
     getDodoApiKey() // throws ProviderNotConfiguredError when unset
     result = await fetchProjectPayments(projectId, sinceMs)
   } catch (e) {

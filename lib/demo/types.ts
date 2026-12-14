@@ -25,6 +25,7 @@ import type {
 } from "@/lib/types/db"
 import type { GrowthPackagePurchaseDoc } from "@/lib/types/growth-packages"
 import type { MirrorProject } from "@/lib/types/project"
+import type { RuntimeUsageDoc } from "@/lib/runtime/types"
 import type { SeoSuggestionDoc } from "@/lib/types/seo-suggestion"
 
 import type { DemoKind } from "./constants"
@@ -37,6 +38,21 @@ export interface DemoUserSeed {
   isAdmin?: boolean
   isDemo?: boolean
   password?: string
+}
+
+/** A demo-only payment row, read by the finance service instead of the live
+ * payment provider. Shape matches the normalized `ProjectPayment` subset. */
+export interface DemoEarningDoc {
+  _id: ObjectId
+  projectId: string
+  paymentId: string
+  amountMinor: number
+  currency: string
+  status: "succeeded" | "pending" | "failed"
+  createdAt: number
+  subscriptionId: string | null
+  customerEmail: string | null
+  checkoutId: string | null
 }
 
 export interface DemoDataset {
@@ -53,6 +69,8 @@ export interface DemoDataset {
   buildProject: MirrorProject
   analyticsEvents: AnalyticsEventDoc[]
   buildAnalyticsEvents: AnalyticsEventDoc[]
+  runtimeUsage: RuntimeUsageDoc[]
+  demoEarnings: DemoEarningDoc[]
   seoAudit: SeoAuditDoc
   agents: AutonomousAgentDoc[]
   runs: AgentRunDoc[]

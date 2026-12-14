@@ -88,6 +88,21 @@ describe("demo datasets", () => {
     expect(dataset.analyticsEvents.some((event) => event.kind === "conversion")).toBe(true)
   })
 
+  it("seeds a best-case runtime and earnings history for both demo projects", () => {
+    const dataset = buildDemoDataset("public", NOW)
+    const projectIds = new Set([dataset.project.id, dataset.buildProject.id])
+
+    expect(dataset.runtimeUsage.length).toBeGreaterThan(1_000)
+    expect(dataset.runtimeUsage.every((row) => projectIds.has(row.projectId))).toBe(true)
+    expect(dataset.runtimeUsage.some((row) => row.status === "succeeded")).toBe(true)
+    expect(dataset.runtimeUsage.every((row) => row.createdAt <= NOW)).toBe(true)
+
+    expect(dataset.demoEarnings.length).toBeGreaterThan(1_000)
+    expect(dataset.demoEarnings.every((row) => projectIds.has(row.projectId))).toBe(true)
+    expect(dataset.demoEarnings.every((row) => row.amountMinor > 0 && row.currency === "USD")).toBe(true)
+    expect(dataset.demoEarnings.some((row) => row.status === "succeeded")).toBe(true)
+  })
+
   it("keeps the first read, audit and suggestion internally consistent", () => {
     const dataset = buildDemoDataset("private", NOW)
     expect(dataset.project.intake?.website.reading?.capturedAt).toBeTruthy()
