@@ -45,7 +45,7 @@ describe("destroyCurrentSession reads the raw Cookie header", () => {
       },
     })
     // Both variants are cleared, not only the one the name-keyed jar exposed.
-    expect(headers).toHaveLength(2)
-    expect(headers.every((header) => header.startsWith("Atai_session=;"))).toBe(true)
+    expect(headers.filter((header) => header.startsWith("Atai_session=;"))).toHaveLength(2)
+    expect(headers.some((header) => header.startsWith("Atai_demo=;"))).toBe(true)
   })
 })

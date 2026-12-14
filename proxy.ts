@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
+import { DEMO_COOKIE_NAME, demoWriteBlocked } from "@/lib/demo/constants"
 
 /**
  * Edge-level proxy (Next.js 16 — renamed from middleware.ts).
@@ -94,6 +95,7 @@ export const PUBLIC_API_PREFIXES = [
   "/api/auth/session-verification",
   "/api/auth/github",
   "/api/auth/google",
+  "/api/demo/start",
   "/api/billing/webhook",
   "/api/webhooks/bundle-social",
   "/api/internal/", // Internal server-to-server APIs (authenticated via x-internal-key header)
@@ -156,11 +158,42 @@ export function proxy(request: NextRequest) {
     // Operator database diagnostic: gated by CRON_SECRET inside the route,
     // because it has to answer while no session can be established.
     pathname === "/api/health/db" ||
+    // Starting the public demo creates the session that the cookie gate would
+    // otherwise require, so it must be reachable while logged out.
+    pathname === "/api/demo/start" ||
     pathname === "/api/credit-costs" ||
     pathname === "/api/explore" || pathname.startsWith("/api/explore/") ||
     PUBLIC_API_PREFIXES.some((prefix) => pathname.startsWith(prefix))
   ) {
     return withReferral(request, NextResponse.next())
+  }
+
+  // The public demo is a real account with curated data. Reads are open; a
+  // write would spend its credits or change the shared rows, so it stops here
+  // before any route handler can act on it.
+  if (
+    demoWriteBlocked({
+      method: request.method,
+      pathname,
+      cookie: request.cookies.get(DEMO_COOKIE_NAME)?.value,
+    })
+  ) {
+    return withReferral(
+      request,
+      privateApi(
+        NextResponse.json(
+          {
+            ok: false,
+            error: {
+              code: "DEMO_READ_ONLY",
+              message:
+                "This is a read-only demo. Create your own Atai account to make changes, run builds or spend credits.",
+            },
+          },
+          { status: 403 },
+        ),
+      ),
+    )
   }
 
   // For all other /api/* routes: require the session cookie to be present.

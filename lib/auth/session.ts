@@ -5,6 +5,7 @@ import { generateToken, hashToken } from "@/lib/auth/crypto"
 import { findUserById, type UserDoc } from "@/lib/auth/users"
 import { getMaxActiveSessionsForUser, DEFAULT_USER_MAX_ACTIVE_SESSIONS } from "@/lib/auth/session-policy"
 import { SESSION_COOKIE_NAME, sessionCookieHeaders } from "@/lib/auth/session-cookie"
+import { clearDemoCookieHeader } from "@/lib/demo/cookies"
 import type { SessionDoc } from "@/lib/types/db"
 import { AppError } from "@/lib/errors"
 import { assertEmailVerified } from "@/lib/auth/verification-policy"
@@ -154,6 +155,12 @@ export async function evictOldestSessions(userId: string, keep: number): Promise
   return result.deletedCount ?? 0
 }
 
+/** The host/transport scope a browser cookie must use for this request. Shared
+ * with the demo marker so both cookies live and die together. */
+export async function sessionCookieScope(): Promise<{ domain?: string; secure: boolean }> {
+  return { domain: await sessionCookieDomain(), secure: await isSecureOrigin() }
+}
+
 /**
  * Replace both possible shapes of the session cookie.
  *
@@ -162,20 +169,29 @@ export async function evictOldestSessions(userId: string, keep: number): Promise
  * emit both deletions; this function returns raw `Set-Cookie` headers instead.
  */
 export async function setSessionCookie(token: string): Promise<string[]> {
-  return sessionCookieHeaders({
-    token,
-    domain: await sessionCookieDomain(),
-    maxAgeSeconds: SESSION_TTL_MS / 1000,
-    secure: await isSecureOrigin(),
-  })
+  const scope = await sessionCookieScope()
+  return [
+    ...sessionCookieHeaders({
+      token,
+      domain: scope.domain,
+      maxAgeSeconds: SESSION_TTL_MS / 1000,
+      secure: scope.secure,
+    }),
+    // A real sign-in must never inherit a demo marker from a previous visit.
+    clearDemoCookieHeader(scope),
+  ]
 }
 
 export async function clearSessionCookie(): Promise<string[]> {
-  return sessionCookieHeaders({
-    domain: await sessionCookieDomain(),
-    maxAgeSeconds: 0,
-    secure: await isSecureOrigin(),
-  })
+  const scope = await sessionCookieScope()
+  return [
+    ...sessionCookieHeaders({
+      domain: scope.domain,
+      maxAgeSeconds: 0,
+      secure: scope.secure,
+    }),
+    clearDemoCookieHeader(scope),
+  ]
 }
 
 /**

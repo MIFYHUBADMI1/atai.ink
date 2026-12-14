@@ -167,31 +167,35 @@ describe("setSessionCookie — scope follows the request origin", () => {
     expect(attributes(set).secure).toBeDefined()
   })
 
-  it("setSessionCookie emits a host-only delete, a domain delete, then the new value", async () => {
+  it("setSessionCookie emits a host-only delete, a domain delete, the new value, then clears the demo marker", async () => {
     requestFrom({ host: "mirrorsite.atai.ink", proto: "https" })
     const headers = await setSessionCookie("tok")
-    expect(headers).toHaveLength(3)
+    expect(headers).toHaveLength(4)
     expect(valueOf(headers[0]!)).toBe("")
     expect(attributes(headers[0]!).domain).toBeUndefined()
     expect(valueOf(headers[1]!)).toBe("")
     expect(attributes(headers[1]!).domain).toBe(".atai.ink")
     expect(valueOf(headers[2]!)).toBe("tok")
     expect(attributes(headers[2]!).domain).toBe(".atai.ink")
+    expect(headers[3]!.startsWith("Atai_demo=")).toBe(true)
+    expect(valueOf(headers[3]!)).toBe("")
+    expect(attributes(headers[3]!)["max-age"]).toBe("0")
   })
 
-  it("clearSessionCookie deletes both variants", async () => {
+  it("clearSessionCookie deletes both variants and the demo marker", async () => {
     requestFrom({ host: "mirrorsite.atai.ink", proto: "https" })
     const headers = await clearSessionCookie()
-    expect(headers).toHaveLength(2)
+    expect(headers).toHaveLength(3)
     expect(headers.every((h) => valueOf(h) === "")).toBe(true)
     expect(attributes(headers[0]!).domain).toBeUndefined()
     expect(attributes(headers[1]!).domain).toBe(".atai.ink")
+    expect(headers[2]!.startsWith("Atai_demo=")).toBe(true)
   })
 
   it("applies all raw Set-Cookie headers to a real NextResponse jar", async () => {
     requestFrom({ host: "mirrorsite.atai.ink", proto: "https" })
     const response = NextResponse.json({ ok: true })
     applySessionCookieHeaders(response, await setSessionCookie("tok"))
-    expect(response.headers.getSetCookie()).toHaveLength(3)
+    expect(response.headers.getSetCookie()).toHaveLength(4)
   })
 })

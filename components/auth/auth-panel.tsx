@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Mail } from "lucide-react"
+import { Mail, PlayCircle } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -216,6 +216,22 @@ export function AuthPanel({
     }
   }
 
+  async function onDemo() {
+    setError(null)
+    setBusy(true)
+    try {
+      const response = await fetch("/api/demo/start", { method: "POST" })
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null) as { error?: { message?: string } } | null
+        throw new Error(payload?.error?.message || "The demo could not be started. Please try again.")
+      }
+      onAuthenticated("/dashboard", { clearStorage: true })
+    } catch (err) {
+      setError(humanizeAuthError(err))
+      setBusy(false)
+    }
+  }
+
   async function onForgot(event: React.FormEvent) {
     event.preventDefault()
     setError(null)
@@ -267,7 +283,19 @@ export function AuthPanel({
               onStart={() => setOauthProvider("github")}
               label={oauthProvider === "github" ? "Connecting to GitHub..." : "Continue with GitHub"}
             />
+            <button
+              type="button"
+              className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 w-full gap-2")}
+              disabled={busy}
+              onClick={onDemo}
+            >
+              <PlayCircle className="size-4" />
+              {submitting ? "Starting the demo..." : "Continue with demo account"}
+            </button>
           </div>
+          <p className="text-center text-[11px] leading-4 text-muted-foreground">
+            The public demo is read-only. Explore the full product without signing up, and no credits are spent.
+          </p>
 
           {!emailOpen ? (
             <button

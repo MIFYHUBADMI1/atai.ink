@@ -33,6 +33,7 @@ import { CreditMeter } from "@/components/credit-meter"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { VerifyEmailBanner } from "@/components/verify-email-banner"
 import { DashboardNotifications } from "@/components/dashboard/dashboard-notifications"
+import { DemoModeBanner } from "@/components/demo/demo-mode-banner"
 import { CofounderPanel, useCofounderPanel } from "@/components/cofounder/cofounder-panel"
 import { PageTourLauncher } from "@/components/tour/page-tour-launcher"
 import { RefreshWorkspaceButton } from "@/components/workspace/refresh-workspace-button"
@@ -287,6 +288,7 @@ export function DashboardShell({
             </div>
             <VerifyEmailBanner />
           </header>
+          <DemoModeBanner />
           <PageTourLauncher />
           <div className="flex-1">{children}</div>
         </div>

@@ -6,6 +6,7 @@
  * usage, and project assets.
  */
 import type { ObjectId } from "mongodb"
+import type { DemoKind } from "@/lib/demo/constants"
 import type { MirrorProject, BuildRun, CreditTransaction } from "@/lib/types/project"
 import type {
   AnalyticsFirstTouch,
@@ -127,6 +128,12 @@ export interface UserDoc {
   /** Idempotency keys of credit reversals already applied to this balance. */
   creditReversalKeys?: string[]
   isAdmin?: boolean
+  /** A curated demo account. Real rows, real pages, no fake runtime. */
+  isDemo?: boolean
+  demoKind?: DemoKind
+  /** Version of the seeded dataset. A mismatch means the seeder must run. */
+  demoVersion?: number
+  demoSeededAt?: number
   onboarding?: UserOnboarding
   /** Founder-owned feature switches — see FeaturePreferences. */
   featurePreferences?: FeaturePreferences
