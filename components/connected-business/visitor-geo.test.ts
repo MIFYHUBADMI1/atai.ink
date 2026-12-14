@@ -86,5 +86,6 @@ describe("formatVisitorCount", () => {
   it("groups thousands the same way on the server and in the browser", () => {
     expect(formatVisitorCount(1234)).toBe("1,234")
     expect(formatVisitorCount(12.6)).toBe("13")
+    expect(formatVisitorCount(1_222_000)).toBe("1.22M+")
   })
 })

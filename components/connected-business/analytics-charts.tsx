@@ -20,6 +20,7 @@ import {
 } from "recharts"
 
 import type { ProductDayStat } from "@/lib/analytics/product/summary"
+import { formatCompactNumber } from "@/lib/client/format"
 
 /**
  * Interactive chart primitives for the connected-business analytics dashboard.
@@ -85,7 +86,7 @@ function AnalyticsTooltip({
             />
             <span className="min-w-0 flex-1">{entry.name}</span>
             <span className="font-medium tabular-nums text-foreground">
-              {typeof entry.value === "number" ? entry.value.toLocaleString("en-US") : entry.value}
+              {typeof entry.value === "number" ? formatCompactNumber(entry.value, { plus: true }) : entry.value}
               {suffix ? ` ${suffix}` : ""}
             </span>
           </p>
@@ -530,7 +531,7 @@ export function DistributionDonut({
                 aria-hidden
               />
               <span className="min-w-0 flex-1 truncate">{slice.name}</span>
-              <span className="shrink-0 tabular-nums text-muted-foreground">{slice.value}</span>
+              <span className="shrink-0 tabular-nums text-muted-foreground">{formatCompactNumber(slice.value, { plus: true })}</span>
               <span className="w-9 shrink-0 text-right font-medium tabular-nums">{share}%</span>
             </li>
           )

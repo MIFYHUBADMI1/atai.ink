@@ -105,6 +105,39 @@ describe("AnalyticsSummaryView", () => {
     expect(html).toContain("United States")
   })
 
+  it("abbreviates large dashboard figures instead of printing every digit", () => {
+    const html = renderToStaticMarkup(
+      <AnalyticsSummaryView
+        data={data({
+          summary: {
+            ...activeSummary(),
+            sessions: 3_796_000,
+            visitors: 3_796_000,
+            newVisitors: 3_000_000,
+            pageViews: 6_630_000,
+            totalEvents: 21_008_000,
+            channels: [{ channel: "direct", sessions: 780_000, visitors: 700_000 }],
+            devices: [{ device: "desktop", sessions: 2_080_000 }],
+            journeys: [{ steps: ["/", "/plans"], sessions: 754_000 }],
+            conversions: [{ name: "purchase", count: 572_000 }],
+            geo: {
+              countries: [{ name: "US", sessions: 1_222_000, visitors: 1_222_000 }],
+              regions: [],
+              cities: [],
+            },
+          },
+        })}
+      />,
+    )
+
+    expect(html).toContain("3.8M+")
+    expect(html).toContain("6.63M+")
+    expect(html).toContain("780K+")
+    expect(html).toContain("1.22M+")
+    expect(html).not.toContain("3,796,000")
+    expect(html).not.toContain("6,630,000")
+  })
+
   it("uses a polished empty state when there is nothing to measure", () => {
     const html = renderToStaticMarkup(
       <AnalyticsSummaryView

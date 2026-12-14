@@ -703,7 +703,7 @@ function UtilityStrip({
               <div className="h-full bg-primary" style={{ width: `${remaining}%` }} />
             </div>
             <p className="mt-1.5 text-xs tabular-nums text-muted-foreground">
-              {available.toLocaleString()} credits available · {remaining}%
+              {compact(available)} credits available · {remaining}%
             </p>
             <Link href="/settings/billing" className="mt-1 inline-flex items-center gap-1 text-xs text-primary hover:underline">
               Manage usage <ArrowRight className="size-3" aria-hidden />

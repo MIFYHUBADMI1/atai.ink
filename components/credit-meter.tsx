@@ -4,6 +4,7 @@ import Link from "next/link"
 import { Coins } from "lucide-react"
 import useSWR from "swr"
 import { jsonFetcher, useSession } from "@/lib/client/api"
+import { formatCompactNumber } from "@/lib/client/format"
 import type { PublicBillingConfig } from "@/lib/billing/public-config-types"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
@@ -36,6 +37,7 @@ export function CreditMeter({
   const planTotal = allowance > 0 ? allowance : null
   const needsVerification = !session.user.emailVerified && balance === 0
   const isLow = !needsVerification && available < 1000
+  const credits = (value: number) => formatCompactNumber(value, { digits: 1 })
 
   return (
     <div className={cn("flex min-w-0 items-center gap-2", className)}>
@@ -52,7 +54,7 @@ export function CreditMeter({
             <span className="font-mono text-[11px] font-medium text-amber-500">Verify</span>
           ) : (
             <span className="font-mono text-xs font-medium text-foreground tabular-nums">
-              {available.toLocaleString()}
+              {credits(available)}
             </span>
           )}
         </span>
@@ -63,8 +65,8 @@ export function CreditMeter({
             <span className="font-mono text-xs text-amber-500">Verify email</span>
           ) : (
             <span className="font-mono text-sm font-medium text-foreground tabular-nums">
-              {available.toLocaleString()}
-              {planTotal ? <span className="text-muted-foreground"> / {planTotal.toLocaleString()}</span> : null}
+              {credits(available)}
+              {planTotal ? <span className="text-muted-foreground"> / {credits(planTotal)}</span> : null}
             </span>
           )}
         </span>

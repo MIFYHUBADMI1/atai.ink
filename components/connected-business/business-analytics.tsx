@@ -759,7 +759,7 @@ function SourcesCard({ summary }: { summary: ProductSummary }) {
           first visit fills this chart.
         </p>
       ) : (
-        <DistributionDonut slices={slices} centerLabel="visits" centerValue={String(summary.sessions)} />
+        <DistributionDonut slices={slices} centerLabel="visits" centerValue={count(summary.sessions)} />
       )}
 
       {summary.devices.length > 0 ? (
@@ -769,7 +769,7 @@ function SourcesCard({ summary }: { summary: ProductSummary }) {
             {summary.devices.map((device) => (
               <Chip key={device.device}>
                 <Monitor className="size-3" aria-hidden />
-                {device.device} · {device.sessions}
+                {device.device} · {count(device.sessions)}
               </Chip>
             ))}
           </div>
@@ -788,7 +788,7 @@ function SourcesCard({ summary }: { summary: ProductSummary }) {
                 <span className="min-w-0 flex-1 truncate">
                   {[campaign.source, campaign.medium, campaign.campaign].filter(Boolean).join(" / ") || campaign.channel}
                 </span>
-                <span className="shrink-0 tabular-nums text-muted-foreground">{campaign.sessions}</span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">{count(campaign.sessions)}</span>
               </li>
             ))}
           </ul>
@@ -820,7 +820,7 @@ function TopPagesCard({ summary }: { summary: ProductSummary }) {
                 <span className="min-w-0 flex-1 truncate font-mono" title={page.path}>
                   {page.path}
                 </span>
-                <span className="shrink-0 tabular-nums text-muted-foreground">{page.views} views</span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">{count(page.views)} views</span>
                 <span className="shrink-0 tabular-nums text-muted-foreground">
                   {page.views > 0 ? percent(page.exits / page.views) : "0%"} exit
                 </span>
@@ -857,7 +857,7 @@ function TopClicksCard({ summary }: { summary: ProductSummary }) {
                 <span className="shrink-0 truncate font-mono text-[10px] text-muted-foreground" title={click.path}>
                   {click.path}
                 </span>
-                <span className="shrink-0 tabular-nums text-muted-foreground">{click.count}</span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">{count(click.count)}</span>
               </li>
             ))}
           </ul>
@@ -893,8 +893,8 @@ function FunnelCard({ funnel }: { funnel: ProductFunnel }) {
                   {step.label}
                 </p>
                 <p className="shrink-0 tabular-nums text-muted-foreground">
-                  {step.reached} · {percent(step.conversionRate)} of first step
-                  {step.index > 0 ? ` · ${step.dropped} lost (${percent(step.dropOffRate)})` : ""}
+                  {count(step.reached)} · {percent(step.conversionRate)} of first step
+                  {step.index > 0 ? ` · ${count(step.dropped)} lost (${percent(step.dropOffRate)})` : ""}
                 </p>
               </li>
             ))}
@@ -921,9 +921,9 @@ function RevenueCard({ summary }: { summary: ProductSummary }) {
     >
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {summary.revenue.byCurrency.map((row) => (
-          <StatTile key={row.currency} label={row.currency} value={money(row.totalMinor, row.currency)} hint={`${row.conversions} paid`} />
+          <StatTile key={row.currency} label={row.currency} value={money(row.totalMinor, row.currency)} hint={`${count(row.conversions)} paid`} />
         ))}
-        <StatTile label="Converted" value={percent(summary.conversionRate)} hint={`${summary.uniqueConverters} visitors`} icon={TrendingUp} tone="primary" />
+        <StatTile label="Converted" value={percent(summary.conversionRate)} hint={`${count(summary.uniqueConverters)} visitors`} icon={TrendingUp} tone="primary" />
         {summary.revenue.averageOrderValueMinor !== undefined && summary.revenue.currency ? (
           <StatTile label="Average order" value={money(summary.revenue.averageOrderValueMinor, summary.revenue.currency)} />
         ) : null}
@@ -1045,7 +1045,7 @@ function ProgressRow({
           {label}
         </span>
         <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground">
-          <span className="font-medium text-foreground/80">{value.toLocaleString("en-US")}</span>
+          <span className="font-medium text-foreground/80">{formatCompactNumber(value, { plus: true })}</span>
           <span aria-hidden className="mx-1 text-muted-foreground/40">
             •
           </span>
@@ -1167,7 +1167,7 @@ export function TrafficDetailCard({ summary }: { summary: ProductSummary }) {
           bodyClassName="flex flex-1 flex-col gap-3"
         >
           <TrafficMeta
-            totalLabel={`${entryTotal.toLocaleString("en-US")} ${entryTotal === 1 ? "entry" : "entries"}`}
+            totalLabel={`${count(entryTotal)} ${entryTotal === 1 ? "entry" : "entries"}`}
             topShare={topShareOf(summary.entryPages)}
           />
           <PagePathRows pages={summary.entryPages} tone="entry" empty="No entry page was recorded in this window." />
@@ -1181,7 +1181,7 @@ export function TrafficDetailCard({ summary }: { summary: ProductSummary }) {
           bodyClassName="flex flex-1 flex-col gap-3"
         >
           <TrafficMeta
-            totalLabel={`${exitTotal.toLocaleString("en-US")} ${exitTotal === 1 ? "exit" : "exits"}`}
+            totalLabel={`${count(exitTotal)} ${exitTotal === 1 ? "exit" : "exits"}`}
             topShare={topShareOf(summary.exitPages)}
           />
           <PagePathRows pages={summary.exitPages} tone="exit" empty="No exit page was recorded in this window." />
@@ -1196,7 +1196,7 @@ export function TrafficDetailCard({ summary }: { summary: ProductSummary }) {
         >
           {summary.referrerUrls.length > 0 ? (
             <TrafficMeta
-              totalLabel={`${referrerTotal.toLocaleString("en-US")} referred ${
+              totalLabel={`${count(referrerTotal)} referred ${
                 referrerTotal === 1 ? "visit" : "visits"
               }`}
               topShare={topShareOf(summary.referrerUrls)}

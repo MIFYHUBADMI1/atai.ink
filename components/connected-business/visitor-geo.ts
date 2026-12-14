@@ -1,6 +1,7 @@
 import { byCountry, byIso, countries as countryTable } from "country-code-lookup"
 
 import type { ProductGeoStat } from "@/lib/analytics/product/summary"
+import { formatCompactNumber } from "@/lib/client/format"
 
 export interface VisitorCountryRow {
   /** ISO 3166-1 alpha-2 code, e.g. "US". */
@@ -93,9 +94,7 @@ export function flagEmoji(code: string): string {
   return String.fromCodePoint(...[...value].map((char) => 0x1f1e6 + char.charCodeAt(0) - 65))
 }
 
-const VISITOR_NUMBER = new Intl.NumberFormat("en-US")
-
 /** Fixed locale so the server-rendered map and the hydrated browser agree. */
 export function formatVisitorCount(value: number): string {
-  return VISITOR_NUMBER.format(Math.max(0, Math.round(value)))
+  return formatCompactNumber(Math.max(0, Math.round(value)), { plus: true })
 }
