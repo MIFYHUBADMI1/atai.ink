@@ -1,6 +1,7 @@
 import nodemailer from "nodemailer"
-import { getSmtpConfig } from "@/lib/env"
+import { getSmtpConfig, isSmtpConfigured } from "@/lib/env"
 import { AppError } from "@/lib/errors"
+import { isResendConfigured, sendResendEmail } from "@/lib/email/resend"
 import { logger } from "@/lib/logging/logger"
 
 let cachedTransporter: ReturnType<typeof nodemailer.createTransport> | null = null
@@ -20,19 +21,44 @@ function getTransporter() {
   return cachedTransporter
 }
 
-export async function sendMail(params: { to: string; subject: string; html: string; text: string }): Promise<void> {
+export async function sendMail(params: {
+  to: string
+  subject: string
+  html: string
+  text: string
+  /** Stable key for a retryable message when the provider supports it. */
+  idempotencyKey?: string
+}): Promise<void> {
   try {
-    const config = getSmtpConfig()
-    const transporter = getTransporter()
-    await transporter.sendMail({
-      from: `Atai <${config.from}>`,
-      to: params.to,
-      subject: params.subject,
-      html: params.html,
-      text: params.text,
+    // SMTP stays the default when it is configured. Resend is the fallback for
+    // deployments that configured the platform mail provider but not SMTP.
+    if (isSmtpConfigured()) {
+      const config = getSmtpConfig()
+      await getTransporter().sendMail({
+        from: `Atai <${config.from}>`,
+        to: params.to,
+        subject: params.subject,
+        html: params.html,
+        text: params.text,
+      })
+      return
+    }
+    if (isResendConfigured()) {
+      await sendResendEmail({
+        to: params.to,
+        subject: params.subject,
+        html: params.html,
+        text: params.text,
+        idempotencyKey: params.idempotencyKey,
+      })
+      return
+    }
+    throw new AppError("EMAIL_UNAVAILABLE", "Email sending is not configured yet.", 503)
+  } catch (error) {
+    logger.error("email.send_failed", "Email delivery failed", {
+      provider: isSmtpConfigured() ? "smtp" : isResendConfigured() ? "resend" : "none",
+      message: error instanceof Error ? error.message : String(error),
     })
-  } catch {
-    logger.error("email.send_failed", "SMTP delivery failed")
     throw new AppError("EMAIL_UNAVAILABLE")
   }
 }

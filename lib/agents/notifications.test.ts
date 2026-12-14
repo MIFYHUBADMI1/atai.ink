@@ -69,14 +69,22 @@ describe("agent notification reasons", () => {
   it("puts the reason and the response into the report email", () => {
     const email = agentReportEmail("Ada", "Watch", "Marketly", {
       summary: "Checkout conversion fell 12%.",
-      findings: [{ title: "Checkout drop", severity: "high" }],
-      actions: [{ title: "Fix the checkout step" }],
+      findings: [{ title: "Checkout drop", detail: "The payment step loses 12% of sessions.", severity: "high" }],
+      actions: [{ title: "Fix the checkout step", detail: "Start with the payment form." }],
       reportUrl: "https://atai.ink/agents/agent_1?run=run_1",
+      dashboardUrl: "https://atai.ink/dashboard",
       trigger: "an event: a deployment finished",
     })
+    expect(email.subject).toContain("1 finding")
+    expect(email.subject).toContain("1 high priority")
     expect(email.html).toContain("a deployment finished")
     expect(email.html).toContain("Checkout conversion fell 12%.")
     expect(email.html).toContain("Checkout drop")
+    expect(email.html).toContain("The payment step loses 12% of sessions.")
+    expect(email.html).toContain("High priority")
+    expect(email.html).toContain("Open your Atai dashboard")
+    expect(email.html).toContain("#ea580c")
+    expect(email.html).toContain("https://atai.ink/agents/agent_1?run=run_1")
   })
 
   it("puts the failure reason and the refund into the problem email", () => {
@@ -88,10 +96,12 @@ describe("agent notification reasons", () => {
       nextStep: "Run it again when you are ready.",
       actionUrl: "https://atai.ink/agents/agent_1",
       actionLabel: "Open the agent",
+      dashboardUrl: "https://atai.ink/dashboard",
     })
     expect(email.html).toContain("could not finish")
     expect(email.html).toContain("The model timed out after 240s.")
-    expect(email.html).toContain("Refunded to your Atai Credits")
+    expect(email.html).toContain("refunded to your Atai Credits")
+    expect(email.html).toContain("Open your Atai dashboard")
   })
 })
 
@@ -116,12 +126,13 @@ describe("agent notification delivery", () => {
     expect(send).toHaveBeenCalledTimes(2)
   })
 
-  it("does not email a manual run the founder is watching", async () => {
-    const send = vi.fn()
+  it("emails a manual run too, so the report can pull the founder back", async () => {
+    const send = vi.fn().mockResolvedValue(undefined)
     expect(
       await sendAgentReportEmail({ run: run({ source: "manual" }), agent: agent(), projectName: "Marketly", report, send }),
-    ).toBe("skipped")
-    expect(send).not.toHaveBeenCalled()
+    ).toBe("sent")
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send.mock.calls[0][0].subject).toContain("1 finding")
   })
 
   it("respects the per-agent email switch", async () => {
@@ -155,8 +166,8 @@ describe("agent notification delivery", () => {
     expect(send).toHaveBeenCalledTimes(1)
   })
 
-  it("does not email a manual failure", async () => {
-    const send = vi.fn()
+  it("emails a manual failure too", async () => {
+    const send = vi.fn().mockResolvedValue(undefined)
     expect(
       await sendAgentProblemEmail({
         agent: agent(),
@@ -167,7 +178,7 @@ describe("agent notification delivery", () => {
         run: run({ status: "failed", source: "manual" }),
         send,
       }),
-    ).toBe("skipped")
-    expect(send).not.toHaveBeenCalled()
+    ).toBe("sent")
+    expect(send).toHaveBeenCalledTimes(1)
   })
 })

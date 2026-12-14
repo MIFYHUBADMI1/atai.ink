@@ -139,11 +139,16 @@ measurement behind it.
 
 ## Notifications
 
-- A background run (`source: schedule | event`) emails its owner when it
-  finishes, if `agent.notifyByEmail` is on: the subject names the agent and
-  business, and the body carries the trigger, the summary, the top findings and
-  the first next step, with a deep link to the run. Manual runs are watched in
-  the UI and never email.
+- Every completed run (`source: schedule | event | manual`) emails its owner
+  when it finishes, if `agent.notifyByEmail` is on. The subject names the
+  finding count, the agent and the business; the body carries the trigger, the
+  summary, the counts, a severity-sorted findings preview with each detail, the
+  first next step, and two links back to Atai (the exact run and the dashboard).
+  A manual run is emailed too: the email is the pull-back surface, so closing
+  the tab does not hide the result. The agent mail uses the orange Atai action
+  accent, a three-stat summary, severity-labelled finding cards and a report
+  CTA. `sendMail` uses SMTP when it is configured and the platform Resend
+  adapter otherwise; both paths are best-effort and never fail the run.
 - A final failure emails the same owner with the error, the trigger, whether the
   charge was refunded and what to do next. An intermediate retry stays silent;
   only the terminal outcome is announced.
