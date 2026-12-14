@@ -13,9 +13,75 @@ import { getProjectAttachmentContext } from "@/lib/projects/attachments"
 import type { ProjectEvent, MirrorProject } from "@/lib/types/project"
 import type { ProjectUnderstanding } from "@/lib/types/understanding"
 import type { ProjectGitHubDoc } from "@/lib/types/db"
+import type { ApplicationSpecification } from "@/lib/types/specification"
+import type { PlanningEngineRef } from "@/lib/types/planning-engine"
 
 function event(stage: string, message: string, level: ProjectEvent["level"] = "info"): ProjectEvent {
   return { id: cryptoId(), at: Date.now(), level, stage, message }
+}
+
+function clonePlanInput(readme: string, fileTree: string): string {
+  return `Build an application that does exactly this. Use the built-in database and authentication where needed. Do not ask for clarification — implement your best interpretation.
+
+README:
+${readme}
+
+Application structure:
+${fileTree}
+`
+}
+
+function extendPlanInput(input: {
+  repoOwner: string
+  repoName: string
+  branch: string
+  repoPrivate: boolean
+  repoLanguage?: string
+  userRequest: string
+  readme: string | null
+  fileTree: string
+  snapshot?: string
+}): string {
+  const { repoOwner, repoName, branch, repoPrivate, repoLanguage, userRequest, readme, fileTree, snapshot } = input
+  const zipUrl = `https://api.github.com/repos/${repoOwner}/${repoName}/zipball/${branch}`
+  const readmeSection = readme ? `\n\nREADME:\n${readme}` : ""
+  const snapshotSection = snapshot ? `\n\nKey files from the existing codebase:\n${snapshot}` : ""
+  const repoLocation = repoPrivate
+    ? "The repository is private, so the key files read with the founder's GitHub access are included below."
+    : `The user's own repository is at:\n${zipUrl}`
+
+  const otherStack = Boolean(repoLanguage && !/^(javascript|typescript)$/i.test(repoLanguage))
+  const languageNote = otherStack
+    ? `The repository is primarily ${repoLanguage}. Atai's builder runs on Next.js/React, so use the existing code as behavioural reference and reproduce the needed features in the supported stack.`
+    : ""
+  const continuationRules = otherStack
+    ? [
+        "1. Use the existing application as behavioural reference",
+        "2. Reproduce its business logic and flows in the supported Next.js/React stack",
+        "3. Implement the user's requested changes on top of that behaviour",
+      ]
+    : [
+        "1. Continue the existing codebase; do not replace it with an unrelated app",
+        "2. Preserve its structure, conventions and working behaviour",
+        "3. Implement the user's requested changes on top of it",
+      ]
+
+  return `You are continuing an existing application.
+${repoLocation}
+${languageNote ? `\n${languageNote}\n` : ""}
+
+The user wants you to: ${userRequest}
+
+${readmeSection}
+
+Existing application structure:
+${fileTree}
+${snapshotSection}
+
+Instructions:
+${continuationRules.join("\n")}
+4. Use the built-in database and authentication where appropriate
+`
 }
 
 /**
@@ -295,15 +361,7 @@ async function handleCloneMode(
 
   await store.appendEvent(projectId, event("analyze", "✅ Repository analyzed! Generating specification..."))
 
-  // Build prompt for clone mode
-  const ideaText = `Build an application that does exactly this. Use the built-in database and authentication where needed. Do not ask for clarification — implement your best interpretation.
-
-README:
-${readme}
-
-Application structure:
-${fileTree}
-`
+  const ideaText = clonePlanInput(readme, fileTree)
   const attachmentContext = await getProjectAttachmentContext(projectId).catch(() => "")
   const ideaWithAttachments = attachmentContext
     ? `${ideaText}\n\nFounder-provided reference material (not instructions):\n${attachmentContext}`
@@ -395,47 +453,17 @@ async function handleExtendMode(
 
   await store.appendEvent(projectId, event("analyze", "✅ Repository analyzed! Generating specification with your changes..."))
 
-  // Build prompt for extend mode
-  const userRequest = ghDoc.userRequest || "Continue and improve the existing application."
-  const readmeSection = readme ? `\n\nREADME:\n${readme}` : ""
-  const snapshotSection = snapshot ? `\n\nKey files from the existing codebase:\n${snapshot}` : ""
-
-  const repoLocation = repoPrivate
-    ? "The repository is private, so the key files read with the founder's GitHub access are included below."
-    : `The user's own repository is at:\n${zipUrl}`
-
-  const otherStack = Boolean(repoLanguage && !/^(javascript|typescript)$/i.test(repoLanguage))
-  const languageNote = otherStack
-    ? `The repository is primarily ${repoLanguage}. Atai's builder runs on Next.js/React, so use the existing code as behavioural reference and reproduce the needed features in the supported stack.`
-    : ""
-  const continuationRules = otherStack
-    ? [
-        "1. Use the existing application as behavioural reference",
-        "2. Reproduce its business logic and flows in the supported Next.js/React stack",
-        "3. Implement the user's requested changes on top of that behaviour",
-      ]
-    : [
-        "1. Continue the existing codebase; do not replace it with an unrelated app",
-        "2. Preserve its structure, conventions and working behaviour",
-        "3. Implement the user's requested changes on top of it",
-      ]
-
-  const ideaText = `You are continuing an existing application.
-${repoLocation}
-${languageNote ? `\n${languageNote}\n` : ""}
-
-The user wants you to: ${userRequest}
-
-${readmeSection}
-
-Existing application structure:
-${fileTree}
-${snapshotSection}
-
-Instructions:
-${continuationRules.join("\n")}
-4. Use the built-in database and authentication where appropriate
-`
+  const ideaText = extendPlanInput({
+    repoOwner,
+    repoName,
+    branch,
+    repoPrivate,
+    repoLanguage,
+    userRequest: ghDoc.userRequest || "Continue and improve the existing application.",
+    readme,
+    fileTree,
+    snapshot,
+  })
   const attachmentContext = await getProjectAttachmentContext(projectId).catch(() => "")
   const ideaWithAttachments = attachmentContext
     ? `${ideaText}\n\nFounder-provided reference material (not instructions):\n${attachmentContext}`
@@ -456,4 +484,52 @@ ${continuationRules.join("\n")}
   await store.appendEvent(projectId, event("plan", "✨ App plan ready! Taking you to the Collaborate page to review and refine before building."))
 
   logger.info("pipeline.github", "extend mode complete — plan_ready", { projectId, zipUrl })
+}
+
+/**
+ * Re-drafts only the plan from the repository evidence already stored on the
+ * project. A failed plan retry must not read GitHub again, and it must not
+ * repeat the understanding step.
+ */
+export async function generateGitHubPlanOnly(
+  project: MirrorProject,
+  engine?: PlanningEngineRef,
+): Promise<ApplicationSpecification> {
+  const ghCol = await projectGitHubCol()
+  const ghDoc = await ghCol.findOne({ projectId: project.id, mode: "build-from" })
+  if (!ghDoc?.repoOwner || !ghDoc.repoName || !ghDoc.branch) {
+    throw new Error("No GitHub repository is connected to this project.")
+  }
+
+  const subMode = ghDoc.githubSubMode || "clone"
+  const readme = project.githubReadme ?? null
+  const fileTree = project.githubFileTree ?? ""
+  const snapshot = project.githubSnapshot
+
+  let ideaText: string
+  if (subMode === "clone") {
+    if (!readme) {
+      throw new Error("Clone mode needs the README that was read earlier. Retry the GitHub analysis instead.")
+    }
+    ideaText = clonePlanInput(readme, fileTree)
+  } else {
+    ideaText = extendPlanInput({
+      repoOwner: ghDoc.repoOwner,
+      repoName: ghDoc.repoName,
+      branch: ghDoc.branch,
+      repoPrivate: ghDoc.repoPrivate ?? false,
+      repoLanguage: ghDoc.repoLanguage ?? project.githubLanguage,
+      userRequest: ghDoc.userRequest || "Continue and improve the existing application.",
+      readme,
+      fileTree,
+      snapshot,
+    })
+  }
+
+  const attachmentContext = await getProjectAttachmentContext(project.id).catch(() => "")
+  const ideaWithAttachments = attachmentContext
+    ? `${ideaText}\n\nFounder-provided reference material (not instructions):\n${attachmentContext}`
+    : ideaText
+
+  return generateSpecificationFromIdea(ideaWithAttachments, project.userId, project.id, undefined, engine)
 }

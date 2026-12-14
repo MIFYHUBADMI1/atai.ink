@@ -30,6 +30,7 @@ import { ProductPreview, ReferenceSitePreview } from "@/components/workspace/pro
 import { TeamHandoff } from "@/components/workspace/team-handoff"
 import { ProjectIdDialog } from "@/components/project-id-dialog"
 import { BuildStageOverlay } from "@/components/workspace/build-stage-overlay"
+import { EngineTroublePanel } from "@/components/existing-business/engine-trouble-panel"
 
 const FAILED_STATES: ReadonlySet<ProjectState> = new Set([
   "analysis_failed",
@@ -199,6 +200,11 @@ export function ProjectWorkspace({ projectId, initialState }: { projectId: strin
     return <p className="p-8 text-sm text-muted-foreground">Loading your workspace…</p>
   }
 
+  const planningFailure =
+    project.planningFailure &&
+    (state === "plan_failed" || (state === "analysis_failed" && project.pipelineRecovery?.phase === "plan"))
+      ? project.planningFailure
+      : null
   const spec = project.specification
   const tier = spec?.complexity ?? "medium"
   const previewHref = view.previewUrl ? ensureProtocol(view.previewUrl) : null
@@ -473,6 +479,20 @@ export function ProjectWorkspace({ projectId, initialState }: { projectId: strin
         </div>
 
         <aside className="flex flex-col gap-4 xl:sticky xl:top-20">
+          {planningFailure ? (
+            <div data-atai-tour="project-next-action">
+              <EngineTroublePanel
+                projectId={projectId}
+                settingsNext={`/project/${projectId}`}
+                failedEngine={planningFailure.engine}
+                reason={planningFailure.reason}
+                onRetry={() => void runMutation("retry_plan")}
+                retrying={busy}
+                scope="planning"
+                basePlanCost={project.planningBaseCost}
+              />
+            </div>
+          ) : (
           <section data-atai-tour="project-next-action" className={cn(
             "rounded-2xl p-5 shadow-sm",
             next.needsYou ? "bg-primary text-primary-foreground" : "border border-border bg-card",
@@ -544,6 +564,7 @@ export function ProjectWorkspace({ projectId, initialState }: { projectId: strin
               </Link>
             )}
           </section>
+          )}
 
           <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
             <div className="flex items-center justify-between gap-3">

@@ -10,6 +10,7 @@ import { PlanningOrchestrator } from "@/lib/planning/orchestrator"
 import { recordAIArtifacts } from "@/lib/projects/ai-artifacts"
 import { makeAIArtifact } from "@/lib/types/ai-artifacts"
 import { createHash } from "crypto"
+import { parseJsonWithRecovery } from "@/lib/planning/utils/json-parser"
 
 /**
  * Feature flags for enhanced planning pipeline
@@ -260,7 +261,7 @@ async function generateSpecFromPrompt(
         jsonLength: jsonStr.length,
       })
 
-      const parsed = ApplicationSpecificationSchema.safeParse(JSON.parse(jsonStr))
+      const parsed = ApplicationSpecificationSchema.safeParse(parseJsonWithRecovery(jsonStr))
       if (!parsed.success) {
         console.log(`[v0] analysis.specification: schema validation failed (${label})`, {
           attempt,

@@ -69,7 +69,7 @@ vi.mock("@/lib/projects/attachments", () => ({
   getProjectAttachmentContext: mocks.getProjectAttachmentContext,
 }))
 
-import { runGitHubAnalysis } from "./github-pipeline"
+import { generateGitHubPlanOnly, runGitHubAnalysis } from "./github-pipeline"
 
 const PROJECT = {
   id: "p1",
@@ -88,6 +88,34 @@ const GH_DOC = {
   repoName: "billing",
   branch: "main",
 }
+
+describe("generateGitHubPlanOnly", () => {
+  it("reuses the stored repository evidence without calling GitHub again", async () => {
+    mocks.findGitHub.mockResolvedValue({ ...GH_DOC })
+    mocks.getProjectAttachmentContext.mockResolvedValue("")
+    mocks.generateSpecificationFromIdea.mockResolvedValue({ title: "Billing" })
+    const engine = { tierId: "spark", tierName: "Spark", modelId: "vendor/spark", creditsPerMessage: 0 }
+    const project = {
+      ...PROJECT,
+      githubReadme: "# Billing\n\nA billing app.",
+      githubFileTree: "src/\n  index.ts",
+      githubSnapshot: "--- src/index.ts ---\nconsole.log('billing')",
+    }
+
+    await generateGitHubPlanOnly(project, engine)
+
+    expect(mocks.getReadme).not.toHaveBeenCalled()
+    expect(mocks.getRepoTree).not.toHaveBeenCalled()
+    expect(mocks.fetchGitHubSnapshot).not.toHaveBeenCalled()
+    expect(mocks.generateSpecificationFromIdea).toHaveBeenCalledWith(
+      expect.stringContaining("console.log('billing')"),
+      "u1",
+      "p1",
+      undefined,
+      engine,
+    )
+  })
+})
 
 describe("runGitHubAnalysis", () => {
   beforeEach(() => {

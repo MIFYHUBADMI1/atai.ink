@@ -16,6 +16,7 @@ import type { Project } from "@/lib/types/project"
 import { cn } from "@/lib/utils"
 import { ProjectAssets } from "@/components/project-assets"
 import { ProjectActivity } from "@/components/project-activity"
+import { EngineTroublePanel } from "@/components/existing-business/engine-trouble-panel"
 
 function dayLabel(at: number): string {
   const date = new Date(at)
@@ -455,7 +456,20 @@ export function TeamProgressPage({ initialProject, activeBuildRuns = [] }: { ini
                 <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-destructive">Needs you</p>
                 <p className="mt-2 text-sm font-semibold tracking-tight text-foreground">{item.title}</p>
                 <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{item.body}</p>
-                {item.mutation ? (
+                {item.mutation === "retry_plan" && project.planningFailure ? (
+                  <div className="mt-3">
+                    <EngineTroublePanel
+                      projectId={project.id}
+                      settingsNext={`/project/${project.id}/progress`}
+                      failedEngine={project.planningFailure.engine}
+                      reason={project.planningFailure.reason}
+                      onRetry={() => void runMutation("retry_plan")}
+                      retrying={pendingMutation === "retry_plan"}
+                      scope="planning"
+                      basePlanCost={project.planningBaseCost}
+                    />
+                  </div>
+                ) : item.mutation ? (
                   <button
                     type="button"
                     disabled={Boolean(pendingMutation)}

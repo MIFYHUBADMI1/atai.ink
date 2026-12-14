@@ -4,7 +4,7 @@ vi.mock("@/lib/logging/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }))
 
-import { salvageTruncatedJson } from "./json-parser"
+import { parseJsonWithRecovery, salvageTruncatedJson } from "./json-parser"
 
 describe("salvageTruncatedJson", () => {
   it("recovers complete array elements from a response cut mid-object", () => {
@@ -39,5 +39,20 @@ describe("salvageTruncatedJson", () => {
 
   it("returns null when there is no object at all", () => {
     expect(salvageTruncatedJson("no json here")).toBeNull()
+  })
+})
+
+describe("parseJsonWithRecovery", () => {
+  it("recovers a plan whose reply was cut off after a complete property", () => {
+    const truncated =
+      '{"title":"SkillHire","applicationType":"web_app","description":"A local service app","purpose":"Book vetted pros","adminConsole":"Owner-only console",'
+    const parsed = parseJsonWithRecovery(truncated) as Record<string, unknown>
+
+    expect(parsed.title).toBe("SkillHire")
+    expect(parsed.adminConsole).toBe("Owner-only console")
+  })
+
+  it("still throws when the text is not JSON and cannot be salvaged", () => {
+    expect(() => parseJsonWithRecovery("not json")).toThrow()
   })
 })

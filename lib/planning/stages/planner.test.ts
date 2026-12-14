@@ -70,6 +70,18 @@ describe("PrimaryPlanner engine failures", () => {
     expect(generateText).toHaveBeenCalledTimes(1)
   })
 
+  it("recovers a plan reply cut off after a complete field", async () => {
+    vi.mocked(generateText).mockResolvedValue({
+      text: '{"title":"SkillHire","applicationType":"web_app","description":"A local service app","purpose":"Book vetted pros","adminConsole":"Owner-only console",',
+      usage: { totalTokens: 1 },
+    } as never)
+
+    const spec = await planner().planApplication(understanding, research)
+
+    expect(spec.title).toBe("SkillHire")
+    expect(spec.adminConsole).toBe("Owner-only console")
+  })
+
   it("does not retry a malformed reply on the same engine", async () => {
     vi.mocked(generateText).mockResolvedValue({ text: "not json", usage: { totalTokens: 1 } } as never)
 

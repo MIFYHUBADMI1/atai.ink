@@ -10,13 +10,14 @@ import {
   runScratchAnalysis,
   runWebsiteAnalysis,
 } from "@/lib/analysis/pipeline"
-import { runGitHubAnalysis } from "@/lib/analysis/github-pipeline"
+import { generateGitHubPlanOnly, runGitHubAnalysis } from "@/lib/analysis/github-pipeline"
 import { keepPipelineAlive } from "@/lib/projects/pipeline-keepalive"
 import { generateSpecificationFromUnderstanding } from "@/lib/analysis/specification"
 import { planningFailureFromError, resolvePlanningEngine } from "@/lib/planning/engine"
 import { getProjectAttachmentContext } from "@/lib/projects/attachments"
 import { CONNECTED_BUSINESS_BUILD_BLOCKED, isConnectedBusiness } from "@/lib/connected-business/guards"
 import type { MirrorProject, ProjectEvent, ProjectState } from "@/lib/types/project"
+import type { ApplicationSpecification } from "@/lib/types/specification"
 
 /**
  * Pipeline recovery — the single place that decides how an Understand or Plan
@@ -113,25 +114,26 @@ async function dispatchFullPipeline(project: MirrorProject): Promise<void> {
   await runScratchAnalysis(project.id, project.pipelineMode)
 }
 
-/** Evidence from Understand that Plan can reuse. GitHub and idea-only projects
- * build their plan from other inputs, so they restart the full pipeline. */
+/** Evidence that Plan can reuse. A scratch project has no separate
+ * understanding stage; a GitHub project reuses the repository read stored on
+ * the project instead of calling GitHub again. */
 function canReuseUnderstanding(project: MirrorProject): boolean {
-  return Boolean(project.understanding) && project.mode !== "scratch" && project.mode !== "github"
+  if (project.mode === "scratch") return false
+  if (project.mode === "github") {
+    return Boolean(project.githubReadme || project.githubFileTree || project.githubSnapshot)
+  }
+  return Boolean(project.understanding)
 }
 
 /** Re-drafts only the plan from evidence that was already gathered — no new
  * crawl and no repeated scrape charge. */
 async function regeneratePlan(project: MirrorProject): Promise<void> {
-  if (!project.understanding) {
+  if (!project.understanding && project.mode !== "github") {
     await dispatchFullPipeline(project)
     return
   }
   let planCharge: PlanCreditCharge | null = null
   try {
-    const attachmentContext = await getProjectAttachmentContext(project.id).catch(() => "")
-    const understanding = attachmentContext && !project.understanding.founderContext
-      ? { ...project.understanding, founderContext: attachmentContext }
-      : project.understanding
     // Charge before drafting so an underfunded retry cannot produce a free
     // plan. Deep crawls pay for planning upfront with the crawl; the refund
     // below covers a failed draft.
@@ -152,13 +154,24 @@ async function regeneratePlan(project: MirrorProject): Promise<void> {
         planningFailure: undefined,
       })
     }
-    const specification = await generateSpecificationFromUnderstanding(
-      understanding,
-      project.userId,
-      project.id,
-      project.pipelineMode,
-      planningEngine,
-    )
+
+    let specification: ApplicationSpecification
+    if (project.mode === "github") {
+      specification = await generateGitHubPlanOnly(project, planningEngine)
+    } else {
+      const attachmentContext = await getProjectAttachmentContext(project.id).catch(() => "")
+      const understanding = attachmentContext && !project.understanding!.founderContext
+        ? { ...project.understanding!, founderContext: attachmentContext }
+        : project.understanding!
+      specification = await generateSpecificationFromUnderstanding(
+        understanding,
+        project.userId,
+        project.id,
+        project.pipelineMode,
+        planningEngine,
+      )
+    }
+
     specification.complexity = classifyComplexity(specification)
     await store.updateProject(project.id, {
       state: "plan_ready",
@@ -287,8 +300,10 @@ export async function startProjectPipeline(
   }
 
   const autoRestarts = (project.pipelineRecovery?.autoRestarts ?? 0) + (reason === "stalled" ? 1 : 0)
+  const failedDuringPlan =
+    project.state === "analysis_failed" && project.pipelineRecovery?.phase === "plan"
   const phase: "understand" | "plan" =
-    project.state === "pending_plan" || (project.state === "plan_failed" && project.mode === "scratch")
+    project.state === "pending_plan" || project.state === "plan_failed" || failedDuringPlan
       ? "plan"
       : "understand"
   await store.updateProject(projectId, {
@@ -320,8 +335,8 @@ export async function startProjectPipeline(
 }
 
 /** Regenerates only the plan from evidence that already exists — no re-crawl,
- * no repeated analysis cost. Falls back to the full pipeline when nothing was
- * learned yet (scratch ideas, GitHub failures before understanding). */
+ * no repeated analysis cost. Falls back to the full pipeline only when no
+ * stored evidence exists (a website plan with no understanding). */
 export async function startPlanRegeneration(
   projectId: string,
   extraClaimStates: ProjectState[] = [],

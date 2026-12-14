@@ -137,6 +137,23 @@ export function salvageTruncatedJson(text: string): unknown | null {
 }
 
 /**
+ * Parse JSON, recovering a response that was cut off mid-generation.
+ *
+ * A token-limit truncation is not a schema problem: every complete property
+ * before the cut is usable. Try the strict parse first, then salvage the
+ * complete prefix and close the open structures.
+ */
+export function parseJsonWithRecovery(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch (error) {
+    const salvaged = salvageTruncatedJson(text)
+    if (salvaged !== null) return salvaged
+    throw error
+  }
+}
+
+/**
  * Attempt to repair common JSON formatting errors
  * 
  * Fixes:

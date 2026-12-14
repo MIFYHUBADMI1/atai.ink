@@ -25,6 +25,7 @@ import { ApplicationSpecificationSchema } from "@/lib/types/specification"
 import { ModelRegistry } from "@/lib/planning/models/registry"
 import { PlanningError } from "@/lib/planning/errors"
 import { executeWithRetry } from "@/lib/planning/utils/retry"
+import { parseJsonWithRecovery } from "@/lib/planning/utils/json-parser"
 
 /**
  * Maximum number of retry attempts for AI generation
@@ -375,7 +376,7 @@ Return the complete repaired specification as JSON with a separate repairNotes a
       const jsonText = this.extractJson(text)
 
       // Parse JSON
-      const parsedData = JSON.parse(jsonText)
+      const parsedData = parseJsonWithRecovery(jsonText) as Record<string, unknown>
 
       // Check if response includes repairNotes (log them separately)
       if (parsedData.repairNotes && Array.isArray(parsedData.repairNotes)) {

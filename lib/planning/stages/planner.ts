@@ -24,6 +24,7 @@ import {
   DEFAULT_FEATURES,
 } from "@/lib/types/specification"
 import { ModelRegistry } from "@/lib/planning/models/registry"
+import { parseJsonWithRecovery } from "@/lib/planning/utils/json-parser"
 import { PlanningError } from "@/lib/planning/errors"
 import { classifyPlanningFailure } from "@/lib/planning/engine"
 import type { PlanningEngineRef, PlanningFailureReason } from "@/lib/types/planning-engine"
@@ -548,7 +549,7 @@ Return ONLY the JSON specification object.`
       const jsonText = this.extractJson(text)
 
       // Parse JSON
-      const parsedData = JSON.parse(jsonText)
+      const parsedData = parseJsonWithRecovery(jsonText) as Record<string, unknown>
 
       // Ensure default fields are populated
       const dataWithDefaults = {
