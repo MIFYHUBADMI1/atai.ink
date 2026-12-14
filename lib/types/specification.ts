@@ -1,4 +1,5 @@
 import { z } from "zod"
+import type { AIArtifact } from "./ai-artifacts"
 
 /**
  * ApplicationSpecification
@@ -141,6 +142,38 @@ export function emptyApplicationSpecification(): ApplicationSpecification {
     integrations: [],
     additionalInstructions: "",
   }
+}
+
+function hasSpecificationContent(spec: ApplicationSpecification): boolean {
+  return Boolean(
+    spec.title.trim() ||
+      spec.description.trim() ||
+      spec.purpose.trim() ||
+      spec.coreFlows.length ||
+      spec.suggestedFeatures.length ||
+      spec.dataEntities.length ||
+      spec.targetUsers.length ||
+      spec.userRoles.length,
+  )
+}
+
+/**
+ * The parsed plan an older run captured but never wrote to the project row.
+ * Prefer the final plan, then the planner's own specification, newest first.
+ */
+export function specificationFromArtifacts(
+  artifacts: readonly AIArtifact[] | undefined,
+): ApplicationSpecification | undefined {
+  if (!artifacts?.length) return undefined
+  const ordered = [...artifacts].sort((a, b) => b.at - a.at)
+  for (const kind of ["final_spec", "specification"] as const) {
+    for (const artifact of ordered) {
+      if (artifact.kind !== kind || !artifact.content || typeof artifact.content !== "object") continue
+      const { specification } = coerceApplicationSpecification(artifact.content)
+      if (hasSpecificationContent(specification)) return specification
+    }
+  }
+  return undefined
 }
 
 export interface SpecificationRecovery {

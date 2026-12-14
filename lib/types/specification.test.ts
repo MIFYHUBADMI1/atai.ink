@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { coerceApplicationSpecification } from "./specification"
+import { coerceApplicationSpecification, specificationFromArtifacts } from "./specification"
 
 describe("coerceApplicationSpecification", () => {
   it("keeps valid fields and drops only the malformed ones", () => {
@@ -34,5 +34,25 @@ describe("coerceApplicationSpecification", () => {
       targetUsers: [],
       userRoles: [],
     })
+  })
+})
+
+describe("specificationFromArtifacts", () => {
+  it("uses the newest final plan before the planner's earlier copy", () => {
+    const specification = specificationFromArtifacts([
+      { id: "spec", kind: "specification", label: "Plan", status: "ready", content: { title: "Earlier" }, at: 1 },
+      { id: "final", kind: "final_spec", label: "Final", status: "ready", content: { title: "SkillHire" }, at: 2 },
+    ])
+
+    expect(specification?.title).toBe("SkillHire")
+  })
+
+  it("returns nothing when no artifact holds a usable plan", () => {
+    expect(specificationFromArtifacts(undefined)).toBeUndefined()
+    expect(
+      specificationFromArtifacts([
+        { id: "raw", kind: "raw_failure", label: "Raw", status: "unparsed", rawText: "not json", at: 1 },
+      ]),
+    ).toBeUndefined()
   })
 })

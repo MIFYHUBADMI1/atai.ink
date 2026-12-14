@@ -5,6 +5,7 @@ import { AppHeader } from "@/components/app-header"
 import { getCurrentUser } from "@/lib/auth/session"
 import { getBalance } from "@/lib/billing/credit-service"
 import { store } from "@/lib/store/store"
+import { recoverProjectSpecification } from "@/lib/projects/specification-recovery"
 import { CollaborateClient } from "./collaborate-client"
 
 /**
@@ -22,14 +23,18 @@ export default async function CollaboratePage({
   const { projectId } = await params
   const user = await getCurrentUser()
 
-  const project = await store.getProject(projectId)
-  if (!project) notFound()
+  const storedProject = await store.getProject(projectId)
+  if (!storedProject) notFound()
 
-  const isOwner = user?.id === project.userId
-  if (project.visibility !== "public" && !isOwner) {
+  const isOwner = user?.id === storedProject.userId
+  if (storedProject.visibility !== "public" && !isOwner) {
     redirect(`/login?next=/project/${projectId}/collaborate`)
   }
 
+  // An older run can leave a parsed plan in the artifacts without writing it
+  // to the project row. Restore it before rendering so the founder sees the
+  // plan they already paid for, not an empty incubator.
+  const project = isOwner ? await recoverProjectSpecification(storedProject) ?? storedProject : storedProject
   const userCredits = user ? (await getBalance(user.id)).total : 0
 
   return (

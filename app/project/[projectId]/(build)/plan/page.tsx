@@ -49,6 +49,7 @@ import {
 import { getCurrentUser } from "@/lib/auth/session"
 import { readCombinedDesignDirection, readCombinedFoundation, readCombinedMarketingPlan } from "@/lib/analysis/plan-sections"
 import { store } from "@/lib/store/store"
+import { recoverProjectSpecification } from "@/lib/projects/specification-recovery"
 import { STATE_LABELS, type Project } from "@/lib/types/project"
 
 // ─── Business-plan layer ──────────────────────────────────────────────────────
@@ -147,8 +148,9 @@ export default async function ProjectPlanPage({ params }: { params: Promise<{ pr
   const { projectId } = await params
   if (!user) redirect(`/login?next=/project/${projectId}/plan`)
 
-  const project = await store.getProject(projectId)
-  if (!project || project.userId !== user.id) notFound()
+  const storedProject = await store.getProject(projectId)
+  if (!storedProject || storedProject.userId !== user.id) notFound()
+  const project = await recoverProjectSpecification(storedProject) ?? storedProject
 
   const u = project.understanding
   const s = project.specification

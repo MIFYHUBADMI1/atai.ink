@@ -5,6 +5,7 @@ import { ProjectWorkspace } from "@/components/project-workspace"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
 import { getCurrentUser } from "@/lib/auth/session"
 import { store } from "@/lib/store/store"
+import { recoverProjectSpecification } from "@/lib/projects/specification-recovery"
 import { businessStartingPointOf } from "@/lib/types/business-intake"
 
 export default async function ProjectWorkspacePage({ params }: { params: Promise<{ projectId: string }> }) {
@@ -12,8 +13,9 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
   if (!user) redirect(`/login?next=${encodeURIComponent(`/project/${(await params).projectId}`)}`)
 
   const { projectId } = await params
-  const project = await store.getProject(projectId)
-  if (!project || project.userId !== user.id) notFound()
+  const storedProject = await store.getProject(projectId)
+  if (!storedProject || storedProject.userId !== user.id) notFound()
+  const project = await recoverProjectSpecification(storedProject) ?? storedProject
 
   return (
     <DashboardShell title={project.name} projectId={project.id}>
