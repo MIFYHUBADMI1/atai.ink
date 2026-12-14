@@ -43,6 +43,8 @@ export interface LockedFeatureProps {
   plans?: PlanLadderEntry[]
   currentPlan?: string | null
   icon?: IconType
+  /** A real product mark for the sealed preview, instead of a generic icon. */
+  iconSrc?: string
   primaryHref?: string
   primaryLabel?: string
   secondaryHref?: string
@@ -230,7 +232,7 @@ function ladderFor(requiredPlan: string, currentPlan?: string | null): PlanLadde
   }))
 }
 
-function SealedPreview({ icon: Icon = Sparkles }: { icon?: IconType }) {
+function SealedPreview({ icon: Icon = Sparkles, iconSrc }: { icon?: IconType; iconSrc?: string }) {
   return (
     <div
       aria-hidden
@@ -262,8 +264,20 @@ function SealedPreview({ icon: Icon = Sparkles }: { icon?: IconType }) {
       <div className="absolute inset-0 grid place-items-center">
         <div className="relative flex flex-col items-center gap-3 text-center">
           <span className="absolute -inset-8 rounded-full bg-primary/15 blur-2xl" />
-          <span className="relative grid size-16 place-items-center rounded-2xl border border-primary/30 bg-background/85 text-primary shadow-xl">
-            <Icon className="size-7" />
+          <span
+            className={cn(
+              "relative grid place-items-center overflow-hidden rounded-2xl border shadow-xl",
+              iconSrc
+                ? "size-20 border-white/30 bg-white"
+                : "size-16 border-primary/30 bg-background/85 text-primary",
+            )}
+          >
+            {iconSrc ? (
+              // eslint-disable-next-line @next/next/no-img-element -- the product mark is a pre-sized CDN asset
+              <img src={iconSrc} alt="" loading="lazy" decoding="async" className="size-full object-contain" />
+            ) : (
+              <Icon className="size-7" />
+            )}
           </span>
           <span className="relative inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-background/80 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
             <LockKeyhole className="size-3" /> Sealed
@@ -287,6 +301,7 @@ export function LockedFeaturePage({
   plans,
   currentPlan,
   icon,
+  iconSrc,
   primaryHref = "/settings/billing",
   primaryLabel,
   secondaryHref = "/pricing",
@@ -392,7 +407,7 @@ export function LockedFeaturePage({
           <p className="mt-3 text-xs leading-5 text-muted-foreground/80">{footnote}</p>
         </div>
 
-        <SealedPreview icon={Icon} />
+        <SealedPreview icon={Icon} iconSrc={iconSrc} />
       </div>
     </section>
   )

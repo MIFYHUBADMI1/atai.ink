@@ -293,7 +293,7 @@ function valuesFor(
   return Object.fromEntries(plans.map((plan) => [plan.id, value(plan)]))
 }
 
-function anyAgent(plan: SubscriptionPlan): boolean {
+export function anyAgent(plan: SubscriptionPlan): boolean {
   const agents = plan.limits?.agents
   if (!agents) return false
   return agents.start || agents.scout || agents.optimize || agents.watch || agents.brief

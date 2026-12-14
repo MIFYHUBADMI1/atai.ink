@@ -5,6 +5,9 @@ import type {
   AgentRunStatus,
 } from "@/lib/types/autonomous-agents"
 
+export const AGENT_BOT_ICON_URL =
+  "https://www.image2url.com/r2/default/images/1797219764708-49368c6a-96d9-4de5-bca3-80b88151f740.png"
+
 export const AGENT_KINDS: readonly AutonomousAgentKind[] = ["start", "scout", "optimize", "watch", "brief"]
 export const AGENT_SCHEDULES: readonly AutonomousAgentSchedule[] = ["manual", "hourly", "daily", "weekly", "custom"]
 export const AGENT_STATUSES: readonly AutonomousAgentStatus[] = ["active", "paused"]

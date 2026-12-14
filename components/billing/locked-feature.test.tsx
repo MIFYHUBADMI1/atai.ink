@@ -44,6 +44,19 @@ describe("LockedFeaturePage", () => {
     expect(html).not.toContain("Run now")
   })
 
+  it("renders a real product mark in the sealed preview when given one", () => {
+    const html = renderToStaticMarkup(
+      <LockedFeaturePage
+        feature="Autonomous agents"
+        requiredPlan="Scale"
+        iconSrc="https://cdn.example.com/bot.png"
+      />,
+    )
+
+    expect(html).toContain('src="https://cdn.example.com/bot.png"')
+    expect(html).toContain("size-full object-contain")
+  })
+
   it("offers one honest way forward and the plan ladder", () => {
     const html = renderToStaticMarkup(
       <LockedFeaturePage feature="Autonomous agents" requiredPlan="Scale" />,

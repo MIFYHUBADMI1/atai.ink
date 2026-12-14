@@ -257,6 +257,7 @@ function applyAccess(set: EntitlementSet, op: EntitlementOp, included: boolean):
     case "useKnowledgeBase":
       set.bi.knowledgeBase = included
       set.marketing.knowledgeBase = included
+      set.availability = { ...set.availability, knowledgeBase: included }
       break
     case "accessLearningPath":
       set.education.paths = included
@@ -287,6 +288,7 @@ function applyAccess(set: EntitlementSet, op: EntitlementOp, included: boolean):
       set.ai.agents = included
         ? { start: true, scout: true, optimize: true, watch: true, brief: true }
         : { start: false, scout: false, optimize: false, watch: false, brief: false }
+      set.availability = { ...set.availability, agents: included }
       break
     default:
       break

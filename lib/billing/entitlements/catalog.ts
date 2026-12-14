@@ -291,7 +291,9 @@ export function checkEntitlement(
       // denying a kind the plan actually includes.
       const allowed = set.ai.agents[which] ?? set.ai.agents.start
       if (!allowed) return deny("AGENT_UNAVAILABLE", `Agent ${which} is not available on this plan.`)
-      if (!set.availability.agents) return deny("AGENT_NOT_LAUNCHED", `Agent ${which} is not yet available.`)
+      // Agent snapshots compiled before the capability launched can carry
+      // `availability.agents: false` while the plan already includes every
+      // kind. The inclusion is the truth; the env flag is the kill switch.
       return allow()
     }
     case "useCompetitionIntel": {

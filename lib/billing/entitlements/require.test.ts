@@ -6,6 +6,7 @@ const h = vi.hoisted(() => ({
   resolveScope: vi.fn(),
   deploying: vi.fn(),
   subdomainsAmong: vi.fn(),
+  catalog: vi.fn(),
   locks: null as unknown,
   holds: null as unknown,
 }))
@@ -88,7 +89,12 @@ vi.mock("@/lib/db/collections", () => ({
   billingResourceHoldsCol: async () => h.holds,
 }))
 
+vi.mock("@/lib/billing/catalog/customer-catalog", () => ({
+  getCustomerCatalogSnapshot: h.catalog,
+}))
+
 import {
+  authorizeAgent,
   authorizeAds,
   authorizeBI,
   authorizeCustomerInsights,
@@ -127,6 +133,42 @@ beforeEach(() => {
   )
   h.deploying.mockResolvedValue(0)
   h.subdomainsAmong.mockResolvedValue(0)
+  h.catalog.mockResolvedValue({ plans: [] })
+})
+
+describe("authorizeAgent — current catalog fallback", () => {
+  const agentPlan = (included: boolean) => ({
+    plans: [
+      {
+        id: "scale",
+        commercialPlanId: "scale",
+        limits: {
+          agents: { start: included, scout: included, optimize: included, watch: included, brief: included },
+          availability: { agents: true },
+        },
+      },
+    ],
+  })
+
+  it("allows agents when the current published plan includes them", async () => {
+    h.authorize.mockResolvedValue(deny("AGENT_UNAVAILABLE"))
+    h.resolveScope.mockResolvedValue(
+      buildEntitlementSet("scale", { businesses: 1, productionApps: 1, subdomains: 0, customDomainsConsumed: 0 }),
+    )
+    h.catalog.mockResolvedValue(agentPlan(true))
+
+    await expect(authorizeAgent("u1", "start")).resolves.toEqual({ allowed: true })
+  })
+
+  it("keeps the denial when the current catalog excludes agents", async () => {
+    h.authorize.mockResolvedValue(deny("AGENT_UNAVAILABLE"))
+    h.resolveScope.mockResolvedValue(
+      buildEntitlementSet("scale", { businesses: 1, productionApps: 1, subdomains: 0, customDomainsConsumed: 0 }),
+    )
+    h.catalog.mockResolvedValue(agentPlan(false))
+
+    await expect(authorizeAgent("u1", "start")).resolves.toMatchObject({ code: "AGENT_UNAVAILABLE" })
+  })
 })
 
 describe("authorizeProductionWork — compound operations", () => {

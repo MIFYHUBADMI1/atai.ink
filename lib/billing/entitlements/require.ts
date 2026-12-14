@@ -17,6 +17,8 @@ import {
 } from "./service"
 import type { AutonomousAgentKind } from "@/lib/types/autonomous-agents"
 import { checkEntitlement } from "./catalog"
+import { getCustomerCatalogSnapshot } from "@/lib/billing/catalog/customer-catalog"
+import { anyAgent } from "@/lib/billing/plan-display"
 import {
   DOMAIN_HOLD_TTL_MS,
   SUBDOMAIN_HOLD_TTL_MS,
@@ -106,9 +108,42 @@ export async function authorizeProductionWork(
   }
 }
 
+/**
+ * Agents launched after some subscriptions froze their entitlement snapshot.
+ * The current published plan is the offer, so a paid plan that now includes
+ * agents is not locked by a pre-launch snapshot. The catalog is checked only
+ * after a denial, and an explicit current-catalog exclusion still denies.
+ */
+async function currentCatalogIncludesAgent(userId: string, agent: AutonomousAgentKind): Promise<boolean> {
+  try {
+    const [set, catalog] = await Promise.all([
+      resolveScope({ kind: "user", userId }, { fresh: true }),
+      getCustomerCatalogSnapshot(),
+    ])
+    const plan = catalog.plans.find(
+      (candidate) =>
+        candidate.commercialPlanId === set.commercialPlanId || candidate.id === set.commercialPlanId,
+    )
+    const limits = plan?.limits
+    if (!plan || !limits || !anyAgent(plan)) return false
+    return Boolean(limits.agents[agent] ?? limits.agents.start)
+  } catch {
+    return false
+  }
+}
+
 export async function authorizeAgent(userId: string, agent: AutonomousAgentKind): Promise<EntitlementCheck> {
   if (!isEntitlementEnforcementEnabled()) return { allowed: true }
-  return authorize(userId, "useAgent", { agent }, { fresh: true })
+  const check = await authorize(userId, "useAgent", { agent }, { fresh: true })
+  if (check.allowed) return check
+  if (
+    check.code !== "AGENT_UNAVAILABLE" &&
+    check.code !== "AGENT_NOT_LAUNCHED" &&
+    check.code !== "CAPABILITY_NOT_INCLUDED"
+  ) {
+    return check
+  }
+  return (await currentCatalogIncludesAgent(userId, agent)) ? { allowed: true } : check
 }
 
 async function checkOperation(

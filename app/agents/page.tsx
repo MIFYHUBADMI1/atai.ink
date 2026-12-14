@@ -1,11 +1,12 @@
 import type { Metadata } from "next"
-import { Bot } from "lucide-react"
 
 import { AgentsWorkspace } from "@/components/agents/agents-workspace"
 import { LockedFeaturePage } from "@/components/billing/locked-feature"
 import { DashboardShell } from "@/components/dashboard/dashboard-shell"
 import { requireOnboardedPage } from "@/lib/auth/page-guard"
 import { getAgentsPageData } from "@/lib/agents/service"
+import { AGENT_BOT_ICON_URL } from "@/lib/agents/labels"
+import { getAgentPlanPresentation } from "@/lib/agents/plan-presentation"
 
 export const metadata: Metadata = {
   title: "Autonomous agents - Atai",
@@ -17,7 +18,10 @@ export const dynamic = "force-dynamic"
 export default async function AgentsPage() {
   const user = await requireOnboardedPage("/agents")
 
-  const initial = await getAgentsPageData(user.id)
+  const [initial, plan] = await Promise.all([
+    getAgentsPageData(user.id),
+    getAgentPlanPresentation(user.id),
+  ])
   // A plan-denied founder sees a sealed cover, never the workspace. The server
   // has already withheld the rows; this only decides which surface to render.
   const locked = initial.enabled && Boolean(initial.planDenied)
@@ -28,10 +32,12 @@ export default async function AgentsPage() {
         <div className="px-4 py-6 sm:px-6 sm:py-10 lg:px-10">
           <LockedFeaturePage
             feature="Autonomous agents"
-            requiredPlan="Scale"
-            icon={Bot}
+            requiredPlan={plan.requiredPlan}
+            plans={plan.plans}
+            currentPlan={plan.currentPlan}
+            iconSrc={AGENT_BOT_ICON_URL}
             primaryHref="/settings/billing"
-            primaryLabel="Unlock with Scale"
+            primaryLabel={`Unlock with ${plan.requiredPlan}`}
             note={
               initial.agentCount > 0
                 ? `You already have ${initial.agentCount} agent${initial.agentCount === 1 ? "" : "s"} on this account. They are kept, and nothing new runs until the plan includes them.`

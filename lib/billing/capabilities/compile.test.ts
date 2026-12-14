@@ -89,6 +89,18 @@ describe("compileCapabilities", () => {
     expect(compiled.entitlement.access?.useSdk).toBe(false)
   })
 
+  it("marks agents and the knowledge base launched when the plan includes them", () => {
+    const compiled = compileCapabilities({
+      planId: "scale",
+      selections: withValues({ "ai.agents": true, "knowledge.base": true }),
+    })
+
+    expect(compiled.entitlement.ai.agents.start).toBe(true)
+    expect(compiled.entitlement.availability.agents).toBe(true)
+    expect(compiled.entitlement.availability.knowledgeBase).toBe(true)
+    expect(checkEntitlement(compiled.entitlement, "useAgent", { agent: "start" }).allowed).toBe(true)
+  })
+
   it("compiles a full growth-style plan", () => {
     const selections = withValues({
       "projects.max": 4,
