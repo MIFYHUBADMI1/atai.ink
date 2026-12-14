@@ -5,6 +5,7 @@ import { getPublicBillingConfig } from "@/lib/billing/public-config"
 
 const DOC_SECTIONS = [
   ["getting-started", "Getting Started"],
+  ["demo", "Demo Accounts"],
   ["how-it-works", "How It Works"],
   ["pipeline-modes", "Atai Standard & Pro"],
   ["website-mode", "Website Mode"],

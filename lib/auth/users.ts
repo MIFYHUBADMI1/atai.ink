@@ -50,6 +50,8 @@ export interface PublicUser {
   googleConnected?: boolean
   credits: number
   isAdmin?: boolean
+  isDemo?: boolean
+  demoKind?: "public" | "private"
   onboarding?: {
     source?: string
     role?: string
@@ -86,6 +88,8 @@ function toPublicUser(doc: UserDoc): PublicUser {
     googleConnected: Boolean(doc.googleId),
     credits: doc.credits,
     isAdmin: doc.isAdmin,
+    isDemo: doc.isDemo,
+    demoKind: doc.demoKind,
     onboarding: doc.onboarding,
     suspended: doc.suspended,
     banned: doc.banned,

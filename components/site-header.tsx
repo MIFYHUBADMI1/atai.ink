@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowRight, BarChart3, BookOpen, Code2, Compass, DollarSign, Info, LayoutDashboard, Menu, Newspaper, X, Zap } from "lucide-react"
+import { ArrowRight, BarChart3, BookOpen, Code2, Compass, DollarSign, Info, LayoutDashboard, Menu, Newspaper, PlayCircle, X, Zap } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { AccountMenu } from "@/components/account-menu"
 import { useSession } from "@/lib/client/api"
@@ -211,6 +211,9 @@ export function SiteHeader({ activePage, links = defaultLinks, variant = "defaul
                 <Link href="/developers" className={NAV_LINK} onClick={() => setMobileOpen(false)}>Developers</Link>
                 <Link href="/about" className={NAV_LINK} onClick={() => setMobileOpen(false)}>About</Link>
                 <Link href="/explore" className={NAV_LINK} onClick={() => setMobileOpen(false)}>Explore</Link>
+                <a href="/demo" className={NAV_LINK} onClick={() => setMobileOpen(false)}>
+                  <PlayCircle className="size-3.5" /> Live demo
+                </a>
               </>
             ) : (
               <>

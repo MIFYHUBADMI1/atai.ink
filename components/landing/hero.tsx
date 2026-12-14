@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { ArrowRight, BookOpen, Building2, Code2, FileText, Globe2, Lightbulb } from "lucide-react"
+import { ArrowRight, BookOpen, Building2, Code2, FileText, Globe2, Lightbulb, PlayCircle } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { HeroProductStack } from "@/components/landing/product-shot"
@@ -163,6 +163,10 @@ export function LandingHero({
             )}
             <a href="#how-it-works" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-9 px-4")}>
               See how Atai works
+            </a>
+            <a href="/demo" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-9 gap-1.5 px-4")}>
+              <PlayCircle className="size-3.5" />
+              Explore a live demo
             </a>
           </div>
           <Link

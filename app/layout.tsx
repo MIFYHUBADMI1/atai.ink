@@ -9,6 +9,7 @@ import { SessionScopedSWR } from "@/components/auth/session-swr-cache"
 import { SessionSync } from "@/components/auth/session-sync"
 import { CreditGateProvider } from "@/components/billing/credit-gate-provider"
 import { PlanLimitDialog } from "@/components/billing/plan-limit-dialog"
+import { DemoReadOnlyDialog } from "@/components/demo/demo-read-only-dialog"
 import { TourRoot } from "@/components/tour/tour-root"
 import { Toaster } from "@/components/ui/sonner"
 import { ReferralWelcomeToast } from "@/components/referral/referral-welcome-toast"
@@ -220,6 +221,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                 <AtaiFeedbackLauncher />
                 <ReferralWelcomeToast />
                 <PlanLimitDialog />
+                <DemoReadOnlyDialog />
                 <Toaster />
               </CreditGateProvider>
             </AuthProvider>

@@ -33,6 +33,7 @@ import { BusinessCheckoutReturn } from "@/components/connected-business/business
 import { BrandLogo } from "@/components/brand-logo"
 import { CreditMeter } from "@/components/credit-meter"
 import { DashboardNotifications } from "@/components/dashboard/dashboard-notifications"
+import { DemoModeBanner } from "@/components/demo/demo-mode-banner"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { RefreshWorkspaceButton } from "@/components/workspace/refresh-workspace-button"
 import { cn } from "@/lib/utils"
@@ -365,6 +366,7 @@ export function BusinessShell({
             </div>
           </header>
 
+          <DemoModeBanner />
           <main className="mx-auto w-full max-w-[1500px] px-3 py-4 sm:px-5 sm:py-6 lg:px-8">{children}</main>
         </div>
       </div>

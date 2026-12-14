@@ -30,6 +30,7 @@ import {
   Users,
   Bot,
   ExternalLink,
+  PlayCircle,
 } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { SiteHeader } from "@/components/site-header"
@@ -49,6 +50,7 @@ import type { PublicBillingConfig } from "@/lib/billing/public-config-types"
 
 const sectionMeta = [
   { id: "getting-started", label: "Getting Started", icon: Rocket, keywords: ["signup", "register", "account", "first project", "quick start", "begin", "new user", "free credits", "free"] },
+  { id: "demo", label: "Demo Accounts", icon: PlayCircle, keywords: ["demo", "public demo", "private demo", "try atai", "sample data", "read-only", "continue with demo", "explore", "walkthrough"] },
   { id: "how-it-works", label: "How It Works", icon: Zap, keywords: ["understand", "plan", "build", "workflow", "process", "stages", "overview"] },
   { id: "pipeline-modes", label: "Atai Standard & Pro", icon: Crown, keywords: ["standard", "pro", "mode", "pipeline", "stages", "quality", "credits", "comparison", "7 stage"] },
   { id: "website-mode", label: "Website Mode", icon: Globe, keywords: ["url", "website", "reference", "inspiration", "scrape", "crawl", "deep crawl", "relevant", "link", "paste", "competitor"] },
@@ -283,6 +285,71 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
               </div>
             </div>
             <SectionFeedbackInline sectionId="getting-started" />
+          </section>
+
+          {/* ─── DEMO ACCOUNTS ─── */}
+          <section id="demo" style={{ opacity: isVisible("demo") ? 1 : 0.25, transition: "opacity 0.2s" }}>
+            <SectionHeader icon={PlayCircle} title="Demo Accounts" />
+            <div className="space-y-6 text-muted-foreground leading-7">
+              <p>
+                Atai has two curated demo workspaces. Both are real accounts with sample rows, so every page behaves
+                the way it does for a founder — there is no separate demo data path to learn.
+              </p>
+
+              <div className="rounded-xl border border-primary/30 bg-primary/5 p-5">
+                <h3 className="text-lg font-semibold text-foreground">Public demo — read-only</h3>
+                <p className="mt-2 text-sm">
+                  Open it from <Link href="/demo" className="font-medium text-primary underline-offset-2 hover:underline">/demo</Link>,
+                  or choose <strong className="text-foreground">Continue with demo account</strong> on the sign-in or
+                  create-account form. No sign-up is needed.
+                </p>
+                <p className="mt-3 text-sm">
+                  The public demo is seeded with a connected business, a built app, analytics, agent reports, a
+                  knowledge base and Studio content. Reads are open. Writes, builds, purchases and credit spending
+                  are disabled at the edge, so the demo stays ready for the next visitor.
+                </p>
+              </div>
+
+              <h3 className="text-lg font-semibold text-foreground mt-8">What the public demo includes</h3>
+              <ul className="space-y-2">
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> A connected business with a verified domain, assessment and SEO audit</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Product analytics with traffic, funnels, retention and page-level detail</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Autonomous agents with completed runs, findings, tasks and reports</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> A cited business knowledge base, Studio content, referrals and billing history</li>
+                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> A seeded credit balance. Agent runs show the fixed 250-credit charge, but the demo cannot start a new paid run</li>
+              </ul>
+
+              <h3 className="text-lg font-semibold text-foreground mt-8">What you cannot do</h3>
+              <p>
+                The public demo does not save changes, start builds, connect services, send co-founder messages or
+                spend credits. If you try, Atai explains that the demo is read-only and offers a link to create your
+                own account. That is deliberate: the account is shared, so one visitor cannot change what the next
+                visitor sees.
+              </p>
+
+              <h3 className="text-lg font-semibold text-foreground mt-8">Private demo</h3>
+              <p>
+                Administrators can also seed a second, fully interactive demo account from{" "}
+                <Link href="/admin/demo" className="font-medium text-primary underline-offset-2 hover:underline">/admin/demo</Link>.
+                It is for live walkthroughs, not public links. Its email and password are shown only on that admin page.
+              </p>
+
+              <h3 className="text-lg font-semibold text-foreground mt-8">Ready to use your own data?</h3>
+              <p>
+                Create an account and start with an idea, a website, a GitHub repository, or a business you already
+                run. Your own workspace has its own credits, data and history; nothing from the demo carries over.
+              </p>
+
+              <div className="flex flex-wrap gap-2">
+                <Link href="/demo" className={buttonVariants({ size: "sm" })}>
+                  Open the public demo <ArrowRight className="size-4" />
+                </Link>
+                <Link href="/register" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  Create your own account
+                </Link>
+              </div>
+            </div>
+            <SectionFeedbackInline sectionId="demo" />
           </section>
 
           {/* ─── HOW IT WORKS ─── */}

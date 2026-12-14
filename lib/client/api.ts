@@ -4,6 +4,7 @@ import { useEffect } from "react"
 import useSWR from "swr"
 import { useClientStore } from "@/lib/store/client-store"
 import { notifyPlanLimit, isPlanLimitCode } from "@/lib/client/plan-limit"
+import { notifyDemoReadOnly } from "@/lib/client/demo"
 import type { Project } from "@/lib/types/project"
 import type { ProjectAccessView } from "@/lib/billing/entitlements/types"
 import type { BusinessStatus } from "@/lib/types/business"
@@ -26,6 +27,8 @@ export interface SessionUser {
   googleConnected?: boolean
   credits: number
   isAdmin?: boolean
+  isDemo?: boolean
+  demoKind?: "public" | "private"
   onboarding?: {
     /** Legacy fields */
     source?: string
@@ -110,6 +113,9 @@ function unwrap<T>(body: unknown, status: number, notify = false): T {
     if (envelope.error?.meta) err.meta = envelope.error.meta
     if (notify && err.status === 402 && isPlanLimitCode(err.code)) {
       notifyPlanLimit({ message: err.message, meta: err.meta })
+    }
+    if (notify && err.code === "DEMO_READ_ONLY") {
+      notifyDemoReadOnly({ message: err.message })
     }
     throw err
   }
