@@ -99,9 +99,22 @@ const DEFAULT_CONFIG: ModelConfiguration = {
  */
 export class ModelRegistry {
   private config: ModelConfiguration
+  /** The engine picked in /settings/ai. When set, every pipeline stage uses
+   * this model instead of the per-stage env defaults. */
+  private engineModelId?: string
 
   constructor() {
     this.config = this.loadConfigFromEnv()
+  }
+
+  /** Route every stage through the founder's co-founder engine. */
+  useEngineModel(modelId: string): this {
+    this.engineModelId = modelId.trim() || undefined
+    return this
+  }
+
+  getEngineModelId(): string | undefined {
+    return this.engineModelId
   }
 
   /**
@@ -111,6 +124,16 @@ export class ModelRegistry {
    * @returns ModelConfig containing primary model, fallbacks, and parameters
    */
   getModelForStage(stage: PipelineStage): ModelConfig {
+    const config = this.configForStage(stage)
+    if (!this.engineModelId) return config
+    return {
+      ...config,
+      primary: this.engineModelId,
+      fallbacks: [],
+    }
+  }
+
+  private configForStage(stage: PipelineStage): ModelConfig {
     switch (stage) {
       case 'idea_understanding':
         return this.config.ideaUnderstanding
@@ -136,6 +159,9 @@ export class ModelRegistry {
    * @returns ModelConfig for the fallback, or null if no more fallbacks available
    */
   getFallbackModel(stage: PipelineStage, attempt: number): ModelConfig | null {
+    // A founder-selected engine is a deliberate choice. Never silently swap it
+    // for an env fallback; the planning surface asks the founder to switch.
+    if (this.engineModelId) return null
     const stageConfig = this.getModelForStage(stage)
     
     const fallbackIndex = attempt - 1
@@ -247,7 +273,7 @@ export class ModelRegistry {
     console.log('[ModelRegistry] Current configuration:')
     console.log(`  Idea Understanding: ${this.config.ideaUnderstanding.primary} (fallbacks: ${this.config.ideaUnderstanding.fallbacks.join(', ')})`)
     console.log(`  Research Agent: ${this.config.researchAgent.primary} (fallbacks: ${this.config.researchAgent.fallbacks.join(', ')})`)
-    console.log(`  Primary Planner: ${this.config.primaryPlanner.primary} (fallbacks: ${this.config.primaryPlanner.fallbacks.join(', ')})`)
+    console.log(`  Primary Planner: ${this.engineModelId ?? this.config.primaryPlanner.primary} (${this.engineModelId ? 'founder-selected engine' : `fallbacks: ${this.config.primaryPlanner.fallbacks.join(', ')}`})`)
     console.log(`  Critic: ${this.config.critic.primary} (fallbacks: ${this.config.critic.fallbacks.join(', ')})`)
     console.log(`  Repair Service: ${this.config.repairService.primary} (fallbacks: ${this.config.repairService.fallbacks.join(', ')})`)
   }

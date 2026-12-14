@@ -93,6 +93,34 @@ describe('ModelRegistry', () => {
     })
   })
 
+  describe('founder-selected engine', () => {
+    it('routes every stage through the selected engine', () => {
+      process.env.PLANNER_MODEL = 'env/planner'
+      process.env.CRITIC_MODEL = 'env/critic'
+      const registry = new ModelRegistry().useEngineModel('founder/engine')
+
+      expect(registry.getEngineModelId()).toBe('founder/engine')
+      expect(registry.getModelForStage('planning').primary).toBe('founder/engine')
+      expect(registry.getModelForStage('critique').primary).toBe('founder/engine')
+      expect(registry.getModelForStage('planning').fallbacks).toEqual([])
+    })
+
+    it('never silently swaps the founder engine for an env fallback', () => {
+      process.env.PLANNER_FALLBACK_MODEL = 'env/fallback'
+      const registry = new ModelRegistry().useEngineModel('founder/engine')
+
+      expect(registry.getFallbackModel('planning', 1)).toBeNull()
+    })
+
+    it('keeps stage token and temperature settings', () => {
+      const registry = new ModelRegistry().useEngineModel('founder/engine')
+      const planning = registry.getModelForStage('planning')
+
+      expect(planning.maxTokens).toBe(8000)
+      expect(planning.temperature).toBe(0.7)
+    })
+  })
+
   describe('getFallbackModel', () => {
     it('should return null when attempt 0 is requested (primary, not a fallback)', () => {
       const registry = new ModelRegistry()

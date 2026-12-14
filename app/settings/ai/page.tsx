@@ -41,15 +41,16 @@ export default async function SettingsAiPage({
         {backTo ? (
           <div className="flex flex-wrap items-center justify-between gap-3 border border-primary/25 bg-primary/5 px-4 py-3">
             <p className="text-sm leading-6 text-foreground">
-              You came here from a read that did not finish. Pick an engine below, then go straight back — your
-              progress is saved and the read is still there.
+              {backTo.includes("/collaborate")
+                ? "You came here from a plan that did not finish. Pick an engine below, then go straight back and retry the plan — everything already learned is kept."
+                : "You came here from a read that did not finish. Pick an engine below, then go straight back — your progress is saved and the read is still there."}
             </p>
             <Link
               href={backTo}
               className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
             >
               <ArrowLeft className="size-3.5" />
-              Back to your business
+              {backTo.includes("/collaborate") ? "Back to your plan" : "Back to your business"}
             </Link>
           </div>
         ) : null}
@@ -59,8 +60,9 @@ export default async function SettingsAiPage({
           <h1 className="mt-3 text-4xl font-semibold tracking-tight">Choose your engine</h1>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
             The engine behind your co-founder — the advisor that reads your workspace, proposes plan changes, and
-            kicks off builds once you approve. Each mode has its own strength; switch any time and it applies to
-            your next message.
+            kicks off builds once you approve. It also writes your plan. Each mode has its own strength; switch any
+            time and it applies to your next message, your next read and your next plan attempt. Paid engines
+            multiply the plan&rsquo;s base price by their credits per message.
           </p>
         </header>
 

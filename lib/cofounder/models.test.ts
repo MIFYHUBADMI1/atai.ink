@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   COFOUNDER_MODEL_TIERS,
   filterCofounderTiersForPlan,
+  recommendCofounderTier,
 } from "./models"
 
 describe("plan-aware co-founder engine catalog", () => {
@@ -27,6 +28,19 @@ describe("plan-aware co-founder engine catalog", () => {
     expect(filterCofounderTiersForPlan(COFOUNDER_MODEL_TIERS, "premium")).toHaveLength(
       COFOUNDER_MODEL_TIERS.length,
     )
+  })
+
+  it("recommends a different, stronger engine after a failure", () => {
+    const recommended = recommendCofounderTier(COFOUNDER_MODEL_TIERS, "spark")
+    expect(recommended).not.toBeNull()
+    expect(recommended?.id).not.toBe("spark")
+    expect(recommended?.creditsPerMessage).toBeGreaterThan(0)
+  })
+
+  it("falls back to another engine when the plan has no stronger one", () => {
+    const recommended = recommendCofounderTier(COFOUNDER_MODEL_TIERS, "apex")
+    expect(recommended).not.toBeNull()
+    expect(recommended?.id).not.toBe("apex")
   })
 
   it("falls back to free built-in engines instead of promoting a broken catalog", () => {

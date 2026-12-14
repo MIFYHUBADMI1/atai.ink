@@ -98,7 +98,12 @@ describe("runScratchAnalysis plan charging", () => {
   it("charges the plan before generating it", async () => {
     await runScratchAnalysis("p1", "legacy")
 
-    expect(mocks.chargePlanCredits).toHaveBeenCalledWith("u1", "p1", "legacy")
+    expect(mocks.chargePlanCredits).toHaveBeenCalledWith(
+      "u1",
+      "p1",
+      "legacy",
+      expect.objectContaining({ tierId: expect.any(String), modelId: expect.any(String) }),
+    )
     expect(mocks.chargePlanCredits.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.generateSpecificationFromIdea.mock.invocationCallOrder[0],
     )
@@ -118,6 +123,35 @@ describe("runScratchAnalysis plan charging", () => {
       expect.objectContaining({ required: 5, resume: "analysis" }),
     )
     expect(mocks.updateProject).toHaveBeenCalledWith("p1", expect.objectContaining({ state: "plan_failed" }))
+  })
+
+  it("stores an engine failure so Collaborate can ask for a different engine", async () => {
+    const engine = {
+      tierId: "spark",
+      tierName: "Spark",
+      modelId: "vendor/spark",
+      creditsPerMessage: 0,
+    }
+    mocks.chargePlanCredits.mockResolvedValue({ amount: 5, idempotencyKey: "plan_p1_abc" })
+    mocks.generateSpecificationFromIdea.mockRejectedValue(
+      Object.assign(new Error("Failed to parse AI response: Expected ','"), {
+        engine,
+        reason: "format",
+      }),
+    )
+
+    await runScratchAnalysis("p1", "legacy")
+
+    expect(mocks.updateProject).toHaveBeenCalledWith(
+      "p1",
+      expect.objectContaining({
+        state: "plan_failed",
+        planningFailure: expect.objectContaining({
+          engine: expect.objectContaining({ tierId: "spark" }),
+          reason: "format",
+        }),
+      }),
+    )
   })
 
   it("refunds the plan charge when generation fails", async () => {

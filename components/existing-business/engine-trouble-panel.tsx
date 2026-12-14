@@ -5,7 +5,8 @@ import { useEffect, useState } from "react"
 import { ArrowRight, CheckCircle2, Cpu, Loader2, RefreshCw, Wrench } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { jsonFetcher, patchJson, type ApiError } from "@/lib/client/api"
-import type { CofounderModelTier } from "@/lib/cofounder/models"
+import { recommendCofounderTier, type CofounderModelTier } from "@/lib/cofounder/models"
+import { planCostForEngine } from "@/lib/types/planning-engine"
 import type { AssessmentFailureReason, IntakeEngineRef } from "@/lib/types/business-intake"
 
 /** What the engine did, in the founder's terms rather than the provider's. */
@@ -41,6 +42,8 @@ export function EngineTroublePanel({
   retrying,
   blocked,
   initialPicking,
+  scope = "business",
+  basePlanCost,
 }: {
   projectId: string
   /** Where settings returns the founder. The business surface passes its own
@@ -54,14 +57,23 @@ export function EngineTroublePanel({
   blocked?: boolean
   /** Open the engine picker immediately, for a dialog that exists to switch. */
   initialPicking?: boolean
+  /** Which surface this failure belongs to. Planning quotes the plan price;
+   * a business read quotes only the write. */
+  scope?: "business" | "planning"
+  /** Base plan price before the engine multiplier. */
+  basePlanCost?: number
 }) {
   const [current, setCurrent] = useState<IntakeEngineRef | null>(null)
   const [tiers, setTiers] = useState<CofounderModelTier[]>([])
   const [picking, setPicking] = useState(initialPicking ?? false)
   const [switching, setSwitching] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [pinnedEngine, setPinnedEngine] = useState(false)
   const [switched, setSwitched] = useState<IntakeEngineRef | null>(null)
-  const settingsHref = `/settings/ai?next=${encodeURIComponent(settingsNext ?? `/project/${projectId}/business`)}`
+  const planning = scope === "planning"
+  const settingsHref = `/settings/ai?next=${encodeURIComponent(
+    settingsNext ?? `/project/${projectId}/${planning ? "collaborate" : "business"}`,
+  )}`
 
   useEffect(() => {
     let cancelled = false
@@ -80,6 +92,10 @@ export function EngineTroublePanel({
 
   async function switchTo(tier: CofounderModelTier) {
     if (switching) return
+    if (planning && failedEngine && tier.id === failedEngine.tierId) {
+      setError("That is the engine that just failed. Pick a different one.")
+      return
+    }
     setSwitching(true)
     setError(null)
     try {
@@ -90,10 +106,12 @@ export function EngineTroublePanel({
       setCurrent(next.current)
       setTiers(next.tiers ?? [])
       if (next.current && next.current.tierId !== tier.id) {
+        setPinnedEngine(true)
         setError(
           `This deployment pins the engine to ${next.current.tierName}, so ${tier.name} cannot take effect yet. Your pick is saved.`,
         )
       } else {
+        setPinnedEngine(false)
         setSwitched(next.current)
         setPicking(false)
       }
@@ -106,6 +124,15 @@ export function EngineTroublePanel({
 
   const changedElsewhere = Boolean(current && failedEngine && current.tierId !== failedEngine.tierId)
   const settled = switched ?? (changedElsewhere ? current : null)
+  const recommended = recommendCofounderTier(tiers, failedEngine?.tierId)
+  const recommendedCost =
+    recommended && basePlanCost !== undefined
+      ? planCostForEngine(basePlanCost, recommended)
+      : null
+  const selectedTier = tiers.find((tier) => tier.id === (settled?.tierId ?? current?.tierId)) ?? null
+  // A deployment-pinned engine has no alternative to offer, so the founder
+  // may retry it after the panel explains the pin.
+  const mustSwitch = planning && Boolean(failedEngine) && !settled && tiers.length > 0 && !pinnedEngine
 
   return (
     <div
@@ -124,7 +151,9 @@ export function EngineTroublePanel({
           <p className="text-sm font-medium text-foreground">
             {settled
               ? "Your co-founder is on a different engine now"
-              : "Your co-founder\u2019s engine couldn\u2019t answer"}
+              : planning
+                ? "Your co-founder\u2019s engine couldn\u2019t write the plan"
+                : "Your co-founder\u2019s engine couldn\u2019t answer"}
           </p>
           {settled ? (
             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
@@ -135,7 +164,9 @@ export function EngineTroublePanel({
                   failed{reason ? ` — it ${REASON_COPY[reason]}` : ""}.{" "}
                 </>
               ) : null}
-              Your saved read is reused, so this costs only the write.
+              {planning
+                ? "Your progress is saved, so retrying reuses what we already learned."
+                : "Your saved read is reused, so this costs only the write."}
             </p>
           ) : (
             <>
@@ -144,19 +175,20 @@ export function EngineTroublePanel({
                   <>
                     <span className="font-medium text-foreground">{failedEngine.tierName}</span>{" "}
                     <span className="font-mono text-[10px]">({failedEngine.modelId})</span>{" "}
-                    {REASON_COPY[reason ?? "unknown"]}. Nothing was invented — your read is saved and the charge was
-                    refunded.
+                    {REASON_COPY[reason ?? "unknown"]}. Nothing was invented — your progress is saved and the
+                    {planning ? " plan charge was" : " charge was"} refunded.
                   </>
                 ) : (
                   <>
-                    The engine behind your co-founder did not answer. Nothing was invented — your read is saved and the
-                    charge was refunded.
+                    The engine behind your co-founder did not answer. Nothing was invented — your progress is saved and
+                    the charge was refunded.
                   </>
                 )}
               </p>
               <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                A different engine usually answers straight away. You only pay for the write, and your saved read is
-                reused.
+                {planning
+                  ? "A different engine usually writes a usable plan. The plan price is the base plan price multiplied by the engine\u2019s credits per message — a free engine leaves the base price unchanged."
+                  : "A different engine usually answers straight away. You only pay for the write, and your saved read is reused."}
               </p>
             </>
           )}
@@ -178,7 +210,7 @@ export function EngineTroublePanel({
             htmlFor="engine-switch"
             className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground"
           >
-            Pick the engine behind your co-founder
+            {planning ? "Pick the engine for planning" : "Pick the engine behind your co-founder"}
           </label>
           {tiers.length === 0 ? (
             <p className="text-[11px] leading-relaxed text-muted-foreground">
@@ -207,13 +239,46 @@ export function EngineTroublePanel({
                   {tiers.map((tier) => (
                     <option key={tier.id} value={tier.id}>
                       {tier.name} — {tier.creditsPerMessage === 0 ? "free" : `${tier.creditsPerMessage} credits/message`}
+                      {tier.id === recommended?.id ? " · Recommended" : ""}
                     </option>
                   ))}
                 </select>
                 {switching ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : null}
               </div>
+              {recommended ? (
+                <p className="rounded-md border border-primary/20 bg-primary/5 px-2 py-1.5 text-[10px] leading-relaxed text-muted-foreground">
+                  Recommended: <span className="font-medium text-foreground">{recommended.name}</span>
+                  {recommendedCost !== null && basePlanCost !== undefined ? (
+                    <> — {recommendedCost.toLocaleString()} credits for this plan ({basePlanCost.toLocaleString()} × {recommended.creditsPerMessage || 1})</>
+                  ) : (
+                    <> — {recommended.creditsPerMessage === 0 ? "free" : `${recommended.creditsPerMessage} credits/message`}</>
+                  )}
+                  .{" "}
+                  {!settled ? (
+                    <button
+                      type="button"
+                      className="font-medium text-primary hover:underline"
+                      disabled={switching || blocked}
+                      onClick={() => void switchTo(recommended)}
+                    >
+                      Use it
+                    </button>
+                  ) : null}
+                </p>
+              ) : null}
+              {planning && basePlanCost !== undefined && selectedTier ? (
+                <p className="text-[10px] leading-relaxed text-muted-foreground">
+                  This plan costs{" "}
+                  <span className="font-medium text-foreground">
+                    {planCostForEngine(basePlanCost, selectedTier).toLocaleString()} credits
+                  </span>{" "}
+                  with {selectedTier.name} ({basePlanCost.toLocaleString()} × {selectedTier.creditsPerMessage || 1}).
+                </p>
+              ) : null}
               <p className="text-[10px] leading-relaxed text-muted-foreground">
-                Switching applies to your next read and your next co-founder message.{" "}
+                {planning
+                  ? "Switching applies to your next plan attempt, your next read and your next co-founder message."
+                  : "Switching applies to your next read and your next co-founder message."}{" "}
                 <Link href={settingsHref} className="text-primary hover:underline">
                   Compare engines in settings
                 </Link>
@@ -224,10 +289,16 @@ export function EngineTroublePanel({
         </div>
       ) : null}
 
+      {mustSwitch ? (
+        <p className="text-[10px] leading-relaxed text-muted-foreground">
+          Choose a different engine above before retrying — the engine that just failed is still selected.
+        </p>
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" onClick={onRetry} disabled={retrying || blocked}>
+        <Button type="button" size="sm" onClick={onRetry} disabled={retrying || blocked || mustSwitch}>
           {retrying ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
-          Try again
+          {planning ? "Retry the plan" : "Try again"}
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={() => setPicking((open) => !open)} disabled={blocked}>
           <Wrench className="size-3.5" />

@@ -147,6 +147,20 @@ export function filterCofounderTiersForPlan(
  * that no longer resolves — catalog entries can be retired safely). */
 export const DEFAULT_COFUNDER_MODEL_TIER: CofounderModelTier = COFOUNDER_MODEL_TIERS[0]
 
+/** The engine to suggest after another one failed: a different, stronger
+ * engine when the plan allows one, otherwise the next different engine. */
+export function recommendCofounderTier(
+  tiers: readonly CofounderModelTier[],
+  failedTierId?: string | null,
+): CofounderModelTier | null {
+  if (tiers.length === 0) return null
+  const failed = tiers.find((tier) => tier.id === failedTierId)
+  const others = tiers.filter((tier) => tier.id !== failedTierId)
+  if (others.length === 0) return tiers[0]
+  if (!failed) return others[0]
+  return others.find((tier) => tier.creditsPerMessage > failed.creditsPerMessage) ?? others[0]
+}
+
 const BY_ID = new Map<string, CofounderModelTier>(COFOUNDER_MODEL_TIERS.map((t) => [t.id, t]))
 
 export function getCofounderModelTier(id: string | undefined | null): CofounderModelTier {

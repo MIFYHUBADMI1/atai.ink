@@ -7,6 +7,7 @@ import {
   DEFAULT_MIRROR_PIPELINE_COSTS,
 } from "@/lib/billing/runtime-config"
 import { getAvailableCredits, grantCredits } from "@/lib/billing/credit-service"
+import { planCostForEngine, type PlanningEngineRef } from "@/lib/types/planning-engine"
 
 /**
  * Atai Credit system (spec sections 22 & 23). Atai bills users in
@@ -271,26 +272,34 @@ export async function chargePlanCredits(
   userId: string,
   projectId: string,
   pipelineMode?: "legacy" | "heavy",
+  engine?: PlanningEngineRef,
 ): Promise<PlanCreditCharge | null> {
-  const cost = await getPlanCost(pipelineMode)
+  const cost = planCostForEngine(await getPlanCost(pipelineMode), engine)
   if (cost <= 0) {
     logger.info("credits.plan", "charge skipped (zero cost configured)", { userId, projectId })
     return null
   }
   const modeLabel = pipelineMode === "heavy" ? "Heavy mode" : "Legacy mode"
+  const engineLabel = engine ? `, ${engine.tierName} engine` : ""
   const idempotencyKey = `plan_${projectId}_${cryptoId()}`
   await store.addTransaction({
     id: idempotencyKey,
     userId,
     type: "consume",
     amount: -cost,
-    reason: `Plan generation (${modeLabel})`,
+    reason: `Plan generation (${modeLabel}${engineLabel})`,
     ledgerTransactionType: "plan_generation",
     // Trusted server-derived project context — persisted on the ledger entry.
-    metadata: { projectId },
+    metadata: { projectId, ...(engine ? { planningEngine: engine.tierId, model: engine.modelId } : {}) },
     createdAt: Date.now(),
   })
-  logger.info("credits.plan", "charged", { userId, projectId, amount: cost, mode: pipelineMode ?? "legacy" })
+  logger.info("credits.plan", "charged", {
+    userId,
+    projectId,
+    amount: cost,
+    mode: pipelineMode ?? "legacy",
+    engine: engine?.tierId,
+  })
   return { amount: cost, idempotencyKey }
 }
 

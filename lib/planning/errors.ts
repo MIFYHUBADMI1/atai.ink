@@ -7,6 +7,8 @@
  * @module lib/planning/errors
  */
 
+import type { PlanningEngineRef, PlanningFailureReason } from "@/lib/types/planning-engine"
+
 /**
  * Pipeline stages where errors can occur
  */
@@ -61,7 +63,11 @@ export class PipelineError extends Error {
      * Raw model text that failed to parse. Kept so the Collaborate workspace
      * can show the AI's actual answer instead of discarding it.
      */
-    public readonly rawText?: string
+    public readonly rawText?: string,
+    /** Engine that failed, when the error came from a model call. */
+    public readonly engine?: PlanningEngineRef,
+    /** Why the engine failed, for the engine-switch panel. */
+    public readonly reason?: PlanningFailureReason
   ) {
     super(message)
     this.name = 'PipelineError'
@@ -118,13 +124,21 @@ export class ResearchError extends PipelineError {
  * ApplicationSpecification. This error is retryable.
  */
 export class PlanningError extends PipelineError {
-  constructor(message: string, userMessage?: string, rawText?: string) {
+  constructor(
+    message: string,
+    userMessage?: string,
+    rawText?: string,
+    engine?: PlanningEngineRef,
+    reason?: PlanningFailureReason,
+  ) {
     super(
       message,
       'planning',
       true,
       userMessage ?? 'Specification generation failed. Please try again.',
-      rawText
+      rawText,
+      engine,
+      reason,
     )
     this.name = 'PlanningError'
   }

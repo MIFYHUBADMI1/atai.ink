@@ -11,6 +11,8 @@ import type { LaunchProjectResponse } from "@/lib/integrations/totalum/types"
 import { initializeProjectInfrastructure } from "@/lib/infrastructure/service"
 import { getInfrastructurePlan } from "@/lib/infrastructure/plans"
 import { chargeScrapeCredits, chargePlanCredits, refundPlanCredits, chargeDeepCrawlCredits, refundDeepCrawlCredits, reserveCredits, refundReservation, getTierCost, classifyComplexity, hasSufficientCredits, getScrapeCost, getDeepCrawlCost, getPlanCost, type DeepCrawlCharge, type PlanCreditCharge } from "@/lib/credits/credits"
+import { planCostForEngine, planningFailureFromError, resolvePlanningEngine } from "@/lib/planning/engine"
+import type { PlanningEngineRef, PlanningFailure } from "@/lib/types/planning-engine"
 import { buildInitialBuildPrompt } from "./prompt-builder"
 import { githubBuildContext } from "./github-context"
 import { analyzeWebsite } from "./understanding"
@@ -65,11 +67,13 @@ export async function markPipelineFailure(
   phase: "understand" | "plan",
   logMessage: string,
   errorMessage: string,
+  planningFailure?: PlanningFailure | null,
 ): Promise<void> {
   const project = await store.getProject(projectId).catch(() => null)
   await store.updateProject(projectId, {
     state: phase === "understand" ? "analysis_failed" : "plan_failed",
     error: errorMessage,
+    ...(planningFailure ? { planningFailure } : {}),
     pipelineRecovery: {
       phase,
       attempts: project?.pipelineRecovery?.attempts ?? 0,
@@ -90,8 +94,15 @@ export async function chargePlanBeforeGeneration(
   projectId: string,
   userId: string,
   pipelineMode?: "legacy" | "heavy",
+  engine?: PlanningEngineRef,
 ): Promise<{ ok: true; charge: PlanCreditCharge | null } | { ok: false }> {
-  const required = await getPlanCost(pipelineMode)
+  const baseCost = await getPlanCost(pipelineMode)
+  const required = planCostForEngine(baseCost, engine)
+  await store.updateProject(projectId, {
+    planningBaseCost: baseCost,
+    planningFailure: undefined,
+    planningEngine: engine,
+  }).catch(() => undefined)
   const refuse = async () => {
     await recordCreditBlock(projectId, userId, { required, action: "the plan", resume: "analysis" })
     await markPipelineFailure(
@@ -107,7 +118,10 @@ export async function chargePlanBeforeGeneration(
     return { ok: false }
   }
   try {
-    return { ok: true, charge: await chargePlanCredits(userId, projectId, pipelineMode) }
+    const charge = engine
+      ? await chargePlanCredits(userId, projectId, pipelineMode, engine)
+      : await chargePlanCredits(userId, projectId, pipelineMode)
+    return { ok: true, charge }
   } catch (e) {
     // The balance moved between the check and the debit. Same refusal.
     if (e instanceof AppError && e.code === "INSUFFICIENT_CREDITS") {
@@ -396,10 +410,11 @@ export async function runWebsiteAnalysis(projectId: string, pipelineMode?: "lega
     console.log("[v0] pipeline.website: step 3/3 generateSpecificationFromUnderstanding starting", { projectId, pipelineMode })
     // Charge before generating: an underfunded account must never receive a
     // plan it did not pay for. Refunded below if generation fails.
-    const planGate = await chargePlanBeforeGeneration(projectId, project.userId, pipelineMode)
+    const planningEngine = await resolvePlanningEngine(project.userId)
+    const planGate = await chargePlanBeforeGeneration(projectId, project.userId, pipelineMode, planningEngine)
     if (!planGate.ok) return
     planCharge = planGate.charge
-    const specification = await generateSpecificationFromUnderstanding(understanding, project.userId, projectId, pipelineMode)
+    const specification = await generateSpecificationFromUnderstanding(understanding, project.userId, projectId, pipelineMode, planningEngine)
     // Classify complexity for customer-facing tier pricing.
     specification.complexity = classifyComplexity(specification)
     const wasSanitized = (specification as Record<string, unknown>)._sanitized === true
@@ -411,6 +426,7 @@ export async function runWebsiteAnalysis(projectId: string, pipelineMode?: "lega
       name: specification.title || project.name,
       error: undefined,
       pipelineRecovery: undefined,
+      planningFailure: undefined,
       ...(wasSanitized ? { specSanitized: true } : {}),
     })
     await captureArtifacts(projectId, [
@@ -446,13 +462,19 @@ export async function runWebsiteAnalysis(projectId: string, pipelineMode?: "lega
     logger.error("pipeline.website", "analysis failed", { projectId, phase, message: (e as Error).message })
     if (planCharge) await refundPlanCredits(project.userId, projectId, planCharge)
     await captureFailureArtifact(projectId, e)
+    const planningFailure = phase === "plan" ? planningFailureFromError(e) : null
     await markPipelineFailure(
       projectId,
       phase,
       phase === "plan"
         ? "😢 The plan couldn't be finished. Retry it and we'll keep what we already learned."
         : "😢 Oops! Something went wrong while getting to know your website. Try again?",
-      phase === "plan" ? "We couldn't finish your plan." : "We couldn't finish analyzing this website.",
+      phase === "plan"
+        ? planningFailure
+          ? "The planning engine couldn't finish your plan. Choose a different engine and retry — everything learned is kept."
+          : "We couldn't finish your plan."
+        : "We couldn't finish analyzing this website.",
+      planningFailure,
     )
   }
 }
@@ -473,7 +495,8 @@ export async function runScratchAnalysis(projectId: string, pipelineMode?: "lega
     await store.appendEvent(projectId, event("specify", "🤖 AI is brainstorming... Imagine a room full of engineers, but faster!"))
     // Charge before generating: an underfunded account must never receive a
     // plan it did not pay for. Refunded below if generation fails.
-    const planGate = await chargePlanBeforeGeneration(projectId, project.userId, pipelineMode)
+    const planningEngine = await resolvePlanningEngine(project.userId)
+    const planGate = await chargePlanBeforeGeneration(projectId, project.userId, pipelineMode, planningEngine)
     if (!planGate.ok) return
     planCharge = planGate.charge
     const specification = await generateSpecificationFromIdea(
@@ -481,6 +504,7 @@ export async function runScratchAnalysis(projectId: string, pipelineMode?: "lega
       project.userId,
       projectId,
       pipelineMode,
+      planningEngine,
     )
     // Classify complexity for customer-facing tier pricing.
     specification.complexity = classifyComplexity(specification)
@@ -493,6 +517,7 @@ export async function runScratchAnalysis(projectId: string, pipelineMode?: "lega
       name: specification.title || project.name,
       error: undefined,
       pipelineRecovery: undefined,
+      planningFailure: undefined,
       ...(wasSanitized ? { specSanitized: true } : {}),
     })
     await captureArtifacts(projectId, [
@@ -526,11 +551,15 @@ export async function runScratchAnalysis(projectId: string, pipelineMode?: "lega
     logger.error("pipeline.scratch", "failed", { projectId, message: (e as Error).message })
     if (planCharge) await refundPlanCredits(project.userId, projectId, planCharge)
     await captureFailureArtifact(projectId, e)
+    const planningFailure = planningFailureFromError(e)
     await markPipelineFailure(
       projectId,
       "plan",
       "💔 The plan hit a snag. Your idea is safe — retry and we'll pick it up from here.",
-      "We couldn't generate a plan from your idea.",
+      planningFailure
+        ? "The planning engine couldn't finish your plan. Choose a different engine and retry — everything learned is kept."
+        : "We couldn't generate a plan from your idea.",
+      planningFailure,
     )
   }
 }
@@ -557,6 +586,7 @@ export async function runDeepCrawlAnalysis(projectId: string, pipelineMode?: "le
 
   let phase: "understand" | "plan" = "understand"
   let deepCrawlCharge: DeepCrawlCharge | null = null
+  let planningEngine: PlanningEngineRef | undefined
   try {
     await store.updateProject(projectId, { state: "analyzing" })
     try {
@@ -662,6 +692,12 @@ export async function runDeepCrawlAnalysis(projectId: string, pipelineMode?: "le
     ])
 
     phase = "plan"
+    planningEngine = await resolvePlanningEngine(project.userId)
+    await store.updateProject(projectId, {
+      planningBaseCost: await getPlanCost(mode),
+      ...(planningEngine ? { planningEngine } : {}),
+      planningFailure: undefined,
+    })
     // Generate specification based on pipeline mode
     let specification: import("@/lib/types/specification").ApplicationSpecification
 
@@ -675,7 +711,9 @@ export async function runDeepCrawlAnalysis(projectId: string, pipelineMode?: "le
       const orchestrator = new PlanningOrchestrator()
 
       try {
-        const result = await orchestrator.executeWebsitePipeline(projectId, understanding, project.userId, mode)
+        const result = await orchestrator.executeWebsitePipeline(projectId, understanding, project.userId, mode, {
+          engine: planningEngine,
+        })
         specification = result.specification
         console.log("[v0] pipeline.deepCrawl: heavy mode pipeline complete", { projectId })
       } catch (pipelineError) {
@@ -690,7 +728,13 @@ export async function runDeepCrawlAnalysis(projectId: string, pipelineMode?: "le
       console.log("[v0] pipeline.deepCrawl: using legacy mode (original AI analysis)", { projectId })
       await store.appendEvent(projectId, event("analyze", "Generating specification with AI analysis (legacy mode)"))
 
-      specification = await generateSpecificationFromUnderstanding(understanding, project.userId, projectId, "legacy")
+      specification = await generateSpecificationFromUnderstanding(
+        understanding,
+        project.userId,
+        projectId,
+        "legacy",
+        planningEngine,
+      )
       console.log("[v0] pipeline.deepCrawl: legacy AI analysis complete", { projectId })
     }
 
@@ -702,6 +746,7 @@ export async function runDeepCrawlAnalysis(projectId: string, pipelineMode?: "le
       name: specification.title || project.name,
       error: undefined,
       pipelineRecovery: undefined,
+      planningFailure: undefined,
     })
     await captureArtifacts(projectId, [
       {
@@ -729,11 +774,15 @@ export async function runDeepCrawlAnalysis(projectId: string, pipelineMode?: "le
     if (phase === "understand") await refundDeepCrawlCredits(project.userId, projectId, deepCrawlCharge)
 
     // Store the detailed error message so users can see what went wrong and how to fix it
+    const planningFailure = phase === "plan" ? planningFailureFromError(e) : null
     await markPipelineFailure(
       projectId,
       phase,
       phase === "plan" ? `Plan failed: ${errorMessage}` : errorMessage,
-      errorMessage,
+      phase === "plan" && planningFailure
+        ? "The planning engine couldn't finish your plan. Choose a different engine and retry — everything learned is kept."
+        : errorMessage,
+      planningFailure,
     )
   }
 }

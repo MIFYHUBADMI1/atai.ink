@@ -1,12 +1,19 @@
 import "server-only"
 import { store, cryptoId } from "@/lib/store/store"
 import { logger } from "@/lib/logging/logger"
-import { classifyComplexity, chargePlanCredits, refundPlanCredits, type PlanCreditCharge } from "@/lib/credits/credits"
+import { classifyComplexity, getPlanCost, refundPlanCredits, type PlanCreditCharge } from "@/lib/credits/credits"
 import { startProjectBuild, startProjectDeploy } from "@/lib/projects/project-actions"
-import { markPipelineFailure, runDeepCrawlAnalysis, runScratchAnalysis, runWebsiteAnalysis } from "@/lib/analysis/pipeline"
+import {
+  chargePlanBeforeGeneration,
+  markPipelineFailure,
+  runDeepCrawlAnalysis,
+  runScratchAnalysis,
+  runWebsiteAnalysis,
+} from "@/lib/analysis/pipeline"
 import { runGitHubAnalysis } from "@/lib/analysis/github-pipeline"
 import { keepPipelineAlive } from "@/lib/projects/pipeline-keepalive"
 import { generateSpecificationFromUnderstanding } from "@/lib/analysis/specification"
+import { planningFailureFromError, resolvePlanningEngine } from "@/lib/planning/engine"
 import { getProjectAttachmentContext } from "@/lib/projects/attachments"
 import { CONNECTED_BUSINESS_BUILD_BLOCKED, isConnectedBusiness } from "@/lib/connected-business/guards"
 import type { MirrorProject, ProjectEvent, ProjectState } from "@/lib/types/project"
@@ -128,14 +135,29 @@ async function regeneratePlan(project: MirrorProject): Promise<void> {
     // Charge before drafting so an underfunded retry cannot produce a free
     // plan. Deep crawls pay for planning upfront with the crawl; the refund
     // below covers a failed draft.
+    const planningEngine = await resolvePlanningEngine(project.userId)
     if (project.crawlMode !== "deep") {
-      planCharge = await chargePlanCredits(project.userId, project.id, project.pipelineMode)
+      const gate = await chargePlanBeforeGeneration(
+        project.id,
+        project.userId,
+        project.pipelineMode,
+        planningEngine,
+      )
+      if (!gate.ok) return
+      planCharge = gate.charge
+    } else {
+      await store.updateProject(project.id, {
+        planningBaseCost: await getPlanCost(project.pipelineMode),
+        planningEngine,
+        planningFailure: undefined,
+      })
     }
     const specification = await generateSpecificationFromUnderstanding(
       understanding,
       project.userId,
       project.id,
       project.pipelineMode,
+      planningEngine,
     )
     specification.complexity = classifyComplexity(specification)
     await store.updateProject(project.id, {
@@ -144,6 +166,7 @@ async function regeneratePlan(project: MirrorProject): Promise<void> {
       name: specification.title || project.name,
       error: undefined,
       pipelineRecovery: undefined,
+      planningFailure: undefined,
     })
     await store.appendEvent(project.id, event("plan", "✨ Your plan is ready. Review it before building."))
   } catch (e) {
@@ -152,7 +175,16 @@ async function regeneratePlan(project: MirrorProject): Promise<void> {
       error: (e as Error).message,
     })
     if (planCharge) await refundPlanCredits(project.userId, project.id, planCharge)
-    await markPipelineFailure(project.id, "plan", "The plan could not be completed.", "We couldn't finish the plan.")
+    const planningFailure = planningFailureFromError(e)
+    await markPipelineFailure(
+      project.id,
+      "plan",
+      "The plan could not be completed.",
+      planningFailure
+        ? "The planning engine couldn't finish your plan. Choose a different engine and retry — everything learned is kept."
+        : "We couldn't finish the plan.",
+      planningFailure,
+    )
   }
 }
 
@@ -193,7 +225,10 @@ async function runWithAutoRetry(projectId: string, initialPhase: "understand" | 
     }
 
     const after = await store.getProject(projectId)
-    if (!after || !isPipelineFailure(after.state) || after.creditBlock) return
+    // An engine failure is a deliberate pause: the founder must choose a
+    // different engine before another attempt is spent. A credit block has its
+    // own top-up prompt and is likewise not retried automatically.
+    if (!after || !isPipelineFailure(after.state) || after.creditBlock || after.planningFailure) return
     // The pipeline knows which phase actually failed (a scratch run starts as
     // Understand but fails while planning).
     const failedPhase = after.pipelineRecovery?.phase ?? phase
@@ -258,6 +293,7 @@ export async function startProjectPipeline(
       : "understand"
   await store.updateProject(projectId, {
     creditBlock: undefined,
+    planningFailure: undefined,
     pipelineRecovery: { phase, attempts: 0, lastAttemptAt: Date.now(), autoRestarts },
   })
   await store.appendEvent(
@@ -312,6 +348,7 @@ export async function startPlanRegeneration(
   const reusable = canReuseUnderstanding(project)
   await store.updateProject(projectId, {
     creditBlock: undefined,
+    planningFailure: undefined,
     pipelineRecovery: {
       phase: "plan",
       attempts: 0,

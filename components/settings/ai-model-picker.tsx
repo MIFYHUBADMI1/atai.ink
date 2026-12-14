@@ -113,7 +113,9 @@ export function AiModelPicker({ tiers, currentTierId, envTierId, onSelected }: P
 
       <p className="text-xs leading-5 text-muted-foreground">
         Paid engines charge their listed cost once per message, and the same amount is added to the price of your
-        first read of a business. If a turn fails, the charge is refunded automatically. See{" "}
+        first read of a business. Planning uses the same engine: the plan&rsquo;s base price is multiplied by the
+        engine&rsquo;s credits per message, so a 2-credit engine turns a 500-credit plan into 1,000 credits. A free
+        engine leaves the base price unchanged. If a turn fails, the charge is refunded automatically. See{" "}
         <Link href="/settings/billing" className="text-primary hover:underline">
           billing
         </Link>{" "}

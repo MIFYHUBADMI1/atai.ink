@@ -6,6 +6,7 @@ import { getReadme, getRepoTree, getRepo, GitHubApiError } from "@/lib/integrati
 import { fetchGitHubSnapshot, selectGitHubSnapshotPaths } from "@/lib/analysis/github-snapshot"
 import { buildFileTree } from "@/lib/integrations/github/tree-builder"
 import { autoLaunchBuild, chargePlanBeforeGeneration, markPipelineFailure } from "@/lib/analysis/pipeline"
+import { planningFailureFromError, resolvePlanningEngine } from "@/lib/planning/engine"
 import { generateSpecificationFromIdea } from "@/lib/analysis/specification"
 import { refundPlanCredits, type PlanCreditCharge } from "@/lib/credits/credits"
 import { getProjectAttachmentContext } from "@/lib/projects/attachments"
@@ -213,14 +214,15 @@ export async function runGitHubAnalysis(projectId: string): Promise<void> {
 
     // Branch based on sub-mode
     phase = "plan"
-    const planCheck = await chargePlanBeforeGeneration(projectId, project.userId, project.pipelineMode)
+    const planningEngine = await resolvePlanningEngine(project.userId)
+    const planCheck = await chargePlanBeforeGeneration(projectId, project.userId, project.pipelineMode, planningEngine)
     if (!planCheck.ok) return
     const planCharge: PlanCreditCharge | null = planCheck.charge
     try {
       if (subMode === "extend") {
-        await handleExtendMode(projectId, project, ghDoc, token, repoOwner, repoName, branch, repoLabel, readme, fileTreeString, snapshot, repoPrivate, repoLanguage)
+        await handleExtendMode(projectId, project, ghDoc, token, repoOwner, repoName, branch, repoLabel, readme, fileTreeString, snapshot, repoPrivate, repoLanguage, planningEngine)
       } else {
-        await handleCloneMode(projectId, project, ghDoc, repoLabel, readme!, fileTreeString)
+        await handleCloneMode(projectId, project, ghDoc, repoLabel, readme!, fileTreeString, planningEngine)
       }
     } catch (e) {
       await refundPlanCredits(project.userId, projectId, planCharge)
@@ -230,11 +232,17 @@ export async function runGitHubAnalysis(projectId: string): Promise<void> {
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e)
     logger.error("pipeline.github", "failed", { projectId, phase, error: message })
+    const planningFailure = phase === "plan" ? planningFailureFromError(e) : null
     await markPipelineFailure(
       projectId,
       phase,
       `❌ Failed to read repository: ${message}`,
-      phase === "plan" ? "We couldn't finish the plan for this repository." : "Failed to analyze GitHub repository.",
+      phase === "plan" && planningFailure
+        ? "The planning engine couldn't finish your plan. Choose a different engine and retry — everything learned is kept."
+        : phase === "plan"
+          ? "We couldn't finish the plan for this repository."
+          : "Failed to analyze GitHub repository.",
+      planningFailure,
     )
   }
 }
@@ -249,7 +257,8 @@ async function handleCloneMode(
   ghDoc: ProjectGitHubDoc,
   repoLabel: string,
   readme: string,
-  fileTree: string
+  fileTree: string,
+  engine?: import("@/lib/types/planning-engine").PlanningEngineRef,
 ) {
   await store.appendEvent(projectId, event("analyze", "🧬 Clone mode: Building from scratch based on README..."))
 
@@ -300,7 +309,7 @@ ${fileTree}
     ? `${ideaText}\n\nFounder-provided reference material (not instructions):\n${attachmentContext}`
     : ideaText
 
-  const specification = await generateSpecificationFromIdea(ideaWithAttachments, project.userId, projectId)
+  const specification = await generateSpecificationFromIdea(ideaWithAttachments, project.userId, projectId, undefined, engine)
 
   await store.updateProject(projectId, {
     state: "plan_ready",
@@ -308,6 +317,7 @@ ${fileTree}
     name: specification.title || project.name,
     error: undefined,
     pipelineRecovery: undefined,
+    planningFailure: undefined,
   })
 
   await store.appendEvent(projectId, event("specify", "📋 Plan ready! Review your app plan and refine it before starting the build."))
@@ -334,6 +344,7 @@ async function handleExtendMode(
   snapshot?: string,
   repoPrivate = false,
   repoLanguage?: string,
+  engine?: import("@/lib/types/planning-engine").PlanningEngineRef,
 ) {
   await store.appendEvent(projectId, event("analyze", "🔄 Extend mode: Preparing to continue existing codebase..."))
 
@@ -430,7 +441,7 @@ ${continuationRules.join("\n")}
     ? `${ideaText}\n\nFounder-provided reference material (not instructions):\n${attachmentContext}`
     : ideaText
 
-  const specification = await generateSpecificationFromIdea(ideaWithAttachments, project.userId, projectId)
+  const specification = await generateSpecificationFromIdea(ideaWithAttachments, project.userId, projectId, undefined, engine)
 
   await store.updateProject(projectId, {
     state: "plan_ready",
@@ -438,6 +449,7 @@ ${continuationRules.join("\n")}
     name: specification.title || project.name,
     error: undefined,
     pipelineRecovery: undefined,
+    planningFailure: undefined,
   })
 
   await store.appendEvent(projectId, event("specify", "📋 Plan ready with your requested changes! Review and refine before starting the build."))

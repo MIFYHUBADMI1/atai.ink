@@ -33,6 +33,8 @@ import { RepairService } from "@/lib/planning/stages/repair"
 import { SemanticValidator } from "@/lib/planning/stages/validator"
 import { Sanitizer } from "@/lib/planning/utils/sanitizer"
 import { ModelRegistry } from "@/lib/planning/models/registry"
+import { planCostForEngine, planningFailureFromError, resolvePlanningEngine } from "@/lib/planning/engine"
+import type { PlanningEngineRef } from "@/lib/types/planning-engine"
 import { PlanningRunTracker, type StageCompletionData } from "@/lib/planning/tracking/planning-run"
 import { classifyComplexity, getPlanCost } from "@/lib/credits/credits"
 import { store } from "@/lib/store/store"
@@ -63,6 +65,14 @@ function planningEvent(stage: string, message: string, level: "info" | "warn" | 
 /**
  * Pipeline execution result
  */
+export interface PlanningPipelineOptions {
+  /** The founder's /settings/ai engine. Resolved from the owner when omitted. */
+  engine?: PlanningEngineRef
+  /** The caller already charged the plan (the normal pipeline). Skip the
+   * orchestrator's own reservation so the founder is billed once. */
+  skipPlanCharge?: boolean
+}
+
 export interface PipelineResult {
   specification: ApplicationSpecification
   runId: string
@@ -127,7 +137,8 @@ export class PlanningOrchestrator {
     projectId: string,
     idea: string,
     userId: string,
-    pipelineMode?: "legacy" | "heavy"
+    pipelineMode?: "legacy" | "heavy",
+    options?: PlanningPipelineOptions,
   ): Promise<PipelineResult> {
     logger.info("[PlanningOrchestrator] Starting Idea Mode pipeline", "Pipeline starting", {
       projectId,
@@ -138,25 +149,36 @@ export class PlanningOrchestrator {
 
     let runId: string | undefined
     let reservationId: string | undefined
+    let planCost = 0
+    const engine = options?.engine ?? await resolvePlanningEngine(userId)
+    if (engine) {
+      this.modelRegistry.useEngineModel(engine.modelId)
+      this.planner.setEngine(engine)
+    }
 
     try {
       // Requirement 1.4: Reserve credits before processing (mode-aware)
-      const planCost = await getPlanCost(pipelineMode)
-      // 3rd arg is the reservation identifier (existing behaviour), 5th arg
-      // attributes the ledger entries to this project (Phase 1).
-      const reservation = await reserveCredits(userId, planCost, projectId, `AI planning pipeline (${pipelineMode === "heavy" ? "Heavy mode" : "Legacy"})`, projectId)
-      if (!reservation) {
-        throw new CreditInsufficientError(
-          `Insufficient credits for planning. Required: ${planCost}`,
-          `You need ${planCost} credits to generate a plan. Please add credits to continue.`
-        )
+      planCost = planCostForEngine(await getPlanCost(pipelineMode), engine)
+      if (!options?.skipPlanCharge) {
+        // 3rd arg is the reservation identifier (existing behaviour), 5th arg
+        // attributes the ledger entries to this project (Phase 1).
+        const reservation = await reserveCredits(userId, planCost, projectId, `AI planning pipeline (${pipelineMode === "heavy" ? "Heavy mode" : "Legacy"})`, projectId)
+        if (!reservation) {
+          throw new CreditInsufficientError(
+            `Insufficient credits for planning. Required: ${planCost}`,
+            `You need ${planCost} credits to generate a plan. Please add credits to continue.`
+          )
+        }
+        reservationId = projectId // Use projectId as reservation identifier
       }
-      reservationId = projectId // Use projectId as reservation identifier
 
       // Update project state to 'analyzing'
       // Requirement 9.2: Update state at start
       await store.updateProject(projectId, {
         state: "analyzing",
+        planningEngine: engine,
+        planningBaseCost: await getPlanCost(pipelineMode),
+        planningFailure: undefined,
         updatedAt: Date.now(),
       })
 
@@ -336,6 +358,7 @@ export class PlanningOrchestrator {
       await store.updateProject(projectId, {
         specification: finalSpec,
         state: "specification_ready",
+        planningFailure: undefined,
         updatedAt: Date.now(),
       })
 
@@ -369,12 +392,15 @@ export class PlanningOrchestrator {
         error: error instanceof Error ? error.message : String(error),
       })
       await this.captureFailure(projectId, error)
+      const planningFailure = planningFailureFromError(error)
+      if (planningFailure) {
+        await store.updateProject(projectId, { planningFailure, planningEngine: engine })
+      }
 
       // Refund credits on failure
       // Requirement 11.4: Refund credits on fatal errors
       if (reservationId) {
         try {
-          const planCost = await getPlanCost(pipelineMode)
           await refundReservation(userId, planCost, projectId, projectId)
         } catch (refundError) {
           logger.error("[PlanningOrchestrator] Failed to refund credits", "Refund failed", {
@@ -427,7 +453,8 @@ export class PlanningOrchestrator {
     projectId: string,
     understanding: ProjectUnderstanding,
     userId: string,
-    pipelineMode?: "legacy" | "heavy"
+    pipelineMode?: "legacy" | "heavy",
+    options?: PlanningPipelineOptions,
   ): Promise<PipelineResult> {
     logger.info("[PlanningOrchestrator] Starting Website Mode pipeline", "Pipeline starting", {
       projectId,
@@ -438,24 +465,35 @@ export class PlanningOrchestrator {
 
     let runId: string | undefined
     let reservationId: string | undefined
+    let planCost = 0
+    const engine = options?.engine ?? await resolvePlanningEngine(userId)
+    if (engine) {
+      this.modelRegistry.useEngineModel(engine.modelId)
+      this.planner.setEngine(engine)
+    }
 
     try {
       // Reserve credits (mode-aware)
-      const planCost = await getPlanCost(pipelineMode)
-      // 3rd arg is the reservation identifier (existing behaviour), 5th arg
-      // attributes the ledger entries to this project (Phase 1).
-      const reservation = await reserveCredits(userId, planCost, projectId, `AI planning pipeline (${pipelineMode === "heavy" ? "Heavy mode" : "Legacy"})`, projectId)
-      if (!reservation) {
-        throw new CreditInsufficientError(
-          `Insufficient credits for planning. Required: ${planCost}`,
-          `You need ${planCost} credits to generate a plan. Please add credits to continue.`
-        )
+      planCost = planCostForEngine(await getPlanCost(pipelineMode), engine)
+      if (!options?.skipPlanCharge) {
+        // 3rd arg is the reservation identifier (existing behaviour), 5th arg
+        // attributes the ledger entries to this project (Phase 1).
+        const reservation = await reserveCredits(userId, planCost, projectId, `AI planning pipeline (${pipelineMode === "heavy" ? "Heavy mode" : "Legacy"})`, projectId)
+        if (!reservation) {
+          throw new CreditInsufficientError(
+            `Insufficient credits for planning. Required: ${planCost}`,
+            `You need ${planCost} credits to generate a plan. Please add credits to continue.`
+          )
+        }
+        reservationId = projectId
       }
-      reservationId = projectId
 
       // Update project state
       await store.updateProject(projectId, {
         state: "analyzing",
+        planningEngine: engine,
+        planningBaseCost: await getPlanCost(pipelineMode),
+        planningFailure: undefined,
         updatedAt: Date.now(),
       })
 
@@ -637,6 +675,7 @@ export class PlanningOrchestrator {
       await store.updateProject(projectId, {
         specification: finalSpec,
         state: "specification_ready",
+        planningFailure: undefined,
         updatedAt: Date.now(),
       })
 
@@ -668,10 +707,13 @@ export class PlanningOrchestrator {
         error: error instanceof Error ? error.message : String(error),
       })
       await this.captureFailure(projectId, error)
+      const planningFailure = planningFailureFromError(error)
+      if (planningFailure) {
+        await store.updateProject(projectId, { planningFailure, planningEngine: engine })
+      }
 
       if (reservationId) {
         try {
-          const planCost = await getPlanCost(pipelineMode)
           await refundReservation(userId, planCost, projectId, projectId)
         } catch (refundError) {
           logger.error("[PlanningOrchestrator] Failed to refund credits", "Refund failed", {

@@ -4,6 +4,7 @@ import type { PlanAnalysis } from "./plan-analysis"
 import type { AIArtifact } from "./ai-artifacts"
 import type { RuntimeProvisioningMap } from "@/lib/runtime/provisioning/types"
 import type { BusinessConnection, BusinessIntake, BusinessStartingPoint } from "./business-intake"
+import type { PlanningEngineRef, PlanningFailure } from "./planning-engine"
 import type { LedgerTransactionType } from "@/lib/billing/config"
 
 /** Explicit Atai project lifecycle (spec section 30). State is always
@@ -333,6 +334,14 @@ export interface MirrorProject {
   runtimeProvisioning?: RuntimeProvisioningMap
   /** Analysis/planning run bookkeeping (attempts, last activity, stall recovery). */
   pipelineRecovery?: ProjectPipelineRecovery
+  /** The /settings/ai engine that planned this project. */
+  planningEngine?: PlanningEngineRef
+  /** Base plan price before the engine multiplier, so the switch panel can
+   * quote the next attempt accurately. */
+  planningBaseCost?: number
+  /** The last planning attempt failed because of the engine. Collaborate uses
+   * this to name the engine, explain the failure and offer a switch. */
+  planningFailure?: PlanningFailure
   /** Every AI stage output produced for this project — including raw model
    * text when an answer could not be parsed. Surfaced on Collaborate. */
   aiArtifacts?: AIArtifact[]

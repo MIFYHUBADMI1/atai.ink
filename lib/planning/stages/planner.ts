@@ -25,12 +25,8 @@ import {
 } from "@/lib/types/specification"
 import { ModelRegistry } from "@/lib/planning/models/registry"
 import { PlanningError } from "@/lib/planning/errors"
-import { executeWithRetry } from "@/lib/planning/utils/retry"
-
-/**
- * Maximum number of retry attempts for AI generation
- */
-const MAX_RETRIES = 3
+import { classifyPlanningFailure } from "@/lib/planning/engine"
+import type { PlanningEngineRef, PlanningFailureReason } from "@/lib/types/planning-engine"
 
 /**
  * OpenRouter client configuration
@@ -198,6 +194,8 @@ Return ONLY a JSON object (no markdown, no explanation):
  */
 export class PrimaryPlanner {
   private modelRegistry: ModelRegistry
+  /** The founder-selected engine, kept so a failure can name it. */
+  private engine?: PlanningEngineRef
   /** Exact text of the most recent successful model response. The orchestrator
    * stores it with the specification so the plan can be verified against what
    * the model actually returned. */
@@ -205,6 +203,10 @@ export class PrimaryPlanner {
 
   constructor(modelRegistry?: ModelRegistry) {
     this.modelRegistry = modelRegistry || new ModelRegistry()
+  }
+
+  setEngine(engine: PlanningEngineRef | undefined): void {
+    this.engine = engine
   }
 
   getLastRawText(): string | undefined {
@@ -238,16 +240,10 @@ export class PrimaryPlanner {
     })
 
     try {
-      // Use executeWithRetry wrapper for automatic retry with exponential backoff
-      const specification = await executeWithRetry(
-        async () => this.callModelWithRetry(understanding, research, 0),
-        {
-          maxAttempts: MAX_RETRIES,
-          initialDelayMs: 1000,
-          maxDelayMs: 10000,
-          backoffMultiplier: 2,
-        }
-      )
+      // One deliberate attempt on the founder's engine. A parse/provider
+      // failure pauses the run and asks for an engine switch instead of
+      // silently spending more attempts on the same model.
+      const specification = await this.callModelWithRetry(understanding, research, 0)
 
       logger.info("[PrimaryPlanner] Specification generated successfully", "Specification generation complete", {
         understandingType,
@@ -301,20 +297,9 @@ export class PrimaryPlanner {
     research: ResearchFindings,
     attempt: number
   ): Promise<ApplicationSpecification> {
-    // Get model config from registry
-    // Requirement 3.6: Use model fallbacks on retryable errors
-    const modelConfig =
-      attempt === 0
-        ? this.modelRegistry.getModelForStage("planning")
-        : this.modelRegistry.getFallbackModel("planning", attempt)
-
-    if (!modelConfig) {
-      throw new PlanningError(
-        "No fallback models available",
-        "Unable to generate specification after multiple attempts. Please try again later."
-      )
-    }
-
+    // The orchestrator routes the registry through the founder's
+    // /settings/ai engine. `attempt` is kept for the call signature and logs.
+    const modelConfig = this.modelRegistry.getModelForStage("planning")
     const modelName = modelConfig.primary
     const model = openrouter.chatModel(modelName)
 
@@ -357,10 +342,15 @@ export class PrimaryPlanner {
         error: error instanceof Error ? error.message : String(error),
       })
 
+      const reason = error && typeof error === "object" && "reason" in error
+        ? (error as { reason?: PlanningFailureReason }).reason
+        : classifyPlanningFailure(error)
       throw new PlanningError(
         `Model call failed on attempt ${attempt + 1}: ${error instanceof Error ? error.message : String(error)}`,
-        "Unable to generate specification. Please try again.",
-        error instanceof PlanningError ? error.rawText : this.lastRawText
+        "The planning engine could not finish this plan. Choose a different engine and retry — everything already learned is kept.",
+        error instanceof PlanningError ? error.rawText : this.lastRawText,
+        this.engine,
+        reason,
       )
     }
   }
@@ -588,15 +578,19 @@ Return ONLY the JSON specification object.`
         const issues = (error as any).issues
         throw new PlanningError(
           `Schema validation failed: ${JSON.stringify(issues)}`,
-          "The AI response didn't match the expected format. Please try again.",
-          text
+          "The planning engine replied in a form Atai could not trust. Choose a different engine and retry.",
+          text,
+          this.engine,
+          "format",
         )
       }
 
       throw new PlanningError(
         `Failed to parse AI response: ${error instanceof Error ? error.message : String(error)}`,
-        "Unable to process the AI response. Please try again.",
-        text
+        "The planning engine replied in a form Atai could not trust. Choose a different engine and retry.",
+        text,
+        this.engine,
+        "format",
       )
     }
   }

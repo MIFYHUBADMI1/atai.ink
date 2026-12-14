@@ -3,7 +3,9 @@ import { generateText } from "ai"
 import { logger } from "@/lib/logging/logger"
 import { ApplicationSpecificationSchema, DEFAULT_FEATURES, type ApplicationSpecification } from "@/lib/types/specification"
 import type { ProjectUnderstanding } from "@/lib/types/understanding"
-import { MODEL } from "./model"
+import { MODEL, openRouterChatModel } from "./model"
+import { classifyPlanningFailure } from "@/lib/planning/engine"
+import type { PlanningEngineRef } from "@/lib/types/planning-engine"
 import { PlanningOrchestrator } from "@/lib/planning/orchestrator"
 import { recordAIArtifacts } from "@/lib/projects/ai-artifacts"
 import { makeAIArtifact } from "@/lib/types/ai-artifacts"
@@ -19,6 +21,17 @@ const ENHANCED_PIPELINE_ROLLOUT_PERCENT = parseInt(
   process.env.ENHANCED_PIPELINE_ROLLOUT_PERCENT || "0",
   10
 )
+
+/** A model/parser failure on the founder's engine is a pause point, not a
+ * reason to silently try the legacy planner with the same engine. */
+function isPlanningEngineFailure(error: unknown): boolean {
+  return Boolean(
+    error &&
+    typeof error === "object" &&
+    "engine" in error &&
+    (error as { engine?: unknown }).engine,
+  )
+}
 
 /**
  * Determine if a user should use the enhanced pipeline based on rollout percentage
@@ -216,17 +229,25 @@ function ensureFeatureCatalog(spec: ApplicationSpecification): ApplicationSpecif
   return { ...spec, suggestedFeatures: merged }
 }
 
-async function generateSpecFromPrompt(label: string, prompt: string, projectId?: string): Promise<ApplicationSpecification> {
-  const MAX_RETRIES = 2
+async function generateSpecFromPrompt(
+  label: string,
+  prompt: string,
+  projectId?: string,
+  engine?: PlanningEngineRef,
+): Promise<ApplicationSpecification> {
+  // One deliberate attempt on the founder's engine. A failure pauses the run
+  // and asks for an engine switch; it never silently retries the same model.
+  const MAX_RETRIES = 0
   let lastError: unknown
-  // Keep the exact model text across attempts so a failure (and the eventual
-  // plan) can be shown on Collaborate instead of being discarded.
+  // Keep the exact model text so a failure (and the eventual plan) can be
+  // shown on Collaborate instead of being discarded.
   let lastRawText: string | undefined
+  const model = engine ? openRouterChatModel(engine.modelId) : MODEL
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     try {
       const { text } = await generateText({
-        model: MODEL,
+        model,
         system: SPEC_SYSTEM,
         prompt: attempt === 0 ? prompt : `${prompt}\n\nIMPORTANT: Your previous response was not valid JSON. Output ONLY a raw JSON object. No markdown, no explanation, just { ... }`,
         maxOutputTokens: 8192,
@@ -284,7 +305,9 @@ async function generateSpecFromPrompt(label: string, prompt: string, projectId?:
   })
   logger.error("analysis.specification", `generation failed after retries (${label})`, { message: (lastError as Error).message })
   const failure = lastError instanceof Error ? lastError : new Error(String(lastError))
-  ;(failure as Error & { rawText?: string }).rawText = lastRawText
+  ;(failure as Error & { rawText?: string; engine?: PlanningEngineRef; reason?: string }).rawText = lastRawText
+  ;(failure as Error & { rawText?: string; engine?: PlanningEngineRef; reason?: string }).engine = engine
+  ;(failure as Error & { rawText?: string; engine?: PlanningEngineRef; reason?: string }).reason = classifyPlanningFailure(lastError)
   throw failure
 }
 
@@ -293,6 +316,7 @@ export async function generateSpecificationFromUnderstanding(
   userId?: string,
   projectId?: string,
   pipelineMode?: "legacy" | "heavy",
+  engine?: PlanningEngineRef,
 ): Promise<ApplicationSpecification> {
   let fellBackFromHeavy = false
   // If user explicitly chose a pipeline mode, respect it
@@ -306,9 +330,13 @@ export async function generateSpecificationFromUnderstanding(
 
     try {
       const orchestrator = new PlanningOrchestrator()
-      const result = await orchestrator.executeWebsitePipeline(projectId, understanding, userId)
+      const result = await orchestrator.executeWebsitePipeline(projectId, understanding, userId, pipelineMode, {
+        engine,
+        skipPlanCharge: true,
+      })
       return { ...result.specification, planPipeline: "enhanced" as const }
     } catch (error) {
+      if (isPlanningEngineFailure(error)) throw error
       logger.error("[BackwardCompatibility] Enhanced pipeline failed, falling back to legacy", "Pipeline fallback", {
         userId,
         projectId,
@@ -340,9 +368,13 @@ export async function generateSpecificationFromUnderstanding(
 
     try {
       const orchestrator = new PlanningOrchestrator()
-      const result = await orchestrator.executeWebsitePipeline(projectId, understanding, userId)
+      const result = await orchestrator.executeWebsitePipeline(projectId, understanding, userId, pipelineMode, {
+        engine,
+        skipPlanCharge: true,
+      })
       return { ...result.specification, planPipeline: "enhanced" as const }
     } catch (error) {
+      if (isPlanningEngineFailure(error)) throw error
       logger.error("[BackwardCompatibility] Enhanced pipeline failed, falling back to legacy", "Pipeline fallback", {
         userId,
         projectId,
@@ -387,6 +419,7 @@ export async function generateSpecificationFromUnderstanding(
     "from understanding",
     `<website_understanding>\n${context}\n</website_understanding>\n\nProduce the ApplicationSpecification for the working application this website should become. Return ONLY the raw JSON object.`,
     projectId,
+    engine,
   )
   return { ...legacySpec, planPipeline: fellBackFromHeavy ? ("legacy-fallback" as const) : ("legacy" as const) }
 }
@@ -396,6 +429,7 @@ export async function generateSpecificationFromIdea(
   userId?: string,
   projectId?: string,
   pipelineMode?: "legacy" | "heavy",
+  engine?: PlanningEngineRef,
 ): Promise<ApplicationSpecification> {
   let fellBackFromHeavy = false
   // If user explicitly chose a pipeline mode, respect it
@@ -409,9 +443,13 @@ export async function generateSpecificationFromIdea(
 
     try {
       const orchestrator = new PlanningOrchestrator()
-      const result = await orchestrator.executeIdeaPipeline(projectId, idea, userId)
+      const result = await orchestrator.executeIdeaPipeline(projectId, idea, userId, pipelineMode, {
+        engine,
+        skipPlanCharge: true,
+      })
       return { ...result.specification, planPipeline: "enhanced" as const }
     } catch (error) {
+      if (isPlanningEngineFailure(error)) throw error
       logger.error("[BackwardCompatibility] Enhanced pipeline failed, falling back to legacy", "Pipeline fallback", {
         userId,
         projectId,
@@ -443,9 +481,13 @@ export async function generateSpecificationFromIdea(
 
     try {
       const orchestrator = new PlanningOrchestrator()
-      const result = await orchestrator.executeIdeaPipeline(projectId, idea, userId)
+      const result = await orchestrator.executeIdeaPipeline(projectId, idea, userId, pipelineMode, {
+        engine,
+        skipPlanCharge: true,
+      })
       return { ...result.specification, planPipeline: "enhanced" as const }
     } catch (error) {
+      if (isPlanningEngineFailure(error)) throw error
       logger.error("[BackwardCompatibility] Enhanced pipeline failed, falling back to legacy", "Pipeline fallback", {
         userId,
         projectId,
@@ -468,6 +510,7 @@ export async function generateSpecificationFromIdea(
     "from idea",
     `<user_idea>\n${idea}\n</user_idea>\n\nProduce the ApplicationSpecification for this application idea. Return ONLY the raw JSON object.`,
     projectId,
+    engine,
   )
   return { ...legacySpec, planPipeline: fellBackFromHeavy ? ("legacy-fallback" as const) : ("legacy" as const) }
 }

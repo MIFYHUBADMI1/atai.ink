@@ -15,6 +15,8 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import type { JourneyStepView } from "@/lib/workspace/workspace-view-model"
+import type { PlanningFailure } from "@/lib/types/planning-engine"
+import { EngineTroublePanel } from "@/components/existing-business/engine-trouble-panel"
 import { cn } from "@/lib/utils"
 import "./plan-incubator.css"
 
@@ -230,6 +232,7 @@ function WaitPrompts() {
 // ─── Root ─────────────────────────────────────────────────────────────────────
 
 export interface PlanIncubatorProps {
+  projectId: string
   steps: JourneyStepView[]
   activeStep: JourneyStepView | null
   projectState: string
@@ -251,6 +254,8 @@ export interface PlanIncubatorProps {
   canRestart: boolean
   restartLabel: string
   retryLabel: string
+  planningFailure?: PlanningFailure | null
+  planningBaseCost?: number
   onRetry: () => void
   onRefreshPolling: () => void
   workspaceHref: string
@@ -277,6 +282,9 @@ export function PlanIncubator({
   canRestart,
   restartLabel,
   retryLabel,
+  projectId,
+  planningFailure,
+  planningBaseCost,
   onRetry,
   onRefreshPolling,
   workspaceHref,
@@ -337,7 +345,23 @@ export function PlanIncubator({
           </>
         )}
 
-        {failed && automaticRetryRan && (
+        {failed && planningFailure ? (
+          <div className="w-full">
+            <EngineTroublePanel
+              projectId={projectId}
+              scope="planning"
+              failedEngine={planningFailure.engine}
+              reason={planningFailure.reason}
+              basePlanCost={planningBaseCost}
+              initialPicking
+              onRetry={onRetry}
+              retrying={retrying}
+              blocked={!isOwner}
+            />
+          </div>
+        ) : null}
+
+        {failed && automaticRetryRan && !planningFailure && (
           <p className="pi-quiet-note">
             We already retried this step automatically and it stopped again. Retrying now keeps everything already
             learned.
@@ -364,7 +388,7 @@ export function PlanIncubator({
         <div className="pi-actions">
           {failed ? (
             <>
-              {isOwner && (
+              {isOwner && !planningFailure && (
                 <button type="button" disabled={retrying} onClick={onRetry} className="pi-btn pi-btn--primary">
                   {retrying ? "Retrying…" : retryLabel}
                 </button>

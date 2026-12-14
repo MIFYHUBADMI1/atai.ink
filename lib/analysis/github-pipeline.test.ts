@@ -113,13 +113,20 @@ describe("runGitHubAnalysis", () => {
   it("charges the plan before generating it and stores the code snapshot", async () => {
     await runGitHubAnalysis("p1")
 
-    expect(mocks.chargePlanBeforeGeneration).toHaveBeenCalledWith("p1", "u1", "legacy")
+    expect(mocks.chargePlanBeforeGeneration).toHaveBeenCalledWith(
+      "p1",
+      "u1",
+      "legacy",
+      expect.objectContaining({ tierId: expect.any(String), modelId: expect.any(String) }),
+    )
     expect(mocks.fetchGitHubSnapshot).toHaveBeenCalledWith("tok", "acme", "billing", ["src/index.ts"], { branch: "main", private: false })
     expect(mocks.updateProject).toHaveBeenCalledWith("p1", { githubSnapshot: "--- src/index.ts ---\nconsole.log('billing')" })
     expect(mocks.generateSpecificationFromIdea).toHaveBeenCalledWith(
       expect.stringContaining("console.log('billing')"),
       "u1",
       "p1",
+      undefined,
+      expect.objectContaining({ tierId: expect.any(String) }),
     )
     expect(mocks.refundPlanCredits).not.toHaveBeenCalled()
   })
@@ -139,7 +146,13 @@ describe("runGitHubAnalysis", () => {
     await runGitHubAnalysis("p1")
 
     expect(mocks.refundPlanCredits).toHaveBeenCalledWith("u1", "p1", { amount: 5, idempotencyKey: "plan_p1_1" })
-    expect(mocks.markPipelineFailure).toHaveBeenCalledWith("p1", "plan", expect.any(String), expect.any(String))
+    expect(mocks.markPipelineFailure).toHaveBeenCalledWith(
+      "p1",
+      "plan",
+      expect.any(String),
+      expect.any(String),
+      null,
+    )
   })
 
   it("does not publish a private repository's zipball as the source", async () => {
@@ -152,6 +165,8 @@ describe("runGitHubAnalysis", () => {
       expect.stringContaining("repository is private"),
       "u1",
       "p1",
+      undefined,
+      expect.objectContaining({ tierId: expect.any(String) }),
     )
   })
 
@@ -165,6 +180,8 @@ describe("runGitHubAnalysis", () => {
       expect.stringContaining("primarily Python"),
       "u1",
       "p1",
+      undefined,
+      expect.objectContaining({ tierId: expect.any(String) }),
     )
   })
 

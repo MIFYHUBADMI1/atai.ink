@@ -3389,6 +3389,8 @@ export function CollaborateClient({
   const [liveEvents, setLiveEvents] = useState<ProjectEvent[]>(initialProject.events ?? [])
   const [liveUpdatedAt, setLiveUpdatedAt] = useState(initialProject.updatedAt ?? Date.now())
   const [recovery, setRecovery] = useState(initialProject.pipelineRecovery ?? null)
+  const [planningFailure, setPlanningFailure] = useState(initialProject.planningFailure ?? null)
+  const [planningBaseCost, setPlanningBaseCost] = useState(initialProject.planningBaseCost)
   const [clock, setClock] = useState(() => Date.now())
   const [pollFailures, setPollFailures] = useState(0)
   const [pollError, setPollError] = useState<string | null>(null)
@@ -3419,6 +3421,8 @@ export function CollaborateClient({
         setLiveEvents(next.events ?? [])
         setLiveUpdatedAt(next.updatedAt ?? Date.now())
         setRecovery(next.pipelineRecovery ?? null)
+        setPlanningFailure(next.planningFailure ?? null)
+        setPlanningBaseCost(next.planningBaseCost)
         setArtifacts(next.aiArtifacts ?? [])
         if (next.specification) {
           setSpec(next.specification)
@@ -3456,6 +3460,7 @@ export function CollaborateClient({
       setProjectState("analyzing")
       setLiveUpdatedAt(Date.now())
       setRecovery(null)
+      setPlanningFailure(null)
       setPipelineNonce((n) => n + 1)
       toast.success("Retrying — this page updates as soon as the plan is ready.")
     } catch (e) {
@@ -3937,6 +3942,7 @@ export function CollaborateClient({
 
     return (
       <PlanIncubator
+        projectId={projectId}
         steps={steps}
         activeStep={activeStep}
         projectState={projectState}
@@ -3955,6 +3961,8 @@ export function CollaborateClient({
         canRestart={canRestart}
         restartLabel={restartLabel}
         retryLabel={retryLabel}
+        planningFailure={planningFailure}
+        planningBaseCost={planningBaseCost}
         onRetry={() => void retryPipeline()}
         onRefreshPolling={refreshPolling}
         workspaceHref={`/project/${projectId}`}
