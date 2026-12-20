@@ -13,6 +13,7 @@
 import "server-only"
 import { generateText } from "ai"
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible"
+import { resolveModelId } from "@/lib/analysis/model-ids"
 import { logger } from "@/lib/logging/logger"
 import { IdeaUnderstandingSchema, type IdeaUnderstanding } from "@/lib/types/idea-understanding"
 import { ModelRegistry } from "@/lib/planning/models/registry"
@@ -285,7 +286,7 @@ export class IdeaUnderstandingService {
     }
 
     const modelName = modelConfig.primary
-    const model = openrouter.chatModel(modelName)
+    const model = openrouter.chatModel(resolveModelId(modelName))
 
     logger.info("[IdeaUnderstandingService] Calling AI model", "Requesting idea analysis", {
       attempt: attempt + 1,

@@ -14,6 +14,7 @@
 import "server-only"
 import { generateText } from "ai"
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible"
+import { resolveModelId } from "@/lib/analysis/model-ids"
 import { logger } from "@/lib/logging/logger"
 import type { IdeaUnderstanding } from "@/lib/types/idea-understanding"
 import type { ProjectUnderstanding } from "@/lib/types/understanding"
@@ -317,7 +318,7 @@ export class PrimaryPlanner {
     // /settings/ai engine. `attempt` is kept for the call signature and logs.
     const modelConfig = this.modelRegistry.getModelForStage("planning")
     const modelName = modelConfig.primary
-    const model = openrouter.chatModel(modelName)
+    const model = openrouter.chatModel(resolveModelId(modelName))
 
     logger.info("[PrimaryPlanner] Calling AI model for specification generation", "Requesting specification from AI", {
       attempt: attempt + 1,

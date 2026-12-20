@@ -18,6 +18,8 @@
  * - OPENROUTER_FREE_MODEL: Free tier fallback
  */
 
+import { resolveModelId } from "@/lib/analysis/model-ids"
+
 /**
  * Pipeline stages that require AI model configuration
  */
@@ -109,7 +111,8 @@ export class ModelRegistry {
 
   /** Route every stage through the founder's co-founder engine. */
   useEngineModel(modelId: string): this {
-    this.engineModelId = modelId.trim() || undefined
+    const resolved = resolveModelId(modelId.trim())
+    this.engineModelId = resolved || undefined
     return this
   }
 
@@ -189,8 +192,8 @@ export class ModelRegistry {
    */
   private loadConfigFromEnv(): ModelConfiguration {
     // Get global fallback models
-    const globalModel = process.env.OPENROUTER_MODEL || process.env.OPENROUTER_FREE_MODEL || 'openrouter/auto'
-    const globalFallback = process.env.OPENROUTER_FREE_MODEL || 'openrouter/auto'
+    const globalModel = resolveModelId(process.env.OPENROUTER_MODEL || process.env.OPENROUTER_FREE_MODEL || 'openrouter/auto')
+    const globalFallback = resolveModelId(process.env.OPENROUTER_FREE_MODEL || 'openrouter/auto')
 
     // Helper: validate and clean model name. A SET but empty/whitespace-only
     // value is a misconfiguration — warn and fall back (Req 19.7). An UNSET
@@ -202,7 +205,7 @@ export class ModelRegistry {
         }
         return fallback
       }
-      return model.trim()
+      return resolveModelId(model.trim())
     }
 
     // Helper: build fallback array. The chain ALWAYS ends with the
@@ -217,7 +220,7 @@ export class ModelRegistry {
       }
       const fallbacks: string[] = []
       if (fallbackModel && fallbackModel.trim()) {
-        fallbacks.push(fallbackModel.trim())
+        fallbacks.push(resolveModelId(fallbackModel.trim()))
       }
       if (globalFallback && !fallbacks.includes(globalFallback)) {
         fallbacks.push(globalFallback)

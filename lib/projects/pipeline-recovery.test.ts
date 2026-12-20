@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   startProjectBuild: vi.fn(),
   startProjectDeploy: vi.fn(),
   isConnectedBusiness: vi.fn(() => false),
+  websiteFounderNotes: vi.fn(() => ""),
 }))
 
 vi.mock("@/lib/store/store", () => ({
@@ -53,6 +54,7 @@ vi.mock("@/lib/analysis/pipeline", () => ({
   runDeepCrawlAnalysis: mocks.runDeepCrawlAnalysis,
   runScratchAnalysis: mocks.runScratchAnalysis,
   runWebsiteAnalysis: mocks.runWebsiteAnalysis,
+  websiteFounderNotes: mocks.websiteFounderNotes,
 }))
 vi.mock("@/lib/analysis/github-pipeline", () => ({
   generateGitHubPlanOnly: mocks.generateGitHubPlanOnly,
@@ -167,6 +169,40 @@ describe("retryProjectStep", () => {
     expect(mocks.generateSpecificationFromUnderstanding).toHaveBeenCalled()
     expect(mocks.runWebsiteAnalysis).not.toHaveBeenCalled()
     expect(mocks.runDeepCrawlAnalysis).not.toHaveBeenCalled()
+  })
+
+  it("re-reads the website when the stored understanding is only the crawl shell", async () => {
+    const partial = {
+      ...PROJECT,
+      mode: "website",
+      state: "analysis_failed",
+      githubReadme: undefined,
+      githubFileTree: undefined,
+      githubSnapshot: undefined,
+      understanding: {
+        sourceUrl: "https://example.com",
+        screenshots: ["https://example.com/shot.png"],
+        assets: ["https://example.com/logo.png"],
+      },
+    }
+    let kept: Promise<void> | undefined
+    mocks.keepPipelineAlive.mockImplementation((work: Promise<void>) => {
+      kept = work
+    })
+    mocks.runWebsiteAnalysis.mockResolvedValue(undefined)
+    mocks.getProject
+      .mockResolvedValueOnce(partial)
+      .mockResolvedValueOnce(partial)
+      .mockResolvedValueOnce(partial)
+      .mockResolvedValueOnce(partial)
+      .mockResolvedValue({ ...partial, state: "analysis_complete" })
+
+    const result = await retryProjectStep("p1")
+    await kept
+
+    expect(result).toMatchObject({ ok: true, retryType: "understand" })
+    expect(mocks.runWebsiteAnalysis).toHaveBeenCalledWith("p1", "legacy")
+    expect(mocks.generateSpecificationFromUnderstanding).not.toHaveBeenCalled()
   })
 
   it("re-drafts only the plan from stored GitHub evidence", async () => {

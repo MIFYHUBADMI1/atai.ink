@@ -18,6 +18,7 @@
 import "server-only"
 import { generateText } from "ai"
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible"
+import { resolveModelId } from "@/lib/analysis/model-ids"
 import { logger } from "@/lib/logging/logger"
 import type { ApplicationSpecification } from "@/lib/types/specification"
 import type { CritiqueReport } from "@/lib/types/critique-report"
@@ -244,7 +245,7 @@ export class RepairService {
     }
 
     const modelName = modelConfig.primary
-    const model = openrouter.chatModel(modelName)
+    const model = openrouter.chatModel(resolveModelId(modelName))
 
     logger.info("[RepairService] Calling AI model for repair", "Requesting specification repair", {
       attempt: attempt + 1,

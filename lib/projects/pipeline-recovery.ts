@@ -9,6 +9,7 @@ import {
   runDeepCrawlAnalysis,
   runScratchAnalysis,
   runWebsiteAnalysis,
+  websiteFounderNotes,
 } from "@/lib/analysis/pipeline"
 import { generateGitHubPlanOnly, runGitHubAnalysis } from "@/lib/analysis/github-pipeline"
 import { keepPipelineAlive } from "@/lib/projects/pipeline-keepalive"
@@ -116,19 +117,28 @@ async function dispatchFullPipeline(project: MirrorProject): Promise<void> {
 
 /** Evidence that Plan can reuse. A scratch project has no separate
  * understanding stage; a GitHub project reuses the repository read stored on
- * the project instead of calling GitHub again. */
+ * the project instead of calling GitHub again. A website's screenshots and
+ * assets are stored before the AI read, so a non-empty `understanding` is not
+ * proof the read finished — it needs at least one page or a stated purpose. */
 function canReuseUnderstanding(project: MirrorProject): boolean {
   if (project.mode === "scratch") return false
   if (project.mode === "github") {
     return Boolean(project.githubReadme || project.githubFileTree || project.githubSnapshot)
   }
-  return Boolean(project.understanding)
+  const understanding = project.understanding
+  return Boolean(
+    understanding &&
+    ((understanding.pages?.length ?? 0) > 0 ||
+      understanding.purpose ||
+      understanding.title ||
+      understanding.applicationType),
+  )
 }
 
 /** Re-drafts only the plan from evidence that was already gathered — no new
  * crawl and no repeated scrape charge. */
 async function regeneratePlan(project: MirrorProject): Promise<void> {
-  if (!project.understanding && project.mode !== "github") {
+  if (!canReuseUnderstanding(project)) {
     await dispatchFullPipeline(project)
     return
   }
@@ -160,8 +170,18 @@ async function regeneratePlan(project: MirrorProject): Promise<void> {
       specification = await generateGitHubPlanOnly(project, planningEngine)
     } else {
       const attachmentContext = await getProjectAttachmentContext(project.id).catch(() => "")
-      const understanding = attachmentContext && !project.understanding!.founderContext
-        ? { ...project.understanding!, founderContext: attachmentContext }
+      // A retry reuses the stored understanding, so the founder's notes must
+      // be merged in without duplicating what a previous run already stored.
+      const existingContext = project.understanding!.founderContext
+      const notes = project.mode === "website" ? websiteFounderNotes(project) : ""
+      const additions = [notes, attachmentContext].filter(
+        (part) => part.length > 0 && !existingContext?.includes(part),
+      )
+      const understanding = additions.length > 0
+        ? {
+            ...project.understanding!,
+            founderContext: [existingContext, ...additions].filter(Boolean).join("\n\n"),
+          }
         : project.understanding!
       specification = await generateSpecificationFromUnderstanding(
         understanding,

@@ -2,7 +2,7 @@ import "server-only"
 import type { LanguageModel } from "ai"
 import { usersCol } from "@/lib/db/collections"
 import { logger } from "@/lib/logging/logger"
-import { openRouterChatModel } from "@/lib/analysis/model"
+import { openRouterChatModel, resolveModelId } from "@/lib/analysis/model"
 import { resolveEntitlements } from "@/lib/billing/entitlements/service"
 import {
   COFOUNDER_MODEL_TIERS,
@@ -95,14 +95,14 @@ export async function resolveCofounderModel(userId: string): Promise<ResolvedCof
   const envTier = process.env.COFOUNDER_MODEL_TIER
   const storedId = envTier || (await readCofounderModelTier(userId))
   const tier = (storedId && tiers.find((t) => t.id === storedId)) || fallback
-  return { tier, modelId: tier.modelId, model: openRouterChatModel(tier.modelId) }
+  return { tier, modelId: resolveModelId(tier.modelId), model: openRouterChatModel(tier.modelId) }
 }
 
 /** Resolve a caller-pinned tier instead of the user's stored choice. Used by
  * surfaces that charge their own flat price on their own engine (the SEO
  * Specialist's 20-credit message), so the agent pipeline stays untouched. */
 export function pinnedCofounderModel(tier: CofounderModelTier): ResolvedCofounderModel {
-  return { tier, modelId: tier.modelId, model: openRouterChatModel(tier.modelId) }
+  return { tier, modelId: resolveModelId(tier.modelId), model: openRouterChatModel(tier.modelId) }
 }
 
 /** Catalog for API/UI serialization. */

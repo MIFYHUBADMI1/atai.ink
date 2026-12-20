@@ -14,6 +14,7 @@
 import "server-only"
 import { generateText } from "ai"
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible"
+import { resolveModelId } from "@/lib/analysis/model-ids"
 import { logger } from "@/lib/logging/logger"
 import type { IdeaUnderstanding } from "@/lib/types/idea-understanding"
 import type { ProjectUnderstanding } from "@/lib/types/understanding"
@@ -393,7 +394,7 @@ export class ResearchAgent {
     }
 
     const modelName = modelConfig.primary
-    const model = openrouter.chatModel(modelName)
+    const model = openrouter.chatModel(resolveModelId(modelName))
 
     logger.info("[ResearchAgent] Calling AI model for gap analysis", "Requesting gap analysis", {
       attempt: attempt + 1,

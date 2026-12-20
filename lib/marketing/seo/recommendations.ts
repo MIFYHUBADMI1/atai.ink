@@ -25,7 +25,7 @@ import "server-only"
  */
 
 import { generateText, type LanguageModel } from "ai"
-import { DEFAULT_FALLBACK_MODEL_ID, MODEL, MODEL_ID, openRouterChatModel } from "@/lib/analysis/model"
+import { DEFAULT_FALLBACK_MODEL_ID, MODEL, MODEL_ID, openRouterChatModel, resolveModelId } from "@/lib/analysis/model"
 import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logging/logger"
 import type {
@@ -95,7 +95,7 @@ export function isSeoRecommendationConfigured(): boolean {
 }
 
 function currentModelName(): string {
-  return process.env.OPENROUTER_MODEL || process.env.OPENROUTER_FREE_MODEL || "openrouter/auto"
+  return resolveModelId(process.env.OPENROUTER_MODEL || process.env.OPENROUTER_FREE_MODEL || "openrouter/auto")
 }
 
 /** Findings the model is allowed to write about: observed failures only. */

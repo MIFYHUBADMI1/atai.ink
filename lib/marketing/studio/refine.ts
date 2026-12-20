@@ -19,7 +19,7 @@ import "server-only"
 import { generateText } from "ai"
 import { aiSignal } from "@/lib/api/ai-context"
 import { z } from "zod"
-import { MODEL } from "@/lib/analysis/model"
+import { MODEL, resolveModelId } from "@/lib/analysis/model"
 import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logging/logger"
 
@@ -228,5 +228,5 @@ export async function generateVariations(input: {
 }
 
 function currentModelName(): string {
-  return process.env.OPENROUTER_MODEL || process.env.OPENROUTER_FREE_MODEL || "openrouter/auto"
+  return resolveModelId(process.env.OPENROUTER_MODEL || process.env.OPENROUTER_FREE_MODEL || "openrouter/auto")
 }

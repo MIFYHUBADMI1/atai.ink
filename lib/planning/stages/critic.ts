@@ -19,6 +19,7 @@
 import "server-only"
 import { generateText } from "ai"
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible"
+import { resolveModelId } from "@/lib/analysis/model-ids"
 import { logger } from "@/lib/logging/logger"
 import type { ApplicationSpecification } from "@/lib/types/specification"
 import {
@@ -264,7 +265,7 @@ export class IndependentCritic {
     }
 
     const modelName = modelConfig.primary
-    const model = openrouter.chatModel(modelName)
+    const model = openrouter.chatModel(resolveModelId(modelName))
 
     logger.info("[IndependentCritic] Calling AI model for critique", "Requesting quality assessment", {
       attempt: attempt + 1,

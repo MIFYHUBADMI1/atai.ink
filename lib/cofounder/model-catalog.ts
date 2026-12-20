@@ -14,6 +14,7 @@ import "server-only"
 import { cofounderModelTiersCol } from "@/lib/db/collections"
 import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logging/logger"
+import { resolveModelId } from "@/lib/analysis/model-ids"
 import {
   COFOUNDER_MODEL_TIERS,
   type CofounderModelTier,
@@ -25,7 +26,7 @@ function toPublic(tier: CofounderModelTier): CofounderModelTier {
     id: tier.id,
     name: tier.name,
     strength: tier.strength,
-    modelId: tier.modelId,
+    modelId: resolveModelId(tier.modelId),
     creditsPerMessage: tier.creditsPerMessage,
   }
 }

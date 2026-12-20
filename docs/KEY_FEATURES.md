@@ -217,18 +217,16 @@ Enterprise   → DODO_PRODUCT_ENTERPRISE
 
 **Why OpenRouter?**: One API key for many models. Easy to switch models. Free tier models available for development.
 
-**Configured models** (from `.env.local`):
-```
-IDEA_UNDERSTANDING_MODEL=nvidia/nemotron-3-super-120b-a12b:free
-RESEARCH_MODEL=poolside/laguna-s-2.1:free
-PLANNER_MODEL=nvidia/nemotron-3-super-120b-a12b:free
-CRITIC_MODEL=nvidia/nemotron-3-super-120b-a12b:free
-REPAIR_MODEL=poolside/laguna-s-2.1:free
-```
+**Configured models**: planning and the website read run on the founder's
+`/settings/ai` engine (`resolvePlanningEngine`), not on stage env vars. The
+shared analysis model is `OPENROUTER_MODEL` → `OPENROUTER_FREE_MODEL` →
+`openrouter/auto`, and every id is passed through `resolveModelId()`
+(`lib/analysis/model-ids.ts`) so a retired id in an old `.env.local` or an
+admin-edited engine tier is mapped to a model OpenRouter still serves.
 
-**Free model caveat**: Free models are sometimes unreliable (slow, rate limited, bad quality). The pipeline is built to handle this (fallbacks, non-blocking stages). For production with paying users, switch to paid models.
+**Free model caveat**: Free models are sometimes unreliable (slow, rate limited, bad quality). The pipeline is built to handle this (one different-model fallback for the read, non-blocking research/critique stages). For production with paying users, pick a paid engine in `/settings/ai` or the admin model catalog.
 
-**Fallback models**: Each stage has a `*_FALLBACK_MODEL` env var. If primary model fails, fallback is used automatically.
+**Fallback models**: A website read tries the selected engine, then one different `DEFAULT_FALLBACK_MODEL_ID`; a schema failure is retried on the same engine with a stricter instruction. The enhanced planning pipeline does not silently fall back to legacy on an engine failure — it stores `planningFailure` and offers an engine switch.
 
 **Files**: `lib/integrations/openrouter/`, `lib/planning/stages/*.ts`
 

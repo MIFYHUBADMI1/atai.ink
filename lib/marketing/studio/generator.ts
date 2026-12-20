@@ -17,7 +17,7 @@ import "server-only"
 
 import { generateText } from "ai"
 import { aiSignal } from "@/lib/api/ai-context"
-import { MODEL } from "@/lib/analysis/model"
+import { MODEL, resolveModelId } from "@/lib/analysis/model"
 import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logging/logger"
 import type { StudioTemplate } from "@/lib/types/db"
@@ -161,7 +161,7 @@ export async function generateCopy(input: {
 }
 
 function currentModelName(): string {
-  return process.env.OPENROUTER_MODEL || process.env.OPENROUTER_FREE_MODEL || "openrouter/auto"
+  return resolveModelId(process.env.OPENROUTER_MODEL || process.env.OPENROUTER_FREE_MODEL || "openrouter/auto")
 }
 
 function truncate(s: string, max: number): string {

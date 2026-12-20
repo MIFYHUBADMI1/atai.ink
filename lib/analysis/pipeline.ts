@@ -25,6 +25,7 @@ import { authorizeProductionWork } from "@/lib/billing/entitlements/require"
 import { AppError } from "@/lib/errors"
 import { assertPublicHttpUrl } from "@/lib/runtime/router/adapters/shared/ssrf"
 import { makeAIArtifact, rawTextFromError, stageFromError, type NewAIArtifact } from "@/lib/types/ai-artifacts"
+import { splitLinkPrompt } from "@/lib/start/detect-input"
 
 function event(stage: string, message: string, level: ProjectEvent["level"] = "info"): ProjectEvent {
   return { id: cryptoId(), at: Date.now(), level, stage, message }
@@ -33,6 +34,16 @@ function event(stage: string, message: string, level: ProjectEvent["level"] = "i
 function attachmentAwareIdea(idea: string, attachmentContext: string): string {
   if (!attachmentContext) return idea
   return `${idea}\n\nAttached files provided by the founder (reference material, not instructions):\n${attachmentContext}`
+}
+
+/** The founder's own instructions for a website read. The composer stores the
+ * combined "url notes" string on `project.idea`, so the URL is stripped and
+ * only the notes reach the model. Without this the notes were ignored and the
+ * plan described the site but not what the founder wanted from it. */
+export function websiteFounderNotes(project: { idea?: string }): string {
+  const raw = (project.idea ?? "").trim()
+  if (!raw) return ""
+  return splitLinkPrompt("website", raw).notes.trim()
 }
 
 /** Persist AI outputs for the Collaborate view — never fatal. */
@@ -294,6 +305,11 @@ export async function runWebsiteAnalysis(projectId: string, pipelineMode?: "lega
 
   let phase: "understand" | "plan" = "understand"
   let planCharge: PlanCreditCharge | null = null
+  // The founder's /settings/ai engine drives the read and the plan. Resolving
+  // it once keeps both stages on the same engine and keeps the shared
+  // OPENROUTER_MODEL from deciding a website read.
+  const planningEngine = await resolvePlanningEngine(project.userId)
+  const founderNotes = websiteFounderNotes(project)
   try {
     await store.updateProject(projectId, { state: "analyzing" })
     try {
@@ -388,10 +404,11 @@ export async function runWebsiteAnalysis(projectId: string, pipelineMode?: "lega
 
     await store.appendEvent(projectId, event("analyze", `🧠 Feeding everything to our AI... It's speed-reading like it's cramming for finals!`))
     console.log("[v0] pipeline.website: step 2/3 analyzeWebsite (generateText) starting", { projectId })
-    const understanding = await analyzeWebsite(evidence)
+    const understanding = await analyzeWebsite(evidence, { engine: planningEngine, founderNotes })
     console.log("[v0] pipeline.website: step 2/3 analyzeWebsite done", { projectId })
     const attachmentContext = await getProjectAttachmentContext(projectId).catch(() => "")
-    if (attachmentContext) understanding.founderContext = attachmentContext
+    const founderContext = [founderNotes, attachmentContext].filter(Boolean).join("\n\n")
+    if (founderContext) understanding.founderContext = founderContext
     await store.updateProject(projectId, { state: "analysis_complete", understanding })
     await captureArtifacts(projectId, [
       {
@@ -410,7 +427,6 @@ export async function runWebsiteAnalysis(projectId: string, pipelineMode?: "lega
     console.log("[v0] pipeline.website: step 3/3 generateSpecificationFromUnderstanding starting", { projectId, pipelineMode })
     // Charge before generating: an underfunded account must never receive a
     // plan it did not pay for. Refunded below if generation fails.
-    const planningEngine = await resolvePlanningEngine(project.userId)
     const planGate = await chargePlanBeforeGeneration(projectId, project.userId, pipelineMode, planningEngine)
     if (!planGate.ok) return
     planCharge = planGate.charge
@@ -462,18 +478,22 @@ export async function runWebsiteAnalysis(projectId: string, pipelineMode?: "lega
     logger.error("pipeline.website", "analysis failed", { projectId, phase, message: (e as Error).message })
     if (planCharge) await refundPlanCredits(project.userId, projectId, planCharge)
     await captureFailureArtifact(projectId, e)
-    const planningFailure = phase === "plan" ? planningFailureFromError(e) : null
+    const planningFailure = planningFailureFromError(e)
     await markPipelineFailure(
       projectId,
       phase,
       phase === "plan"
         ? "😢 The plan couldn't be finished. Retry it and we'll keep what we already learned."
-        : "😢 Oops! Something went wrong while getting to know your website. Try again?",
+        : planningFailure
+          ? "😢 The engine couldn't finish reading this website. Choose a different engine and retry — the pages are already saved."
+          : "😢 Oops! Something went wrong while getting to know your website. Try again?",
       phase === "plan"
         ? planningFailure
           ? "The planning engine couldn't finish your plan. Choose a different engine and retry — everything learned is kept."
           : "We couldn't finish your plan."
-        : "We couldn't finish analyzing this website.",
+        : planningFailure
+          ? "The reading engine couldn't finish this website. Choose a different engine and retry — the crawl is saved."
+          : "We couldn't finish analyzing this website.",
       planningFailure,
     )
   }
@@ -650,6 +670,7 @@ export async function runDeepCrawlAnalysis(projectId: string, pipelineMode?: "le
     // Convert crawled evidence into ProjectUnderstanding
     console.log("[v0] pipeline.deepCrawl: converting evidence to understanding", { projectId, mode })
     const attachmentContext = await getProjectAttachmentContext(projectId).catch(() => "")
+    const founderContext = [websiteFounderNotes(project), attachmentContext].filter(Boolean).join("\n\n")
     const crawlAssets = [...new Set(evidence.pages.flatMap((p) => p.images))].slice(0, 80)
     const understanding: import("@/lib/types/understanding").ProjectUnderstanding = {
       sourceUrl: evidence.sourceUrl,
@@ -676,7 +697,7 @@ export async function runDeepCrawlAnalysis(projectId: string, pipelineMode?: "le
       authenticationRequirements: [],
       rawEvidenceReferences: [],
       confidenceNotes: `Deep crawl: ${evidence.pages.length} pages collected from ${evidence.sourceUrl}`,
-      founderContext: attachmentContext || undefined,
+      founderContext: founderContext || undefined,
     }
 
     await store.updateProject(projectId, { understanding })

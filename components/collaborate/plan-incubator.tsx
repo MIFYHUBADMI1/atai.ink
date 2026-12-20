@@ -353,6 +353,7 @@ export function PlanIncubator({
               failedEngine={planningFailure.engine}
               reason={planningFailure.reason}
               basePlanCost={planningBaseCost}
+              stage={planningFailure.stage === "understanding" ? "reading" : "planning"}
               initialPicking
               onRetry={onRetry}
               retrying={retrying}

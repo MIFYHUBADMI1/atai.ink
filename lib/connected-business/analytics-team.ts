@@ -8,6 +8,7 @@ import type { BusinessTeamProfile } from "@/lib/types/business"
 import { consumeCredits, getAvailableCredits, grantCredits } from "@/lib/billing/credit-service"
 import { ANALYTICS_CHAT_MODEL } from "@/lib/analytics/product/team-chat"
 import { analyticsFixBriefFilename, buildAnalyticsFixBrief } from "@/lib/connected-business/analytics-fix-brief"
+import { resolveModelId } from "@/lib/analysis/model-ids"
 import { teamPreferenceLines } from "@/lib/connected-business/team-prompt"
 import { logger } from "@/lib/logging/logger"
 
@@ -19,7 +20,7 @@ import { logger } from "@/lib/logging/logger"
  */
 export function analyticsChatModelId(): string {
   const configured = process.env.OPENROUTER_FREE_MODEL?.trim()
-  if (configured && configured !== ANALYTICS_CHAT_MODEL) return configured
+  if (configured && configured !== ANALYTICS_CHAT_MODEL) return resolveModelId(configured)
   return DEFAULT_FALLBACK_MODEL_ID
 }
 

@@ -44,6 +44,7 @@ export function EngineTroublePanel({
   initialPicking,
   scope = "business",
   basePlanCost,
+  stage = "planning",
 }: {
   projectId: string
   /** Where settings returns the founder. The business surface passes its own
@@ -62,6 +63,9 @@ export function EngineTroublePanel({
   scope?: "business" | "planning"
   /** Base plan price before the engine multiplier. */
   basePlanCost?: number
+  /** Which planning stage failed. A reading failure kept the crawl and never
+   * took the plan charge, so its copy must not promise a plan refund. */
+  stage?: "reading" | "planning"
 }) {
   const [current, setCurrent] = useState<IntakeEngineRef | null>(null)
   const [tiers, setTiers] = useState<CofounderModelTier[]>([])
@@ -152,7 +156,9 @@ export function EngineTroublePanel({
             {settled
               ? "Your co-founder is on a different engine now"
               : planning
-                ? "Your co-founder\u2019s engine couldn\u2019t write the plan"
+                ? stage === "reading"
+                  ? "Your co-founder\u2019s engine couldn\u2019t read the website"
+                  : "Your co-founder\u2019s engine couldn\u2019t write the plan"
                 : "Your co-founder\u2019s engine couldn\u2019t answer"}
           </p>
           {settled ? (
@@ -165,7 +171,9 @@ export function EngineTroublePanel({
                 </>
               ) : null}
               {planning
-                ? "Your progress is saved, so retrying reuses what we already learned."
+                ? stage === "reading"
+                  ? "Your progress is saved — the pages we already read are reused."
+                  : "Your progress is saved, so retrying reuses what we already learned."
                 : "Your saved read is reused, so this costs only the write."}
             </p>
           ) : (
@@ -175,8 +183,17 @@ export function EngineTroublePanel({
                   <>
                     <span className="font-medium text-foreground">{failedEngine.tierName}</span>{" "}
                     <span className="font-mono text-[10px]">({failedEngine.modelId})</span>{" "}
-                    {REASON_COPY[reason ?? "unknown"]}. Nothing was invented — your progress is saved and the
-                    {planning ? " plan charge was" : " charge was"} refunded.
+                    {REASON_COPY[reason ?? "unknown"]}. Nothing was invented — your progress is saved and
+                    {planning
+                      ? stage === "reading"
+                        ? " the pages we read are kept."
+                        : " the plan charge was refunded."
+                      : " the charge was refunded."}
+                  </>
+                ) : planning && stage === "reading" ? (
+                  <>
+                    The engine behind your co-founder did not answer. Nothing was invented — the pages we read are
+                    kept.
                   </>
                 ) : (
                   <>
@@ -187,7 +204,9 @@ export function EngineTroublePanel({
               </p>
               <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
                 {planning
-                  ? "A different engine usually writes a usable plan. The plan price is the base plan price multiplied by the engine\u2019s credits per message — a free engine leaves the base price unchanged."
+                  ? stage === "reading"
+                    ? "A different engine usually reads the site straight away. The crawl is already saved, so retrying does not recrawl or take the plan charge."
+                    : "A different engine usually writes a usable plan. The plan price is the base plan price multiplied by the engine\u2019s credits per message — a free engine leaves the base price unchanged."
                   : "A different engine usually answers straight away. You only pay for the write, and your saved read is reused."}
               </p>
             </>
@@ -210,7 +229,11 @@ export function EngineTroublePanel({
             htmlFor="engine-switch"
             className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground"
           >
-            {planning ? "Pick the engine for planning" : "Pick the engine behind your co-founder"}
+            {planning
+              ? stage === "reading"
+                ? "Pick the engine for the website read"
+                : "Pick the engine for planning"
+              : "Pick the engine behind your co-founder"}
           </label>
           {tiers.length === 0 ? (
             <p className="text-[11px] leading-relaxed text-muted-foreground">

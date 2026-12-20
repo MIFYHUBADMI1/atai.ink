@@ -62,14 +62,14 @@ export const COFOUNDER_MODEL_TIERS: readonly CofounderModelTier[] = [
     id: "current",
     name: "Current",
     strength: "A different free all-rounder — balanced reasoning without spending credits.",
-    modelId: "poolside/laguna-s-2.1:free",
+    modelId: "google/gemma-4-31b-it:free",
     creditsPerMessage: 0,
   },
   {
     id: "north",
     name: "North",
     strength: "Free and code-aware — strongest of the free tiers on technical, build-related questions.",
-    modelId: "cohere/north-mini-code:free",
+    modelId: "z-ai/glm-5.3:free",
     creditsPerMessage: 0,
   },
   {
@@ -83,7 +83,7 @@ export const COFOUNDER_MODEL_TIERS: readonly CofounderModelTier[] = [
     id: "lumen",
     name: "Lumen",
     strength: "Bright and fast paid reasoning — sharp summaries and solid multi-step tool calls.",
-    modelId: "google/gemini-2.5-flash",
+    modelId: "google/gemini-3.5-flash",
     creditsPerMessage: 3,
   },
   {

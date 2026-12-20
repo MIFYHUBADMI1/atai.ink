@@ -91,6 +91,22 @@ describe('ModelRegistry', () => {
       expect(registry.getModelForStage('critique').primary).toBe('openai/gpt-4o')
       expect(registry.getModelForStage('research').primary).toBe('openai/gpt-4o-mini')
     })
+
+    it('resolves a retired global model id to one OpenRouter still serves', () => {
+      process.env.OPENROUTER_MODEL = 'nvidia/llama-3.1-nemotron-70b-instruct:free'
+
+      const registry = new ModelRegistry()
+
+      expect(registry.getModelForStage('planning').primary).toBe('nvidia/nemotron-3.5-lightning:free')
+    })
+
+    it('resolves a retired stage-specific model id', () => {
+      process.env.PLANNER_MODEL = 'poolside/laguna-s-2.1:free'
+
+      const registry = new ModelRegistry()
+
+      expect(registry.getModelForStage('planning').primary).toBe('google/gemma-4-31b-it:free')
+    })
   })
 
   describe('founder-selected engine', () => {
@@ -110,6 +126,13 @@ describe('ModelRegistry', () => {
       const registry = new ModelRegistry().useEngineModel('founder/engine')
 
       expect(registry.getFallbackModel('planning', 1)).toBeNull()
+    })
+
+    it('resolves a retired founder engine id before routing a stage', () => {
+      const registry = new ModelRegistry().useEngineModel('google/gemini-2.5-flash')
+
+      expect(registry.getEngineModelId()).toBe('google/gemini-3.5-flash')
+      expect(registry.getModelForStage('planning').primary).toBe('google/gemini-3.5-flash')
     })
 
     it('keeps stage token and temperature settings', () => {
