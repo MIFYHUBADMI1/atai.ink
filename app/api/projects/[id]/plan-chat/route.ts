@@ -68,6 +68,8 @@ import { withAiProtection } from "@/lib/api/ai-protection"
 import { aiSignal, trackAiCompletion } from "@/lib/api/ai-context"
 
 export const POST = withAiProtection("chat", post)
+/** A streamed co-founder turn can outlast the platform's default limit. */
+export const maxDuration = 300
 
 async function post(
   req: Request,

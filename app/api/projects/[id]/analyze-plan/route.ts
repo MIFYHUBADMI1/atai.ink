@@ -34,6 +34,8 @@ import { withAiProtection } from "@/lib/api/ai-protection"
 import { aiSignal } from "@/lib/api/ai-context"
 
 export const POST = withAiProtection("analysis", post)
+/** Plan analysis is a full model turn, not a quick JSON read. */
+export const maxDuration = 300
 
 async function post(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {

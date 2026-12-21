@@ -124,23 +124,34 @@ function unwrap<T>(body: unknown, status: number, notify = false): T {
 
 const JSON_TIMEOUT_MS = 15_000
 
-function jsonSignal(): AbortSignal {
-  return AbortSignal.timeout(JSON_TIMEOUT_MS)
+/** A model turn is not a JSON read. Auto-complete and plan analysis can take
+ * minutes on a free engine, and a 15s abort used to mark every section as
+ * failed while the server was still writing. */
+export const LONG_AI_TIMEOUT_MS = 240_000
+
+export interface RequestOptions {
+  timeoutMs?: number
+  signal?: AbortSignal
+}
+
+function requestSignal(options?: RequestOptions): AbortSignal {
+  const timeout = AbortSignal.timeout(options?.timeoutMs ?? JSON_TIMEOUT_MS)
+  return options?.signal ? AbortSignal.any([timeout, options.signal]) : timeout
 }
 
 export async function jsonFetcher<T>(url: string): Promise<T> {
-  const res = await fetch(url, { headers: { accept: "application/json" }, credentials: "include", cache: "no-store", signal: jsonSignal() })
+  const res = await fetch(url, { headers: { accept: "application/json" }, credentials: "include", cache: "no-store", signal: requestSignal() })
   const body = await res.json().catch(() => null)
   return unwrap<T>(body, res.status)
 }
 
-export async function postJson<T>(url: string, payload?: unknown): Promise<T> {
+export async function postJson<T>(url: string, payload?: unknown, options?: RequestOptions): Promise<T> {
   const res = await fetch(url, {
     method: "POST",
     credentials: "include",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: payload === undefined ? undefined : JSON.stringify(payload),
-    signal: jsonSignal(),
+    signal: requestSignal(options),
   })
   const body = await res.json().catch(() => null)
   return unwrap<T>(body, res.status, true)
@@ -152,7 +163,7 @@ export async function putJson<T>(url: string, payload?: unknown): Promise<T> {
     credentials: "include",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: payload === undefined ? undefined : JSON.stringify(payload),
-    signal: jsonSignal(),
+    signal: requestSignal(),
   })
   const body = await res.json().catch(() => null)
   return unwrap<T>(body, res.status, true)
@@ -164,7 +175,7 @@ export async function patchJson<T>(url: string, payload?: unknown): Promise<T> {
     credentials: "include",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: payload === undefined ? undefined : JSON.stringify(payload),
-    signal: jsonSignal(),
+    signal: requestSignal(),
   })
   const body = await res.json().catch(() => null)
   return unwrap<T>(body, res.status, true)
@@ -263,7 +274,7 @@ export async function deleteJson<T>(url: string, payload?: unknown): Promise<T> 
       ...(payload === undefined ? {} : { "content-type": "application/json" }),
     },
     body: payload === undefined ? undefined : JSON.stringify(payload),
-    signal: jsonSignal(),
+    signal: requestSignal(),
   })
   const body = await res.json().catch(() => null)
   return unwrap<T>(body, res.status, true)

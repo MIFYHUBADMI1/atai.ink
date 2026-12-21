@@ -129,6 +129,9 @@ import { withAiProtection } from "@/lib/api/ai-protection"
 import { aiSignal } from "@/lib/api/ai-context"
 
 export const POST = withAiProtection("autocomplete", post)
+/** A free engine can take minutes to write one section; the default function
+ * limit was cutting the run before the reply arrived. */
+export const maxDuration = 300
 
 async function post(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {

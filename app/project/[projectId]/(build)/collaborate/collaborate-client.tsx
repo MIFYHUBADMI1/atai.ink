@@ -14,7 +14,7 @@ import { BuilderReviewPanel, computeBriefCoverage } from "@/components/collabora
 import { buildInitialBuildPrompt } from "@/lib/analysis/prompt-builder"
 import { githubBuildContext } from "@/lib/analysis/github-context"
 import { ProjectIdDialog } from "@/components/project-id-dialog"
-import { postJson, patchJson, deleteJson, jsonFetcher, postNdjson } from "@/lib/client/api"
+import { postJson, patchJson, deleteJson, jsonFetcher, postNdjson, LONG_AI_TIMEOUT_MS } from "@/lib/client/api"
 import { useVoiceDictation } from "@/lib/client/use-voice-dictation"
 import { useSpeechReadout } from "@/lib/client/use-speech-readout"
 import { plainTextFromMarkdown } from "@/lib/client/speech-text"
@@ -3077,6 +3077,8 @@ interface AutoSectionResult {
   label: string
   status: "pending" | "working" | "done" | "failed" | "skipped"
   prevValue: string
+  /** Why this section failed, shown under its row so a retry is diagnosable. */
+  error?: string
 }
 
 interface AutoRunState {
@@ -3101,6 +3103,15 @@ interface AutoEstimate {
   canAfford: boolean
   affordableSections: number
   suggestionsAvailable?: number
+}
+
+function autoCompleteErrorMessage(err: unknown): string {
+  if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
+    return "This section took too long to finish. Try again."
+  }
+  return err instanceof Error && err.message
+    ? err.message
+    : "This section couldn't be drafted. Try again."
 }
 
 function AutoCompleteRunView({
@@ -3234,6 +3245,11 @@ function AutoCompleteRunView({
                 </span>
               )}
             </div>
+            {r.status === "failed" && r.error && (
+              <p className="mt-1 break-words pl-6 text-[11px] leading-4 text-muted-foreground">
+                {r.error}
+              </p>
+            )}
             {expanded === r.id && (
               <p className="mt-2 whitespace-pre-wrap border-t border-border/60 pt-2 text-sm leading-6 text-muted-foreground">
                 {getPlanSection(r.id)?.read(spec) ?? ""}
@@ -3491,6 +3507,7 @@ export function CollaborateClient({
         const data = await postJson<{ analysis: PlanAnalysis; cached: boolean; decisions: number }>(
           `/api/projects/${projectId}/analyze-plan`,
           { refresh },
+          { timeoutMs: LONG_AI_TIMEOUT_MS },
         )
         setAnalysis(data.analysis)
         toast.success(data.cached ? "Loaded your recent analysis." : "Analysis complete.")
@@ -3552,7 +3569,7 @@ export function CollaborateClient({
             sectionCost,
             totalCost: prev.totalCost + sections.length * sectionCost,
             results: prev.results.map((r) =>
-              sections.some((s) => s.id === r.id) ? { ...r, status: "pending" } : r,
+              sections.some((s) => s.id === r.id) ? { ...r, status: "pending", error: undefined } : r,
             ),
           }
           : {
@@ -3585,7 +3602,7 @@ export function CollaborateClient({
               ? {
                 ...prev,
                 results: prev.results.map((r) =>
-                  r.id === s.section ? { ...r, status: "working" } : r,
+                  r.id === s.section ? { ...r, status: "working", error: undefined } : r,
                 ),
               }
               : prev,
@@ -3606,21 +3623,22 @@ export function CollaborateClient({
                   ...prev,
                   doneCount: prev.doneCount + 1,
                   results: prev.results.map((r) =>
-                    r.id === s.section ? { ...r, status: "done" } : r,
+                    r.id === s.section ? { ...r, status: "done", error: undefined } : r,
                   ),
                 }
                 : prev,
             )
-          } catch {
+          } catch (err) {
             // The suggestion didn't fit — leave the section in the queue so
             // the AI phase can draft it instead.
+            const message = autoCompleteErrorMessage(err)
             setAutoRun((prev) =>
               prev
                 ? {
                   ...prev,
                   failedCount: prev.failedCount + 1,
                   results: prev.results.map((r) =>
-                    r.id === s.section ? { ...r, status: "failed" } : r,
+                    r.id === s.section ? { ...r, status: "failed", error: message } : r,
                   ),
                 }
                 : prev,
@@ -3642,7 +3660,7 @@ export function CollaborateClient({
                 stoppedByUser: true,
                 remaining: queue.slice(i),
                 results: prev.results.map((r) =>
-                  r.status === "pending" ? { ...r, status: "skipped" } : r,
+                  r.status === "pending" ? { ...r, status: "skipped", error: undefined } : r,
                 ),
               }
               : prev,
@@ -3655,7 +3673,7 @@ export function CollaborateClient({
             ? {
               ...prev,
               results: prev.results.map((r) =>
-                r.id === target.id ? { ...r, status: "working" } : r,
+                r.id === target.id ? { ...r, status: "working", error: undefined } : r,
               ),
             }
             : prev,
@@ -3666,7 +3684,7 @@ export function CollaborateClient({
             label: string
             value: string
             remainingSections: Array<{ id: string; label: string }>
-          }>(`/api/projects/${projectId}/auto-complete`, { section: target.id })
+          }>(`/api/projects/${projectId}/auto-complete`, { section: target.id }, { timeoutMs: LONG_AI_TIMEOUT_MS })
           // Optimistic local apply — the server response is authoritative on
           // the next fetch; refresh keeps the session store in sync too.
           setSpec((prev) => (prev ? applySectionUpdate(prev, target.id as PlanSectionId, data.value) : prev))
@@ -3677,13 +3695,14 @@ export function CollaborateClient({
                 doneCount: prev.doneCount + 1,
                 remaining: data.remainingSections,
                 results: prev.results.map((r) =>
-                  r.id === target.id ? { ...r, status: "done" } : r,
+                  r.id === target.id ? { ...r, status: "done", error: undefined } : r,
                 ),
               }
               : prev,
           )
         } catch (err) {
           const code = (err as Error & { code?: string }).code
+          const status = (err as Error & { status?: number }).status
           if (code === "INSUFFICIENT_CREDITS") {
             setAutoRun((prev) =>
               prev
@@ -3693,13 +3712,38 @@ export function CollaborateClient({
                   outOfCredits: true,
                   remaining: queue.slice(i),
                   results: prev.results.map((r) =>
-                    r.id === target.id ? { ...r, status: "skipped" } : r,
+                    r.id === target.id ? { ...r, status: "skipped", error: undefined } : r,
                   ),
                 }
                 : prev,
             )
             return
           }
+          // A section that already has content is not a failure: an earlier
+          // attempt may have saved it after the browser stopped waiting.
+          if (status === 409) {
+            const fresh = await jsonFetcher<{ project: Project }>(`/api/projects/${projectId}`).catch(() => null)
+            const freshSpec = fresh?.project?.specification
+            const def = getPlanSection(target.id)
+            const saved = freshSpec && def ? def.read(freshSpec) : ""
+            if (freshSpec && saved && !isPlaceholderValue(saved)) {
+              setSpec(freshSpec)
+              setAutoRun((prev) =>
+                prev
+                  ? {
+                    ...prev,
+                    doneCount: prev.doneCount + 1,
+                    remaining: queue.slice(i + 1),
+                    results: prev.results.map((r) =>
+                      r.id === target.id ? { ...r, status: "done", error: undefined } : r,
+                    ),
+                  }
+                  : prev,
+              )
+              continue
+            }
+          }
+          const message = autoCompleteErrorMessage(err)
           setAutoRun((prev) =>
             prev
               ? {
@@ -3707,7 +3751,7 @@ export function CollaborateClient({
                 failedCount: prev.failedCount + 1,
                 remaining: queue.slice(i + 1),
                 results: prev.results.map((r) =>
-                  r.id === target.id ? { ...r, status: "failed" } : r,
+                  r.id === target.id ? { ...r, status: "failed", error: message } : r,
                 ),
               }
               : prev,
@@ -3764,7 +3808,7 @@ export function CollaborateClient({
               ...prev,
               doneCount: Math.max(0, prev.doneCount - 1),
               results: prev.results.map((r) =>
-                r.id === sectionId ? { ...r, status: "skipped" } : r,
+                r.id === sectionId ? { ...r, status: "skipped", error: undefined } : r,
               ),
             }
             : prev,
@@ -3804,7 +3848,7 @@ export function CollaborateClient({
           ? {
             ...prev,
             doneCount: 0,
-            results: prev.results.map((r) => (r.status === "done" ? { ...r, status: "skipped" } : r)),
+            results: prev.results.map((r) => (r.status === "done" ? { ...r, status: "skipped", error: undefined } : r)),
           }
           : prev,
       )
