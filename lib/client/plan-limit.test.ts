@@ -13,6 +13,7 @@ describe("isPlanLimitCode", () => {
       "CUSTOM_DOMAIN_LIMIT",
       "NO_TEAMS",
       "BUSINESS_LIMIT_REACHED",
+      "STORAGE_LIMIT_REACHED",
     ]) {
       expect(isPlanLimitCode(code)).toBe(true)
     }
@@ -24,5 +25,20 @@ describe("isPlanLimitCode", () => {
     expect(isPlanLimitCode("RATE_LIMIT_EXCEEDED")).toBe(false)
     expect(isPlanLimitCode(undefined)).toBe(false)
     expect(isPlanLimitCode(null)).toBe(false)
+  })
+
+  it("never turns a timeout, outage or unconfirmed plan into a plan limit", () => {
+    // `AI_UNAVAILABLE` is what a slow co-founder replies with. Treating it as
+    // a plan limit showed "needs a higher plan" to founders whose plan was fine.
+    for (const code of [
+      "AI_UNAVAILABLE",
+      "DATABASE_UNAVAILABLE",
+      "SERVICE_UNAVAILABLE",
+      "ENTITLEMENT_UNAVAILABLE",
+      "PAYMENT_UNAVAILABLE",
+      "PROVIDER_UNAVAILABLE",
+    ]) {
+      expect(isPlanLimitCode(code)).toBe(false)
+    }
   })
 })

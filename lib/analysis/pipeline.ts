@@ -46,7 +46,7 @@ export function websiteFounderNotes(project: { idea?: string }): string {
   return splitLinkPrompt("website", raw).notes.trim()
 }
 
-/** Persist AI outputs for the Collaborate view — never fatal. */
+/** Persist AI outputs for plan review and recovery — never fatal. */
 async function captureArtifacts(projectId: string, artifacts: NewAIArtifact[]): Promise<void> {
   await recordAIArtifacts(projectId, artifacts.map(makeAIArtifact))
 }

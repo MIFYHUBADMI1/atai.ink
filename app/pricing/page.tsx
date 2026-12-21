@@ -177,7 +177,7 @@ const faqStructuredData = {
 function SectionNav() {
   const links = [
     { href: "#plans", label: "Plans" },
-    { href: "#launch", label: "What a launch costs" },
+    { href: "#launch", label: "How a build is priced" },
     { href: "#included", label: "What you get" },
     { href: "#top-ups", label: "Extra credits" },
     { href: "#hosting", label: "Your web address" },
@@ -212,21 +212,11 @@ export default async function PricingPage() {
     getPublicBillingConfig(),
     getCustomerCatalogSnapshot().catch(() => null),
   ])
-  const { buildTierCosts, deploymentCosts, rewards, offers } = publicBilling
-  const simpleCredits = buildTierCosts.simple
-  const deployCost = deploymentCosts.deployCost
-  const tierCosts: Record<string, number> = {
-    simple: buildTierCosts.simple,
-    medium: buildTierCosts.medium,
-    complex: buildTierCosts.complex,
-  }
-  const launches = LAUNCHES.map((entry) => ({
-    ...entry,
-    tier: { ...entry.tier, credits: tierCosts[entry.tier.id] },
-  }))
+  const { rewards, offers } = publicBilling
   const allPlans = catalog?.plans ?? []
   const plans = allPlans.filter((plan) => plan.sellable !== false)
   const packs = catalog?.packs ?? []
+  const launches = LAUNCHES
 
   return (
     <main className="min-h-screen bg-background text-foreground">
@@ -339,8 +329,7 @@ export default async function PricingPage() {
           <p className="font-mono text-xs uppercase tracking-[0.2em] text-primary">Plans</p>
           <h2 className="mt-3 text-3xl font-semibold tracking-tight">Pick by how much work you need done</h2>
           <p className="mx-auto mt-3 max-w-2xl text-muted-foreground text-pretty">
-            A simple launch is {simpleCredits.toLocaleString()} credits, so the plans below
-            differ mainly in how much of your business&rsquo;s work they cover each month.
+            Plans differ mainly in how much of your business&rsquo;s work they cover each month.
             Not sure? Start on Explorer, then pick a plan when you see the plan for your business.
           </p>
         </div>
@@ -359,15 +348,16 @@ export default async function PricingPage() {
         )}
       </section>
 
-      {/* What launching costs */}
+      {/* How a build is priced */}
       <section id="launch" className="scroll-mt-24 border-y border-border bg-card/40">
         <div className="mx-auto max-w-5xl px-6 py-20">
           <div className="mb-12 text-center">
-            <p className="font-mono text-xs uppercase tracking-[0.2em] text-primary">Launching and changing it</p>
+            <p className="font-mono text-xs uppercase tracking-[0.2em] text-primary">Building your business</p>
             <h2 className="mt-3 text-3xl font-semibold tracking-tight">How much business are you starting?</h2>
             <p className="mx-auto mt-3 max-w-2xl text-muted-foreground text-pretty">
-              Credits are spent when your Atai teams work on the business — launching it,
-              changing it, getting customers. Bigger businesses take more of their work.
+              What a build costs in credits depends on the complexity of the business and how much of
+              it has to be built. You always see the exact cost before any work starts, so nothing is
+              spent quietly.
             </p>
           </div>
 
@@ -395,11 +385,6 @@ export default async function PricingPage() {
 
                 <p className="mt-4 text-sm leading-6 text-pretty text-muted-foreground">{forLine}</p>
 
-                <div className="mt-5">
-                  <span className="text-3xl font-bold">{tier.credits.toLocaleString()}</span>
-                  <span className="ml-2 text-muted-foreground">{CREDIT_UNIT_NAME}</span>
-                </div>
-
                 <ul className="mt-6 flex-1 space-y-3">
                   {gets.map((item) => (
                     <li key={item} className="flex items-start gap-2 text-sm">
@@ -424,8 +409,9 @@ export default async function PricingPage() {
           </div>
 
           <p className="mx-auto mt-8 max-w-3xl text-center text-sm leading-6 text-muted-foreground text-pretty">
-            Publishing takes {deployCost.toLocaleString()} credits on top of the build, and starting from a
-            business someone already published can cost far less than building your own.
+            Publishing is charged separately from the build, and the exact total is shown before you
+            publish. Starting from a business someone already published can cost far less than
+            building your own.
           </p>
         </div>
       </section>
@@ -563,7 +549,7 @@ export default async function PricingPage() {
             </ul>
 
             <div className="mt-auto pt-5">
-              <p className="mb-3 text-sm"><span className="font-medium">Publishing your build</span> <span className="float-right font-mono">{deployCost.toLocaleString()} {CREDIT_UNIT_NAME}</span></p>
+              <p className="mb-3 text-sm"><span className="font-medium">Publishing your build</span> <span className="float-right font-mono text-muted-foreground">Shown before you publish</span></p>
               <AuthTrigger view="signup" next="/pricing" className="block w-full text-center py-2.5 rounded-lg text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-colors">
                 Start free
               </AuthTrigger>
@@ -604,7 +590,7 @@ export default async function PricingPage() {
             </ul>
 
             <div className="mt-auto pt-5">
-              <p className="mb-3 text-sm"><span className="font-medium">Publishing your build</span> <span className="float-right font-mono">{deployCost.toLocaleString()} {CREDIT_UNIT_NAME}</span></p>
+              <p className="mb-3 text-sm"><span className="font-medium">Publishing your build</span> <span className="float-right font-mono text-muted-foreground">Shown before you publish</span></p>
               <AuthTrigger view="signup" next="/pricing" className="block w-full text-center py-2.5 rounded-lg text-sm font-medium border border-border hover:bg-accent transition-colors">
                 Get started
               </AuthTrigger>

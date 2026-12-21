@@ -2,7 +2,7 @@ import "server-only"
 import type { LanguageModel } from "ai"
 import { usersCol } from "@/lib/db/collections"
 import { logger } from "@/lib/logging/logger"
-import { openRouterChatModel, resolveModelId } from "@/lib/analysis/model"
+import { openRouterChatModel, resolveModelId, MODEL, MODEL_ID } from "@/lib/analysis/model"
 import { resolveEntitlements } from "@/lib/billing/entitlements/service"
 import {
   COFOUNDER_MODEL_TIERS,
@@ -103,6 +103,33 @@ export async function resolveCofounderModel(userId: string): Promise<ResolvedCof
  * Specialist's 20-credit message), so the agent pipeline stays untouched. */
 export function pinnedCofounderModel(tier: CofounderModelTier): ResolvedCofounderModel {
   return { tier, modelId: resolveModelId(tier.modelId), model: openRouterChatModel(tier.modelId) }
+}
+
+/** The engine for the Collaborate AI actions (plan chat, plan analysis,
+ * section auto-complete). They are co-founder work, so they answer on the
+ * founder's /settings/ai pick — not on the env-only shared model. A failed
+ * settings read falls back to the shared model so the action still runs. */
+export async function resolveCollaborateEngine(userId: string): Promise<{
+  model: LanguageModel
+  modelId: string
+  tierId?: string
+  tierName?: string
+}> {
+  try {
+    const resolved = await resolveCofounderModel(userId)
+    return {
+      model: resolved.model,
+      modelId: resolved.modelId,
+      tierId: resolved.tier.id,
+      tierName: resolved.tier.name,
+    }
+  } catch (e) {
+    logger.warn("cofounder.model", "Collaborate engine read failed; using the shared model", {
+      userId,
+      error: e instanceof Error ? e.message : String(e),
+    })
+    return { model: MODEL, modelId: MODEL_ID }
+  }
 }
 
 /** Catalog for API/UI serialization. */

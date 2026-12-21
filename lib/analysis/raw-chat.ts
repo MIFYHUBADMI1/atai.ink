@@ -57,6 +57,9 @@ export async function requestRawCompletion(options: {
   maxOutputTokens?: number
   timeoutMs?: number
   abortSignal?: AbortSignal
+  /** Engine that answered the failed SDK call — the founder's selected
+   * co-founder tier, passed by the caller. Defaults to the shared MODEL_ID. */
+  modelId?: string
 }): Promise<RawCompletion | null> {
   const apiKey = process.env.OPENROUTER_API_KEY
   if (!apiKey) return null
@@ -72,7 +75,7 @@ export async function requestRawCompletion(options: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: MODEL_ID,
+        model: options.modelId ?? MODEL_ID,
         messages: [
           { role: "system", content: options.system },
           { role: "user", content: options.prompt },
@@ -170,6 +173,9 @@ export async function streamRawCompletion(options: {
   timeoutMs?: number
   /** The founder pressed Stop: cut the provider request, not just the UI. */
   abortSignal?: AbortSignal
+  /** Engine that answers the stream — the founder's selected co-founder tier.
+   * Defaults to the shared MODEL_ID. */
+  modelId?: string
   onDelta: (text: string) => void
 }): Promise<RawStreamResult> {
   const apiKey = process.env.OPENROUTER_API_KEY
@@ -193,7 +199,7 @@ export async function streamRawCompletion(options: {
         accept: "text/event-stream",
       },
       body: JSON.stringify({
-        model: MODEL_ID,
+        model: options.modelId ?? MODEL_ID,
         messages: [
           { role: "system", content: options.system },
           { role: "user", content: options.prompt },

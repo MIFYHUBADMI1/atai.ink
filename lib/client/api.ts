@@ -228,7 +228,10 @@ export async function postNdjson<T>(
           const error = frame.error as { code?: string; message?: string }
           const err = new Error(error.message ?? "Request failed.") as Error & { code?: string }
           err.code = error.code
-          if (isPlanLimitCode(error.code)) notifyPlanLimit({ message: err.message })
+          // Error frames arrive after the response headers, so the plan gate
+          // has already run; these are AI/provider failures. Treating an
+          // `AI_UNAVAILABLE` timeout as a plan limit showed "needs a higher
+          // plan" to founders whose plan was fine.
           throw err
         } else if (frame.done) return frame as unknown as T
         else handlers.onMeta?.(frame)

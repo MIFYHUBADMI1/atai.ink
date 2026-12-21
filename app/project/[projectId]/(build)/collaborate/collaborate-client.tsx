@@ -13,7 +13,6 @@ import { PlanIncubator } from "@/components/collaborate/plan-incubator"
 import { BuilderReviewPanel, computeBriefCoverage } from "@/components/collaborate/builder-review"
 import { buildInitialBuildPrompt } from "@/lib/analysis/prompt-builder"
 import { githubBuildContext } from "@/lib/analysis/github-context"
-import { AIOutputsPanel } from "@/components/collaborate/ai-outputs"
 import { ProjectIdDialog } from "@/components/project-id-dialog"
 import { postJson, patchJson, deleteJson, jsonFetcher, postNdjson } from "@/lib/client/api"
 import { useVoiceDictation } from "@/lib/client/use-voice-dictation"
@@ -42,7 +41,7 @@ import type { ProjectChat, ProjectChatSummary } from "@/lib/types/collab-chat"
 import type { ApplicationSpecification } from "@/lib/types/specification"
 import { buildJourneySteps } from "@/lib/workspace/workspace-view-model"
 import { cn } from "@/lib/utils"
-import { PLAN_SECTIONS, computePlanHealth, sectionStatus, getPlanSection, isPlaceholderValue, applySectionUpdate, clearSectionUpdate, TEXT_PLAN_SECTIONS, calculatePlanQuality, calculateSectionQuality, relatedSections, findPricingConflicts, describePricingConflict, type PlanSectionId, type PlanSectionDef } from "@/lib/analysis/plan-sections"
+import { PLAN_SECTIONS, computePlanHealth, sectionStatus, getPlanSection, isPlaceholderValue, applySectionUpdate, clearSectionUpdate, calculatePlanQuality, calculateSectionQuality, relatedSections, findPricingConflicts, describePricingConflict, type PlanSectionId, type PlanSectionDef } from "@/lib/analysis/plan-sections"
 import type { PlanAnalysis, PlanProposal } from "@/lib/types/plan-analysis"
 import {
   Lightbulb,
@@ -447,9 +446,6 @@ function PlanNav({
   onSelect,
   analysis,
   forMobile,
-  outputsCount = 0,
-  outputsActive = false,
-  onOpenOutputs,
   reviewCount = 0,
   reviewActive = false,
   onOpenReview,
@@ -460,10 +456,6 @@ function PlanNav({
   analysis: PlanAnalysis | null
   /** Phone tab: wider gutters and 40px rows so every section is tappable. */
   forMobile?: boolean
-  /** Number of captured AI responses to surface in the outputs entry. */
-  outputsCount?: number
-  outputsActive?: boolean
-  onOpenOutputs?: () => void
   /** Sections of the plan that travel in the launch brief, for the review entry. */
   reviewCount?: number
   reviewActive?: boolean
@@ -625,31 +617,6 @@ function PlanNav({
           </button>
           <p className="px-2 pt-1 text-[11px] leading-4 text-muted-foreground">
             The whole plan, the AI answers behind it, and the exact brief the builder is sent at launch.
-          </p>
-        </div>
-      )}
-
-      {onOpenOutputs && (
-        <div className="rounded-xl border border-border bg-card p-3">
-          <button
-            onClick={onOpenOutputs}
-            aria-current={outputsActive ? "true" : undefined}
-            className={cx(
-              "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-colors",
-              forMobile && "min-h-11",
-              outputsActive
-                ? "bg-primary/10 font-medium text-foreground ring-1 ring-primary/30"
-                : "text-foreground/80 hover:bg-muted",
-            )}
-          >
-            <FileText className="size-4 shrink-0" aria-hidden />
-            <span className="flex-1 truncate">AI outputs</span>
-            <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[9px] font-semibold text-muted-foreground">
-              {outputsCount}
-            </span>
-          </button>
-          <p className="px-2 pt-1 text-[11px] leading-4 text-muted-foreground">
-            Every response the AI produced — including raw text when parsing failed.
           </p>
         </div>
       )}
@@ -3146,6 +3113,7 @@ function AutoCompleteRunView({
   onUndo,
   onDiscardAll,
   undoing,
+  engineSettingsHref,
 }: {
   run: AutoRunState
   spec: ApplicationSpecification
@@ -3156,6 +3124,7 @@ function AutoCompleteRunView({
   onUndo: (id: string) => void
   onDiscardAll: () => void
   undoing: string | null
+  engineSettingsHref: string
 }) {
   const working = run.results.find((r) => r.status === "working")
   const finished = run.phase !== "working"
@@ -3199,6 +3168,15 @@ function AutoCompleteRunView({
                   ? `${run.doneCount} section${run.doneCount === 1 ? "" : "s"} drafted. ${run.failedCount} couldn't be completed — you can retry just those.`
                   : `All ${run.doneCount} missing section${run.doneCount === 1 ? "" : "s"} drafted and added to your plan. Review them below — undo or rewrite anything.`}
         </p>
+        {finished && run.failedCount > 0 && (
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">
+            If this keeps happening,{" "}
+            <a href={engineSettingsHref} className="text-primary underline underline-offset-4 hover:no-underline">
+              choose a different engine in Settings → AI
+            </a>{" "}
+            and retry. Credits taken for a section that failed were returned.
+          </p>
+        )}
       </div>
 
       <ul className="mt-4 flex flex-col gap-1.5" aria-label="Auto-complete progress">
@@ -3330,12 +3308,11 @@ export function CollaborateClient({
   const planReadyTrackedRef = useRef(false)
   const [analysis, setAnalysis] = useState<PlanAnalysis | null>(initialProject.planAnalysis ?? null)
   const [activeSection, setActiveSection] = useState<PlanSectionId | null>(null)
-  // Every AI stage output captured for this project, plus a view flag for the
-  // outputs panel (formatted ⇄ exact raw model text).
+  // Every AI stage output captured for this project — used by the builder
+  // review and by research-gap findings.
   const [artifacts, setArtifacts] = useState<AIArtifact[]>(initialProject.aiArtifacts ?? [])
-  const [showOutputs, setShowOutputs] = useState(false)
-  // The builder review is a third full-column view, mutually exclusive with
-  // the outputs panel and the section editor.
+  // The builder review is a full-column view, mutually exclusive with the
+  // section editor.
   const [showReview, setShowReview] = useState(false)
   const [userCredits, setUserCredits] = useState(initialCredits)
   // When true, the chat is shown while a section is selected — the composer
@@ -3877,7 +3854,6 @@ export function CollaborateClient({
 
   const [chatSeed, setChatSeed] = useState<{ text: string; nonce: number } | null>(null)
   const addressGap = useCallback((prompt: string) => {
-    setShowOutputs(false)
     setShowReview(false)
     setActiveSection(null)
     setChatWithFocus(false)
@@ -3966,21 +3942,12 @@ export function CollaborateClient({
         onRetry={() => void retryPipeline()}
         onRefreshPolling={refreshPolling}
         workspaceHref={`/project/${projectId}`}
-      >
-        {/* A failed parse must not swallow the answer: show the captured
-            responses (raw text included) inside the same scrolling view. */}
-        {pipelineFailed && artifacts.length > 0 && (
-          <div className="w-full border-t border-border pt-4">
-            <AIOutputsPanel artifacts={artifacts} spec={spec} />
-          </div>
-        )}
-      </PlanIncubator>
+      />
     )
   }
 
   const health = computePlanHealth(spec)
   const firstMissing = health.missing[0] ?? null
-  const artifactCount = artifacts.length + (artifacts.some((a) => a.kind === "final_spec") ? 0 : 1)
   const runActive = Boolean(autoRun && (autoRun.phase === "working" || !autoDismissed))
 
   return (
@@ -4068,25 +4035,15 @@ export function CollaborateClient({
             spec={spec}
             activeSection={activeSection}
             onSelect={(id) => {
-              setShowOutputs(false)
               setShowReview(false)
               setActiveSection((cur) => (cur === id ? null : id))
               setChatWithFocus(false)
             }}
             analysis={analysis}
-            outputsCount={artifactCount}
-            outputsActive={showOutputs}
-            onOpenOutputs={() => {
-              setShowOutputs(true)
-              setShowReview(false)
-              setActiveSection(null)
-              setChatWithFocus(false)
-            }}
             reviewCount={coverage?.inBrief.length ?? 0}
             reviewActive={showReview}
             onOpenReview={() => {
               setShowReview(true)
-              setShowOutputs(false)
               setActiveSection(null)
               setChatWithFocus(false)
             }}
@@ -4107,6 +4064,7 @@ export function CollaborateClient({
               onUndo={undoAutoSection}
               onDiscardAll={() => setAutoDiscardConfirm(true)}
               undoing={undoingSection}
+              engineSettingsHref={`/settings/ai?next=/project/${projectId}/collaborate`}
             />
           ) : showReview ? (
             <div className="collab-scroll min-h-0 flex-1 overflow-y-auto">
@@ -4116,16 +4074,7 @@ export function CollaborateClient({
                 preferences={initialProject.preferences}
                 founderIdea={initialProject.idea}
                 repoContext={githubContext}
-                artifacts={artifacts}
                 onClose={() => setShowReview(false)}
-              />
-            </div>
-          ) : showOutputs ? (
-            <div className="collab-scroll min-h-0 flex-1 overflow-y-auto">
-              <AIOutputsPanel
-                artifacts={artifacts}
-                spec={spec}
-                onClose={() => setShowOutputs(false)}
               />
             </div>
           ) : activeSection && !chatWithFocus ? (
@@ -4163,7 +4112,6 @@ export function CollaborateClient({
                 preferences={initialProject.preferences}
                 founderIdea={initialProject.idea}
                 repoContext={githubContext}
-                artifacts={artifacts}
               />
             </div>
           ) : (
@@ -4176,7 +4124,6 @@ export function CollaborateClient({
               analysis={analysis}
               promptSeed={chatSeed}
               onOpenSection={(id) => {
-                setShowOutputs(false)
                 setShowReview(false)
                 setActiveSection(id)
                 setChatWithFocus(false)
@@ -4227,6 +4174,7 @@ export function CollaborateClient({
                 onUndo={undoAutoSection}
                 onDiscardAll={() => setAutoDiscardConfirm(true)}
                 undoing={undoingSection}
+                engineSettingsHref={`/settings/ai?next=/project/${projectId}/collaborate`}
               />
             </div>
           )}
@@ -4274,14 +4222,7 @@ export function CollaborateClient({
                       preferences={initialProject.preferences}
                       founderIdea={initialProject.idea}
                       repoContext={githubContext}
-                      artifacts={artifacts}
                       onClose={() => setShowReview(false)}
-                    />
-                  ) : showOutputs ? (
-                    <AIOutputsPanel
-                      artifacts={artifacts}
-                      spec={spec}
-                      onClose={() => setShowOutputs(false)}
                     />
                   ) : (
                     <PlanNav
@@ -4296,19 +4237,10 @@ export function CollaborateClient({
                       }}
                       analysis={analysis}
                       forMobile
-                      outputsCount={artifactCount}
-                      outputsActive={showOutputs}
-                      onOpenOutputs={() => {
-                        setShowOutputs(true)
-                        setShowReview(false)
-                        setActiveSection(null)
-                        setChatWithFocus(false)
-                      }}
                       reviewCount={coverage?.inBrief.length ?? 0}
                       reviewActive={showReview}
                       onOpenReview={() => {
                         setShowReview(true)
-                        setShowOutputs(false)
                         setActiveSection(null)
                         setChatWithFocus(false)
                       }}
@@ -4346,7 +4278,6 @@ export function CollaborateClient({
                           preferences={initialProject.preferences}
                           founderIdea={initialProject.idea}
                           repoContext={githubContext}
-                          artifacts={artifacts}
                         />
                       </div>
                     ) : (
@@ -4359,7 +4290,6 @@ export function CollaborateClient({
                         analysis={analysis}
                         promptSeed={chatSeed}
                         onOpenSection={(id) => {
-                          setShowOutputs(false)
                           setShowReview(false)
                           setActiveSection(id)
                           setChatWithFocus(false)

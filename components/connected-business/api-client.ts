@@ -19,7 +19,9 @@ export async function sendJson<T>(url: string, method: string, body?: unknown): 
 
   if (!response.ok || !payload?.ok) {
     const error = payload?.error
-    if (isPlanLimitCode(error?.code)) notifyPlanLimit({ message: error?.message })
+    if (response.status === 402 && isPlanLimitCode(error?.code)) {
+      notifyPlanLimit({ message: error?.message })
+    }
     return { ok: false, message: error?.message ?? "Something went wrong. Try again." }
   }
   return { ok: true, data: payload.data }

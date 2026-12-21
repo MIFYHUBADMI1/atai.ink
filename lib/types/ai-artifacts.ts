@@ -2,10 +2,10 @@
  * AI artifacts
  * ------------
  * Every structured result (and every unparsed model answer) the planning
- * pipeline produces is persisted on the project so the Collaborate workspace
- * can show exactly what the AI returned. Artifacts are additive: they never
- * gate the pipeline, and a parse failure keeps the raw text instead of
- * discarding it.
+ * pipeline produces is persisted on the project so plan review and recovery
+ * can use it. Artifacts are additive: they never gate the pipeline, and a
+ * parse failure keeps the raw text instead of discarding it. Raw model text is
+ * internal — it is not rendered in the founder's Collaborate workspace.
  */
 
 export type AIArtifactKind =

@@ -4,16 +4,13 @@ import { useMemo, useRef, useState } from "react"
 import {
   ArrowLeft,
   Check,
-  ChevronDown,
   Copy,
   Hammer,
-  Sparkles,
   Target,
 } from "lucide-react"
 import { PLAN_SECTIONS, sectionStatus, type PlanSectionId, readCombinedMarketingPlan } from "@/lib/analysis/plan-sections"
 import { buildInitialBuildPrompt, specCapabilityClaims } from "@/lib/analysis/prompt-builder"
 import { findPlanContradictions } from "@/lib/analysis/consistency"
-import type { AIArtifact, AIArtifactStatus } from "@/lib/types/ai-artifacts"
 import type { ApplicationSpecification } from "@/lib/types/specification"
 import type { ProjectPreferences } from "@/lib/types/project"
 import type { ProjectUnderstanding } from "@/lib/types/understanding"
@@ -21,18 +18,11 @@ import { CofounderMarkdown } from "@/components/cofounder/markdown"
 import { cn } from "@/lib/utils"
 
 /**
- * The Review surface: the whole plan, the AI segments that produced it, and
- * the EXACT brief the builder (Totalum) receives at launch — computed with
- * the same pure `buildInitialBuildPrompt` the launch route calls, so this
- * page can never claim the builder gets something it doesn't.
+ * The Review surface: the whole plan and the EXACT brief the builder (Totalum)
+ * receives at launch — computed with the same pure `buildInitialBuildPrompt`
+ * the launch route calls, so this page can never claim the builder gets
+ * something it doesn't.
  */
-
-const ARTIFACT_STATUS: Record<AIArtifactStatus, { label: string; dot: string; chip: string }> = {
-  ready: { label: "used", dot: "bg-emerald-500", chip: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" },
-  fallback: { label: "fallback", dot: "bg-amber-500", chip: "bg-amber-500/10 text-amber-600 dark:text-amber-400" },
-  unparsed: { label: "raw kept", dot: "bg-orange-500", chip: "bg-orange-500/10 text-orange-600 dark:text-orange-400" },
-  failed: { label: "failed", dot: "bg-red-500", chip: "bg-red-500/10 text-red-600 dark:text-red-400" },
-}
 
 const SECTION_STATUS_DOT: Record<string, string> = {
   complete: "border-emerald-500 bg-emerald-500",
@@ -108,7 +98,6 @@ export function BuilderReviewPanel({
   preferences,
   founderIdea,
   repoContext,
-  artifacts,
   onClose,
 }: {
   spec: ApplicationSpecification
@@ -116,7 +105,6 @@ export function BuilderReviewPanel({
   preferences?: ProjectPreferences
   founderIdea?: string
   repoContext?: string
-  artifacts: AIArtifact[]
   onClose?: () => void
 }) {
   const coverage = useMemo(
@@ -145,8 +133,6 @@ export function BuilderReviewPanel({
     }
     return Array.from(map.entries())
   }, [sections])
-
-  const stages = useMemo(() => [...artifacts].sort((a, b) => a.at - b.at), [artifacts])
 
   const claimWarnings = useMemo(
     () => specCapabilityClaims(spec, readCombinedMarketingPlan(spec)),
@@ -224,8 +210,8 @@ export function BuilderReviewPanel({
             )}
           </div>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
-            The whole plan as it stands, the AI responses that built it, and the exact brief your
-            app is built from when you launch — recomputed live from this plan, not a summary.
+            The whole plan as it stands and the exact brief your app is built from when you
+            launch — recomputed live from this plan, not a summary.
           </p>
         </div>
         {onClose && (
@@ -301,49 +287,6 @@ export function BuilderReviewPanel({
             </>
           )}
         </p>
-      </section>
-
-      {/* ── AI segments ── */}
-      <section aria-label="AI segments" className="rounded-xl border border-border bg-card p-4">
-        <div className="flex items-baseline justify-between gap-2">
-          <h3 className="font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-            How this plan was made
-          </h3>
-          <span className="font-mono text-[10px] text-muted-foreground">{stages.length} responses</span>
-        </div>
-        {stages.length === 0 ? (
-          <p className="mt-2 text-sm text-muted-foreground">
-            This plan was generated before per-stage responses were captured — the stored plan below is
-            the full record.
-          </p>
-        ) : (
-          <>
-            <div className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-2" aria-hidden>
-              {stages.map((a, i) => (
-                <span key={a.id} className="flex items-center gap-1.5">
-                  {i > 0 && <span className="text-muted-foreground/50">→</span>}
-                  <StageChip artifact={a} />
-                </span>
-              ))}
-              <span className="flex items-center gap-1.5">
-                <span className="text-muted-foreground/50">→</span>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                  <Check className="size-3" aria-hidden />
-                  your plan
-                </span>
-              </span>
-            </div>
-            <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
-              Every segment below is stored verbatim — open one to see what that stage actually
-              answered, including raw model text when parsing failed.
-            </p>
-            <ul className="mt-3 flex flex-col gap-1.5">
-              {stages.map((a) => (
-                <StageRow key={a.id} artifact={a} />
-              ))}
-            </ul>
-          </>
-        )}
       </section>
 
       {/* ── The whole plan ── */}
@@ -546,68 +489,6 @@ function SectionCard({
             </button>
           )}
         </>
-      )}
-    </li>
-  )
-}
-
-// ─── AI segments ──────────────────────────────────────────────────────────────
-
-function StageChip({ artifact }: { artifact: AIArtifact }) {
-  const st = ARTIFACT_STATUS[artifact.status]
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] text-foreground">
-      <span className={cn("size-1.5 rounded-full", st.dot)} aria-hidden />
-      {artifact.label}
-    </span>
-  )
-}
-
-function StageRow({ artifact }: { artifact: AIArtifact }) {
-  const [open, setOpen] = useState(false)
-  const st = ARTIFACT_STATUS[artifact.status]
-  const when = new Date(artifact.at)
-  return (
-    <li className="rounded-lg border border-border/70 bg-background">
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left"
-      >
-        <Sparkles className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-        <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-foreground">
-          {artifact.label}
-        </span>
-        {artifact.model && (
-          <span className="hidden shrink-0 font-mono text-[10px] text-muted-foreground sm:inline">
-            {artifact.model}
-          </span>
-        )}
-        <span className={cn("shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[9px] font-semibold", st.chip)}>
-          {st.label}
-        </span>
-        <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
-          {when.getUTCHours().toString().padStart(2, "0")}:
-          {when.getUTCMinutes().toString().padStart(2, "0")} UTC
-        </span>
-        <ChevronDown className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
-      </button>
-      {open && (
-        <div className="border-t border-border/70 px-3 py-2">
-          {artifact.note && <p className="mb-1.5 text-[11px] leading-4 text-muted-foreground">{artifact.note}</p>}
-          {artifact.rawText ? (
-            <pre className="collab-scroll max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 px-2.5 py-2 font-mono text-[10.5px] leading-4 text-foreground/90">
-              {artifact.rawText}
-            </pre>
-          ) : artifact.content != null ? (
-            <pre className="collab-scroll max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 px-2.5 py-2 font-mono text-[10.5px] leading-4 text-foreground/90">
-              {JSON.stringify(artifact.content, null, 2)}
-            </pre>
-          ) : (
-            <p className="text-[11px] text-muted-foreground">This stage stored no readable output.</p>
-          )}
-        </div>
       )}
     </li>
   )

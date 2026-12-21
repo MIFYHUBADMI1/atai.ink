@@ -143,21 +143,25 @@ describe("manual and automatic builds reserve from the same authority", () => {
   })
 })
 
-describe("pricing page reads the billing authority instead of hardcoded numbers", () => {
+describe("pricing page explains build cost by complexity, not fixed figures", () => {
   const source = read(PRICING_PAGE)
 
   it("imports the public billing config", () => {
     expect(source).toContain(`import { getPublicBillingConfig } from "@/lib/billing/public-config"`)
   })
 
-  it("derives the displayed launch and publishing costs from the authority", () => {
-    expect(source).toContain("const simpleCredits = buildTierCosts.simple")
-    expect(source).toContain("const deployCost = deploymentCosts.deployCost")
-    expect(source).toContain("credits: tierCosts[entry.tier.id]")
+  it("does not print a per-tier build credit figure", () => {
+    expect(source).not.toContain("tier.credits.toLocaleString()")
+    expect(source).not.toContain("credits: tierCosts[entry.tier.id]")
   })
 
-  it("no longer hardcodes the 500-credit publishing cost", () => {
-    expect(source).not.toContain("500 {CREDIT_UNIT_NAME}")
-    expect(source).not.toContain("Publishing takes 500 credits")
+  it("does not print the publishing charge", () => {
+    expect(source).not.toContain("deployCost.toLocaleString()")
+    expect(source).not.toContain("Publishing takes")
+  })
+
+  it("says the cost depends on complexity and is shown before work starts", () => {
+    expect(source).toContain("depends on the complexity of the business")
+    expect(source).toContain("exact cost before any work starts")
   })
 })

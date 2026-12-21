@@ -248,7 +248,7 @@ export default async function RefundPolicyPage() {
                 <li>
                   Credits consumed during application generation
                   {buildTiers
-                    ? ` (${buildTiers.simple.toLocaleString()} / ${buildTiers.medium.toLocaleString()} / ${buildTiers.complex.toLocaleString()} credits, depending on complexity)`
+                    ? " (depending on the complexity of the business and how much has to be built; the current amount is shown before the build starts)"
                     : " (depending on complexity; the current amount is shown before the build starts)"}
                 </li>
                 <li>

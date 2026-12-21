@@ -2,7 +2,7 @@ import { requireUser } from "@/lib/auth/session"
 import { store, cryptoId } from "@/lib/store/store"
 import { fail, failInsufficientCredits, handleRouteError, ok } from "@/lib/api/respond"
 import { generateText } from "ai"
-import { MODEL } from "@/lib/analysis/model"
+import { resolveCollaborateEngine } from "@/lib/cofounder/model"
 import { requestRawCompletion } from "@/lib/analysis/raw-chat"
 import { logger } from "@/lib/logging/logger"
 import { aiTimeoutUserMessage, describeErrorChain } from "@/lib/api/upstream-error"
@@ -24,7 +24,6 @@ import {
   isPlaceholderValue,
   type PlanSectionId,
 } from "@/lib/analysis/plan-sections"
-import { decisionForProposal } from "@/lib/analysis/cofounder"
 import {
   chargeAutoCompleteCredits,
   refundCollaboration,
@@ -224,6 +223,11 @@ async function post(req: Request, { params }: { params: Promise<{ id: string }> 
       })
     }
 
+    // The draft answers on the founder's /settings/ai engine — the same one
+    // their co-founder uses. Resolving it here (before the charge) means a
+    // provider setting is never the reason an auto-complete run fails.
+    const engine = await resolveCollaborateEngine(user.id)
+
     const prompt = [
       buildPlanBrief(spec),
       "",
@@ -240,7 +244,7 @@ async function post(req: Request, { params }: { params: Promise<{ id: string }> 
     const outputBudget = section === "marketingPlan" || section === "designDirection" || section === "vision" ? 3072 : 2048
     try {
       const result = await generateText({
-        model: MODEL,
+        model: engine.model,
         system: COFOUNDER_AUTOCOMPLETE_SYSTEM,
         prompt,
         maxOutputTokens: outputBudget,
@@ -262,12 +266,14 @@ async function post(req: Request, { params }: { params: Promise<{ id: string }> 
         system: COFOUNDER_AUTOCOMPLETE_SYSTEM,
         prompt,
         maxOutputTokens: outputBudget,
+        modelId: engine.modelId,
       })
       if (salvaged?.text.trim()) {
         text = salvaged.text
         logger.warn("api.projects.auto-complete", "recovered draft from the raw provider response", {
           projectId: id,
           section,
+          engine: engine.modelId,
           detail: aiFailure ? describeErrorChain(aiFailure).join(" <- ") : "empty completion from SDK",
         })
       } else {
@@ -276,6 +282,8 @@ async function post(req: Request, { params }: { params: Promise<{ id: string }> 
           logger.error("api.projects.auto-complete", "draft failed", {
             projectId: id,
             section,
+            engine: engine.modelId,
+            tier: engine.tierName,
             detail: describeErrorChain(aiFailure).join(" <- "),
           })
           throw aiFailure
@@ -330,6 +338,12 @@ async function post(req: Request, { params }: { params: Promise<{ id: string }> 
     }
 
     const updated = await store.updateProject(id, patch)
+    logger.info("api.projects.auto-complete", "draft complete", {
+      projectId: id,
+      section,
+      engine: engine.modelId,
+      tier: engine.tierName,
+    })
     const evt: ProjectEvent = {
       id: cryptoId(),
       at: Date.now(),

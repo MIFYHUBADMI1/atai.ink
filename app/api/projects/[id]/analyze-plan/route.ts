@@ -2,7 +2,7 @@ import { requireUser } from "@/lib/auth/session"
 import { store, cryptoId } from "@/lib/store/store"
 import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import { generateText } from "ai"
-import { MODEL } from "@/lib/analysis/model"
+import { resolveCollaborateEngine } from "@/lib/cofounder/model"
 import { requestRawCompletion } from "@/lib/analysis/raw-chat"
 import { logger } from "@/lib/logging/logger"
 import { aiTimeoutUserMessage, describeErrorChain } from "@/lib/api/upstream-error"
@@ -12,7 +12,6 @@ import {
   parseAnalysisResponse,
   buildProposal,
 } from "@/lib/analysis/cofounder"
-import { computePlanHealth } from "@/lib/analysis/plan-sections"
 import { chargeAnalysisCredits, refundCollaboration } from "@/lib/analysis/collaborate-credits"
 import { getCollaborateCosts } from "@/lib/billing/runtime-config"
 import type { PlanAnalysis } from "@/lib/types/plan-analysis"
@@ -85,11 +84,15 @@ async function post(req: Request, { params }: { params: Promise<{ id: string }> 
       sourceUrl: project.sourceUrl,
     })
 
+    // Analysis answers on the founder's /settings/ai engine, like every other
+    // co-founder action.
+    const engine = await resolveCollaborateEngine(user.id)
+
     let text = ""
     let aiFailure: unknown = null
     try {
       const result = await generateText({
-        model: MODEL,
+        model: engine.model,
         system: COFOUNDER_ANALYZE_SYSTEM,
         prompt: context,
         maxOutputTokens: 8192,
@@ -109,11 +112,13 @@ async function post(req: Request, { params }: { params: Promise<{ id: string }> 
         system: COFOUNDER_ANALYZE_SYSTEM,
         prompt: context,
         maxOutputTokens: 8192,
+        modelId: engine.modelId,
       })
       if (salvaged?.text.trim()) {
         text = salvaged.text
         logger.warn("api.projects.analyze-plan", "recovered analysis from the raw provider response", {
           projectId: id,
+          engine: engine.modelId,
           detail: aiFailure ? describeErrorChain(aiFailure).join(" <- ") : "empty completion from SDK",
         })
       } else {
@@ -123,6 +128,8 @@ async function post(req: Request, { params }: { params: Promise<{ id: string }> 
         if (aiFailure) {
           logger.error("api.projects.analyze-plan", "analysis call failed", {
             projectId: id,
+            engine: engine.modelId,
+            tier: engine.tierName,
             detail: describeErrorChain(aiFailure).join(" <- "),
           })
           throw aiFailure

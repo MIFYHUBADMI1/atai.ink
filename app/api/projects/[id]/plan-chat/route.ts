@@ -1,8 +1,8 @@
 import { requireUser } from "@/lib/auth/session"
 import { store, cryptoId } from "@/lib/store/store"
 import { fail, failInsufficientCredits, handleRouteError, ok } from "@/lib/api/respond"
-import { generateText } from "ai"
-import { MODEL } from "@/lib/analysis/model"
+import { generateText, type LanguageModel } from "ai"
+import { resolveCollaborateEngine } from "@/lib/cofounder/model"
 import { requestRawCompletion, streamRawCompletion } from "@/lib/analysis/raw-chat"
 import { createPlanUpdateFilter } from "@/lib/analysis/plan-update-stream"
 import { logger } from "@/lib/logging/logger"
@@ -146,6 +146,11 @@ async function post(
     const spec = project.specification
     const attachmentContext = await getProjectAttachmentContext(id).catch(() => "")
 
+    // The co-founder answers on the founder's /settings/ai engine. Resolved
+    // once per turn and carried into both the JSON and streaming paths, so a
+    // provider default can never decide whether this conversation works.
+    const engine = await resolveCollaborateEngine(user.id)
+
     const context = buildCollaborateContext({
       spec,
       preferences: project.preferences,
@@ -175,6 +180,8 @@ async function post(
       decisions: project.planUpdateNotes ?? [],
       context: chatPrompt,
       createdChat,
+      model: engine.model,
+      modelId: engine.modelId,
     }
 
     // Streaming: the founder watches the co-founder write instead of staring
@@ -188,7 +195,7 @@ async function post(
     let aiFailure: unknown = null
     try {
       const result = await generateText({
-        model: MODEL,
+        model: turnContext.model,
         system: COFOUNDER_CHAT_SYSTEM,
         prompt: chatPrompt,
         maxOutputTokens: 4096, // Increased from 2048 to allow detailed, production-ready responses
@@ -212,6 +219,7 @@ async function post(
         system: COFOUNDER_CHAT_SYSTEM,
         prompt: chatPrompt,
         maxOutputTokens: 4096,
+        modelId: turnContext.modelId,
       })
       if (salvaged?.text.trim()) {
         reply = salvaged.text
@@ -250,6 +258,9 @@ interface ChatTurnContext {
   /** The fully built prompt (context + founder message). */
   context: string
   createdChat: boolean
+  /** The founder's selected co-founder engine. */
+  model: LanguageModel
+  modelId: string
 }
 
 /** Parse the reply, persist the exchange and shape the client payload. Shared
@@ -342,6 +353,7 @@ async function streamChatTurn(ctx: ChatTurnContext): Promise<Response> {
           prompt: ctx.context,
           maxOutputTokens: 4096,
           abortSignal: turn.signal,
+          modelId: ctx.modelId,
           onDelta: (chunk) => {
             const safe = filter.push(chunk)
             if (!safe) return
@@ -362,6 +374,7 @@ async function streamChatTurn(ctx: ChatTurnContext): Promise<Response> {
             prompt: ctx.context,
             maxOutputTokens: 4096,
             abortSignal: turn.signal,
+            modelId: ctx.modelId,
           })
           if (salvaged?.text.trim()) {
             rawReply = salvaged.text

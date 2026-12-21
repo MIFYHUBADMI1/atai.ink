@@ -116,4 +116,13 @@ describe("/pricing catalog source", () => {
     expect(html).not.toContain("SENTINEL_ARCHIVED_PLAN")
     expect(getCustomerCatalogSnapshot).toHaveBeenCalledTimes(1)
   })
+
+  it("describes build cost by complexity instead of printing figures", async () => {
+    const html = renderToStaticMarkup(await PricingPage())
+
+    expect(html).toContain("depends on the complexity of the business")
+    expect(html).toContain("exact cost before any work starts")
+    expect(html).toContain("Building your business")
+    expect(html).not.toContain("Launching and changing it")
+  })
 })
