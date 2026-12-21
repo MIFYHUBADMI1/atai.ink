@@ -66,4 +66,17 @@ describe("dodo client — connect-setup retry (never-delivered requests only)", 
     await expect(executeCreateCheckout({ body: checkoutBody })).rejects.toThrow(ProviderExecutionError)
     expect(providerFetch).toHaveBeenCalledTimes(2)
   })
+
+  it("reports an unknown product id as caller input, not a provider outage", async () => {
+    providerFetch.mockResolvedValueOnce({
+      status: 404,
+      ok: false,
+      statusText: "Not Found",
+      text: JSON.stringify({ message: "Product not found" }),
+    })
+    await expect(executeCreateCheckout({ body: checkoutBody })).rejects.toMatchObject({
+      category: "unsupported_operation",
+      message: expect.stringContaining("product id was not found"),
+    })
+  })
 })

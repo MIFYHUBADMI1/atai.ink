@@ -222,6 +222,12 @@ export interface ProviderExecutionRequest {
   }
   /** Correlation ID (Phase 4 format: rtreq_...). */
   requestId: string
+  /**
+   * Caller-supplied `Idempotency-Key`, bounded by the route. A side-effect
+   * adapter forwards it to its provider so a transport retry cannot repeat
+   * the effect; read-only adapters may ignore it.
+   */
+  idempotencyKey?: string
   /** Validated, provider-neutral request. */
   request: RuntimeRequest
 }

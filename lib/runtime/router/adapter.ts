@@ -72,7 +72,10 @@ export interface RuntimeProviderAdapter {
 export function providerFailureToRuntimeError(e: ProviderExecutionError): AppErrorShape {
   switch (e.category) {
     case "provider_unavailable":
-      return runtimeError("runtime_capability_unavailable")
+      // Adapter-authored messages here are neutral and actionable ("not
+      // configured on this deployment", "no application database yet"), so
+      // forward them; the provider's own wording stays in `detail`.
+      return runtimeError("runtime_capability_unavailable", e.message)
     case "provider_timeout":
       return runtimeError("runtime_provider_timeout")
     case "provider_rate_limited":

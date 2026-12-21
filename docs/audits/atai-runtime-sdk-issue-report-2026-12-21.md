@@ -141,3 +141,55 @@ Same discovery gap as products. Add `calendar.listEventTypes()`.
 3. Payment product discovery + 4xx for unknown `productId`; email recipient validation and idempotency.
 4. Health timeout/caching, capability manifest, provider-name sanitization, calendar isolation check.
 5. Docs drift: `snippet` vs `description`, Dodo/Cal.com references, AI input options, `listPayouts`.
+
+## Live probe — 2026-12-21 (development key)
+
+A second pass ran the full capability matrix against production with a
+short-lived development key. Results that changed the diagnosis:
+
+| Call | Observed | Diagnosis |
+|---|---|---|
+| `health.check` | 200, 1.1–3.3 s | Healthy; no timeout at the default 5 s this run |
+| `ai.text/chat` (no model) | 502 `runtime_provider_error` | **Default model was the failure**, not the capability |
+| `ai.text/chat` (`nvidia/nemotron-3.5-lightning:free`) | 200, 15–18 s | Works; slow but valid |
+| `ai.text/completion` (no model) | 502 | Same default-model failure |
+| `ai.speak` (`{ text }`) | 501 | No default voice/model configured |
+| `ai.embed` / `ai.text/embed` | 501 | Cloudflare credentials absent on this deployment |
+| `search.web`, `web.scrape`, `maps.geocode` | 200, 3–4 s (maps 30 s cold) | Working |
+| `calendar.listBookings` | 200 | Returned a booking from another project, with a `app.cal.com` video URL |
+| `payments.createCheckout` (`pdt_invalid_probe`, malformed id) | 502 | Unknown product id surfaced as a provider outage |
+| `payments.listPayouts` | 422 | Correct refusal; platform-account records |
+| `db.query` | 501 | Project has no Totalum application database binding |
+| `vectors.upsert` | 501 | Cloudflare credentials absent |
+| `notifications.send` | 501 | Supabase credentials absent |
+| `email.send` (`qa@example.com`) | 422 | Reserved-recipient validation now works |
+| `email.send` same `Idempotency-Key` twice | Two ids | Caller idempotency key was ignored |
+| Analytics `track` replay | `accepted: 0` | Idempotent |
+| Runtime 4xx/5xx | `requestId`, `retryable`, `x-request-id` present | Diagnostics now work |
+
+Fixes applied after this probe:
+
+1. Default text model changed to `nvidia/nemotron-3.5-lightning:free`, which
+   answered successfully. `ai.text/chat` and `ai.text/completion` now work
+   without an explicit model.
+2. `ai.speak` gets a documented default voice (Rachel,
+   `21m00Tcm4TlvDq8ikWAM`) and model (`eleven_multilingual_v2`); env vars
+   still override both.
+3. Calendar bookings are stamped with `_ataiProjectId` /
+   `_ataiApiKeyId` / `_ataiEnvironment` at creation and `listBookings` only
+   returns bookings carrying the caller's project id. Unscoped legacy
+   bookings are hidden, and a `cal.com` video URL is reported as
+   `Video call` instead of leaking the provider host.
+4. A caller `Idempotency-Key` is forwarded to the email and payment
+   providers, so a repeated logical send is deduped at the provider.
+5. A payment `productId` must match `pdt_…`; a provider 404 becomes a 422
+   naming the product id instead of a 502.
+6. `provider_unavailable` messages are forwarded when the adapter wrote a
+   neutral, actionable sentence (for example “no application database yet”).
+7. `health.check` now returns `x-request-id` on success.
+
+Still deployment configuration, not code: `ai.embed`, `vectors` and
+`notifications` need Cloudflare and Supabase credentials. `db` needs a
+project with a generated application database. `maps.geocode` was 30 s on a
+cold call and 3.2 s warm; that needs provider-latency work rather than a
+correctness fix.

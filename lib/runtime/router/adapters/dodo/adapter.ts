@@ -95,7 +95,7 @@ class DodoAdapter implements RuntimeProviderAdapter {
       // 3. Call Dodo (single bounded attempt — no automatic retries for side effects).
       const response = await executeCreateCheckout({
         body,
-        idempotencyKey: translated.idempotencyKey,
+        idempotencyKey: request.idempotencyKey ?? translated.idempotencyKey,
         requestId: request.requestId,
       })
       // 4. Normalize (the mapper consumes the DOCUMENTED Dodo response shape).
@@ -125,6 +125,7 @@ class DodoAdapter implements RuntimeProviderAdapter {
       // 3. Call Dodo — never retried (real recurring charge).
       const { payload, latencyMs } = await executeCreateSubscription({
         body,
+        idempotencyKey: request.idempotencyKey,
         requestId: request.requestId,
       })
       // 4. Normalize.

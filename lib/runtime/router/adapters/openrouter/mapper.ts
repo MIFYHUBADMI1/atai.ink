@@ -86,7 +86,7 @@ export type CompletionInput = z.infer<typeof CompletionInputSchema>
  * var) so chat always resolves — first calls from unconfigured projects and
  * the developer-portal playground work out of the box.
  */
-export const RECOMMENDED_DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
+export const RECOMMENDED_DEFAULT_MODEL = "nvidia/nemotron-3.5-lightning:free"
 
 /**
  * Server-side default when the caller does not select a model (§16). Read

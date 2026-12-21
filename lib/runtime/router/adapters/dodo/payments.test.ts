@@ -19,7 +19,7 @@ vi.mock("@/lib/logging/logger", () => ({
 }))
 
 const VALID_SUBSCRIPTION_INPUT = {
-  productId: "prdtxxxxxxxxxxxx",
+  productId: "pdt_xxxxxxxxxxxx",
   quantity: 2,
   customer: { email: "customer@example.com", name: "Ada Tester" },
   billing: { country: "US", city: "Kampala" },
@@ -31,7 +31,7 @@ describe("createSubscription — request translation", () => {
   it("translates a valid input into the documented Dodo body", () => {
     const translated = toDodoSubscriptionRequest(VALID_SUBSCRIPTION_INPUT)
     expect(translated.body).toEqual({
-      product_id: "prdtxxxxxxxxxxxx",
+      product_id: "pdt_xxxxxxxxxxxx",
       quantity: 2,
       customer: { email: "customer@example.com", name: "Ada Tester" },
       billing: { country: "US", city: "Kampala" },
@@ -45,7 +45,7 @@ describe("createSubscription — request translation", () => {
       toDodoSubscriptionRequest({ ...VALID_SUBSCRIPTION_INPUT, billing: { country: "USA" } }),
     ).toThrow()
     expect(() => toDodoSubscriptionRequest({
-      productId: "prdtxxxxxxxxxxxx",
+      productId: "pdt_xxxxxxxxxxxx",
       customer: VALID_SUBSCRIPTION_INPUT.customer,
     })).toThrow()
   })

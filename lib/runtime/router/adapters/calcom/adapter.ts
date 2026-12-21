@@ -45,7 +45,7 @@ class CalComAdapter implements RuntimeProviderAdapter {
     if (capability === "calendar" && operation === "listBookings") {
       const translated = toCalComListBookings(request.request.input)
       const response = await executeListBookings({ query: translated.query, requestId: request.requestId })
-      const result = toListBookingsResult(response)
+      const result = toListBookingsResult(response, request.auth.projectId)
       logger.info("runtime.calcom", "provider execution complete", {
         requestId: request.requestId,
         provider: this.provider,
@@ -57,7 +57,7 @@ class CalComAdapter implements RuntimeProviderAdapter {
     }
 
     if (capability === "calendar" && operation === "createBooking") {
-      const translated = toCalComCreateBooking(request.request.input)
+      const translated = toCalComCreateBooking(request.request.input, request)
       const response = await executeCreateBooking({ body: translated.body, requestId: request.requestId })
       const result = toCreateBookingResult(response)
       logger.info("runtime.calcom", "provider execution complete", {

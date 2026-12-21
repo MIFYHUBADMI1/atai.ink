@@ -58,7 +58,7 @@ export function clearTotalumProjectBindingCache(): void {
 function notProvisioned(ataiProjectId: string): ProviderExecutionError {
   return new ProviderExecutionError(
     "provider_unavailable",
-    "This capability is not available for this project yet.",
+    "This project has no application database yet. Build or connect an application first.",
     `project ${ataiProjectId} has no generated application (no Totalum project binding)`,
   )
 }

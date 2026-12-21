@@ -76,6 +76,13 @@ export async function executeCreateCheckout(params: {
         latencyMs: Date.now() - startedAt,
         detail: res.text.slice(0, 300),
       })
+      if (res.status === 404) {
+        throw new ProviderExecutionError(
+          "unsupported_operation",
+          "The payment product id was not found. Check the product id from the Atai billing catalog.",
+          res.text.slice(0, 300),
+        )
+      }
       throw failureForStatus(res.status, res.text)
     }
 
@@ -159,6 +166,13 @@ export async function executeCreateSubscription(params: {
         latencyMs: Date.now() - startedAt,
         detail: res.text.slice(0, 300),
       })
+      if (res.status === 404) {
+        throw new ProviderExecutionError(
+          "unsupported_operation",
+          "The payment product id was not found. Check the product id from the Atai billing catalog.",
+          res.text.slice(0, 300),
+        )
+      }
       throw failureForStatus(res.status, res.text)
     }
     return {

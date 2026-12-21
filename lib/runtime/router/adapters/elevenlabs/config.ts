@@ -37,14 +37,22 @@ export function getElevenLabsTimeoutMs(): number {
   return boundedTimeoutMs(process.env.ELEVENLABS_TIMEOUT_MS, DEFAULT_ELEVENLABS_TIMEOUT_MS)
 }
 
+/**
+ * Rachel, one of ElevenLabs' long-standing public voices. A default is
+ * required because the SDK's documented `{ text }` call carries no voice;
+ * the env var overrides it for a deployment that wants a different voice.
+ */
+export const DEFAULT_ELEVENLABS_VOICE_ID = "21m00Tcm4TlvDq8ikWAM"
+export const DEFAULT_ELEVENLABS_MODEL = "eleven_multilingual_v2"
+
 /** Server-configured default voice (callers may override per request). */
-export function getElevenLabsDefaultVoiceId(): string | undefined {
-  return process.env.ELEVENLABS_DEFAULT_VOICE_ID || undefined
+export function getElevenLabsDefaultVoiceId(): string {
+  return process.env.ELEVENLABS_DEFAULT_VOICE_ID || DEFAULT_ELEVENLABS_VOICE_ID
 }
 
 /** Server-configured default model (callers may override per request). */
-export function getElevenLabsDefaultModel(): string | undefined {
-  return process.env.ELEVENLABS_DEFAULT_MODEL || undefined
+export function getElevenLabsDefaultModel(): string {
+  return process.env.ELEVENLABS_DEFAULT_MODEL || DEFAULT_ELEVENLABS_MODEL
 }
 
 /** Headers for an ElevenLabs API request: provider credential only. */

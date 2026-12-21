@@ -18,13 +18,14 @@ import type { ResendSendResponse } from "./mapper"
 
 export async function executeSendEmail(params: {
   body: Record<string, unknown>
+  idempotencyKey?: string
   requestId?: string
 }): Promise<ResendSendResponse> {
   const startedAt = Date.now()
   const res = await providerFetch({
     url: `${getResendBaseUrl()}/emails`,
     method: "POST",
-    headers: resendHeaders(params.requestId),
+    headers: resendHeaders(params.idempotencyKey ?? params.requestId),
     body: JSON.stringify(params.body),
     timeoutMs: getResendTimeoutMs(),
     requestId: params.requestId,

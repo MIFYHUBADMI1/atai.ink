@@ -1,6 +1,6 @@
 import { authenticateRuntimeRequest } from "@/lib/runtime/auth/authenticate"
 import { recordConnectionSeen } from "@/lib/connected-business/service"
-import { ok, fail, handleRouteError } from "@/lib/api/respond"
+import { ok, fail, handleRouteError, requestIdHeaders } from "@/lib/api/respond"
 import { authorizeRuntimeApi, entitlementDenial } from "@/lib/billing/entitlements/require"
 
 /**
@@ -64,7 +64,7 @@ export async function GET(req: Request) {
         lastUsedAt: Date.now(),
       },
       lifecycle: REQUEST_LIFECYCLE_STAGES,
-    })
+    }, { headers: requestIdHeaders(auth.requestId) })
   } catch (e) {
     return handleRouteError("api.runtime.v1.health", e)
   }

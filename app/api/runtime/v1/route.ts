@@ -87,6 +87,11 @@ function runtimeFailure(input: {
   )
 }
 
+function idempotencyKeyFrom(req: Request): string | undefined {
+  const raw = req.headers.get("idempotency-key")?.trim()
+  return raw ? raw.slice(0, 255) : undefined
+}
+
 function requestTarget(body: unknown): { capability?: string; operation?: string } {
   if (!body || typeof body !== "object") return {}
   const record = body as Record<string, unknown>
@@ -169,7 +174,10 @@ export async function POST(req: Request) {
 
     // 4–7. Router lifecycle: validate → capability/operation → scope →
     //      resolve → execute → normalize.
-    const response = await aiContext.run({ signal: req.signal }, () => routeRuntimeRequest(auth, body, requestId))
+    const idempotencyKey = idempotencyKeyFrom(req)
+    const response = await aiContext.run({ signal: req.signal }, () =>
+      routeRuntimeRequest(auth, body, requestId, idempotencyKey),
+    )
 
     return ok(response, { headers: requestIdHeaders(requestId) })
   } catch (e) {

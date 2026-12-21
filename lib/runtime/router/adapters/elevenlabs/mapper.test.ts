@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 vi.mock("server-only", () => ({}))
 
 import { toElevenLabsRequest } from "./mapper"
+import { DEFAULT_ELEVENLABS_MODEL, DEFAULT_ELEVENLABS_VOICE_ID } from "./config"
 import { ProviderExecutionError } from "@/lib/runtime/router/adapter"
 import type { ProviderExecutionRequest } from "@/runtime/contracts/router"
 
@@ -18,16 +19,10 @@ beforeEach(() => {
 })
 
 describe("ai.speak input", () => {
-  it("reports missing voice configuration as unavailable, not invalid input", () => {
-    expect(() => toElevenLabsRequest({ text: "Hello" }, request)).toThrowError(ProviderExecutionError)
-
-    try {
-      toElevenLabsRequest({ text: "Hello" }, request)
-    } catch (error) {
-      const providerError = error as ProviderExecutionError
-      expect(providerError.category).toBe("provider_unavailable")
-      expect(providerError.message).toBe("This capability is not configured on this deployment.")
-    }
+  it("uses the documented default voice and model when the caller omits them", () => {
+    const translated = toElevenLabsRequest({ text: "Hello" }, request)
+    expect(translated.voiceId).toBe(DEFAULT_ELEVENLABS_VOICE_ID)
+    expect(translated.body.model_id).toBe(DEFAULT_ELEVENLABS_MODEL)
   })
 
   it("still rejects a malformed body as caller input", () => {

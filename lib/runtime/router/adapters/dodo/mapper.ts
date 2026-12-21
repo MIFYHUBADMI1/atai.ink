@@ -33,7 +33,12 @@ export const CreateCheckoutInputSchema = z
       .array(
         z.object({
           /** Dodo product id (`pdt_…`) to charge; falls back to the server default. */
-          productId: z.string().min(1).max(100).optional(),
+          productId: z
+            .string()
+            .min(1)
+            .max(100)
+            .regex(/^pdt_[A-Za-z0-9]+$/, "productId must be a Dodo product id (pdt_…)")
+            .optional(),
           name: z.string().min(1).max(MAX_ITEM_NAME_LENGTH).optional(),
           quantity: z.number().int().min(1).max(1000).default(1),
           /** Informational — Dodo bills the product's own price. */
@@ -160,7 +165,11 @@ export const SUBSCRIPTION_METADATA_LIMIT = 20
 export const CreateSubscriptionInputSchema = z
   .object({
     /** The Dodo product id the recurring plan bill — created in Dodo by the app owner. */
-    productId: z.string().min(1).max(100),
+    productId: z
+      .string()
+      .min(1)
+      .max(100)
+      .regex(/^pdt_[A-Za-z0-9]+$/, "productId must be a Dodo product id (pdt_…)"),
     quantity: z.number().int().min(1).max(1000).default(1),
     /** End-customer of the subscription. */
     customer: z.object({

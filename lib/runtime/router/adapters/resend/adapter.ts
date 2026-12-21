@@ -33,7 +33,13 @@ class ResendAdapter implements RuntimeProviderAdapter {
     const translated = toResendRequest(request.request.input)
 
     // 2. Call Resend (single bounded attempt — no automatic retries).
-    const response = await executeSendEmail({ body: translated.body, requestId: request.requestId })
+    const response = await executeSendEmail({
+      body: translated.body,
+      // A caller's Idempotency-Key is the only way to dedupe a logical send
+      // across separate HTTP requests; requestId only covers one transport.
+      idempotencyKey: request.idempotencyKey ?? request.requestId,
+      requestId: request.requestId,
+    })
 
     // 3. Normalize.
     const result = toEmailSendResult(response)

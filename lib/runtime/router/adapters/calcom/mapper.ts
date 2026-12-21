@@ -1,6 +1,6 @@
 import "server-only"
 import { z } from "zod"
-import type { ProviderExecutionResponse } from "@/runtime/contracts/router"
+import type { ProviderExecutionRequest, ProviderExecutionResponse } from "@/runtime/contracts/router"
 import { ProviderExecutionError } from "@/lib/runtime/router/adapter"
 import { getCalComDefaultEventTypeId } from "./config"
 
@@ -17,6 +17,25 @@ import { getCalComDefaultEventTypeId } from "./config"
  *
  * @module lib/runtime/router/adapters/calcom/mapper
  */
+
+/**
+ * The Cal.com account is platform-owned, so a booking is only this project's
+ * when the runtime stamped it at creation. These keys are reserved: caller
+ * metadata can never claim another project's booking.
+ */
+export const CALENDAR_ATTRIBUTION_KEYS = {
+  projectId: "_ataiProjectId",
+  apiKeyId: "_ataiApiKeyId",
+  environment: "_ataiEnvironment",
+} as const
+
+/** Provider video links are a vendor detail; the contract only promises a location. */
+function neutralLocation(value: string): string | undefined {
+  const trimmed = value.trim()
+  if (!trimmed) return undefined
+  if (/^https?:\/\/(?:app\.)?cal\.com(?:\/|$)/i.test(trimmed)) return "Video call"
+  return trimmed
+}
 
 // ── listBookings ────────────────────────────────────────────────────────────
 
@@ -79,6 +98,7 @@ export interface CalComListBookingsResponse {
         end?: string
         status?: string
         location?: string | { type?: string; address?: string }
+        metadata?: Record<string, unknown>
         attendee?: { email?: string; name?: string }
       }>
     | {
@@ -90,6 +110,7 @@ export interface CalComListBookingsResponse {
           end?: string
           status?: string
           location?: string | { type?: string; address?: string }
+          metadata?: Record<string, unknown>
           attendee?: { email?: string; name?: string }
         }>
       }
@@ -97,6 +118,7 @@ export interface CalComListBookingsResponse {
 
 export function toListBookingsResult(
   response: CalComListBookingsResponse,
+  projectId: string,
 ): ProviderExecutionResponse<ListBookingsResultData> {
   const bookings = Array.isArray(response.data)
     ? response.data
@@ -117,6 +139,8 @@ export function toListBookingsResult(
     // requires it, and a missing timestamp must never be silently invented.
     if (typeof b?.uid !== "string" || b.uid.length === 0) continue
     if (typeof b.start !== "string" || b.start.length === 0) continue
+    const metadata = b.metadata && typeof b.metadata === "object" ? b.metadata : {}
+    if (metadata[CALENDAR_ATTRIBUTION_KEYS.projectId] !== projectId) continue
     items.push({
       id: typeof b.id === "number" || typeof b.id === "string" ? String(b.id) : b.uid,
       uid: b.uid,
@@ -127,9 +151,9 @@ export function toListBookingsResult(
       ...(typeof b.attendee?.email === "string" ? { attendeeEmail: b.attendee.email } : {}),
       ...(typeof b.attendee?.name === "string" ? { attendeeName: b.attendee.name } : {}),
       ...(typeof b.location === "string"
-        ? { location: b.location }
+        ? { location: neutralLocation(b.location) }
         : typeof b.location?.address === "string"
-          ? { location: b.location.address }
+          ? { location: neutralLocation(b.location.address) }
           : {}),
     })
   }
@@ -188,12 +212,26 @@ export interface TranslatedCreateBookingRequest {
  * The event type comes from the caller (within the platform account) with
  * the server-configured default as fallback — never another account.
  */
-export function toCalComCreateBooking(input: unknown): TranslatedCreateBookingRequest {
+export function toCalComCreateBooking(
+  input: unknown,
+  request: ProviderExecutionRequest,
+): TranslatedCreateBookingRequest {
   const eventTypeId = getCalComDefaultEventTypeId()
   const parsed = CreateBookingInputSchema.safeParse(input)
   if (!parsed.success) {
     throw invalid(`createBooking input validation failed: ${firstIssue(parsed)}`)
   }
+  const callerMetadata = parsed.data.metadata ?? {}
+  for (const key of Object.values(CALENDAR_ATTRIBUTION_KEYS)) {
+    if (key in callerMetadata) {
+      throw invalid(`metadata.${key} is reserved by the runtime`)
+    }
+  }
+  const metadata: Record<string, string> = {}
+  for (const [key, value] of Object.entries(callerMetadata)) metadata[key] = String(value)
+  metadata[CALENDAR_ATTRIBUTION_KEYS.projectId] = request.auth.projectId
+  metadata[CALENDAR_ATTRIBUTION_KEYS.apiKeyId] = request.auth.apiKeyId
+  metadata[CALENDAR_ATTRIBUTION_KEYS.environment] = request.auth.environment
   const resolvedEventTypeId = parsed.data.eventTypeId ?? eventTypeId
   if (!resolvedEventTypeId) {
     throw new ProviderExecutionError(
@@ -214,7 +252,7 @@ export function toCalComCreateBooking(input: unknown): TranslatedCreateBookingRe
         ...(v.attendee.phoneNumber !== undefined ? { phoneNumber: v.attendee.phoneNumber } : {}),
         ...(v.attendee.language !== undefined ? { language: v.attendee.language } : {}),
       },
-      ...(v.metadata !== undefined ? { metadata: v.metadata } : {}),
+      metadata,
     },
   }
 }

@@ -127,9 +127,10 @@ export async function routeRuntimeRequest(
   authContext: RuntimeAuthContext & { requestId?: string },
   body: unknown,
   requestId?: string,
+  idempotencyKey?: string,
 ): Promise<RuntimeResponse> {
   const request = parseRuntimeRequest(body, requestId)
-  const execute = () => executeRuntimeRequest(authContext, body, requestId)
+  const execute = () => executeRuntimeRequest(authContext, body, requestId, idempotencyKey)
   if (!hasCapability(request.capability) || !hasOperation(request.capability, request.operation)) return execute()
   requireRuntimeScope(authContext, requiredScopeFor(request.capability) as CapabilityScope)
   const expensive = (request.capability.startsWith("ai.") && request.capability !== "ai.models") || ["search.web", "web.scrape", "web.crawl"].includes(request.capability)
@@ -140,6 +141,7 @@ async function executeRuntimeRequest(
   authContext: RuntimeAuthContext & { requestId?: string },
   body: unknown,
   requestId?: string,
+  idempotencyKey?: string,
 ): Promise<RuntimeResponse> {
   // Correlation precedence: explicit arg → Phase 4 auth context → new ID.
   const corrId = requestId ?? authContext.requestId ?? formatRequestId()
@@ -276,6 +278,7 @@ async function executeRuntimeRequest(
           scopes: authContext.scopes,
         },
         requestId: corrId,
+        ...(idempotencyKey ? { idempotencyKey } : {}),
         request: req,
       })
 
