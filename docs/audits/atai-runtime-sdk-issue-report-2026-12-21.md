@@ -241,3 +241,39 @@ for image, video and transcription. `ai.vision` needs a vision model that is
 not rate-limited on the free tier. None of these should be reported as a
 retryable provider outage, and the adapter now classifies quota/credential
 failures as non-retryable.
+
+## Builder-plan readiness — LaunchList
+
+A plan can look correct and still fail because it names SDK methods that do not exist. The `LaunchList-build-plan.md` probe (published SDK 1.1.1, live development key) produced:
+
+| Plan call | Result |
+| --- | --- |
+| `atai.health.check()` | 200 with SDK 1.1.1; **fails with `atai_invalid_response` on 1.1.0** |
+| `atai.ai.chat()` | 200, but the free default (`nvidia/nemotron-3.5-lightning:free`) returns its reasoning text |
+| `atai.ai.generate()` | **does not exist** — `TypeError` |
+| `atai.analytics.getMetrics()` | **does not exist** — `TypeError` |
+| `atai.payments.process()` | **does not exist** — `TypeError` |
+| `atai.payments.payout()` | **does not exist** — `TypeError` |
+| `atai.rewards.track()` | **namespace does not exist** — `TypeError` |
+| `atai.payments.createCheckout()` with a placeholder `pdt_…` | 422 `runtime_invalid_request` |
+| `atai.payments.listPayments()` | 200 |
+| `atai.email.send()` | 200 |
+| `atai.analytics.track()` / `summary()` | 200 |
+| `atai.voice.synthesize()` | was 503 `runtime_provider_not_entitled` (ElevenLabs quota) |
+| `atai.notifications.send()` | 501 `runtime_capability_unavailable` (no realtime provider) |
+| `atai.db.query()` | 501 until the app database exists |
+| `atai.search.web()` / `atai.web.scrape()` | 200 (not used by LaunchList) |
+
+### Code fix: `ai.speak` fallback
+
+`ai.speak` now registers an OpenRouter speech fallback after ElevenLabs. When ElevenLabs is unavailable and the caller did **not** pin a `voiceId`/`model`, the runtime returns platform-voice audio instead of a 503. A pinned ElevenLabs voice is never silently swapped; the original provider failure is preserved. The router also now tries the next provider when the primary credential is absent (`ProviderNotConfiguredError`), not only when the provider answered with an error.
+
+### Plan fix: `LaunchList-build-plan.md`
+
+The plan now has an authoritative runtime contract at the top and no longer names `ai.generate`, `analytics.getMetrics`, `payments.process`, `payments.payout` or `rewards`. It scopes the build to the capabilities LaunchList actually uses, pins SDK 1.1.1, tells the builder to use `openai/gpt-4o-mini` for user-facing copy, and requires real `LAUNCHLIST_PRO_PRODUCT_ID` / `LAUNCHLIST_PRO_ANNUAL_PRODUCT_ID` values before checkout. Without those product ids the UI says "Payments are not configured yet" instead of sending a placeholder.
+
+### What still needs provisioning, not code
+
+- Real catalog product ids for checkout/subscriptions.
+- A realtime provider (Supabase) if any plan requires `notifications`.
+- ElevenLabs quota if a caller pins an ElevenLabs voice; the platform voice fallback needs no quota.

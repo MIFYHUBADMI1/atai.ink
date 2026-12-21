@@ -1,5 +1,6 @@
 import "server-only"
 import { registerOpenRouterAdapter } from "./openrouter"
+import { openRouterSpeechFallbackAdapter } from "./openrouter/speak-fallback"
 import { registerElevenLabsAdapter } from "./elevenlabs"
 import { registerFirecrawlAdapter } from "./firecrawl"
 import { registerResendAdapter } from "./resend"
@@ -10,6 +11,7 @@ import { registerCloudflareAdapter } from "./cloudflare"
 import { registerTotalumAdapter } from "./totalum"
 import { registerDodoAdapter } from "./dodo"
 import { registerAnalyticsAdapter } from "./analytics"
+import { registerProviderAdapter } from "@/lib/runtime/router/provider-registry"
 
 /**
  * Atai Runtime — production adapter registration (server-only).
@@ -33,6 +35,8 @@ export function registerAllRuntimeAdapters(): void {
   if (registered) return
   registerOpenRouterAdapter()
   registerElevenLabsAdapter()
+  // After ElevenLabs: a voice fallback, never the primary ai.speak provider.
+  registerProviderAdapter(openRouterSpeechFallbackAdapter)
   registerFirecrawlAdapter()
   registerResendAdapter()
   registerSupabaseAdapter()

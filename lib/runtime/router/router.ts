@@ -405,6 +405,16 @@ async function executeRuntimeRequest(
           startedAt: attemptStartedAt,
           ...(prepaid ? { prepaid } : {}),
         })
+        // A configured fallback can still serve the request when the primary
+        // provider's credential is absent (e.g. ElevenLabs → OpenRouter TTS).
+        if (!isLastCandidate) {
+          logger.warn("runtime.router", "provider credential is not configured — trying the next provider", {
+            ...logBase,
+            provider: adapter.provider,
+            latencyMs,
+          })
+          continue
+        }
         logger.error("runtime.router", "provider credential is not configured", {
           ...logBase,
           provider: adapter.provider,
