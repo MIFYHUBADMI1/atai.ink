@@ -325,6 +325,25 @@ describe("autoLaunchBuild — credit resume and atomic slot ownership", () => {
     expect(mocks.refundReservation).not.toHaveBeenCalled()
   })
 
+  it("keeps the created project and the reservation when its first prompt did not start", async () => {
+    const error = new TotalumError("AGENT_NOT_STARTED", "project created but prompt failed", 502)
+    error.projectId = "build-app"
+    mocks.launchProject.mockRejectedValueOnce(error)
+
+    const result = await autoLaunchBuild("project-build")
+
+    expect(result).toEqual({ ok: true })
+    expect(mocks.refundReservation).not.toHaveBeenCalled()
+    expect(mocks.updateBuildRun).toHaveBeenCalledWith("build-run", {
+      status: "running",
+      totalumProjectId: "build-app",
+    })
+    expect(mocks.updateProject).toHaveBeenCalledWith("project-build", {
+      state: "building",
+      totalumProjectId: "build-app",
+    })
+  })
+
   it("clears a stored credit block only after the provider launch succeeds", async () => {
     let finish!: () => void
     const providerPending = new Promise<void>((resolve) => { finish = resolve })

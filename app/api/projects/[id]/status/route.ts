@@ -4,7 +4,9 @@ import { ok, fail, handleRouteError } from "@/lib/api/respond"
 import { reconcileCredits } from "@/lib/credits/credits"
 import { releaseSubdomainSlot } from "@/lib/billing/entitlements/require"
 import { processMilestoneCheck } from "@/lib/referrals/referrals"
-import { getAgentStatus, getAgentProgress, getProject, resolveDevelopmentUrl, getDeploymentStatus, getFullConversation, isTotalumConfigured } from "@/lib/integrations/totalum/service"
+import { getAgentStatus, getAgentProgress, getProject, resolveDevelopmentUrl, getDeploymentStatus, getFullConversation, isTotalumConfigured, runAgent } from "@/lib/integrations/totalum/service"
+import { TotalumError } from "@/lib/integrations/totalum/errors"
+import { AppError } from "@/lib/errors"
 import { releaseTotalumAdmissionForProject } from "@/lib/integrations/totalum/admission"
 import { totalumBuildProfileForUser } from "@/lib/integrations/totalum/build-profile-server"
 import { publishEventsCol } from "@/lib/db/collections"
@@ -357,6 +359,50 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
           // The prompt is no longer running at Totalum, so its admission slot
           // is free. The lease TTL is the fallback when nobody polls.
           await releaseTotalumAdmissionForProject(project.totalumProjectId)
+        }
+
+        // "idle" means the provider project was created but never received a
+        // prompt. A launch that answered 200 without starting the agent leaves
+        // exactly this state, and the workspace used to show "building"
+        // forever while Totalum sat still. Send the stored build prompt now.
+        if (status.status === "idle") {
+          const idleRuns = await store.listBuildRuns(id, { status: "running", limit: 5 })
+          const idleRun = idleRuns.find((run) => run.totalumProjectId === project.totalumProjectId) ?? idleRuns[0]
+          if (!idleRun?.prompt) {
+            logger.warn("api.projects.status", "builder is idle and no prompt was stored", { id })
+            status.status = "failed"
+            status.error = "The builder never received the plan prompt. Retry the build."
+          } else {
+            try {
+              await runAgent(project.totalumProjectId, idleRun.prompt, {
+                userId,
+                priority: buildProfile?.computePriority === true,
+                ...(buildProfile?.tier ? { tier: buildProfile.tier } : {}),
+              })
+              logger.info("api.projects.status", "idle builder recovered — first prompt sent", { id })
+              await store.appendEvent(id, event("build", "The builder was idle — your plan has been sent to the AI agent.", "info"))
+              status.status = "init"
+            } catch (error) {
+              // A prompt already running is the success case for this recovery.
+              if (error instanceof TotalumError && error.code === "AGENT_RUNNING") {
+                status.status = "init"
+              } else if (
+                (error instanceof AppError && error.code === "RATE_LIMITED") ||
+                (error instanceof TotalumError && (error.code === "RATE_LIMITED" || error.code === "RATE_LIMIT_EXCEEDED"))
+              ) {
+                // Capacity is transient; keep the build alive and try on the
+                // next poll rather than refunding a build that never got a turn.
+                logger.warn("api.projects.status", "idle builder is waiting for capacity", { id })
+              } else {
+                logger.error("api.projects.status", "idle builder could not be started", {
+                  id,
+                  message: (error as Error).message,
+                })
+                status.status = "failed"
+                status.error = (error as Error).message || "The first build prompt did not start."
+              }
+            }
+          }
         }
         logger.info("api.projects.status", "Totalum responded", { id, agentStatus: status.status, progress: status.progress, messageCount: status.messages?.length })
 

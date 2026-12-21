@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   getTierCost: vi.fn(),
   classifyComplexity: vi.fn(),
   launchProject: vi.fn(),
+  totalumGetProject: vi.fn(),
+  runAgent: vi.fn(),
   isTotalumConfigured: vi.fn(),
   isProjectIdAvailable: vi.fn(),
   prepareRequestedProjectId: vi.fn(),
@@ -55,6 +57,8 @@ vi.mock("@/lib/credits/credits", () => ({
 }))
 vi.mock("@/lib/integrations/totalum/service", () => ({
   launchProject: mocks.launchProject,
+  getProject: mocks.totalumGetProject,
+  runAgent: mocks.runAgent,
   isTotalumConfigured: mocks.isTotalumConfigured,
   isProjectIdAvailable: mocks.isProjectIdAvailable,
 }))
@@ -118,6 +122,8 @@ beforeEach(() => {
   mocks.releaseReservation.mockResolvedValue(true)
   mocks.holdLease.mockResolvedValue(undefined)
   mocks.releaseLease.mockResolvedValue(undefined)
+  mocks.totalumGetProject.mockResolvedValue({ agentProcessStatus: "idle" })
+  mocks.runAgent.mockResolvedValue({ status: "init" })
 })
 
 describe("POST /api/projects/[id]/build — ambiguous launch", () => {
@@ -164,5 +170,55 @@ describe("POST /api/projects/[id]/build — ambiguous launch", () => {
     expect(mocks.releaseReservation).toHaveBeenCalled()
     expect(mocks.releaseLease).toHaveBeenCalledWith("my-app")
     expect(mocks.holdLease).not.toHaveBeenCalled()
+  })
+})
+
+describe("POST /api/projects/[id]/build — the plan reaches the agent", () => {
+  it("keeps the created project and the reservation when its first prompt did not start", async () => {
+    const error = new TotalumError("AGENT_NOT_STARTED", "project created but prompt failed", 502)
+    error.projectId = "my-app"
+    mocks.launchProject.mockRejectedValueOnce(error)
+
+    const res = await POST(req, params)
+
+    expect(res.status).toBe(200)
+    expect(mocks.releaseReservation).not.toHaveBeenCalled()
+    expect(mocks.updateBuildRun).toHaveBeenCalledWith("run-1", {
+      status: "running",
+      totalumProjectId: "my-app",
+    })
+    expect(mocks.updateProject).toHaveBeenCalledWith("p1", {
+      state: "building",
+      totalumProjectId: "my-app",
+    })
+    // The status poll owns the retry, so the route does not start a duplicate.
+    expect(mocks.runAgent).not.toHaveBeenCalled()
+  })
+
+  it("sends the stored prompt to an existing idle provider project instead of relaunching", async () => {
+    mocks.getProject.mockResolvedValueOnce({ ...project, totalumProjectId: "my-app" })
+    mocks.totalumGetProject.mockResolvedValueOnce({ agentProcessStatus: "idle" })
+
+    const res = await POST(req, params)
+
+    expect(res.status).toBe(200)
+    expect(mocks.launchProject).not.toHaveBeenCalled()
+    expect(mocks.runAgent).toHaveBeenCalledWith("my-app", "brief", expect.objectContaining({ userId: "u1" }))
+    expect(mocks.updateProject).toHaveBeenCalledWith("p1", {
+      state: "building",
+      totalumProjectId: "my-app",
+    })
+  })
+
+  it("refuses a second first prompt when the provider project already has a run", async () => {
+    mocks.getProject.mockResolvedValueOnce({ ...project, totalumProjectId: "my-app" })
+    mocks.totalumGetProject.mockResolvedValueOnce({ agentProcessStatus: "init" })
+
+    const res = await POST(req, params)
+
+    expect(res.status).toBe(409)
+    expect(mocks.launchProject).not.toHaveBeenCalled()
+    expect(mocks.runAgent).not.toHaveBeenCalled()
+    expect(mocks.releaseReservation).toHaveBeenCalled()
   })
 })

@@ -116,6 +116,10 @@ export function handleRouteError(stage: string, error: unknown, headers?: Header
       PROJECT_NOT_FOUND: 404,
       PROJECT_ID_UNAVAILABLE: 409,
       PROJECT_ALREADY_EXISTS: 409,
+      PROJECT_CREDIT_LIMIT_REACHED: 403,
+      PROJECT_PAUSED_BY_USER: 409,
+      VALIDATION_ERROR: 400,
+      AGENT_NOT_STARTED: 502,
       UNAUTHORIZED_PROJECT_ACCESS: 403,
       SERVER_NOT_READY: 503,
       LAUNCH_PROJECT_ERROR: 503,
@@ -130,7 +134,10 @@ export function handleRouteError(stage: string, error: unknown, headers?: Header
     const status = statusMap[error.code] ?? 400
     const retryHeaders = new Headers(headers)
     if (error.retryAfterSeconds !== undefined) retryHeaders.set("Retry-After", String(error.retryAfterSeconds))
-    return fail(error.code, error.friendlyMessage, status, retryHeaders)
+    // This one carries the provider's reason and the fact that the project was
+    // already created; the generic friendly line would hide both.
+    const message = error.code === "AGENT_NOT_STARTED" ? error.message : error.friendlyMessage
+    return fail(error.code, message, status, retryHeaders)
   }
   if (error instanceof ProviderNotConfiguredError) {
     return fail("PROVIDER_NOT_CONFIGURED", "The website analyzer isn't connected yet. Add your Firecrawl API key to enable it.", 503)

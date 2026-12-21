@@ -59,9 +59,17 @@ export async function POST(
     }
 
     // The launcher claims the build slot atomically; never reopen it with an unconditional state write.
-    await autoLaunchBuild(id)
+    const launchResult = await autoLaunchBuild(id)
     const updated = await store.getProject(id)
     if (updated?.state === "building") return ok({ state: updated.state })
+    if (launchResult && !launchResult.ok) {
+      const status = launchResult.code === "INSUFFICIENT_CREDITS"
+        ? 402
+        : launchResult.code === "AGENT_NOT_STARTED" || launchResult.code === "PROVIDER_NOT_CONFIGURED"
+          ? 502
+          : 409
+      return fail(launchResult.code ?? "BUILD_NOT_STARTED", launchResult.message ?? "The build could not start. Please try again.", status)
+    }
     if (updated?.creditBlock) {
       const available = await getAvailableCredits(user.id)
       if (available < updated.creditBlock.required) {

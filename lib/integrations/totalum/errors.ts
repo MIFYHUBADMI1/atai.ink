@@ -14,6 +14,9 @@ export type TotalumErrorCode =
   | "SERVER_NOT_READY"
   | "LAUNCH_PROJECT_ERROR"
   | "PROJECT_CREDIT_LIMIT_REACHED"
+  | "PROJECT_PAUSED_BY_USER"
+  | "VALIDATION_ERROR"
+  | "AGENT_NOT_STARTED"
   | "AGENT_RUNNING"
   | "DEPLOYMENT_RUNNING"
   | "OPERATION_IN_PROGRESS"
@@ -42,6 +45,9 @@ const FRIENDLY: Record<TotalumErrorCode, string> = {
   SERVER_NOT_READY: "Your project is still starting up. Please try again in a few seconds.",
   LAUNCH_PROJECT_ERROR: "The build engine had a temporary problem and nothing was created. Please try again.",
   PROJECT_CREDIT_LIMIT_REACHED: "This project has reached its monthly credit limit.",
+  PROJECT_PAUSED_BY_USER: "This project is paused in the build engine. Resume it before starting a build.",
+  VALIDATION_ERROR: "The build engine rejected this build prompt. Please try again, or contact support if it keeps happening.",
+  AGENT_NOT_STARTED: "Your project was created, but its first build prompt did not start. Please try again.",
   AGENT_RUNNING: "Your project is already being built. Please wait for the current build to finish.",
   DEPLOYMENT_RUNNING: "A deployment is already in progress. Please wait for it to finish.",
   OPERATION_IN_PROGRESS: "Another operation is using this project. Please wait for it to finish.",
@@ -64,6 +70,8 @@ export class TotalumError extends Error {
   status?: number
   /** Seconds Totalum asked us to wait (from `Retry-After`) on a 429. */
   retryAfterSeconds?: number
+  /** Set when launch created the provider project but its first prompt failed. */
+  projectId?: string
   constructor(code: TotalumErrorCode, message?: string, status?: number, retryAfterSeconds?: number) {
     super(message ?? code)
     this.code = code
@@ -104,6 +112,8 @@ export function mapTotalumError(status: number, body: string, retryAfterSeconds?
     "SERVER_NOT_READY",
     "LAUNCH_PROJECT_ERROR",
     "PROJECT_CREDIT_LIMIT_REACHED",
+    "PROJECT_PAUSED_BY_USER",
+    "VALIDATION_ERROR",
     "AGENT_RUNNING",
     "DEPLOYMENT_RUNNING",
     "OPERATION_IN_PROGRESS",

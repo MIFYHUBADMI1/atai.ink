@@ -116,12 +116,18 @@ async function withTotalumCall<T>(
  * this account, the launch is retried once without the field so the build still
  * starts on the account's default engine. A refusal creates nothing, which is
  * why the fallback is safe.
+ *
+ * A 200 from launch only means the project exists. Totalum reports the first
+ * prompt separately, and `agent.started: false` (or an `agent` warning) means
+ * the plan was never sent. In that case the same prompt is sent to
+ * `agent/start`; a created project with an idle agent is never reported as a
+ * running build.
  */
 export async function launchProject(
   req: LaunchProjectRequest,
   opts?: TotalumCallOptions,
 ): Promise<LaunchProjectResponse> {
-  return withTotalumCall(opts, "launch", async () => {
+  const launch = await withTotalumCall(opts, "launch", async () => {
     try {
       return await launchOnce(req)
     } catch (error) {
@@ -140,6 +146,8 @@ export async function launchProject(
       throw error
     }
   }, { projectId: req.projectId })
+
+  return ensureLaunchAgentStarted(launch, req, opts)
 }
 
 async function launchOnce(req: LaunchProjectRequest): Promise<LaunchProjectResponse> {
@@ -150,7 +158,80 @@ async function launchOnce(req: LaunchProjectRequest): Promise<LaunchProjectRespo
     logger.warn("totalum.launch", "launch response had no project id", { keys: Object.keys(raw) })
     throw new TotalumError("UNKNOWN", "Totalum launch succeeded but returned no project id")
   }
-  return { projectId, status: raw.status as string | undefined }
+  return {
+    projectId,
+    status: raw.status as string | undefined,
+    requestedProjectId: raw.requestedProjectId as string | undefined,
+    agent: raw.agent as LaunchProjectResponse["agent"],
+    warnings: Array.isArray(raw.warnings) ? raw.warnings as LaunchProjectResponse["warnings"] : undefined,
+  }
+}
+
+/**
+ * A created project is only a started build when its first prompt reached the
+ * agent. Totalum answers the launch at once and reports a failed prompt step as
+ * a warning; without this check the workspace claimed to be building while
+ * Totalum sat idle.
+ */
+async function ensureLaunchAgentStarted(
+  launch: LaunchProjectResponse,
+  req: LaunchProjectRequest,
+  opts?: TotalumCallOptions,
+): Promise<LaunchProjectResponse> {
+  const agentWarning = launch.warnings?.find((warning) => warning.step === "agent")
+  const agentFailed = launch.agent?.started === false || (launch.agent?.started === undefined && Boolean(agentWarning))
+  if (!agentFailed) return launch
+
+  const detail = agentWarning?.errorCode
+    ? `${agentWarning.errorCode}${agentWarning.errorMessage ? `: ${agentWarning.errorMessage}` : ""}`
+    : launch.agent?.message ?? "no first-prompt status"
+  logger.warn("totalum.launch", "project created but its first prompt did not start; sending it again", {
+    projectId: launch.projectId,
+    detail,
+  })
+
+  try {
+    const started = await withRateLimitRetry(opts, "agent", () =>
+      totalumFetch<{ status?: string; runId?: string }>(
+        "POST",
+        `/projects/${encodeURIComponent(launch.projectId)}/agent/start`,
+        { prompt: req.prompt, ...(req.tier ? { tier: req.tier } : {}) },
+        60_000,
+      ),
+    )
+    return {
+      ...launch,
+      agent: { ...launch.agent, started: true, status: started.status ?? "init", runId: started.runId },
+      warnings: launch.warnings?.filter((warning) => warning.step !== "agent"),
+    }
+  } catch (error) {
+    // The launch may have started the run just as it reported otherwise.
+    if (error instanceof TotalumError && error.code === "AGENT_RUNNING") {
+      logger.warn("totalum.launch", "first prompt was already running despite the launch warning", {
+        projectId: launch.projectId,
+      })
+      return {
+        ...launch,
+        agent: { ...launch.agent, started: true, status: "init" },
+        warnings: launch.warnings?.filter((warning) => warning.step !== "agent"),
+      }
+    }
+
+    await releaseTotalumAdmissionForProject(launch.projectId)
+    const reason = error instanceof TotalumError ? error.friendlyMessage : "Please try again."
+    logger.error("totalum.launch", "first prompt could not be started", {
+      projectId: launch.projectId,
+      code: error instanceof TotalumError ? error.code : "UNKNOWN",
+      detail: error instanceof Error ? error.message : String(error),
+    })
+    const notStarted = new TotalumError(
+      "AGENT_NOT_STARTED",
+      `Your project was created, but its first build prompt did not start. ${reason}`,
+      502,
+    )
+    notStarted.projectId = launch.projectId
+    throw notStarted
+  }
 }
 
 /** GET /projects/:id/agent/status — poll async agent progress. */

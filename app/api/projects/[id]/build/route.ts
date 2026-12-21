@@ -4,7 +4,7 @@ import { fail, failInsufficientCredits, handleRouteError, ok } from "@/lib/api/r
 import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { reserveCredits, releaseReservation, getAvailableCredits } from "@/lib/billing/credit-service"
 import { classifyComplexity, getTierCost } from "@/lib/credits/credits"
-import { launchProject, isTotalumConfigured } from "@/lib/integrations/totalum/service"
+import { launchProject, getProject, runAgent, isTotalumConfigured } from "@/lib/integrations/totalum/service"
 import { totalumBuildProfileForUser } from "@/lib/integrations/totalum/build-profile-server"
 import { holdTotalumPromptLease, releaseTotalumAdmissionForProject } from "@/lib/integrations/totalum/admission"
 import { reconcileAmbiguousLaunch } from "@/lib/analysis/launch-reconcile"
@@ -153,6 +153,35 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     // 2. Launch the Totalum project.
     const previousState = project.state
     try {
+      // A previous launch created the provider project but its first prompt did
+      // not start. Reuse it instead of creating a suffixed duplicate.
+      if (project.totalumProjectId) {
+        const existing = await getProject(project.totalumProjectId)
+        if (existing.agentProcessStatus === "idle") {
+          try {
+            await runAgent(project.totalumProjectId, run.prompt, {
+              userId,
+              priority: buildProfile.computePriority,
+              tier: buildProfile.tier,
+            })
+          } catch (error) {
+            if (!(error instanceof TotalumError && error.code === "AGENT_RUNNING")) throw error
+          }
+          await store.updateBuildRun(run.id, { status: "running", totalumProjectId: project.totalumProjectId })
+          await store.updateProject(id, { state: "building", totalumProjectId: project.totalumProjectId })
+          if (!project.infrastructure) {
+            await initializeProjectInfrastructure(id, project.totalumProjectId).catch((e) => {
+              logger.error("api.projects.build", "infrastructure init failed", { id, error: (e as Error).message })
+            })
+          }
+          await store.appendEvent(id, event("build", "Resumed the build and sent your plan to the AI agent."))
+          return ok({ buildRunId: run.id, totalumProjectId: project.totalumProjectId, state: "building" })
+        }
+        await releaseReservation({ userId, amount: creditsNeeded, buildId: run.id, reason: "Build provider already has a run", projectId: id })
+        await store.updateBuildRun(run.id, { status: "failed", error: "provider project already has a build" })
+        return fail("AGENT_RUNNING", "This project is already being built in the build engine. Please wait for it to finish.", 409)
+      }
+
       // Determine infrastructure cap for the Totalum project
       const defaultPlan = getInfrastructurePlan(project.infrastructure?.planId ?? "testing")
       const infraCap = defaultPlan?.totalumInfrastructureCredits ?? 5
@@ -201,6 +230,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       await store.appendEvent(id, event("build", "Build started"))
       return ok({ buildRunId: run.id, totalumProjectId: launch.projectId, state: "building" })
     } catch (providerError) {
+      // The provider project exists; only its first prompt did not start.
+      // Keep the build active so the status poll can send the stored prompt to
+      // the idle agent instead of refunding a project that already exists.
+      if (providerError instanceof TotalumError && providerError.code === "AGENT_NOT_STARTED" && providerError.projectId) {
+        await store.updateBuildRun(run.id, { status: "running", totalumProjectId: providerError.projectId })
+        await store.updateProject(id, { state: "building", totalumProjectId: providerError.projectId })
+        await store.appendEvent(id, event("build", "Your project is ready — sending the plan to the builder now.", "warn"))
+        return ok({ buildRunId: run.id, totalumProjectId: providerError.projectId, state: "building" })
+      }
       // 3. Refund on provider failure.
       await releaseReservation({ userId, amount: creditsNeeded, buildId: run.id, reason: "Build provider failure", projectId: id })
       await store.updateBuildRun(run.id, { status: "failed", error: (providerError as Error).message })

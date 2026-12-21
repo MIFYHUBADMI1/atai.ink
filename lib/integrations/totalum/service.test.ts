@@ -114,6 +114,55 @@ describe("launchProject", () => {
 
     expect(mocks.totalumFetch).toHaveBeenCalledTimes(2)
   })
+
+  it("sends the first prompt when launch reports the agent did not start", async () => {
+    mocks.totalumFetch
+      .mockResolvedValueOnce({
+        projectId: "project-1",
+        agent: { started: false, message: "prompt not started" },
+        warnings: [{ step: "agent", errorCode: "RATE_LIMITED", errorMessage: "busy" }],
+      })
+      .mockResolvedValueOnce({ status: "init", runId: "run-1" })
+
+    const result = await launchProject(
+      { projectId: "project-1", prompt: "build it", tier: "normal" },
+      { userId: "user-1" },
+    )
+
+    expect(mocks.totalumFetch).toHaveBeenNthCalledWith(
+      2,
+      "POST",
+      "/projects/project-1/agent/start",
+      { prompt: "build it", tier: "normal" },
+      60_000,
+    )
+    expect(result.agent).toMatchObject({ started: true, status: "init", runId: "run-1" })
+    expect(release).not.toHaveBeenCalled()
+  })
+
+  it("treats AGENT_RUNNING as a started build rather than a launch failure", async () => {
+    mocks.totalumFetch
+      .mockResolvedValueOnce({ projectId: "project-1", agent: { started: false } })
+      .mockRejectedValueOnce(new TotalumError("AGENT_RUNNING", "already running", 409))
+
+    const result = await launchProject({ projectId: "project-1", prompt: "build it" }, { userId: "user-1" })
+
+    expect(result.agent).toMatchObject({ started: true, status: "init" })
+    expect(release).not.toHaveBeenCalled()
+  })
+
+  it("fails loudly and releases the lease when the first prompt cannot start", async () => {
+    mocks.totalumFetch
+      .mockResolvedValueOnce({ projectId: "project-1", agent: { started: false } })
+      .mockRejectedValueOnce(new TotalumError("VCAAS_INSUFFICIENT_CREDITS", "no credits", 402))
+
+    await expect(
+      launchProject({ projectId: "project-1", prompt: "build it" }, { userId: "user-1" }),
+    ).rejects.toMatchObject({ code: "AGENT_NOT_STARTED", projectId: "project-1" })
+
+    expect(release).not.toHaveBeenCalled()
+    expect(mocks.releaseProject).toHaveBeenCalledWith("project-1")
+  })
 })
 
 describe("priority rate-limit retry", () => {

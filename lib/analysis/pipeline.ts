@@ -143,26 +143,33 @@ export async function chargePlanBeforeGeneration(
   }
 }
 
+export interface AutoLaunchResult {
+  ok: boolean
+  code?: string
+  message?: string
+}
+
 /**
  * Automatically launch the Totalum build after analysis completes.
- * Called fire-and-forget from both website and scratch pipelines.
+ * Called fire-and-forget from both website and scratch pipelines, and awaited
+ * by the launch route so it can report the real reason a build did not start.
  */
-export async function autoLaunchBuild(projectId: string) {
+export async function autoLaunchBuild(projectId: string): Promise<AutoLaunchResult> {
   console.log("[v0] pipeline.autoBuild: checking readiness", { projectId })
   const project = await store.getProject(projectId)
   if (!project || !project.specification) {
     console.log("[v0] pipeline.autoBuild: aborting, no project or spec", { projectId })
-    return
+    return { ok: false, code: "VALIDATION", message: "This project has no application plan yet." }
   }
   if (!isTotalumConfigured()) {
     console.log("[v0] pipeline.autoBuild: Totalum not configured, skipping", { projectId })
     await store.appendEvent(projectId, event("build", "⚙️ Build engine needs a tune-up. Click Build when you're ready!", "warn"))
-    return
+    return { ok: false, code: "PROVIDER_NOT_CONFIGURED", message: "The build engine isn't connected yet." }
   }
   if (!project.requestedProjectId) {
     await store.updateProject(projectId, { state: "plan_ready" })
     await store.appendEvent(projectId, event("build", "Choose your business address before starting the build.", "warn"))
-    return
+    return { ok: false, code: "PROJECT_ID_REQUIRED", message: "Choose your business address before starting the build." }
   }
 
   // Plan gate — Explorer may plan a business but not run production work.
@@ -171,15 +178,16 @@ export async function autoLaunchBuild(projectId: string) {
   })
   if (planDenied) {
     await store.updateProject(projectId, { state: "plan_ready" })
-    await store.appendEvent(projectId, event("build", planDenied.reason ?? "Your plan does not include production builds.", "warn"))
-    return
+    const message = planDenied.reason ?? "Your plan does not include production builds."
+    await store.appendEvent(projectId, event("build", message, "warn"))
+    return { ok: false, code: planDenied.code ?? "PLAN_LIMIT", message }
   }
 
   const tier = project.specification.complexity ?? classifyComplexity(project.specification)
   const pipelineMode = project.pipelineMode ?? "legacy"
   const creditsNeeded = await getTierCost(tier, pipelineMode)
   const claimed = await store.claimBuildSlot(projectId, { state: "building" }, ["plan_ready", "awaiting_build_confirmation"])
-  if (!claimed) return
+  if (!claimed) return { ok: false, code: "AGENT_RUNNING", message: "This project is already being built." }
   let activeRun: BuildRun | null = null
   let reservationMade = false
   try {
@@ -188,7 +196,7 @@ export async function autoLaunchBuild(projectId: string) {
       await store.updateProject(projectId, { state: "plan_ready" })
       await recordCreditBlock(projectId, project.userId, { required: creditsNeeded, action: "your build", resume: "build" })
       await store.appendEvent(projectId, event("build", "More credits are needed to start this build. Top up to continue.", "warn"))
-      return
+      return { ok: false, code: "INSUFFICIENT_CREDITS", message: "More credits are needed to start this build." }
     }
     await store.appendEvent(projectId, event("build", "🎪 Setting up the build circus... Juggling code, APIs, and databases!"))
     const prompt = buildInitialBuildPrompt(project.specification, project.understanding, project.preferences, project.idea, githubBuildContext(project))
@@ -218,7 +226,7 @@ export async function autoLaunchBuild(projectId: string) {
       await store.updateProject(projectId, { state: "plan_ready" })
       console.log("[v0] pipeline.autoBuild: insufficient credits after claim", { projectId })
       await recordCreditBlock(projectId, project.userId, { required: creditsNeeded, action: "your build", resume: "build" })
-      return
+      return { ok: false, code: "INSUFFICIENT_CREDITS", message: "More credits are needed to start this build." }
     }
     reservationMade = true
 
@@ -270,9 +278,21 @@ export async function autoLaunchBuild(projectId: string) {
 
     await store.appendEvent(projectId, event("build", "🎉 Build is LIVE! Grab some popcorn and watch the progress. This might take a few minutes!"))
     console.log("[v0] pipeline.autoBuild: launched", { projectId, totalumProjectId: launch.projectId })
+    return { ok: true }
   } catch (e) {
     console.log("[v0] pipeline.autoBuild: FAILED", { projectId, message: (e as Error).message })
     logger.error("pipeline.autoBuild", "auto-build failed", { projectId, message: (e as Error).message })
+    // The provider project exists; only its first prompt did not start. Keep
+    // the build active so the status poll can send the stored prompt to the
+    // idle agent instead of refunding a project that already exists.
+    if (e instanceof TotalumError && e.code === "AGENT_NOT_STARTED" && e.projectId) {
+      if (activeRun) {
+        await store.updateBuildRun(activeRun.id, { status: "running", totalumProjectId: e.projectId })
+      }
+      await store.updateProject(projectId, { state: "building", totalumProjectId: e.projectId })
+      await store.appendEvent(projectId, event("build", "Your project is ready — sending the plan to the builder now.", "warn"))
+      return { ok: true }
+    }
     if (reservationMade && activeRun) {
       // Best-effort: a failed refund must never mask the build error that
       // triggered this catch block.
@@ -285,7 +305,13 @@ export async function autoLaunchBuild(projectId: string) {
       await store.updateBuildRun(activeRun.id, { status: "failed", error: (e as Error).message })
     }
     await store.updateProject(projectId, { state: "plan_ready" })
-    await store.appendEvent(projectId, event("build", "🛠️ Auto-build tripped over a cable. No worries—click Build to give it another go!", "error"))
+    const message = (e as Error).message || "The build could not start. Please try again."
+    await store.appendEvent(projectId, event("build", message, "error"))
+    return {
+      ok: false,
+      code: e instanceof TotalumError ? e.code : "BUILD_NOT_STARTED",
+      message,
+    }
   }
 }
 

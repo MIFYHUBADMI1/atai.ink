@@ -27,9 +27,29 @@ export interface LaunchProjectRequest {
   }>
 }
 
+export interface LaunchAgentInfo {
+  started?: boolean
+  status?: string
+  runId?: string
+  message?: string
+  warnings?: string[]
+}
+
+export interface LaunchWarning {
+  step?: string
+  errorCode?: string
+  errorMessage?: string
+}
+
 export interface LaunchProjectResponse {
   projectId: string
   status?: string
+  requestedProjectId?: string
+  /** The first prompt. `started: false` means the project exists but nothing
+   * was sent to the agent; callers must not report a build in progress. */
+  agent?: LaunchAgentInfo
+  /** Steps that did not happen after the project was created. */
+  warnings?: LaunchWarning[]
 }
 
 export type AgentStatusValue = "queued" | "running" | "done" | "failed" | string
