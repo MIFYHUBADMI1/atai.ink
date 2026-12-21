@@ -207,7 +207,10 @@ export async function resolveRuntimePrice(params: {
       },
     }
   }
-  if (params.capability === "ai.speech") {
+  // ai.speak has two providers (ElevenLabs primary, OpenRouter fallback).
+  // The legacy flat rate keeps the fallback priced even when the admin rule
+  // names only the primary provider.
+  if (params.capability === "ai.speak" || params.capability === "ai.speech") {
     return {
       chargeable: true,
       source: "legacy",

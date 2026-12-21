@@ -45,6 +45,15 @@ describe("resolveRuntimePrice — multimodal legacy fallbacks", () => {
     expect(decision).toMatchObject({ chargeable: true, source: "legacy", fixedCredits: 10 })
   })
 
+  it("prices the ai.speak fallback per request", async () => {
+    const decision = await resolveRuntimePrice({
+      provider: "openrouter",
+      capability: "ai.speak",
+      operation: "synthesize",
+    })
+    expect(decision).toMatchObject({ chargeable: true, source: "legacy", fixedCredits: 10 })
+  })
+
   it("prices ai.video per request", async () => {
     const decision = await resolveRuntimePrice({
       provider: "openrouter",
