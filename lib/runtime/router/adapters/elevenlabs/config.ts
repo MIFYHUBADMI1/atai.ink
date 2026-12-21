@@ -45,14 +45,23 @@ export function getElevenLabsTimeoutMs(): number {
 export const DEFAULT_ELEVENLABS_VOICE_ID = "21m00Tcm4TlvDq8ikWAM"
 export const DEFAULT_ELEVENLABS_MODEL = "eleven_multilingual_v2"
 
-/** Server-configured default voice (callers may override per request). */
+const VOICE_ID_PATTERN = /^[A-Za-z0-9]{10,40}$/
+const ALLOWED_MODELS = new Set(["eleven_multilingual_v2", "eleven_flash_v2_5", "eleven_turbo_v2_5"])
+
+/**
+ * Server-configured default voice (callers may override per request). An
+ * invalid env value falls back to the documented default instead of turning
+ * every `{ text }` call into "not configured".
+ */
 export function getElevenLabsDefaultVoiceId(): string {
-  return process.env.ELEVENLABS_DEFAULT_VOICE_ID || DEFAULT_ELEVENLABS_VOICE_ID
+  const configured = process.env.ELEVENLABS_DEFAULT_VOICE_ID
+  return configured && VOICE_ID_PATTERN.test(configured) ? configured : DEFAULT_ELEVENLABS_VOICE_ID
 }
 
 /** Server-configured default model (callers may override per request). */
 export function getElevenLabsDefaultModel(): string {
-  return process.env.ELEVENLABS_DEFAULT_MODEL || DEFAULT_ELEVENLABS_MODEL
+  const configured = process.env.ELEVENLABS_DEFAULT_MODEL
+  return configured && ALLOWED_MODELS.has(configured) ? configured : DEFAULT_ELEVENLABS_MODEL
 }
 
 /** Headers for an ElevenLabs API request: provider credential only. */

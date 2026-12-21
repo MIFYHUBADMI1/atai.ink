@@ -25,6 +25,14 @@ describe("ai.speak input", () => {
     expect(translated.body.model_id).toBe(DEFAULT_ELEVENLABS_MODEL)
   })
 
+  it("falls back from an invalid deployment default instead of failing the call", () => {
+    process.env.ELEVENLABS_DEFAULT_MODEL = "eleven_v3_not_allowed"
+    process.env.ELEVENLABS_DEFAULT_VOICE_ID = "not a voice id"
+    const translated = toElevenLabsRequest({ text: "Hello" }, request)
+    expect(translated.voiceId).toBe(DEFAULT_ELEVENLABS_VOICE_ID)
+    expect(translated.body.model_id).toBe(DEFAULT_ELEVENLABS_MODEL)
+  })
+
   it("still rejects a malformed body as caller input", () => {
     try {
       toElevenLabsRequest({ text: "" }, request)
