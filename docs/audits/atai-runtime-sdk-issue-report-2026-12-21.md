@@ -207,3 +207,36 @@ substitute for that.
 `ai.text/completion` also answers but took 31.8 s on the default reasoning
 model. The caller can pass a smaller `max_tokens` or a faster model; the
 default is chosen for availability, not latency.
+
+## Broad matrix after the fixes
+
+Every registered capability and operation was called with a small, valid
+input. The results separate working code from missing platform credentials or
+paid model access:
+
+| Capability | Result |
+|---|---|
+| `ai.text/chat` | 200 (default model, 5–7 s) |
+| `ai.text/completion` | 200 (default model, 32 s; caller can bound `max_tokens`) |
+| `ai.text/embed`, `ai.embed` | 501 — Cloudflare credentials absent |
+| `ai.speak` | 503 — ElevenLabs quota exhausted (provider 402) |
+| `ai.image` | 503 — the image model is not available on the platform account |
+| `ai.video` | 502 — the default video model is rejected by the provider |
+| `ai.vision` | 501 — the free vision endpoint is unavailable; other free vision models are rate-limited |
+| `ai.transcribe` | 503 — Whisper is a paid model on the platform account |
+| `search.web`, `web.scrape` | 200 |
+| `maps` (all 8 operations) | 200 — geocode, reverse, search, isochrone, directions, matrix, tiles, style, static image |
+| `email` | 200; same `Idempotency-Key` returns the same provider id |
+| `calendar` | 200; list returns only this project’s stamped bookings |
+| `vectors` (upsert/search/delete) | 501 — Cloudflare credentials absent |
+| `db` (query/create/edit/delete) | 501 — this project has no generated application database |
+| `analytics` (track/summary/funnel/retention/timeline/query/export) | 200; funnel and retention use their documented object/unit shapes |
+| `payments` (checkout/subscription) | 422 for an invalid product id; list operations are project-scoped |
+| `notifications` | 501 — Supabase credentials absent |
+
+The remaining non-200s are platform provisioning, not runtime code:
+Cloudflare, Supabase, a Totalum application database, and paid model access
+for image, video and transcription. `ai.vision` needs a vision model that is
+not rate-limited on the free tier. None of these should be reported as a
+retryable provider outage, and the adapter now classifies quota/credential
+failures as non-retryable.
