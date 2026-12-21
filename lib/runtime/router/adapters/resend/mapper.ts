@@ -20,6 +20,29 @@ const MAX_SUBJECT_CHARS = 200
 const MAX_TEXT_CHARS = 100_000
 const MAX_HTML_CHARS = 200_000
 
+/**
+ * Reserved example/test domains can never receive mail. The provider answers
+ * them with a 4xx, which the runtime used to report as a 502 provider outage;
+ * rejecting here keeps a caller's test address a caller-side 422.
+ */
+const RESERVED_RECIPIENT_DOMAINS = new Set([
+  "example.com",
+  "example.org",
+  "example.net",
+  "example.edu",
+  "localhost",
+])
+
+function isReservedRecipient(address: string): boolean {
+  const domain = address.slice(address.lastIndexOf("@") + 1).toLowerCase()
+  return (
+    RESERVED_RECIPIENT_DOMAINS.has(domain) ||
+    domain.endsWith(".invalid") ||
+    domain.endsWith(".test") ||
+    domain.endsWith(".localhost")
+  )
+}
+
 export const EmailSendInputSchema = z
   .object({
     to: z.array(z.string().email().max(320)).min(1).max(MAX_RECIPIENTS),
@@ -78,6 +101,14 @@ export function toResendRequest(input: unknown): TranslatedEmailRequest {
   }
 
   const v = parsed.data
+  const reserved = v.to.find(isReservedRecipient)
+  if (reserved) {
+    throw new ProviderExecutionError(
+      "unsupported_operation",
+      `The recipient "${reserved}" is a reserved test address and cannot receive email.`,
+      `reserved recipient domain in to[]`,
+    )
+  }
   return {
     body: {
       from,

@@ -99,6 +99,8 @@ import { POST, GET } from "./route"
 import { checkRateLimit } from "@/lib/auth/rate-limit"
 import { clearProviderAdapters } from "@/lib/runtime/router/provider-registry"
 import { registerTestEchoAdapter } from "@/lib/runtime/router/test-adapter"
+import { registerProviderAdapter } from "@/lib/runtime/router/provider-registry"
+import { ProviderExecutionError } from "@/lib/runtime/router/adapter"
 import { openRouterAdapter, registerOpenRouterAdapter } from "@/lib/runtime/router/adapters/openrouter"
 import { generateApiKey, hashApiKey } from "@/lib/runtime/key-crypto"
 import type { ApiKeyDoc } from "@/lib/runtime/types"
@@ -240,6 +242,53 @@ describe("POST /api/runtime/v1 — full HTTP path", () => {
     expect(res.status).toBe(501)
     const json = await res.json()
     expect(json.error.code).toBe("runtime_capability_unavailable")
+  })
+})
+
+// ─── Error envelope — correlation and retry metadata ──────────────────────
+
+describe("POST /api/runtime/v1 — error envelope", () => {
+  const secret = "atai_production_errorEnvelopeKey123"
+
+  function registerFailingAdapter(error: Error): void {
+    registerProviderAdapter({
+      provider: "failing-test",
+      supports: (capability, operation) => capability === "test" && operation === "echo",
+      execute: async () => { throw error },
+    })
+  }
+
+  it("returns requestId, capability, operation and retry metadata on a provider 502", async () => {
+    mockFindOne.mockResolvedValueOnce(makeDoc(secret))
+    registerFailingAdapter(new ProviderExecutionError("provider_error", "upstream failed"))
+
+    const res = await POST(request({ capability: "test", operation: "echo", input: { message: "x" } }, secret))
+    const json = await res.json()
+
+    expect(res.status).toBe(502)
+    expect(json.error.code).toBe("runtime_provider_error")
+    expect(json.error.requestId).toMatch(/^rtreq_[a-f0-9]{32}$/)
+    expect(json.error.capability).toBe("test")
+    expect(json.error.operation).toBe("echo")
+    expect(json.error.retryable).toBe(true)
+    expect(json.error.retryAfterMs).toBe(1000)
+    expect(res.headers.get("x-request-id")).toBe(json.error.requestId)
+    expect(res.headers.get("Retry-After")).toBe("1")
+  })
+
+  it("maps a missing platform credential to 501, not a provider outage", async () => {
+    mockFindOne.mockResolvedValueOnce(makeDoc(secret))
+    const missing = new Error("provider is not configured")
+    missing.name = "ProviderNotConfiguredError"
+    registerFailingAdapter(missing)
+
+    const res = await POST(request({ capability: "test", operation: "echo", input: { message: "x" } }, secret))
+    const json = await res.json()
+
+    expect(res.status).toBe(501)
+    expect(json.error.code).toBe("runtime_capability_unavailable")
+    expect(json.error.message).toBe("This capability is not configured on this deployment.")
+    expect(json.error.retryable).toBe(false)
   })
 })
 

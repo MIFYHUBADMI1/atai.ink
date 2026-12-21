@@ -1,0 +1,143 @@
+# Atai Runtime / SDK issue report
+
+> Source: external SDK probe against `https://atai.ink/api/runtime/v1` with
+> `@atai-group/sdk@1.1.1`, development key, project
+> `5054d10f-e438-4916-a117-86878f91526e`, on 2026-12-21. Preserved as
+> reported; triage and fixes are tracked separately.
+
+## Capability matrix (observed)
+
+| Capability | Call | Result |
+|---|---|---|
+| health | `health.check()` | ✅ 200, but 2.0–4.4 s; two consecutive 5.003 s timeouts |
+| analytics | `track`, `summary`, `timeline` | ✅ Works; idempotency and validation good |
+| email | `send` (real domain) | ✅ 3.4–4.6 s, returns id; `replyTo`, html-only work |
+| email | `send` (`qa@example.com`) | ❌ 502 `runtime_provider_error` |
+| email | same `Idempotency-Key` twice | ❌ Two different message ids (not deduped) |
+| ai.text | `ai.chat({messages})` | ❌ 502 `runtime_provider_error`, 8/8 attempts |
+| ai.speak | `voice.synthesize({text})` | ❌ 422 "request body is invalid" |
+| search.web | `search.web` | ✅ ~4 s |
+| web.scrape | `web.scrape` | ✅ ~4.3 s |
+| maps | `geocode` | ✅ ~3.3 s |
+| calendar | `listBookings` | ⚠️ Works, but returns a booking titled "Mixify Hub and Ada Tester" with `location: https://app.cal.com/video/…` |
+| notifications | `send` | ❌ 502 `runtime_provider_error` |
+| payments | `listPayments` | ✅ ~5.9 s (empty feed) |
+| payments | `createCheckout` invalid `productId` | ❌ 502 `runtime_provider_error` |
+| payments | `listPayouts` | ⚠️ 422 with a clear "platform-account records" message |
+| db | `db.query` | ❌ 501 `runtime_capability_unavailable` |
+| vectors | `upsert` (768-dim) | ❌ 502 `runtime_provider_error` |
+
+## P0 — blocks production use
+
+**1. `ai.text/chat` always returns 502, with no diagnostics**
+```
+POST /api/runtime/v1
+{"capability":"ai.text","operation":"chat","input":{"messages":[{"role":"user","content":"Say hi"}]}}
+→ HTTP 502 {"ok":false,"error":{"code":"runtime_provider_error","message":"The upstream provider returned an error."}}
+```
+Reproduced 8 times across two days, 3.1–5.2 s each, both SDK and raw HTTP. Expected: a working default model, or a distinguishable error (`runtime_capability_unavailable` / `runtime_quota_exceeded` / `runtime_provider_timeout`) with `requestId`, provider status and `retryAfterMs`. Right now an app cannot tell "AI is off for this project" from "provider is down" from "bad request".
+
+**2. `ai.speak` rejects the documented body**
+```
+{"capability":"ai.speak","operation":"synthesize","input":{"text":"Hello"}}
+→ 422 runtime_invalid_request "The request body is invalid for this capability."
+{"capability":"voice","operation":"synthesize","input":{"text":"Hello"}}
+→ 501 runtime_capability_unavailable "The requested capability is not available."
+```
+The SDK sends `ai.speak`, so `voice.synthesize({text})` is unusable even though the SDK types and docs say `{ text }` is the contract. Fix: either implement `ai.speak` or return 501 from it too; the 422 sends developers hunting for a schema bug that does not exist.
+
+**3. `db` is exposed by the SDK but returns 501**
+`atai.db.query({ tableName: 'user', limit: 1 })` → `runtime_capability_unavailable`. The plan tells apps to use `atai.db` for cross-cutting reads (e.g. admin console) against the same database the Totalum SDK serves. Either enable it or remove it from the SDK/docs so nobody builds on it.
+
+**4. No catalog discovery for payments**
+`createCheckout` needs a `pdt_…` product id, but there is no `payments.listProducts()`. An app has to hardcode ids in env vars, and a wrong id returns 502 instead of `404 unknown_product`. Add a products endpoint (or expose product ids in `health.identity`) and validate `productId` with a 4xx that names the offending id.
+
+**5. Email rejects placeholder recipients with 502**
+`to: ['qa@example.com']` → 502 `runtime_provider_error`. This is a request-validation failure, not an upstream outage. Return 422 with `details: [{ path: 'to.0', message: 'recipient domain not allowed' }]`, and consider a sandbox mode that accepts `example.com` and logs instead of sending so dev keys are testable.
+
+## P1 — correctness and operability
+
+**6. Runtime errors never include a request id**
+Health returns `requestId: rtreq_…`; every 4xx/5xx from `/api/runtime/v1` returns only `{code, message}`. No `x-request-id` header, no `Retry-After` on 502. The SDK types already support `requestId`, `capability`, `operation`, `retry.afterMs` — the runtime just never populates them. Support cannot correlate a failing call. Suggested envelope:
+```json
+{"ok":false,"error":{
+  "code":"runtime_provider_error",
+  "message":"…",
+  "requestId":"rtreq_…",
+  "capability":"ai.text",
+  "operation":"chat",
+  "retryable":true,
+  "retryAfterMs":1500,
+  "details":[{"path":"to.0","message":"…"}]
+}}
+```
+
+**7. Email ignores `Idempotency-Key`**
+Two `email.send` calls with `idempotencyKey: 'probe-email-idem-1'` produced two ids (`01a29882-606e…`, `01a29882-70bc…`). Analytics correctly returned `{accepted:0}` on replay; email does not. Because the SDK auto-retries 5xx/network when an idempotency key is present, a timeout after the provider accepted can double-send. Dedupe, or remove `options.idempotencyKey` from `email.send` and document that it is not idempotent.
+
+**8. Health probe is flaky at its own default timeout**
+`DEFAULT_HEALTH_TIMEOUT_MS = 5000`. Observed: 2.14 s success, then two consecutive `atai_timeout` at 5.003 s, later 4.40 s and 1.97 s success on the same endpoint. Every app is told to gate features on this probe, so a blip makes the console report "not connected". Fixes: raise the default to 10–15 s, cache server-side, return `latencyMs`, and document `check({ timeoutMs })` (we had to discover it in the `.d.ts`).
+
+**9. Provider names leak, contradicting the provider-neutral promise**
+- Calendar booking payloads contain `"location":"https://app.cal.com/video/…"`.
+- Payments type comments repeatedly say "Dodo bills catalog products…", "Dodo product id".
+- `listPayouts` is exported on the SDK client but can never succeed for app keys (422).
+
+Apps are told they will never learn the provider. Sanitize video links through a runtime URL, remove vendor names from public types, and either delete `listPayouts` or mark it `@deprecated`/throw `runtime_capability_unavailable` at the SDK layer.
+
+**10. Verify calendar tenant isolation**
+`calendar.listBookings({limit:3})` returned a booking titled "15 min meeting between Mixify Hub and Ada Tester" for this project. If "Mixify Hub" is not this project, that is cross-tenant data exposure. Please confirm scoping.
+
+**11. `notifications.send` returns 502**
+`{channel:'probe', title:'Probe', body:'Hello'}` → 502. Same generic error. If realtime is not provisioned for a project, say 501 with the capability name; if it is, this needs provider diagnostics.
+
+## P2 — SDK/API ergonomics and docs drift
+
+**12. `search.web` result field mismatch**
+Docs promise normalized `{ title, url, snippet }`; the SDK type and runtime return `description`. Either rename to `snippet` or document `description` (and keep `creditsUsed`).
+
+**13. No capability manifest / feature detection**
+`GET /api/runtime/v1/capabilities` → 404 HTML page. Apps need to know that `db`, `ai.speak`, `notifications` are unavailable before rendering UI. Add a JSON manifest: `{ capabilities: [{ name, operations, status: 'available'|'unavailable', limits }] }`, and return JSON (not HTML) for unknown `/api/*` paths. Optionally expose `atai.capabilities()`.
+
+**14. Latency is high for UI-facing calls**
+3–6 s for search, email, payments, calendar, health. `listPayments` took 5.9 s on an empty feed. Publish p50/p95 per capability and consider regional edge/caching; at minimum document realistic timeouts so apps set spinners correctly.
+
+**15. Pagination and filters**
+`listPayments` only has `limit` + `pageFull`. Admin revenue screens need date ranges and cursors. Add `cursor`/`nextCursor`, `from`/`to`.
+
+**16. Email result is thin**
+`{ id }` only: no per-recipient accepted/rejected, no delivery status, no `List-Unsubscribe` / `List-Unsubscribe-Post` support. Waitlist products send bulk launch mail; without unsubscribe headers this is a compliance problem. Add per-recipient results and platform-injected unsubscribe headers.
+
+**17. Vectors need embeddings but the SDK has no embed helper**
+`vectors.upsert` requires 768-dimension values, yet 1.1.1 exposes no `ai.embed`. The only way to get embeddings is an external provider, which the runtime mandate forbids. Add `ai.embed` (or accept `{ text }` and embed server-side). Also, a 768-dim zero vector returned 502; if zero vectors are invalid, return 422 `invalid_vector`.
+
+**18. AI input surface contradicts the documented contract**
+`AiChatInput` advertises `model`, `temperature`, `top_p`, `max_tokens`, `stop`, `frequency_penalty`, `presence_penalty`, `seed`, while the integration guide says "never send a model" and lists only `{ messages }`. Decide one contract and align types, docs and playground.
+
+**19. `createSubscription` has no lifecycle methods**
+It charges immediately (SDK notes "Real charge — not retried") but there is no `getSubscription` / `cancelSubscription`, and no event/webhook when checkout or subscription state changes. Apps are left polling `listPayments`.
+
+**20. `calendar.createBooking` needs `eventTypeId` with no way to list event types**
+Same discovery gap as products. Add `calendar.listEventTypes()`.
+
+**21. Minor**
+- `health.identity.scopes` is `[]` while all capabilities are reachable — populate it or document that empty means unrestricted.
+- `analytics.summary` returns ~40 fields with duplicates (`topEvents` / `eventCounts` / `customEvents`); publish a versioned schema.
+- Add a default retry policy for idempotent reads (health, `listPayments`) and honor `Retry-After` (the SDK already parses it; the runtime never sends it).
+- `AtaiError` could expose a `retryable` getter (the helper exists but is not a property).
+
+## What already works well
+
+- Analytics: `track` idempotency (`accepted:0` on replay), precise client-side validation (`properties.nested must be a string, number or boolean`), `summary`/`timeline` are rich and fast.
+- Email: real-domain delivery, `replyTo`, html-only bodies.
+- Search, scrape, maps, calendar reads return clean normalized shapes.
+- Errors never leak the key; `AtaiError` fields and `isRetryable` are well designed.
+- Health identity (`projectId`, `environment`, `apiKeyId`, lifecycle) is genuinely useful for diagnostics.
+
+## Suggested priority
+
+1. Make `ai.text` work or return an actionable code; add request ids and `Retry-After` to every error.
+2. Fix `ai.speak` (501 vs 422) and either enable or remove `db`.
+3. Payment product discovery + 4xx for unknown `productId`; email recipient validation and idempotency.
+4. Health timeout/caching, capability manifest, provider-name sanitization, calendar isolation check.
+5. Docs drift: `snippet` vs `description`, Dodo/Cal.com references, AI input options, `listPayouts`.

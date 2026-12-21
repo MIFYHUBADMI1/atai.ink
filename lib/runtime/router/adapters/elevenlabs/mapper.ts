@@ -90,8 +90,8 @@ export function toElevenLabsRequest(
   const model = parsed.data.model ?? getElevenLabsDefaultModel()
   if (!model || !(ELEVENLABS_ALLOWED_MODELS as readonly string[]).includes(model)) {
     throw new ProviderExecutionError(
-      "unsupported_operation",
-      "The request body is invalid for this capability.",
+      "provider_unavailable",
+      "This capability is not configured on this deployment.",
       "no model specified and no ELEVENLABS_DEFAULT_MODEL configured",
     )
   }
@@ -99,8 +99,8 @@ export function toElevenLabsRequest(
   const voiceId = parsed.data.voiceId ?? getElevenLabsDefaultVoiceId()
   if (!voiceId) {
     throw new ProviderExecutionError(
-      "unsupported_operation",
-      "The request body is invalid for this capability.",
+      "provider_unavailable",
+      "This capability is not configured on this deployment.",
       "no voiceId provided and no ELEVENLABS_DEFAULT_VOICE_ID configured",
     )
   }

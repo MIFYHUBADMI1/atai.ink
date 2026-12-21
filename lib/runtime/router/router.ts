@@ -388,6 +388,31 @@ async function executeRuntimeRequest(
 
       if (isRuntimeAppError(e)) throw e
 
+      // A missing platform credential is a deployment configuration problem,
+      // not an upstream outage: report 501 with a stable message so a caller
+      // can tell "this capability is off" from "the provider failed".
+      if (e instanceof Error && e.name === "ProviderNotConfiguredError") {
+        await recordFailedRuntimeUsage({
+          auth: { ...authContext, requestId: corrId },
+          provider: adapter.provider,
+          capability: req.capability,
+          operation: req.operation,
+          errorCategory: "provider_unavailable",
+          latencyMs,
+          startedAt: attemptStartedAt,
+          ...(prepaid ? { prepaid } : {}),
+        })
+        logger.error("runtime.router", "provider credential is not configured", {
+          ...logBase,
+          provider: adapter.provider,
+          latencyMs,
+        })
+        throw runtimeError(
+          "runtime_capability_unavailable",
+          "This capability is not configured on this deployment.",
+        )
+      }
+
       // Unknown adapter failure — treat as provider error; the detail stays
       // server-side. Never rethrow raw provider exceptions, never fall back
       // (an adapter-side bug retrying elsewhere could double side effects).
