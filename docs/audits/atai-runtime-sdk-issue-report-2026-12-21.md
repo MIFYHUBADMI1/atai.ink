@@ -220,6 +220,7 @@ paid model access:
 | `ai.text/completion` | 200 (default model, 32 s; caller can bound `max_tokens`) |
 | `ai.text/embed`, `ai.embed` | 501 — Cloudflare credentials absent |
 | `ai.speak` | 503 — ElevenLabs quota exhausted (provider 402) |
+| `ai.speech` | 200 — OpenRouter TTS; use this for working voice output while the ElevenLabs quota is restored |
 | `ai.image` | 503 — the image model is not available on the platform account |
 | `ai.video` | 502 — the default video model is rejected by the provider |
 | `ai.vision` | 501 — the free vision endpoint is unavailable; other free vision models are rate-limited |
