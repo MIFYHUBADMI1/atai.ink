@@ -259,14 +259,14 @@ A plan can look correct and still fail because it names SDK methods that do not 
 | `atai.payments.listPayments()` | 200 |
 | `atai.email.send()` | 200 |
 | `atai.analytics.track()` / `summary()` | 200 |
-| `atai.voice.synthesize()` | was 503 `runtime_provider_not_entitled` (ElevenLabs quota) |
+| `atai.voice.synthesize({ text })` | **200** via the OpenRouter fallback (about 7–34 s); a pinned ElevenLabs voice still returns 503 |
 | `atai.notifications.send()` | 501 `runtime_capability_unavailable` (no realtime provider) |
 | `atai.db.query()` | 501 until the app database exists |
 | `atai.search.web()` / `atai.web.scrape()` | 200 (not used by LaunchList) |
 
 ### Code fix: `ai.speak` fallback
 
-`ai.speak` now registers an OpenRouter speech fallback after ElevenLabs. When ElevenLabs is unavailable and the caller did **not** pin a `voiceId`/`model`, the runtime returns platform-voice audio instead of a 503. A pinned ElevenLabs voice is never silently swapped; the original provider failure is preserved. The router also now tries the next provider when the primary credential is absent (`ProviderNotConfiguredError`), not only when the provider answered with an error.
+`ai.speak` now registers an OpenRouter speech fallback after ElevenLabs. When ElevenLabs is unavailable and the caller did **not** pin a `voiceId`/`model`, the runtime returns platform-voice audio instead of a 503. A pinned ElevenLabs voice is never silently swapped; the original provider failure is preserved. The router also now tries the next provider when the primary credential is absent (`ProviderNotConfiguredError`), not only when the provider answered with an error. The fallback candidate is metered independently, so `ai.speak` gained a legacy flat price; without it the fallback was denied with `runtime_pricing_unconfigured` before it ran.
 
 ### Plan fix: `LaunchList-build-plan.md`
 
