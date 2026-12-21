@@ -193,3 +193,17 @@ Still deployment configuration, not code: `ai.embed`, `vectors` and
 project with a generated application database. `maps.geocode` was 30 s on a
 cold call and 3.2 s warm; that needs provider-latency work rather than a
 correctness fix.
+
+`ai.speak` now reaches ElevenLabs with the default voice/model, and the
+provider answers **402 Payment Required**: the platform's voice quota or plan
+is exhausted. Every voice/model pair fails the same way, so this is not a
+caller or code defect. The adapter classifies 402 as
+`runtime_provider_not_entitled` (503, not retryable) and 401/403 as
+`runtime_capability_unavailable` (501), instead of a retryable 502. To make
+speech work, the Atai ElevenLabs account needs quota; no code change can
+substitute for that.
+
+`ai.text/chat` now answers without an explicit model in 6.7 s.
+`ai.text/completion` also answers but took 31.8 s on the default reasoning
+model. The caller can pass a smaller `max_tokens` or a faster model; the
+default is chosen for availability, not latency.

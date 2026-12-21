@@ -33,10 +33,15 @@ export function elevenLabsFailure(
 
 /** Non-2xx provider status → normalized failure with capped server detail. */
 export function failureForStatus(status: number, bodyText: string): ProviderExecutionError {
-  // 401/403 is the platform's credential being rejected, not an upstream
-  // outage: report it as unavailable so a caller stops retrying and the
-  // operator sees a configuration problem.
-  const category = status === 401 || status === 403 ? "provider_unavailable" : categoryForStatus(status)
+  // 401/403 is the platform's credential being rejected; 402 is the
+  // platform's voice quota/plan being exhausted. Neither improves by
+  // retrying, and both are operations problems rather than caller errors.
+  const category =
+    status === 401 || status === 403
+      ? "provider_unavailable"
+      : status === 402
+        ? "provider_not_entitled"
+        : categoryForStatus(status)
   const error = elevenLabsFailure(
     category,
     "ElevenLabs request failed",

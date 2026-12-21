@@ -4,6 +4,7 @@ vi.mock("server-only", () => ({}))
 
 import { toElevenLabsRequest } from "./mapper"
 import { DEFAULT_ELEVENLABS_MODEL, DEFAULT_ELEVENLABS_VOICE_ID } from "./config"
+import { failureForStatus } from "./errors"
 import { ProviderExecutionError } from "@/lib/runtime/router/adapter"
 import type { ProviderExecutionRequest } from "@/runtime/contracts/router"
 
@@ -16,6 +17,18 @@ const request = {
 beforeEach(() => {
   delete process.env.ELEVENLABS_DEFAULT_MODEL
   delete process.env.ELEVENLABS_DEFAULT_VOICE_ID
+})
+
+describe("ai.speak provider failures", () => {
+  it("treats an exhausted quota as an operations problem, not a retryable outage", () => {
+    expect(failureForStatus(402, "quota").category).toBe("provider_not_entitled")
+    expect(failureForStatus(402, "quota").providerStatus).toBe(402)
+  })
+
+  it("treats a rejected platform credential as unavailable", () => {
+    expect(failureForStatus(401, "unauthorized").category).toBe("provider_unavailable")
+    expect(failureForStatus(403, "forbidden").category).toBe("provider_unavailable")
+  })
 })
 
 describe("ai.speak input", () => {
