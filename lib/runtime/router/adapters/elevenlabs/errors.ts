@@ -33,9 +33,15 @@ export function elevenLabsFailure(
 
 /** Non-2xx provider status → normalized failure with capped server detail. */
 export function failureForStatus(status: number, bodyText: string): ProviderExecutionError {
-  return elevenLabsFailure(
-    categoryForStatus(status),
+  // 401/403 is the platform's credential being rejected, not an upstream
+  // outage: report it as unavailable so a caller stops retrying and the
+  // operator sees a configuration problem.
+  const category = status === 401 || status === 403 ? "provider_unavailable" : categoryForStatus(status)
+  const error = elevenLabsFailure(
+    category,
     "ElevenLabs request failed",
     bodyText ? bodyText.slice(0, 300) : undefined,
   )
+  error.providerStatus = status
+  return error
 }

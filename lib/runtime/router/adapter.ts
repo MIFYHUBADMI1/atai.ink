@@ -35,6 +35,8 @@ export class ProviderExecutionError extends Error {
    * post-connect failures (§45). Never serialized to clients.
    */
   networkCauseCode?: string
+  /** HTTP status the provider returned, when the failure came from a status. */
+  providerStatus?: number
 
   constructor(category: ProviderFailureCategory, message: string, detail?: string) {
     super(message)
@@ -92,7 +94,12 @@ export function providerFailureToRuntimeError(e: ProviderExecutionError): AppErr
       return runtimeError("runtime_invalid_request", e.message)
     case "provider_error":
     default:
-      return runtimeError("runtime_provider_error")
+      return runtimeError(
+        "runtime_provider_error",
+        e.providerStatus
+          ? `The upstream provider returned an error (provider status ${e.providerStatus}).`
+          : undefined,
+      )
   }
 }
 
