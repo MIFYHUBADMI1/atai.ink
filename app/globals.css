@@ -900,6 +900,22 @@ body:has(.collab-shell) {
    visualViewport, which does shrink; dvh stays as the fallback. */
 .collab-shell {
   height: var(--collab-viewport-height, 100dvh);
+  /* The workspace is never shorter than the viewport unless the keyboard
+     class below explicitly says an on-screen keyboard is open. A stale
+     visualViewport height therefore cannot half-lock the page. */
+  min-height: 100dvh;
+}
+
+html.collab-keyboard .collab-shell {
+  min-height: 0;
+}
+
+/* A desktop has no on-screen keyboard, so it should never be shorter than the
+   viewport at all. */
+@media (hover: hover) and (pointer: fine) {
+  html.collab-keyboard .collab-shell {
+    min-height: 100dvh;
+  }
 }
 
 /* Gesture-area inset for the bottom-pinned controls (launch button, composer).

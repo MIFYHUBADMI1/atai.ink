@@ -15,6 +15,7 @@ import { buildInitialBuildPrompt } from "@/lib/analysis/prompt-builder"
 import { githubBuildContext } from "@/lib/analysis/github-context"
 import { ProjectIdDialog } from "@/components/project-id-dialog"
 import { postJson, patchJson, deleteJson, jsonFetcher, postNdjson, LONG_AI_TIMEOUT_MS } from "@/lib/client/api"
+import { collabViewportHeight, isTextEntryElement } from "@/lib/client/collab-viewport"
 import { useVoiceDictation } from "@/lib/client/use-voice-dictation"
 import { useSpeechReadout } from "@/lib/client/use-speech-readout"
 import { plainTextFromMarkdown } from "@/lib/client/speech-text"
@@ -156,31 +157,101 @@ function cx(...parts: Array<string | false | null | undefined>): string {
  * viewport when the keyboard opens, so a dvh-locked shell hides the composer
  * behind it; visualViewport does shrink, so driving the shell height from it
  * makes the transcript, composer and tab bar ride above the keyboard.
+ *
+ * The lock is only valid while a text field is focused. A transient
+ * visual-viewport change (PageDown/PageUp, browser chrome, a keyboard that
+ * closed without a final resize event) otherwise left the whole workspace
+ * half-height with no way back except a hard reload.
  */
 function useViewportLockedShell() {
   useEffect(() => {
     const vv = window.visualViewport
     if (!vv) return
     const root = document.documentElement
-    // 1px of slack absorbs rounding between the visual and layout viewport,
-    // which otherwise leaves the bottom control a hair below the fold.
+    let settle: ReturnType<typeof setTimeout> | undefined
+    let retry: ReturnType<typeof setTimeout> | undefined
+
+    const clear = () => {
+      root.style.removeProperty("--collab-viewport-height")
+      root.classList.remove("collab-keyboard")
+    }
     const sync = () => {
-      // A narrowed vv.width means the customer pinch-zoomed rather than opened
-      // the keyboard, and the layout viewport doesn't scale with it — dvh is
-      // the honest height there.
-      if (vv.width < window.innerWidth - 1) {
-        root.style.removeProperty("--collab-viewport-height")
+      const height = collabViewportHeight({
+        visualHeight: vv.height,
+        visualWidth: vv.width,
+        layoutHeight: window.innerHeight,
+        layoutWidth: window.innerWidth,
+        textEntryFocused: isTextEntryElement(document.activeElement),
+      })
+      if (height === null) {
+        clear()
         return
       }
-      root.style.setProperty("--collab-viewport-height", `${Math.floor(vv.height) - 1}px`)
+      // The class lets the stylesheet lift the full-height safety net only
+      // while an on-screen keyboard is genuinely open.
+      root.classList.add("collab-keyboard")
+      root.style.setProperty("--collab-viewport-height", `${height}px`)
     }
+    // Keyboard and browser-chrome animations produce intermediate heights;
+    // re-read after they settle so the last value is the real one.
+    const settleSoon = () => {
+      if (settle) clearTimeout(settle)
+      if (retry) clearTimeout(retry)
+      settle = setTimeout(sync, 180)
+      retry = setTimeout(sync, 600)
+    }
+    const onChange = () => {
+      sync()
+      settleSoon()
+    }
+    const onFocusChange = () => {
+      sync()
+      settleSoon()
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "PageDown" || event.key === "PageUp" || event.key === "Escape") settleSoon()
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") onChange()
+    }
+
+    // A stale value can survive a bfcache restore; start from dvh and let the
+    // current visual viewport decide.
+    clear()
     sync()
-    vv.addEventListener("resize", sync)
-    vv.addEventListener("scroll", sync)
+    settleSoon()
+
+    vv.addEventListener("resize", onChange)
+    vv.addEventListener("scroll", onChange)
+    window.addEventListener("resize", onChange)
+    window.addEventListener("orientationchange", onChange)
+    window.addEventListener("pageshow", onChange)
+    window.addEventListener("scroll", onChange, { passive: true })
+    document.addEventListener("focusin", onFocusChange)
+    document.addEventListener("focusout", onFocusChange)
+    document.addEventListener("visibilitychange", onVisibility)
+    window.addEventListener("keydown", onKeyDown)
+    // A missed resize event should not leave the shell locked. While the
+    // keyboard class is on, re-check periodically; a closed keyboard clears it.
+    const watchdog = window.setInterval(() => {
+      if (root.classList.contains("collab-keyboard")) sync()
+    }, 1_500)
+
     return () => {
-      vv.removeEventListener("resize", sync)
-      vv.removeEventListener("scroll", sync)
-      root.style.removeProperty("--collab-viewport-height")
+      if (settle) clearTimeout(settle)
+      if (retry) clearTimeout(retry)
+      clearInterval(watchdog)
+      vv.removeEventListener("resize", onChange)
+      vv.removeEventListener("scroll", onChange)
+      window.removeEventListener("resize", onChange)
+      window.removeEventListener("orientationchange", onChange)
+      window.removeEventListener("pageshow", onChange)
+      window.removeEventListener("scroll", onChange)
+      document.removeEventListener("focusin", onFocusChange)
+      document.removeEventListener("focusout", onFocusChange)
+      document.removeEventListener("visibilitychange", onVisibility)
+      window.removeEventListener("keydown", onKeyDown)
+      clear()
     }
   }, [])
 }
