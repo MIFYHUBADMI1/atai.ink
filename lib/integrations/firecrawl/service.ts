@@ -341,19 +341,32 @@ export async function crawlWebsite(inputUrl: string, options: FirecrawlOptions =
   console.log("[v0] firecrawl.crawl: step 1/3 scraping root page", { root, includeScreenshots: opts.includeScreenshots })
   logger.info("firecrawl.crawl", "starting", { root, maxPages: opts.maxPages })
 
-  // 1. Scrape the root page (with screenshot).
-  const rootRes = await scrapeUrl(root, opts.includeScreenshots, Math.min(opts.timeoutMs, remaining()), {
-    onlyMainContent: opts.mainContentOnly,
-  })
+  // 1. Scrape the root page (with screenshot). A blocked or unreachable site
+  // must not kill the whole run — map + web search can still gather evidence.
+  let rootRes: Awaited<ReturnType<typeof scrapeUrl>> | null = null
+  try {
+    rootRes = await scrapeUrl(root, opts.includeScreenshots, Math.min(opts.timeoutMs, remaining()), {
+      onlyMainContent: opts.mainContentOnly,
+    })
+  } catch (e) {
+    console.log("[v0] firecrawl.crawl: step 1/3 root scrape FAILED, continuing with map + search", {
+      root,
+      message: (e as Error).message,
+    })
+    logger.warn("firecrawl.scrape", "root scrape failed, continuing with discovery fallbacks", {
+      root,
+      message: (e as Error).message,
+    })
+  }
   // A preview URL often redirects to the real site. Discovery and link
   // filtering must use the host the site actually serves, or every internal
   // link looks external and the read collapses to a single page.
-  const finalRoot = finalUrlFrom(rootRes.data, root)
-  const rootPage = toPageEvidence(finalRoot, rootRes.data)
+  const finalRoot = rootRes ? finalUrlFrom(rootRes.data, root) : root
+  const rootPage = rootRes ? toPageEvidence(finalRoot, rootRes.data) : null
   console.log("[v0] firecrawl.crawl: step 1/3 root page scraped", {
     root,
     finalRoot,
-    hasScreenshot: Boolean(rootPage.screenshot),
+    hasScreenshot: Boolean(rootPage?.screenshot),
   })
 
   // 2. Discover subpages cheaply and pick a relevant, deduped subset.
@@ -374,8 +387,8 @@ export async function crawlWebsite(inputUrl: string, options: FirecrawlOptions =
   console.log("[v0] firecrawl.crawl: step 3/3 scraping selected subpages", { root, targets })
 
   // 3. Scrape selected subpages (screenshots only up to maxScreenshots total).
-  const pages: FirecrawlPageEvidence[] = [rootPage]
-  let screenshotBudget = opts.includeScreenshots ? DEFAULTS.maxScreenshots - (rootPage.screenshot ? 1 : 0) : 0
+  const pages: FirecrawlPageEvidence[] = rootPage ? [rootPage] : []
+  let screenshotBudget = opts.includeScreenshots && rootPage?.screenshot ? DEFAULTS.maxScreenshots - 1 : opts.includeScreenshots ? DEFAULTS.maxScreenshots : 0
   for (const t of targets) {
     if (Date.now() >= deadline) {
       logger.warn("firecrawl.crawl", "budget reached, keeping the pages already read", {
@@ -398,15 +411,36 @@ export async function crawlWebsite(inputUrl: string, options: FirecrawlOptions =
     }
   }
 
+  // Last-resort fallback: if the site itself refused every direct read
+  // (anti-bot walls, robots.txt blocks, dead hosts), search the public web
+  // for what the site is instead of failing the run outright. The planner can
+  // still produce a useful first plan from that, and the founder's notes
+  // carry the rest.
+  if (pages.length === 0 && remaining() > 45_000) {
+    logger.warn("firecrawl.crawl", "no pages scraped, supplementing with web search", { root })
+    try {
+      const webPages = await supplementWithWebSearch(root, extractAppName(root))
+      pages.push(...webPages)
+    } catch (e) {
+      logger.warn("firecrawl.crawl", "web search supplement failed", { root, message: (e as Error).message })
+    }
+  }
+  if (pages.length === 0) {
+    throw new Error(
+      `We could not read ${root}. The site may block automated readers, require login, or be unreachable right now.`,
+    )
+  }
+
+  const rootPageLinks = rootPage?.links ?? pages[0]?.links ?? []
   const screenshots = pages.map((p) => p.screenshot).filter((s): s is string => Boolean(s))
   const assets = [...new Set(pages.flatMap((p) => p.images))].slice(0, 40)
-  const navigation = [...new Set(rootPage.links.map((l) => l))].slice(0, 30)
+  const navigation = [...new Set(rootPageLinks.map((l) => l))].slice(0, 30)
 
   const evidence: WebsiteEvidence = {
     sourceUrl: root,
     ...(finalRoot !== root ? { finalUrl: finalRoot } : {}),
-    title: rootPage.title,
-    description: rootPage.description,
+    title: rootPage?.title ?? pages[0]?.title,
+    description: rootPage?.description ?? pages[0]?.description,
     pages,
     navigation,
     assets,

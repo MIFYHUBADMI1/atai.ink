@@ -1,17 +1,45 @@
 import { postJson } from "@/lib/client/api"
 import type { Project } from "@/lib/types/project"
 import type { PendingStart } from "@/lib/auth/client-intent"
-import { extractGithubRepo, extractWebsiteUrl } from "@/lib/start/detect-input"
+import { extractGithubRepo, extractWebsiteUrl, splitLinkPrompt } from "@/lib/start/detect-input"
+
+/** The composer sometimes stores a multi-paragraph prompt (URL + notes +
+ * founder context). Prefer the explicit `url` captured at submit time; only
+ * fall back to extraction, and for websites take the last plausible link so
+ * prose examples don't win over the real inspiration URL. */
+function resolveSourceUrl(pending: PendingStart, prompt: string): string | null {
+  const explicit = pending.url?.trim()
+  if (explicit) return explicit
+  return extractWebsiteUrl(prompt) ?? lastWebsiteUrl(prompt)
+}
+
+const URL_GLOBAL = /(?:https?:\/\/|www\.)[^\s<>"']+/gi
+
+function lastWebsiteUrl(text: string): string | null {
+  const matches = text.match(URL_GLOBAL) ?? []
+  for (let i = matches.length - 1; i >= 0; i--) {
+    const url = extractWebsiteUrl(matches[i])
+    if (url) return url
+  }
+  return null
+}
 
 export function buildCreatePayload(pending: PendingStart) {
   const prompt = pending.prompt.trim()
   const name = pending.title?.trim() || undefined
-  const mode = pending.mode ?? "idea"
+  // Mode drift guard: a scratch/idea submission whose prompt actually carries
+  // a GitHub repo or website link is promoted to the matching link mode, so
+  // the project is created with a sourceUrl and the crawl pipeline runs.
+  let mode = pending.mode ?? "idea"
+  if (mode === "idea") {
+    if (extractGithubRepo(prompt)) mode = "github"
+    else if (resolveSourceUrl(pending, prompt)) mode = "website"
+  }
   const pipelineMode = pending.pipelineMode === "legacy" ? "legacy" : "heavy"
   const attachments = pending.files?.map((file) => ({ name: file.name, content: file.content, size: file.size }))
 
   if (mode === "github") {
-    const repo = extractGithubRepo(prompt) ?? prompt
+    const repo = pending.url?.trim() || extractGithubRepo(prompt) || splitLinkPrompt("github", prompt).url || prompt
     const match = repo.match(/(?:github\.com\/)?([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)/i)
     const words = prompt.replace(/https?:\/\/\S+/gi, " ").replace(/github\.com\/\S+/gi, " ").trim().split(/\s+/).filter(Boolean)
     const hasInstruction = words.length > 0
@@ -33,7 +61,7 @@ export function buildCreatePayload(pending: PendingStart) {
     return {
       mode: "website" as const,
       name,
-      url: extractWebsiteUrl(prompt) ?? prompt,
+      url: resolveSourceUrl(pending, prompt) ?? prompt,
       idea: prompt,
       attachments,
       pipelineMode,
@@ -41,10 +69,15 @@ export function buildCreatePayload(pending: PendingStart) {
     }
   }
 
+  // Scratch fallback: even here, if the composed prompt carries a link we send
+  // it as `url` so the server-side guard can promote the project to a crawl.
+  const strayUrl = resolveSourceUrl(pending, prompt)
+
   return {
     mode: "scratch" as const,
     name,
     idea: prompt,
+    ...(strayUrl ? { url: strayUrl } : {}),
     attachments,
     pipelineMode,
     idempotencyKey: pending.idempotencyKey,

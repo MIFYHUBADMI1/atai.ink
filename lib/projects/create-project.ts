@@ -48,6 +48,14 @@ export type CreateProjectInput = {
 
 const IDEMPOTENCY_WINDOW_MS = 10 * 60 * 1000
 
+function normalizeUrlSafe(value: string): string | null {
+  try {
+    return normalizeUrl(value)
+  } catch {
+    return null
+  }
+}
+
 // Last-resort naming for callers that arrive without a user-confirmed title
 // (legacy/API paths). The composer funnel always sends an explicit `name`, so
 // a project is never silently named from a sentence fragment on the main path.
@@ -330,7 +338,13 @@ export async function createUserProject(userId: string, body: CreateProjectInput
   // trigger a crawl-and-rebuild pipeline.
   const mode = startingPoint === "existing_business"
     ? "scratch"
-    : body.mode === "scratch" ? "scratch" : body.mode === "github" ? "github" : "website"
+    : body.mode === "scratch" && typeof body.url === "string" && normalizeUrlSafe(body.url)
+      // Guard: a scratch submission that still carries a real source link (the
+      // onboarding composer can drift to idea mode while the prompt holds a
+      // URL) is promoted to website so the crawl pipeline runs. Without this
+      // the collaborate-page AI has nothing to read and plan generation fails.
+      ? "website"
+      : body.mode === "scratch" ? "scratch" : body.mode === "github" ? "github" : "website"
   const crawlMode = body.crawlMode === "deep" ? "deep" : "relevant"
   const pipelineMode = resolvePipelineMode(startingPoint, body.pipelineMode)
   const originalIntent = (body.idea ?? body.userRequest ?? "").trim() || undefined

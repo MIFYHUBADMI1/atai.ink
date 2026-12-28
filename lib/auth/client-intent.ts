@@ -17,6 +17,11 @@ export type PendingStart = {
   mode?: "idea" | "website" | "url" | "github"
   pipelineMode?: "legacy" | "heavy"
   idempotencyKey?: string
+  /** Source link captured at submit time (website URL or GitHub repo) when the
+   * composer ran in a link mode. The prompt is often composed multi-paragraph
+   * prose, so extracting from it after the fact is unreliable — this field is
+   * what guarantees the created project carries a sourceUrl and gets crawled. */
+  url?: string
   /** Files the founder attached in the composer (data URIs). Shared with the
    * build pipeline with the first build. */
   files?: Array<{ name: string; content: string; size?: number }>
