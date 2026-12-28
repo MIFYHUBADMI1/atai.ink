@@ -505,6 +505,11 @@ export async function runWebsiteAnalysis(projectId: string, pipelineMode?: "lega
     if (planCharge) await refundPlanCredits(project.userId, projectId, planCharge)
     await captureFailureArtifact(projectId, e)
     const planningFailure = planningFailureFromError(e)
+    // A site that actively blocks readers gets a specific, actionable message
+    // instead of the generic "something went wrong" — the founder needs to
+    // know retrying won't help and what to do instead.
+    const crawlMessage = (e as Error)?.message ?? ""
+    const isBlockedSite = phase === "understand" && !planningFailure && /could not read|block automated readers/i.test(crawlMessage)
     await markPipelineFailure(
       projectId,
       phase,
@@ -512,14 +517,18 @@ export async function runWebsiteAnalysis(projectId: string, pipelineMode?: "lega
         ? "😢 The plan couldn't be finished. Retry it and we'll keep what we already learned."
         : planningFailure
           ? "😢 The engine couldn't finish reading this website. Choose a different engine and retry — the pages are already saved."
-          : "😢 Oops! Something went wrong while getting to know your website. Try again?",
+          : isBlockedSite
+            ? "🚧 This website blocks automated readers. Try a different page from the same site, or start with your idea and describe the site in the notes."
+            : "😢 Oops! Something went wrong while getting to know your website. Try again?",
       phase === "plan"
         ? planningFailure
           ? "The planning engine couldn't finish your plan. Choose a different engine and retry — everything learned is kept."
           : "We couldn't finish your plan."
         : planningFailure
           ? "The reading engine couldn't finish this website. Choose a different engine and retry — the crawl is saved."
-          : "We couldn't finish analyzing this website.",
+          : isBlockedSite
+            ? "This website blocks automated readers. You can retry with a different URL, or switch to Idea mode and describe what you want to build."
+            : "We couldn't finish analyzing this website.",
       planningFailure,
     )
   }

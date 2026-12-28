@@ -17,7 +17,22 @@ export function isFirecrawlConfigured() {
   return Boolean(process.env.FIRECRAWL_API_KEY)
 }
 
-async function firecrawlFetch<T>(path: string, body: unknown, timeoutMs: number, method: "POST" | "GET" = "POST"): Promise<T> {
+/** Transient provider failures worth one quick retry: rate limits, gateway
+ * hiccups, and network/abort errors. A 4xx that means "the site refused us"
+ * (404, 403…) is not transient — retrying it just burns the budget. */
+const RETRY_STATUSES = new Set([429, 500, 502, 503, 504])
+const MAX_ATTEMPTS = 2
+
+function isTransientError(e: unknown): boolean {
+  const msg = e instanceof Error ? e.message : String(e)
+  if (/abort|timeout|network|ECONNRESET|fetch failed/i.test(msg)) return true
+  const m = msg.match(/\((\d{3})\)$/)
+  return m ? RETRY_STATUSES.has(Number(m[1])) : false
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+async function firecrawlFetchOnce<T>(path: string, body: unknown, timeoutMs: number, method: "POST" | "GET"): Promise<T> {
   const key = process.env.FIRECRAWL_API_KEY
   if (!key) throw new ProviderNotConfiguredError("Website crawling service")
 
@@ -42,6 +57,32 @@ async function firecrawlFetch<T>(path: string, body: unknown, timeoutMs: number,
   } finally {
     clearTimeout(timer)
   }
+}
+
+async function firecrawlFetch<T>(path: string, body: unknown, timeoutMs: number, method: "POST" | "GET" = "POST"): Promise<T> {
+  let lastError: unknown
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    // Each attempt gets its own slice of the caller's budget so a slow first
+    // attempt cannot make the second one outlive the route deadline.
+    const perAttemptMs = Math.max(5_000, Math.floor(timeoutMs / MAX_ATTEMPTS))
+    try {
+      return await firecrawlFetchOnce<T>(path, body, perAttemptMs, method)
+    } catch (e) {
+      lastError = e
+      if (e instanceof ProviderNotConfiguredError) throw e
+      if (attempt < MAX_ATTEMPTS && isTransientError(e)) {
+        logger.warn("firecrawl.http", "transient failure, retrying", {
+          path,
+          attempt,
+          message: e instanceof Error ? e.message : String(e),
+        })
+        await sleep(attempt * 1500)
+        continue
+      }
+      throw e
+    }
+  }
+  throw lastError
 }
 
 /** Firecrawl web search result */
