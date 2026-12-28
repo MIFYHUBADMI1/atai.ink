@@ -5,6 +5,7 @@ import {
   extractGithubRepo,
   extractWebsiteUrl,
   promptForStart,
+  sourceUrlForSubmit,
   splitLinkPrompt,
   suggestProjectTitle,
   validateProjectTitle,
@@ -22,6 +23,38 @@ describe("extractWebsiteUrl", () => {
   it("reads http URLs and ignores GitHub links", () => {
     expect(extractWebsiteUrl("Analyze https://linear.app for my clinic")).toBe("https://linear.app/")
     expect(extractWebsiteUrl("https://github.com/vercel/next.js")).toBeNull()
+  })
+})
+
+describe("sourceUrlForSubmit", () => {
+  it("prefers the dedicated link field over a link in the notes", () => {
+    expect(sourceUrlForSubmit("website", "https://linear.app", "like https://notion.so but for clinics")).toBe(
+      "https://linear.app/",
+    )
+  })
+
+  it("falls back to the prose when the link field is empty", () => {
+    expect(sourceUrlForSubmit("url", "", "study https://linear.app for my market")).toBe("https://linear.app/")
+  })
+
+  it("reads a GitHub repository from either field", () => {
+    expect(sourceUrlForSubmit("github", "vercel/next.js", "add billing")).toBe("vercel/next.js")
+    expect(sourceUrlForSubmit("github", "", "productize https://github.com/vercel/next.js")).toBe(
+      "https://github.com/vercel/next.js",
+    )
+  })
+
+  it("keeps a link pasted into the idea box", () => {
+    expect(sourceUrlForSubmit("idea", "", "a clinic booking tool inspired by https://doctolib.com")).toBe(
+      "https://doctolib.com/",
+    )
+    expect(sourceUrlForSubmit("idea", "", "sell this: https://github.com/owner/repo")).toBe(
+      "https://github.com/owner/repo",
+    )
+  })
+
+  it("returns nothing when the idea carries no link", () => {
+    expect(sourceUrlForSubmit("idea", "", "a booking app for clinics")).toBeUndefined()
   })
 })
 

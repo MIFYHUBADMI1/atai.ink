@@ -94,6 +94,20 @@ export function promptForStart(mode: StartMode, value: string): string {
   return value.trim()
 }
 
+/**
+ * The link a composer submit must hand to the project. The dedicated link field
+ * wins over the prose, and idea mode still yields a link when the founder
+ * pasted one into the idea box — the same promotion `buildCreatePayload` makes.
+ * Captured at submit time because re-reading the composed prompt later (notes,
+ * follow-up answers, founder context) makes extraction guesswork.
+ */
+export function sourceUrlForSubmit(mode: StartMode, linkValue: string, prompt: string): string | undefined {
+  const link = linkValue.trim()
+  if (mode === "github") return extractGithubRepo(link) ?? extractGithubRepo(prompt) ?? undefined
+  if (mode === "website" || mode === "url") return extractWebsiteUrl(link) ?? extractWebsiteUrl(prompt) ?? undefined
+  return extractGithubRepo(prompt) ?? extractWebsiteUrl(prompt) ?? undefined
+}
+
 export type IntentChip = {
   id: string
   label: string

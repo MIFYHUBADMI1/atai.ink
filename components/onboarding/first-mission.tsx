@@ -127,6 +127,7 @@ function FirstMissionInner() {
   const { projects, hasLoaded: projectsLoaded } = useProjects()
   const videoEmbed = useOnboardingVideoEmbedUrl()
   const [vision, setVision] = useState("")
+  const [visionUrl, setVisionUrl] = useState<string | undefined>(undefined)
   const [mode, setMode] = useState<StartMode>("idea")
   const [modeTouched, setModeTouched] = useState(false)
   const [followUp, setFollowUp] = useState("")
@@ -202,6 +203,7 @@ function FirstMissionInner() {
       if (draft?.vision) setVision(draft.vision)
       if (!draft?.vision && pendingStart?.prompt) setVision(pendingStart.prompt)
       if (draft?.followUp) setFollowUp(draft.followUp)
+      if (draft?.url) setVisionUrl(draft.url)
       if (draft?.mode) {
         setMode(draft.mode)
         // Restore the touched flag too: without it a composer that was locked
@@ -211,6 +213,7 @@ function FirstMissionInner() {
       } else if (pendingStart?.mode) {
         setMode(pendingStart.mode)
         setModeTouched(true)
+        if (pendingStart.url) setVisionUrl(pendingStart.url)
       }
       if (draft?.beat) setBeat(draft.beat === "vision" && draft.flowVersion !== 2 ? "theme" : draft.beat)
       if (draft?.path) setPath(draft.path)
@@ -287,6 +290,7 @@ function FirstMissionInner() {
         `${FIRST_MISSION_DRAFT_KEY}:${session.user.id}`,
         JSON.stringify({
           vision,
+          visionUrl,
           followUp,
           mode: effectiveMode,
           modeTouched,
@@ -309,6 +313,7 @@ function FirstMissionInner() {
     }
   }, [
     vision,
+    visionUrl,
     followUp,
     effectiveMode,
     modeTouched,
@@ -537,9 +542,9 @@ function FirstMissionInner() {
     const startMode: StartMode = effectiveMode === "url" ? "website" : effectiveMode
     const sourceUrl =
       startMode === "github"
-        ? extractGithubRepo(vision) ?? undefined
+        ? visionUrl ?? extractGithubRepo(vision) ?? undefined
         : startMode === "website"
-          ? extractWebsiteUrl(vision) ?? undefined
+          ? visionUrl ?? extractWebsiteUrl(vision) ?? undefined
           : undefined
     const pendingFiles = attachments
       .filter((file): file is ComposerAttachment & { content: string } => Boolean(file.content))
@@ -654,6 +659,7 @@ function FirstMissionInner() {
                   storageKeys={ONBOARDING_COMPOSER_KEYS}
                   onDraftChange={(draft) => {
                     setVision(draft.prompt)
+                    setVisionUrl(draft.url)
                     setProjectTitle(draft.title)
                     setAttachments(draft.files)
                     setMode(draft.mode)
@@ -661,6 +667,7 @@ function FirstMissionInner() {
                   }}
                   onDraftSubmit={(draft) => {
                     setVision(draft.prompt)
+                    setVisionUrl(draft.url)
                     setProjectTitle(draft.title)
                     setAttachments(draft.files)
                     setMode(draft.mode)
