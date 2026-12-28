@@ -37,6 +37,8 @@ export type MissionBeat = (typeof MISSION_BEATS)[number]
 
 export type FirstMissionDraft = {
   vision?: string
+  /** Source link captured by the composer; survives a reload so the start keeps its crawl. */
+  url?: string
   followUp?: string
   mode?: StartMode
   modeTouched?: boolean

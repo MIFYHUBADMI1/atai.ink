@@ -44,6 +44,7 @@ import {
   promptForStart,
   splitLinkPrompt,
   combineLinkPrompt,
+  sourceUrlForSubmit,
 } from "@/lib/start/detect-input"
 import {
   DEFAULT_COMPOSER_STORAGE_KEYS,
@@ -238,7 +239,10 @@ function readFileAsDataUri(file: File): Promise<string> {
   })
 }
 
-export type ComposerDraft = ComposerPrefs
+export type ComposerDraft = ComposerPrefs & {
+  /** Source link captured from the link field (or the idea prose) at draft time. */
+  url?: string
+}
 
 export function LandingComposer({
   lockedMode,
@@ -354,8 +358,17 @@ export function LandingComposer({
 
   useEffect(() => {
     if (!hydrated) return
-    onDraftChangeRef.current?.({ prompt, title, mode, agents, tool, auto, files })
-  }, [hydrated, prompt, title, mode, agents, tool, auto, files])
+    onDraftChangeRef.current?.({
+      prompt,
+      title,
+      mode,
+      agents,
+      tool,
+      auto,
+      files,
+      url: sourceUrlForSubmit(mode, linkUrl, prompt),
+    })
+  }, [hydrated, prompt, title, mode, agents, tool, auto, files, linkUrl])
 
   // Keep the name field a confirmed, prefilled input rather than a silent
   // derivation: until the user edits it, mirror the suggestion for the current
@@ -719,13 +732,26 @@ export function LandingComposer({
   async function startPending(nextMode: StartMode, savedTitle: string) {
     const saved = promptForStart(nextMode, prompt)
     const continueHref = "/start"
+    // The link rides the handoff as its own field: the saved prompt later grows
+    // follow-up answers and founder context, so extracting the site from that
+    // prose is what left onboarding projects with nothing to crawl.
+    const sourceUrl = sourceUrlForSubmit(nextMode, linkUrl, saved)
     // Only attachments whose content actually survived the read make the trip;
     // chips without data are decoration and would be dropped downstream anyway.
     const pendingFiles = files
       .filter((file): file is ComposerAttachment & { content: string } => Boolean(file.content))
       .map(({ name, content, size }) => ({ name, content, size }))
     if (onDraftSubmitRef.current) {
-      onDraftSubmitRef.current({ prompt: saved, title: savedTitle, mode: nextMode, agents, tool, auto, files })
+      onDraftSubmitRef.current({
+        prompt: saved,
+        title: savedTitle,
+        mode: nextMode,
+        agents,
+        tool,
+        auto,
+        files,
+        ...(sourceUrl ? { url: sourceUrl } : {}),
+      })
       setSubmitting(false)
       return
     }
@@ -737,6 +763,7 @@ export function LandingComposer({
       signalType: nextMode === "idea" ? "idea" : "url",
       mode: nextMode,
       pipelineMode: "heavy",
+      ...(sourceUrl ? { url: sourceUrl } : {}),
       files: pendingFiles.length ? pendingFiles : undefined,
     })
     // The handoff owns the attachments from here; clear them so the composer

@@ -42,3 +42,45 @@ describe("buildCreatePayload attachments", () => {
     expect(payload.attachments).toBeUndefined()
   })
 })
+
+describe("buildCreatePayload source link", () => {
+  it("uses the link captured at submit time over one found in the prose", () => {
+    const payload = buildCreatePayload({
+      ...base,
+      mode: "website",
+      url: "https://linear.app",
+      prompt: "https://notion.so plan a tracker for clinics",
+    })
+    expect(payload).toMatchObject({ mode: "website", url: "https://linear.app" })
+  })
+
+  it("promotes an idea that carries a link into a crawled website project", () => {
+    const payload = buildCreatePayload({
+      ...base,
+      mode: "idea",
+      url: "https://doctolib.com",
+      prompt: "a clinic booking tool inspired by https://doctolib.com",
+    })
+    expect(payload).toMatchObject({ mode: "website", url: "https://doctolib.com" })
+  })
+
+  it("promotes an idea that carries a repository into a GitHub project", () => {
+    const payload = buildCreatePayload({
+      ...base,
+      mode: "idea",
+      url: "https://github.com/owner/repo",
+      prompt: "sell this: https://github.com/owner/repo",
+    })
+    expect(payload).toMatchObject({
+      mode: "github",
+      githubRepoOwner: "owner",
+      githubRepoName: "repo",
+    })
+  })
+
+  it("leaves a plain idea as a scratch project", () => {
+    const payload = buildCreatePayload({ ...base, mode: "idea", prompt: "a booking app for clinics" })
+    expect(payload.mode).toBe("scratch")
+    expect("url" in payload).toBe(false)
+  })
+})
