@@ -51,6 +51,8 @@ import {
 } from "@/lib/onboarding/state"
 import {
   detectStartMode,
+  extractGithubRepo,
+  extractWebsiteUrl,
   promptForStart,
   type StartMode,
 } from "@/lib/start/detect-input"
@@ -200,8 +202,16 @@ function FirstMissionInner() {
       if (draft?.vision) setVision(draft.vision)
       if (!draft?.vision && pendingStart?.prompt) setVision(pendingStart.prompt)
       if (draft?.followUp) setFollowUp(draft.followUp)
-      if (draft?.mode) setMode(draft.mode)
-      if (draft?.modeTouched) setModeTouched(true)
+      if (draft?.mode) {
+        setMode(draft.mode)
+        // Restore the touched flag too: without it a composer that was locked
+        // to website/github drifts back to "idea" after a reload, and the
+        // pending start is saved in the wrong mode (no crawl, no sourceUrl).
+        if (draft?.modeTouched) setModeTouched(true)
+      } else if (pendingStart?.mode) {
+        setMode(pendingStart.mode)
+        setModeTouched(true)
+      }
       if (draft?.beat) setBeat(draft.beat === "vision" && draft.flowVersion !== 2 ? "theme" : draft.beat)
       if (draft?.path) setPath(draft.path)
       if (draft?.source) setSource(draft.source)
@@ -520,6 +530,17 @@ function FirstMissionInner() {
       [followUp, founderContext].filter(Boolean).join("\n\n"),
     )
     if (!composed.trim()) return
+    // Capture the source link from the composer draft itself (not the composed
+    // prose, which also contains follow-up notes and founder context that can
+    // pollute URL extraction). This is what guarantees website/github starts
+    // carry a clean url into buildCreatePayload.
+    const startMode: StartMode = effectiveMode === "url" ? "website" : effectiveMode
+    const sourceUrl =
+      startMode === "github"
+        ? extractGithubRepo(vision) ?? undefined
+        : startMode === "website"
+          ? extractWebsiteUrl(vision) ?? undefined
+          : undefined
     const pendingFiles = attachments
       .filter((file): file is ComposerAttachment & { content: string } => Boolean(file.content))
       .map(({ name, content, size }) => ({ name, content, size }))
@@ -531,6 +552,7 @@ function FirstMissionInner() {
       signalType: building || signalForMode(effectiveMode),
       mode: effectiveMode,
       pipelineMode: "heavy",
+      ...(sourceUrl ? { url: sourceUrl } : {}),
       files: pendingFiles.length ? pendingFiles : undefined,
     })
   }
