@@ -21,13 +21,14 @@ import {
   type BusinessConnectionStatus,
   type BusinessDomainDoc,
   type IntakeEngineRef,
+  type IntakeRunState,
   type IntakeStageStatus,
 } from "@/lib/types/business-intake"
 import { CONNECTION_STATUS_LABEL, businessConnectionStatus } from "@/lib/connected-business/status"
 import type { MirrorProject } from "@/lib/types/project"
 import { objectiveLabel } from "./objectives"
 import { intakeProgress } from "./intake"
-import { completeAssessmentResult, completeEngineRef } from "./intake-view"
+import { completeAssessmentResult, completeEngineRef, intakeRunState } from "./intake-view"
 
 export { intakeStatusLabel } from "./stage-labels"
 
@@ -39,6 +40,10 @@ export interface IntakeView {
   additionalContext?: string
   objectives: Array<{ id: string; label: string }>
   overall: IntakeStageStatus
+  /** Whether a background run is executing, and whether an existing claim is
+   *  dead. Lets the profile keep polling a live run (or offer a retry) instead
+   *  of freezing on "Waiting to start" while a claim is held. */
+  run?: IntakeRunState
   /** The three states the spec insists stay separate. */
   website: {
     submitted: boolean
@@ -214,9 +219,14 @@ export function buildIntakeView(project: MirrorProject, domains: BusinessDomainD
   const assessmentEngine = completeEngineRef(intake?.assessment?.engine)
   const assessmentError = stageError(intake?.assessment)
   const assessmentResult = completeAssessmentResult(intake?.assessment?.result)
+  const runState = intakeRunState(intake?.run, {
+    website: intake?.website?.status,
+    assessment: intake?.assessment?.status,
+  })
 
   return {
     startingPoint,
+    run: runState,
     ...(displayName ? { displayName } : {}),
     ...(description ? { description } : {}),
     ...(targetCustomers ? { targetCustomers } : {}),

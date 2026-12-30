@@ -252,6 +252,36 @@ describe("BusinessProfile", () => {
     expect(html).toContain("Your first read is ready")
   })
 
+  it("shows the live progress panel while a run is active, even before a stage flips", () => {
+    const html = render(
+      view({
+        overall: "pending",
+        website: { submitted: true, analyzed: false, status: "pending", url: "https://bakery.example" },
+        assessment: { status: "pending" },
+        run: { active: true },
+      }),
+    )
+
+    expect(html).toContain("Your co-founder is on it")
+    expect(html).toContain("Writing your first read")
+    expect(html).not.toContain("Write my first read")
+  })
+
+  it("hands the retry button back, with a clear note, when the run claim is dead", () => {
+    const html = render(
+      view({
+        overall: "pending",
+        website: { submitted: true, analyzed: false, status: "pending", url: "https://bakery.example" },
+        assessment: { status: "pending" },
+        run: { active: false, stale: true },
+      }),
+    )
+
+    expect(html).toContain("stopped responding before it finished")
+    expect(html).toContain("Write my first read")
+    expect(html).not.toContain("writing the first read")
+  })
+
 })
 
 describe("BusinessProfile — a business held by another account", () => {

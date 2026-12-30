@@ -6,8 +6,38 @@ import type {
   BusinessAssessment,
   BusinessConnectionStatus,
   IntakeEngineRef,
+  IntakeRunState,
   IntakeStageStatus,
 } from "@/lib/types/business-intake"
+
+/** A claimed run with no stage marked processing for this long is dead: a live
+ *  run flips its first stage to `processing` within seconds of claiming. */
+export const ZOMBIE_RUN_MS = 3 * 60_000
+/** A run older than this is dead even if a stage is still marked `processing`.
+ *  The routes that start a run budget `maxDuration = 300s`, so nothing can
+ *  legitimately run longer than this. */
+export const HARD_STALE_RUN_MS = 6 * 60_000
+
+/**
+ * Read a run claim against the stage flags it left behind. The single rule for
+ * "is this run alive?" — the server uses it to reclaim a dead claim so a retry
+ * is not blocked for ten minutes, and the profile uses it to keep polling a
+ * live run (or offer a retry) instead of freezing on "Waiting to start".
+ */
+export function intakeRunState(
+  run: { status?: string; at?: number } | undefined,
+  stages: { website?: string; assessment?: string } = {},
+  now = Date.now(),
+): IntakeRunState {
+  const startedAt = typeof run?.at === "number" ? run.at : undefined
+  if (run?.status !== "processing" || startedAt === undefined) {
+    return { active: false, stale: false, ...(startedAt !== undefined ? { startedAt } : {}) }
+  }
+  const age = now - startedAt
+  const anyStageProcessing = stages.website === "processing" || stages.assessment === "processing"
+  const stale = age > HARD_STALE_RUN_MS || (age > ZOMBIE_RUN_MS && !anyStageProcessing)
+  return { active: !stale, stale, startedAt }
+}
 
 /**
  * Coerce whatever the browser was handed into a complete `IntakeView`.
@@ -242,6 +272,7 @@ export function completeIntakeView(value: unknown): IntakeView {
   const claim = record(view.claim)
   const domain = record(view.domain)
   const connection = record(view.connection)
+  const run = record(view.run)
   const websiteError = stageError(website.error)
 
   return {
@@ -257,6 +288,11 @@ export function completeIntakeView(value: unknown): IntakeView {
         label: typeof objective.label === "string" ? objective.label : String(objective.id),
       })),
     overall: stageStatus(view.overall),
+    run: {
+      active: run.active === true,
+      stale: run.stale === true,
+      ...(typeof run.startedAt === "number" ? { startedAt: run.startedAt } : {}),
+    },
     website: {
       submitted: website.submitted === true,
       analyzed: website.analyzed === true,
