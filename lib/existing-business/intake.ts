@@ -53,9 +53,7 @@ import type { MirrorProject } from "@/lib/types/project"
 import { buildReadingSnapshot, buildWebsiteDigest, collectWebsiteFacts, type WebsiteFacts } from "./website-facts"
 import { generateBusinessAssessment, type AssessmentEngine, type AssessmentEvidence } from "./assessment"
 import { isBusinessObjectiveId, resolveObjectiveActions, type ResolvedAction } from "./objectives"
-
-/** A `processing` stamp older than this belongs to a run that died quietly. */
-export const STALE_RUN_MS = 10 * 60_000
+import { HARD_STALE_RUN_MS, ZOMBIE_RUN_MS } from "./intake-view"
 
 export interface IntakeInput {
   displayName?: string
@@ -147,7 +145,15 @@ export function intakeProgress(intake?: BusinessIntake): {
   return { status, pending, processing, completed, failed, skipped }
 }
 
-/** Atomic single-writer claim. Returns false when another run holds a fresh stamp. */
+/**
+ * Atomic single-writer claim. Returns false when another run holds a live
+ * stamp. A claim is reclaimable when it is not processing at all, when it
+ * never flipped a stage to processing within {@link ZOMBIE_RUN_MS} (it died
+ * before it started), or when it has overrun the run budget
+ * ({@link HARD_STALE_RUN_MS}). Without the middle clause a run the platform
+ * killed between claiming and its first stage write blocked every retry for
+ * ten minutes while the profile sat on "Waiting to start".
+ */
 export async function claimIntakeRun(projectId: string, now = Date.now()): Promise<boolean> {
   const col = await projectsCol()
   const claimed = await col.findOneAndUpdate(
@@ -155,8 +161,13 @@ export async function claimIntakeRun(projectId: string, now = Date.now()): Promi
       id: projectId,
       $or: [
         { "intake.run.status": { $ne: "processing" } },
-        { "intake.run.at": { $lt: now - STALE_RUN_MS } },
         { "intake.run": { $exists: false } },
+        { "intake.run.at": { $lt: now - HARD_STALE_RUN_MS } },
+        {
+          "intake.run.at": { $lt: now - ZOMBIE_RUN_MS },
+          "intake.website.status": { $ne: "processing" },
+          "intake.assessment.status": { $ne: "processing" },
+        },
       ],
     },
     { $set: { "intake.run": { status: "processing", at: now }, updatedAt: now } },
@@ -773,7 +784,17 @@ async function prepareIntakeRun(projectId: string, options: IntakeRunOptions): P
   } catch (error) {
     if (error instanceof AppError && error.code === "RATE_LIMITED") {
       await releaseIntakeRun(projectId, "cancelled")
-      return { ok: false, code: "RATE_LIMITED", message: "Too many attempts. Please wait a little and try again." }
+      // Say how long the wait is instead of a vague "wait a little", so the
+      // throttle is a clear instruction and not a dead end.
+      const seconds = error.retryAfterSeconds ?? 0
+      const minutes = Math.max(1, Math.ceil(seconds / 60))
+      const wait = seconds > 0 ? ` Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.` : " Please wait a little and try again."
+      return {
+        ok: false,
+        code: "RATE_LIMITED",
+        message: `Too many attempts.${wait}`,
+        ...(seconds > 0 ? { meta: { retryAfterSeconds: seconds } } : {}),
+      }
     }
     await releaseIntakeRun(projectId, "failed")
     throw error

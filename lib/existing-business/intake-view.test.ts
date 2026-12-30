@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest"
 
-import { completeAssessmentResult, completeIntakeView, intakeApiFor } from "./intake-view"
+import {
+  HARD_STALE_RUN_MS,
+  ZOMBIE_RUN_MS,
+  completeAssessmentResult,
+  completeIntakeView,
+  intakeApiFor,
+  intakeRunState,
+} from "./intake-view"
 
 describe("completeIntakeView", () => {
   it("turns an empty payload into a full, renderable view", () => {
@@ -159,6 +166,65 @@ describe("completeIntakeView — engine", () => {
     })
 
     expect(view.assessment.engine).toEqual({ tierId: "", tierName: "", modelId: "model-1" })
+  })
+})
+
+describe("intakeRunState", () => {
+  const now = 1_000_000_000
+
+  it("reports nothing in flight when no run is processing", () => {
+    expect(intakeRunState(undefined, {}, now)).toEqual({ active: false, stale: false })
+    expect(intakeRunState({ status: "completed", at: now - 1 }, {}, now)).toMatchObject({
+      active: false,
+      stale: false,
+    })
+  })
+
+  it("treats a fresh claim with no stage yet as active, not stuck", () => {
+    expect(intakeRunState({ status: "processing", at: now - 1_000 }, {}, now)).toMatchObject({
+      active: true,
+      stale: false,
+    })
+  })
+
+  it("treats a claim that never flipped a stage as stale after the zombie window", () => {
+    expect(
+      intakeRunState({ status: "processing", at: now - ZOMBIE_RUN_MS - 1_000 }, {}, now),
+    ).toMatchObject({ active: false, stale: true })
+  })
+
+  it("keeps a claim alive while a stage is still processing", () => {
+    expect(
+      intakeRunState(
+        { status: "processing", at: now - ZOMBIE_RUN_MS - 1_000 },
+        { website: "processing" },
+        now,
+      ),
+    ).toMatchObject({ active: true, stale: false })
+  })
+
+  it("treats a claim past the run budget as stale even with a stage processing", () => {
+    expect(
+      intakeRunState(
+        { status: "processing", at: now - HARD_STALE_RUN_MS - 1_000 },
+        { assessment: "processing" },
+        now,
+      ),
+    ).toMatchObject({ active: false, stale: true })
+  })
+})
+
+describe("completeIntakeView — run state", () => {
+  it("defaults a missing run to not-in-flight", () => {
+    expect(completeIntakeView({}).run).toEqual({ active: false, stale: false })
+  })
+
+  it("carries an active run through the client adapter", () => {
+    expect(completeIntakeView({ run: { active: true, startedAt: 42 } }).run).toEqual({
+      active: true,
+      stale: false,
+      startedAt: 42,
+    })
   })
 })
 

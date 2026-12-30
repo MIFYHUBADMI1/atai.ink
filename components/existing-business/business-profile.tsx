@@ -36,8 +36,14 @@ import { DomainVerification } from "./domain-verification"
 import { ReadingPreviewButton, ReadingPreviewDialog } from "./reading-preview-dialog"
 import { EngineTroublePanel } from "./engine-trouble-panel"
 import { CreditsShortfallDialog, type JourneyCost } from "./credits-shortfall-dialog"
+import { ReadProgress } from "./read-progress"
 
 const POLL_MS = 4000
+// Absolute ceiling on how long the page will keep saying "writing…" for one
+// run. The server reclaims a dead claim at six minutes; this is the client-side
+// backstop for the case where the server stops answering and the view never
+// updates — the page must always hand the retry button back.
+const MAX_WATCH_MS = 7 * 60_000
 
 type IconType = ComponentType<{ className?: string }>
 
@@ -140,14 +146,25 @@ export function BusinessProfile({
 
   // "Writing the first read" is an action, not a default. A pending stage that
   // no run has claimed yet should still offer the button; only a processing
-  // stage (or a run started from this page) is genuinely in flight.
-  const running = view.website.status === "processing" || view.assessment.status === "processing"
+  // stage, or a run the server says is active, is genuinely in flight.
+  const runActive = view.run?.active === true
+  const runStale = view.run?.stale === true
   // A run started from this page is accepted by the server before it does any
   // work, so the view it returns is still the old one. Without this the page
   // looked frozen: the button re-enabled and nothing ever changed.
   const [watching, setWatching] = useState(false)
-  const watchDeadline = useRef(0)
+  // The page has been waiting past MAX_WATCH_MS with no verdict. The retry
+  // button must come back rather than spin forever, even if the server has
+  // stopped answering and the view can never say "stale".
+  const [stalledLocally, setStalledLocally] = useState(false)
   const watchStartedAt = useRef(0)
+  // A stale claim can leave a stage stuck on "processing" after the process
+  // died. That is not a live run — the retry button must come back — so a
+  // stale claim never counts as running.
+  const running =
+    !runStale &&
+    !stalledLocally &&
+    (view.website.status === "processing" || view.assessment.status === "processing" || runActive)
 
   useEffect(() => {
     if (view.assessment.result) return
@@ -162,14 +179,29 @@ export function BusinessProfile({
     }
   }, [projectId, costUrl, view.assessment.result, view.website.status])
 
+  // Remember when polling began, so the hard cap measures one continuous wait
+  // rather than resetting on every stage change.
+  useEffect(() => {
+    if (running || watching) {
+      if (!watchStartedAt.current) watchStartedAt.current = Date.now()
+    } else {
+      watchStartedAt.current = 0
+    }
+  }, [running, watching])
+
   useEffect(() => {
     if (!running && !watching) return
-    const timer = setInterval(async () => {
-      await refresh()
-      if (watching && Date.now() > watchDeadline.current) setWatching(false)
+    const timer = setInterval(() => {
+      void refresh()
+      // The server reclaims a dead claim at six minutes, so a retry here will
+      // start fresh. If the server never answers, this still frees the page.
+      if (view.assessment.status !== "completed" && Date.now() - watchStartedAt.current > MAX_WATCH_MS) {
+        setWatching(false)
+        setStalledLocally(true)
+      }
     }, POLL_MS)
     return () => clearInterval(timer)
-  }, [running, watching, refresh])
+  }, [running, watching, refresh, view.assessment.status])
 
   // The connect funnel: the read landing and the connection going live are the
   // two moments the journey can be measured from the browser.
@@ -192,14 +224,21 @@ export function BusinessProfile({
   // still shows the previous outcome, so an old failure only counts once enough
   // time has passed for this run to have failed on its own.
   useEffect(() => {
+    if (view.assessment.status === "completed") setStalledLocally(false)
     if (!watching) return
     if (view.assessment.status === "completed") {
       setWatching(false)
       return
     }
+    // A dead claim must stop the polling loop and hand the retry button back,
+    // or the page spins on "Waiting to start" forever.
+    if (runStale) {
+      setWatching(false)
+      return
+    }
     const settled = view.assessment.status === "failed" && view.overall !== "pending" && view.overall !== "processing"
     if (settled && Date.now() - watchStartedAt.current > 15_000) setWatching(false)
-  }, [watching, view.assessment.status, view.overall])
+  }, [watching, view.assessment.status, view.overall, runStale])
 
   async function startRun(action?: "reassess") {
     setBusy(action === "reassess" ? "reassess" : "retry")
@@ -211,8 +250,8 @@ export function BusinessProfile({
       )
       setView(completeIntakeView(data.view))
       if (data.started) {
+        setStalledLocally(false)
         watchStartedAt.current = Date.now()
-        watchDeadline.current = Date.now() + 180_000
         setWatching(true)
       } else {
         await refresh()
@@ -230,6 +269,14 @@ export function BusinessProfile({
           available: Number(meta.available ?? 0),
           shortfall: meta.shortfall,
         })
+      } else if (api.code === "INTAKE_IN_PROGRESS") {
+        // A run already holds the claim: join it and keep polling instead of
+        // showing a dead-end error. The server reclaims a claim that has died,
+        // so a retry after a zombie starts fresh rather than refusing again.
+        setStalledLocally(false)
+        watchStartedAt.current = Date.now()
+        setWatching(true)
+        await refresh()
       } else {
         setError(e instanceof Error ? e.message : "Could not start the run. Please try again.")
       }
@@ -379,7 +426,9 @@ export function BusinessProfile({
                   engineSettingsNext={engineSettingsNext}
                   view={view}
                   cost={cost}
+                  hostname={hostname}
                   running={running || watching}
+                  stalled={runStale || stalledLocally}
                   busy={busy}
                   error={error}
                   onStart={startRun}
@@ -614,7 +663,9 @@ function AssessmentStep({
   engineSettingsNext,
   view,
   cost,
+  hostname,
   running,
+  stalled,
   busy,
   error,
   onStart,
@@ -625,7 +676,10 @@ function AssessmentStep({
   engineSettingsNext?: string
   view: IntakeView
   cost: JourneyCost | null
+  hostname?: string
   running: boolean
+  /** The last run is dead (server-stale or the client hit its hard cap): retry. */
+  stalled: boolean
   busy: "retry" | "reassess" | null
   error: string | null
   onStart: (action?: "reassess") => void
@@ -666,11 +720,13 @@ function AssessmentStep({
     <div className="flex flex-col gap-5">
       {/* The control comes first: a founder who lands on this step should not
           have to scroll past status lines to find the one button that acts. */}
+      {stalled && !running ? (
+        <p className="rounded-xl border border-border/70 bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+          The last read stopped responding before it finished. Nothing was lost — try again to pick it back up.
+        </p>
+      ) : null}
       {running ? (
-        <div className="flex items-center gap-2 rounded-xl border border-primary/25 bg-primary/5 px-3 py-2.5 text-sm text-primary">
-          <Loader2 className="size-4 shrink-0 animate-spin" />
-          <span className="min-w-0 flex-1">Your co-founder is writing the first read. This page updates itself.</span>
-        </div>
+        <ReadProgress website={website} assessment={assessment} hostname={hostname} />
       ) : engineTrouble ? (
         <EngineTroublePanel
           projectId={projectId}
@@ -715,25 +771,29 @@ function AssessmentStep({
 
       {error ? <Alert>{error}</Alert> : null}
 
-      <ul className="flex flex-col gap-2">
-        <StageLine
-          label={website.url ? `Reading ${website.url.replace(/^https?:\/\//, "")}` : "Website"}
-          status={website.status}
-          statusLabel={website.status === "skipped" && !website.submitted ? "No website connected" : undefined}
-          detail={
-            website.analyzed
-              ? `${website.pagesCrawled ?? 0} page${website.pagesCrawled === 1 ? "" : "s"} read${website.fromCache ? " — cached, no new spend" : ""}`
-              : website.error?.message
-          }
-          action={website.analyzed ? <ReadingPreviewButton onClick={onShowReading} /> : null}
-        />
-        <StageLine
-          label="Writing your first read"
-          status={assessment.status}
-          detail={assessment.status === "processing" ? "Your co-founder is writing it now" : assessment.error?.message}
-          reason={assessment.status === "failed" ? assessment.error?.detail : undefined}
-        />
-      </ul>
+      {/* While a run is live the animated ReadProgress panel above already shows
+          both stages; the static list is the after-the-fact summary. */}
+      {!running ? (
+        <ul className="flex flex-col gap-2">
+          <StageLine
+            label={website.url ? `Reading ${website.url.replace(/^https?:\/\//, "")}` : "Website"}
+            status={website.status}
+            statusLabel={website.status === "skipped" && !website.submitted ? "No website connected" : undefined}
+            detail={
+              website.analyzed
+                ? `${website.pagesCrawled ?? 0} page${website.pagesCrawled === 1 ? "" : "s"} read${website.fromCache ? " — cached, no new spend" : ""}`
+                : website.error?.message
+            }
+            action={website.analyzed ? <ReadingPreviewButton onClick={onShowReading} /> : null}
+          />
+          <StageLine
+            label="Writing your first read"
+            status={assessment.status}
+            detail={assessment.status === "processing" ? "Your co-founder is writing it now" : assessment.error?.message}
+            reason={assessment.status === "failed" ? assessment.error?.detail : undefined}
+          />
+        </ul>
+      ) : null}
     </div>
   )
 }

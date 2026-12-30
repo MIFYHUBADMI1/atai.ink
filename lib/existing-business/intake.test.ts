@@ -26,17 +26,21 @@ function setPath(obj: Record<string, unknown>, path: string, value: unknown): vo
   cursor[keys[keys.length - 1]] = value
 }
 
+function conditionMatches(value: unknown, cond: Record<string, unknown>): boolean {
+  if ("$ne" in cond) return value !== cond.$ne
+  if ("$lt" in cond) return typeof value === "number" && value < (cond.$lt as number)
+  if ("$exists" in cond) return cond.$exists ? value !== undefined : value === undefined
+  return false
+}
+
 function claimMatches(filter: Record<string, unknown>): boolean {
   if (!projectDoc || filter.id !== projectDoc.id) return false
   const or = filter.$or as Array<Record<string, Record<string, unknown>>>
-  return or.some((clause) => {
-    const [path, cond] = Object.entries(clause)[0]
-    const value = getPath(projectDoc, path)
-    if ("$ne" in cond) return value !== cond.$ne
-    if ("$lt" in cond) return typeof value === "number" && value < (cond.$lt as number)
-    if ("$exists" in cond) return cond.$exists ? value !== undefined : value === undefined
-    return false
-  })
+  // A clause matches only when EVERY key in it matches, as MongoDB does. The
+  // reclaim filter pairs an age bound with the stage flags in one clause.
+  return or.some((clause) =>
+    Object.entries(clause).every(([path, cond]) => conditionMatches(getPath(projectDoc, path), cond)),
+  )
 }
 
 const projectsColFake = {
@@ -142,7 +146,6 @@ import { registerDomain, listProjectDomains, canonicalClaimFor, reserveBusinessC
 import { collectWebsiteFacts } from "./website-facts"
 import { generateBusinessAssessment } from "./assessment"
 import {
-  STALE_RUN_MS,
   buildIntakeRecord,
   businessJourneyCost,
   claimIntakeRun,
@@ -151,6 +154,7 @@ import {
   sanitizeIntakeInput,
   startIntakeRun,
 } from "./intake"
+import { HARD_STALE_RUN_MS, ZOMBIE_RUN_MS } from "./intake-view"
 
 const SPARK_ENGINE = {
   tier: { id: "spark", name: "Spark", strength: "Everyday", modelId: "vendor/spark", creditsPerMessage: 0 },
@@ -342,9 +346,20 @@ describe("claimIntakeRun", () => {
     expect(await claimIntakeRun("proj-1")).toBe(false)
   })
 
-  it("reclaims a processing stamp older than the stale window", async () => {
-    await claimIntakeRun("proj-1", Date.now() - STALE_RUN_MS - 1_000)
+  it("reclaims a processing stamp older than the run budget", async () => {
+    await claimIntakeRun("proj-1", Date.now() - HARD_STALE_RUN_MS - 1_000)
     expect(await claimIntakeRun("proj-1")).toBe(true)
+  })
+
+  it("reclaims a claim that never flipped a stage to processing (a run that died before starting)", async () => {
+    ;(projectDoc!.intake as BusinessIntake).run = { status: "processing", at: Date.now() - ZOMBIE_RUN_MS - 1_000 }
+    expect(await claimIntakeRun("proj-1")).toBe(true)
+  })
+
+  it("does not reclaim a fresh claim whose stage is still processing", async () => {
+    ;(projectDoc!.intake as BusinessIntake).run = { status: "processing", at: Date.now() - ZOMBIE_RUN_MS - 1_000 }
+    ;(projectDoc!.intake as BusinessIntake).website = { status: "processing", url: "https://bakery.example" }
+    expect(await claimIntakeRun("proj-1")).toBe(false)
   })
 
   it("claims a project with no run record at all", async () => {
@@ -533,6 +548,19 @@ describe("startIntakeRun — the answer the retry button depends on", () => {
       code: "RATE_LIMITED",
       message: expect.stringContaining("Too many attempts"),
     })
+  })
+
+  it("says how long the throttle lasts, so the wait is not a dead end", async () => {
+    seedFailedAssessment()
+    const error = new AppError("RATE_LIMITED", "slow down", 429)
+    error.retryAfterSeconds = 600
+    rateMock.mockRejectedValue(error)
+    const result = await startIntakeRun("proj-1", { userId: "user-1" })
+    expect(result).toMatchObject({ ok: false, code: "RATE_LIMITED" })
+    if (!result.ok) {
+      expect(result.message).toContain("about 10 minutes")
+      expect(result.meta?.retryAfterSeconds).toBe(600)
+    }
   })
 
   it("reports a run already in flight rather than starting a second one", async () => {

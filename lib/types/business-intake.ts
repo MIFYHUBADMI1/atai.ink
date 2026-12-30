@@ -167,6 +167,21 @@ export type BusinessConnectionStatus =
   | "revoked"
 
 /**
+ * Whether a background intake run is executing right now, and whether an
+ * existing claim is dead. A run claims the project before it writes its first
+ * stage, so "a claim exists" and "a stage is processing" are different facts:
+ * the profile needs both to show honest progress instead of a frozen page.
+ */
+export interface IntakeRunState {
+  /** A run is executing right now (claimed and not stale). */
+  active: boolean
+  /** A claim exists but is dead: it never progressed, or it overran its budget. */
+  stale: boolean
+  /** When the current claim was taken. */
+  startedAt?: number
+}
+
+/**
  * What the founder told us, what we could read, and what the co-founder made of
  * it. Lives on the project document: it is business profile data, and it must
  * travel with the business it belongs to. Large crawl output is NOT stored here
