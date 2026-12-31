@@ -55,6 +55,15 @@ import { generateBusinessAssessment, type AssessmentEngine, type AssessmentEvide
 import { isBusinessObjectiveId, resolveObjectiveActions, type ResolvedAction } from "./objectives"
 import { HARD_STALE_RUN_MS, ZOMBIE_RUN_MS } from "./intake-view"
 
+// The whole intake run must finish inside the route's `maxDuration` (300s). The
+// crawl and the write share this one budget, so a large site's read can never
+// leave the assessment with no time; the gap below the ceiling is the safety
+// margin for the platform to write the response.
+const RUN_BUDGET_MS = 265_000
+// Time held back from the crawl so the assessment always has a real chance,
+// even when the site is slow to read.
+const ASSESSMENT_RESERVE_MS = 120_000
+
 export interface IntakeInput {
   displayName?: string
   description?: string
@@ -243,6 +252,7 @@ async function readWebsite(
   project: MirrorProject,
   intake: BusinessIntake,
   payerId: string,
+  deadline?: number,
 ): Promise<WebsiteFacts | null> {
   const url = intake.website?.url
   if (!url || intake.website?.status === "skipped") return null
@@ -284,7 +294,13 @@ async function readWebsite(
   }
 
   await patchIntake(project.id, websiteStageFields(intake, { status: "processing", attemptedAt: Date.now() }))
-  const result = await collectWebsiteFacts(url)
+  // Cap the crawl so it cannot consume the time the write needs. Without a
+  // shared deadline a slow site could use the crawl's whole default budget and
+  // leave the assessment to time out — the failure this guard prevents.
+  const crawlBudget = deadline
+    ? Math.min(150_000, Math.max(20_000, deadline - Date.now() - ASSESSMENT_RESERVE_MS))
+    : undefined
+  const result = await collectWebsiteFacts(url, crawlBudget ? { budgetMs: crawlBudget } : undefined)
   const refreshed = await store.getProject(project.id)
   const current = refreshed?.intake ?? intake
 
@@ -501,6 +517,7 @@ async function runAssessment(
   evidence: AssessmentEvidence,
   actions: ResolvedAction[],
   payerId: string,
+  deadline?: number,
 ): Promise<boolean> {
   const engine = await resolveAssessmentEngine(payerId)
   const engineRef = engine
@@ -531,7 +548,7 @@ async function runAssessment(
       ...(engine ? { engine } : {}),
       attemptId: String(attemptedAt),
     },
-    { actions },
+    { actions, ...(deadline ? { deadline } : {}) },
   )
 
   if (!outcome.ok) {
@@ -843,11 +860,14 @@ async function executeIntakeRun(
   payerId: string,
 ): Promise<IntakeRunResult> {
   const projectId = project.id
+  // One clock for the whole run: the crawl and the write both take a deadline
+  // from here, so neither can starve the other inside the route's maxDuration.
+  const runDeadline = Date.now() + RUN_BUDGET_MS
   try {
     const stopBeforeWebsite = await stopGate(projectId)
     if (stopBeforeWebsite) return stopBeforeWebsite
 
-    const websiteFacts = await readWebsite(project, intake, payerId)
+    const websiteFacts = await readWebsite(project, intake, payerId, runDeadline)
 
     const stopBeforeAssessment = await stopGate(projectId)
     if (stopBeforeAssessment) return stopBeforeAssessment
@@ -887,7 +907,7 @@ async function executeIntakeRun(
       prefs: await loadFeaturePreferences(payerId),
       objectives: current.objectives,
     })
-    const assessmentCompleted = await runAssessment(project, current, evidence, actions, payerId)
+    const assessmentCompleted = await runAssessment(project, current, evidence, actions, payerId, runDeadline)
     const status = intakeProgress((await store.getProject(projectId))?.intake).status
 
     await releaseIntakeRun(projectId, status === "failed" ? "failed" : "completed")
