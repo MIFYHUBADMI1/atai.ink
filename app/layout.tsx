@@ -1,4 +1,5 @@
 import { PrivacyAnalytics } from "@/components/privacy-analytics"
+import { AtaiIdentify } from "@/components/atai-identify"
 import { AtaiFeedbackLauncher } from "@/components/feedback/atai-feedback-launcher"
 import type { Metadata, Viewport } from "next"
 import localFont from "next/font/local"
@@ -95,6 +96,15 @@ if(t==="dark"||(t==="system"&&d)){r.classList.add("dark")}
 else if(t==="light-blue"){r.classList.add("theme-light-blue")}
 else if(t==="glass"){r.classList.add("theme-glass")}
 }catch(e){}})();`
+
+// Atai product analytics for this site. The publishable key is public — it only
+// appends events — so it is safe in the page; when it is absent the snippet is
+// simply not rendered.
+const ATAI_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_ATAI_PUBLISHABLE_KEY?.trim()
+
+// Queue bootstrap so a conversion fired before the deferred script loads is
+// not dropped; the snippet drains this queue once it starts.
+const ATAI_ANALYTICS_BOOTSTRAP = `window.ataiAnalytics=window.ataiAnalytics||{q:[]};["track","event","conversion","identify","pageview","flush","optOut","optIn"].forEach(function(m){window.ataiAnalytics[m]=window.ataiAnalytics[m]||function(){window.ataiAnalytics.q.push([m,arguments])}})`
 
 const STRUCTURED_DATA = JSON.stringify({
   "@context": "https://schema.org",
@@ -205,6 +215,20 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: STRUCTURED_DATA }}
         />
+        {ATAI_PUBLISHABLE_KEY ? (
+          <>
+            <script
+              id="atai-analytics-bootstrap"
+              dangerouslySetInnerHTML={{ __html: ATAI_ANALYTICS_BOOTSTRAP }}
+            />
+            <script
+              id="atai-analytics"
+              defer
+              src="https://atai.ink/atai-analytics.js"
+              data-atai-key={ATAI_PUBLISHABLE_KEY}
+            />
+          </>
+        ) : null}
         {/* Font Awesome — required for database UI icons */}
         <link
           rel="stylesheet"
@@ -218,6 +242,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <ThemeProvider>
             <AuthProvider>
               <SessionSync />
+              <AtaiIdentify />
               <CreditGateProvider>
                 {children}
                 <TourRoot />
