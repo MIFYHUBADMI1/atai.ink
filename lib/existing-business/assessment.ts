@@ -50,7 +50,18 @@ import {
 // JSON, and a reply cut at the cap parses as nothing. The cap is only a ceiling
 // — unused tokens are not billed — so it is set above what the schema needs.
 const MAX_OUTPUT_TOKENS = 12_000
-const TIMEOUT_MS = 90_000
+
+// The assessment runs after the crawl inside a route whose `maxDuration` is
+// 300s. A flat 90s per engine left no room for a second attempt, so a slow free
+// model simply timed out with no fallback. The stage now shares one clock: the
+// selected engine gets most of it, the fallback gets the rest, and the whole
+// stage is capped so the platform never kills the run mid-fallback.
+const DEFAULT_STAGE_BUDGET_MS = 200_000
+/** Share of the remaining stage the selected engine may use before we stop
+ *  waiting for it and give the fallback its turn. */
+const SELECTED_SHARE = 0.6
+/** Below this, a fallback attempt cannot plausibly finish, so we stop. */
+const MIN_ATTEMPT_MS = 20_000
 
 /**
  * Last-resort engine. When the founder's selected engine cannot return a
@@ -59,6 +70,14 @@ const TIMEOUT_MS = 90_000
  * not the model, and the console log names both engines.
  */
 export const FALLBACK_MODEL_ID = DEFAULT_FALLBACK_MODEL_ID
+
+/**
+ * Used only when the selected engine *is* the default fallback — the free tier,
+ * where `FALLBACK_MODEL_ID` would be the same model timing out a second time.
+ * The fallback must always be a genuinely different engine, or it is not a
+ * fallback at all.
+ */
+export const SECOND_FALLBACK_MODEL_ID = "openrouter/auto"
 const MAX_PRIORITIES = 6
 const MAX_FINDINGS_PER_SECTION = 6
 const MAX_PLAN_ITEMS = 5
@@ -640,7 +659,7 @@ function failureDetail(
  */
 export async function generateBusinessAssessment(
   input: AssessmentInput,
-  options: { actions?: ResolvedAction[] } = {},
+  options: { actions?: ResolvedAction[]; deadline?: number } = {},
 ): Promise<AssessmentOutcome> {
   const actions =
     options.actions ??
@@ -730,6 +749,19 @@ export async function generateBusinessAssessment(
   const selectedModelId = input.engine?.modelId ?? MODEL_ID
   const startedAt = Date.now()
 
+  // Whole-stage ceiling. The caller passes the run's remaining budget so the
+  // crawl and the write share one clock; without it (tests, direct calls) use a
+  // conservative default. The selected engine gets a slice, the fallback the
+  // rest, so one silent engine can never starve the second chance.
+  const stageDeadline = Math.min(
+    options.deadline ?? Number.POSITIVE_INFINITY,
+    startedAt + DEFAULT_STAGE_BUDGET_MS,
+  )
+  const selectedDeadline = Math.min(
+    stageDeadline,
+    startedAt + Math.max(MIN_ATTEMPT_MS, Math.round((stageDeadline - startedAt) * SELECTED_SHARE)),
+  )
+
   const call = (modelHandle: LanguageModel, promptText: string, deadline: number) =>
     generateText({
       model: modelHandle,
@@ -780,7 +812,7 @@ export async function generateBusinessAssessment(
   }
 
   try {
-    const result = await attempt(selectedModel, selectedModelId, startedAt + TIMEOUT_MS)
+    const result = await attempt(selectedModel, selectedModelId, selectedDeadline)
     logger.info("intake.assessment", "generated", {
       projectId: input.projectId,
       websiteAnalysed: result.assessment.evidence.websiteAnalysed,
@@ -804,19 +836,23 @@ export async function generateBusinessAssessment(
       elapsedMs: Date.now() - startedAt,
     })
 
+    // Always fall back to a DIFFERENT engine. When the selected engine IS the
+    // default fallback (the free tier), re-running it would be the same model
+    // timing out twice — the exact dead end this replaces.
+    const fallbackId = selectedModelId === FALLBACK_MODEL_ID ? SECOND_FALLBACK_MODEL_ID : FALLBACK_MODEL_ID
     let fallback: { detail: string; retryable: boolean; reason: AssessmentFailureReason } | null = null
-    if (selectedModelId !== FALLBACK_MODEL_ID) {
+    if (stageDeadline - Date.now() >= MIN_ATTEMPT_MS) {
       const fallbackStartedAt = Date.now()
       try {
         const result = await attempt(
-          openRouterChatModel(FALLBACK_MODEL_ID),
-          FALLBACK_MODEL_ID,
-          fallbackStartedAt + TIMEOUT_MS,
+          openRouterChatModel(fallbackId),
+          fallbackId,
+          stageDeadline,
         )
         logger.info("intake.assessment", "generated with fallback", {
           projectId: input.projectId,
           selectedModel: selectedModelId,
-          fallbackModel: FALLBACK_MODEL_ID,
+          fallbackModel: fallbackId,
           selectedReason: selected.reason,
           websiteAnalysed: result.assessment.evidence.websiteAnalysed,
           priorities: result.assessment.priorities.length,
@@ -828,16 +864,16 @@ export async function generateBusinessAssessment(
           ok: true,
           assessment: result.assessment,
           charged,
-          fallbackModelId: FALLBACK_MODEL_ID,
+          fallbackModelId: fallbackId,
         }
       } catch (fallbackError) {
-        fallback = failureDetail(fallbackError, Date.now() - fallbackStartedAt, FALLBACK_MODEL_ID)
+        fallback = failureDetail(fallbackError, Date.now() - fallbackStartedAt, fallbackId)
         logger.warn("intake.assessment", "fallback engine failed", {
           projectId: input.projectId,
           detail: fallback.detail,
           reason: fallback.reason,
           retryable: fallback.retryable,
-          model: FALLBACK_MODEL_ID,
+          model: fallbackId,
           selectedModel: selectedModelId,
           selectedReason: selected.reason,
           elapsedMs: Date.now() - fallbackStartedAt,
@@ -848,7 +884,7 @@ export async function generateBusinessAssessment(
     await refund()
     const retryable = selected.retryable || fallback?.retryable === true
     const detail = fallback
-      ? `${selected.detail}; fallback ${FALLBACK_MODEL_ID}: ${fallback.detail}`
+      ? `${selected.detail}; fallback ${fallbackId}: ${fallback.detail}`
       : selected.detail
     // The founder gets a code, a sentence, and the reason — a retry with no
     // visible cause is the thing that made this failure expensive to chase.
@@ -858,7 +894,7 @@ export async function generateBusinessAssessment(
       reason: selected.reason,
       retryable,
       model: selectedModelId,
-      fallbackModel: FALLBACK_MODEL_ID,
+      fallbackModel: fallbackId,
       fallbackTried: fallback !== null,
       fallbackReason: fallback?.reason ?? null,
       fallbackDetail: fallback?.detail ?? null,

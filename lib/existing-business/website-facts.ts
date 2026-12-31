@@ -129,7 +129,7 @@ function collectSocialLinks(evidence: WebsiteEvidence): string[] {
  */
 export async function collectWebsiteFacts(
   rawUrl: string,
-  options: { maxPages?: number } = {},
+  options: { maxPages?: number; budgetMs?: number } = {},
 ): Promise<{ facts: WebsiteFacts; evidence: WebsiteEvidence } | { failure: WebsiteFactsFailure }> {
   let normalized: string
   try {
@@ -158,6 +158,9 @@ export async function collectWebsiteFacts(
       // Navigation and footers are the same on every page; the founder's read
       // is about what each page says.
       mainContentOnly: true,
+      // Share one clock with the assessment: a crawl that runs to its own
+      // default can leave the write with no time to finish on a large site.
+      ...(options.budgetMs ? { budgetMs: options.budgetMs } : {}),
     })
 
     // The site may answer on a different host than the address typed (a

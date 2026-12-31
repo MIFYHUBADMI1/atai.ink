@@ -588,7 +588,10 @@ describe("runBusinessIntake — sources and billing", () => {
   it("reads the website, claims the domain, assesses, and releases the run", async () => {
     const result = await runBusinessIntake("proj-1")
     expect(result).toMatchObject({ ok: true, status: "completed", assessmentCompleted: true })
-    expect(websiteMock).toHaveBeenCalledWith("https://bakery.example")
+    expect(websiteMock).toHaveBeenCalledWith(
+      "https://bakery.example",
+      expect.objectContaining({ budgetMs: expect.any(Number) }),
+    )
     expect(chargeMock).toHaveBeenCalledTimes(1)
     expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({ rawUrl: "https://bakery.example" }))
     expect(assessmentMock).toHaveBeenCalledWith(
@@ -598,7 +601,8 @@ describe("runBusinessIntake — sources and billing", () => {
           domainVerified: false,
         }),
       }),
-      expect.anything(),
+      // The write shares the run's clock, so it gets an absolute deadline.
+      expect.objectContaining({ deadline: expect.any(Number) }),
     )
     expect(stages().run?.status).toBe("completed")
     expect(stages().website?.status).toBe("completed")

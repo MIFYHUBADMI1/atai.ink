@@ -32,6 +32,7 @@ import {
   evidenceHeader,
   FALLBACK_MODEL_ID,
   generateBusinessAssessment,
+  SECOND_FALLBACK_MODEL_ID,
   type AssessmentEvidence,
   type AssessmentInput,
 } from "./assessment"
@@ -556,6 +557,31 @@ describe("generateBusinessAssessment — billing and failure honesty", () => {
       expect(outcome.detail).toContain("test-model")
       expect(outcome.detail).toContain(`fallback ${FALLBACK_MODEL_ID}`)
     }
+  })
+
+  it("tries a genuinely different engine when the selected engine IS the default fallback", async () => {
+    textMock.mockReset()
+    textMock
+      .mockRejectedValueOnce(Object.assign(new Error("timed out"), { name: "AbortError" }))
+      .mockResolvedValueOnce({ text: JSON.stringify(validPayload()) } as Awaited<ReturnType<typeof generateText>>)
+    const outcome = await generateBusinessAssessment(
+      {
+        ...input,
+        engine: {
+          tierId: "free",
+          tierName: "Free",
+          modelId: FALLBACK_MODEL_ID,
+          model: "free-handle" as never,
+        },
+      },
+      { actions },
+    )
+    // The free tier's selected engine is the default fallback, so the second
+    // chance must be a different model — re-running the same one is the dead end.
+    expect(outcome).toMatchObject({ ok: true })
+    if (outcome.ok) expect(outcome.fallbackModelId).toBe(SECOND_FALLBACK_MODEL_ID)
+    expect(textMock).toHaveBeenCalledTimes(2)
+    expect(textMock.mock.calls[1][0]).toMatchObject({ model: `fallback-handle:${SECOND_FALLBACK_MODEL_ID}` })
   })
 
   it("refunds when every section comes back empty after honesty filtering", async () => {
