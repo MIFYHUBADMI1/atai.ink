@@ -98,7 +98,11 @@ export async function recordConnectionSeen(input: {
   if (!project || !isConnectedBusiness(project)) return null
 
   const existing = project.connection
-  if (existing?.lastSeenAt && now - existing.lastSeenAt < TOUCH_INTERVAL_MS) {
+  const wasRevoked = Boolean(existing?.revokedAt)
+  // A revoked connection must accept the very next call; otherwise the
+  // throttle keeps returning the old `revoked` status and the founder can
+  // never reconnect after pressing Disconnect.
+  if (!wasRevoked && existing?.lastSeenAt && now - existing.lastSeenAt < TOUCH_INTERVAL_MS) {
     return existing.status ?? null
   }
 
@@ -111,6 +115,10 @@ export async function recordConnectionSeen(input: {
     seenCalls: (existing?.seenCalls ?? 0) + 1,
     ...(input.apiKeyId && !existing?.keyId ? { keyId: input.apiKeyId } : {}),
   }
+  // A fresh authenticated call is proof the app is connected again, so it
+  // clears a founder's earlier disconnect instead of staying `revoked` forever.
+  delete next.revokedAt
+  delete next.revokedReason
   const status = businessConnectionStatus({ connection: next, domainVerified, now })
   next.status = status
 
@@ -124,10 +132,15 @@ export async function recordConnectionSeen(input: {
   if (!existing?.verifiedAt && status === "verified") set["connection.verifiedAt"] = now
   if (input.apiKeyId && !existing?.keyId) set["connection.keyId"] = input.apiKeyId
 
-  await (await projectsCol()).updateOne({ id: input.projectId }, { $set: set })
+  const update: Record<string, unknown> = { $set: set }
+  if (wasRevoked) {
+    update.$unset = { "connection.revokedAt": "", "connection.revokedReason": "" }
+  }
+  await (await projectsCol()).updateOne({ id: input.projectId }, update)
   logger.info("connected-business.handshake", "application called Atai", {
     projectId: input.projectId,
     status,
+    reconnected: wasRevoked,
     first: !existing?.firstSeenAt,
   })
   return status
@@ -142,7 +155,16 @@ export async function revokeConnection(projectId: string, reason: string): Promi
         "connection.revokedAt": now,
         "connection.revokedReason": reason,
         "connection.status": "revoked" satisfies BusinessConnectionStatus,
+        "connection.seenCalls": 0,
         updatedAt: now,
+      },
+      // Disconnecting withdraws the "the app called" proof too, so the step
+      // honestly returns to "your application calls Atai once" and a reissued
+      // key + new call is what reconnects it.
+      $unset: {
+        "connection.firstSeenAt": "",
+        "connection.lastSeenAt": "",
+        "connection.verifiedAt": "",
       },
     },
   )
