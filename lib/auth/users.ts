@@ -6,6 +6,8 @@ import { cryptoId } from "@/lib/store/store"
 import { grantCredits } from "@/lib/billing/credit-service"
 import { getRewardSettings } from "@/lib/billing/runtime-config"
 import { logger } from "@/lib/logging/logger"
+import { keepAlive } from "@/lib/server/keep-alive"
+import { trackAtaiSignup } from "@/lib/atai/analytics"
 
 async function getStartingCredits(): Promise<number> {
   const { welcomeBonus } = await getRewardSettings()
@@ -34,6 +36,14 @@ async function ensureNewsletterSubscription(
 
 async function subscribeNewUserToNewsletter(userId: string, email: string, name?: string): Promise<void> {
   await ensureNewsletterSubscription(userId, email, "account_signup", name)
+}
+
+/**
+ * Record a signup conversion in Atai. Best-effort and non-blocking: a tracking
+ * failure must never fail registration, and the work runs after the response.
+ */
+function trackNewAccount(userId: string): void {
+  keepAlive(trackAtaiSignup(userId))
 }
 
 export interface PublicUser {
@@ -147,6 +157,7 @@ export async function createPasswordUser(params: {
   }
   await col.insertOne(doc)
   await subscribeNewUserToNewsletter(doc.id, doc.email, doc.name)
+  trackNewAccount(doc.id)
   return doc
 }
 
@@ -178,6 +189,7 @@ export async function createGoogleUser(params: {
   }
   await col.insertOne(doc)
   await subscribeNewUserToNewsletter(userId, doc.email, doc.name)
+  trackNewAccount(userId)
 
   // Grant welcome credits via credit-service
   await grantCredits({
@@ -386,6 +398,7 @@ export async function createGitHubUser(params: {
   }
   await col.insertOne(doc)
   await subscribeNewUserToNewsletter(userId, doc.email, doc.name)
+  trackNewAccount(userId)
   await grantCredits({
     userId,
     creditType: "permanent",

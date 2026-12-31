@@ -1,4 +1,6 @@
 import { ObjectId, type ClientSession } from "mongodb"
+import { keepAlive } from "@/lib/server/keep-alive"
+import { trackAtaiPurchase } from "@/lib/atai/analytics"
 import { paymentRecordsCol, subscriptionRecordsCol, creditLedgerCol } from "@/lib/db/collections"
 import { getMongoClient } from "@/lib/db/mongodb"
 import { buildUpdate } from "@/lib/db/update"
@@ -330,6 +332,17 @@ async function handlePaymentSucceeded(
     createdAt: Date.now(),
   })
   logger.info("webhook.dodo", "Permanent credits granted", { paymentId, userId, credits })
+
+  // Record the purchase in Atai (best-effort, after the response). totalAmount
+  // is integer minor units; trackAtaiPurchase converts to major units.
+  keepAlive(
+    trackAtaiPurchase({
+      userId,
+      amountMinor: typeof totalAmount === "number" ? totalAmount : undefined,
+      currency,
+      path: "/checkout",
+    }),
+  )
   return undefined
 }
 
