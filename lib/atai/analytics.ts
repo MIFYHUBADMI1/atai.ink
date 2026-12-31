@@ -1,5 +1,6 @@
 import "server-only"
 
+import { cookies } from "next/headers"
 import { logger } from "@/lib/logging/logger"
 
 /**
@@ -31,6 +32,10 @@ export interface AtaiAnalyticsEvent {
 const DEFAULT_BASE_URL = "https://atai.ink"
 const TRACK_TIMEOUT_MS = 8_000
 const HEALTH_TIMEOUT_MS = 5_000
+
+/** Set by `AtaiVisitorLink` from the snippet's `localStorage.atai_vid`. */
+const VISITOR_COOKIE = "atai_vid"
+const VISITOR_ID_RE = /^[A-Za-z0-9._~-]{1,200}$/
 
 function apiKey(): string | undefined {
   const key = process.env.ATAI_API_KEY?.trim()
@@ -100,21 +105,54 @@ export async function trackAtaiEvents(events: AtaiAnalyticsEvent[]): Promise<voi
   }
 }
 
+/**
+ * The anonymous visitor id the browser mirrored into a first-party cookie, so a
+ * server conversion joins the page views that led to it. `cookies()` is called
+ * synchronously at the top of the caller (still inside the request) because the
+ * tracking promise itself is drained after the response; outside a request
+ * scope — a webhook, a script, a test — there is no browser and no id.
+ */
+async function currentVisitorId(): Promise<string | undefined> {
+  let raw: string | undefined
+  try {
+    raw = (await cookies()).get(VISITOR_COOKIE)?.value
+  } catch {
+    return undefined
+  }
+  if (!raw) return undefined
+  try {
+    const id = decodeURIComponent(raw).trim()
+    return VISITOR_ID_RE.test(id) ? id : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** A new account is a conversion; the user id joins later server events. */
-export function trackAtaiSignup(userId: string): Promise<void> {
-  return trackAtaiEvents([{ name: "signup", kind: "conversion", userId, path: "/signup" }])
+export async function trackAtaiSignup(userId: string): Promise<void> {
+  const visitorId = await currentVisitorId()
+  return trackAtaiEvents([
+    {
+      name: "signup",
+      kind: "conversion",
+      userId,
+      ...(visitorId ? { visitorId } : {}),
+      path: "/signup",
+    },
+  ])
 }
 
 /**
  * A completed payment. The store keeps amounts as integer minor units (cents);
  * the API expects major units, so the value is divided by 100 here.
  */
-export function trackAtaiPurchase(input: {
+export async function trackAtaiPurchase(input: {
   userId: string
   amountMinor?: number
   currency?: string
   path?: string
 }): Promise<void> {
+  const visitorId = await currentVisitorId()
   const hasRevenue =
     typeof input.amountMinor === "number" && input.amountMinor > 0 && Boolean(input.currency)
   return trackAtaiEvents([
@@ -122,6 +160,7 @@ export function trackAtaiPurchase(input: {
       name: "purchase",
       kind: "conversion",
       userId: input.userId,
+      ...(visitorId ? { visitorId } : {}),
       ...(input.path ? { path: input.path } : {}),
       ...(hasRevenue
         ? { revenue: { amount: (input.amountMinor as number) / 100, currency: input.currency as string } }

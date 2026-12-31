@@ -458,7 +458,7 @@ export default function PrivacyPage() {
 
               <h3 className="text-lg font-semibold text-foreground pt-2">Analytics in applications you build or connect</h3>
               <p>
-                Atai also offers first-party product analytics for applications you build or connect. When you install the Atai browser snippet or call the Atai analytics SDK, Atai processes event data about <em>your</em> application&apos;s visitors on your behalf. That data can include page views, route changes, click labels, referrer host, device class, session and visitor identifiers, an optional user identifier you choose, event properties, and timestamps. The browser snippet does not set cookies, does not fingerprint visitors, and Atai does not store the visitor&apos;s IP address or user agent for this purpose.
+                Atai also offers first-party product analytics for applications you build or connect. When you install the Atai browser snippet or call the Atai analytics SDK, Atai processes event data about <em>your</em> application&apos;s visitors on your behalf. That data can include page views, route changes, click labels, referrer host, device class, session and visitor identifiers, an optional user identifier you choose, event properties, and timestamps. The browser snippet does not set cookies, does not fingerprint visitors, and Atai does not store the visitor&apos;s IP address or user agent for this purpose. On atai.ink&apos;s own site the anonymous visitor id the snippet keeps in local storage is mirrored into a first-party cookie, described in section 10.
               </p>
               <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-4 flex items-start gap-3">
                 <AlertTriangle className="size-4 text-amber-500 mt-0.5 shrink-0" />
@@ -491,7 +491,11 @@ export default function PrivacyPage() {
               </div>
               <div className="rounded-lg border border-border bg-card p-5">
                 <p className="text-sm font-medium text-foreground mb-2">Analytics</p>
-                <p className="text-sm text-muted-foreground">Atai uses Vercel Analytics and its own first-party product analytics to understand how the platform is used. Platform analytics are collected at an aggregate level and are not used to identify individual users. Analytics in an application you build or connect is separate: it is described in section 9 above, and you are responsible for your visitors&apos; consent.</p>
+                <p className="text-sm text-muted-foreground">Atai uses Vercel Analytics and its own first-party product analytics to understand how the platform is used. Platform analytics are collected at an aggregate level and are not used for advertising or profiling. Analytics in an application you build or connect is separate: it is described in section 9 above, and you are responsible for your visitors&apos; consent.</p>
+              </div>
+              <div className="rounded-lg border border-border bg-card p-5">
+                <p className="text-sm font-medium text-foreground mb-2">Analytics visitor id</p>
+                <p className="text-sm text-muted-foreground">A first-party <code className="rounded bg-muted px-1 font-mono text-xs">atai_vid</code> cookie holds the anonymous visitor id our own product analytics uses on atai.ink. It lets a visit be joined to the account you sign in with, so a sign-up or a purchase can be attributed to the pages that led to it. It contains no personal details, is never used for advertising, and expires after 12 months. Clearing cookies or opting out with <code className="rounded bg-muted px-1 font-mono text-xs">ataiAnalytics.optOut()</code> stops the join.</p>
               </div>
               <div className="rounded-lg border border-border bg-card p-5">
                 <p className="text-sm font-medium text-foreground mb-2">Preferences</p>

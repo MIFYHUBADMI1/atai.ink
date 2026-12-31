@@ -1166,6 +1166,7 @@ export function LandingComposer({
 
           <button
             type="submit"
+            data-atai-cta="plan my business"
             data-atai-tour="new-send"
             disabled={!canSend}
             aria-label={submitting ? "Preparing your business plan" : (submitLabel ?? "Plan my business")}

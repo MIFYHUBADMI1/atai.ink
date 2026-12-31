@@ -147,7 +147,12 @@ export function SiteHeader({ activePage, links = defaultLinks, variant = "defaul
                 Sign in
               </AuthTrigger>
             </div>
-            <AuthTrigger view="signup" next="/new/idea" className={cn(buttonVariants({ size: "sm" }), "gap-1.5")}>
+            <AuthTrigger
+              view="signup"
+              next="/new/idea"
+              data-atai-cta="start my business"
+              className={cn(buttonVariants({ size: "sm" }), "gap-1.5")}
+            >
               <span className="sm:hidden">Start</span>
               <span className="hidden sm:inline">Start my business</span>
               <ArrowRight className="hidden size-3.5 sm:block" />
@@ -228,7 +233,13 @@ export function SiteHeader({ activePage, links = defaultLinks, variant = "defaul
             {!session && !sessionLoading && (
               <>
                 <AuthTrigger view="login" className={NAV_LINK} onClick={() => setMobileOpen(false)}>Sign in</AuthTrigger>
-                <AuthTrigger view="signup" next="/new/idea" className={cn(buttonVariants(), "mt-2 justify-center")} onClick={() => setMobileOpen(false)}>
+                <AuthTrigger
+                  view="signup"
+                  next="/new/idea"
+                  data-atai-cta="start my business"
+                  className={cn(buttonVariants(), "mt-2 justify-center")}
+                  onClick={() => setMobileOpen(false)}
+                >
                   Start my business
                 </AuthTrigger>
               </>

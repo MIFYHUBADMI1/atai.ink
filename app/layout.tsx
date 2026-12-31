@@ -1,5 +1,7 @@
 import { PrivacyAnalytics } from "@/components/privacy-analytics"
 import { AtaiIdentify } from "@/components/atai-identify"
+import { AtaiCtaTracker } from "@/components/atai-cta-tracker"
+import { AtaiVisitorLink } from "@/components/atai-visitor-link"
 import { AtaiFeedbackLauncher } from "@/components/feedback/atai-feedback-launcher"
 import type { Metadata, Viewport } from "next"
 import localFont from "next/font/local"
@@ -243,6 +245,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <AuthProvider>
               <SessionSync />
               <AtaiIdentify />
+              <AtaiVisitorLink />
+              <AtaiCtaTracker />
               <CreditGateProvider>
                 {children}
                 <TourRoot />

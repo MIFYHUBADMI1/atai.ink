@@ -672,12 +672,21 @@ export function LandingFinalCta({
           </p>
           <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
             {session ? (
-              <Link href={ctaHref} className={cn(buttonVariants({ size: "lg" }), "h-12 px-6 font-semibold")}>
+              <Link
+                href={ctaHref}
+                data-atai-cta="open my businesses"
+                className={cn(buttonVariants({ size: "lg" }), "h-12 px-6 font-semibold")}
+              >
                 {ctaLabel}
                 <ArrowRight className="size-4" />
               </Link>
             ) : (
-              <AuthTrigger view="signup" next="/new/idea" className={cn(buttonVariants({ size: "lg" }), "h-12 px-6 font-semibold")}>
+              <AuthTrigger
+                view="signup"
+                next="/new/idea"
+                data-atai-cta="start my business"
+                className={cn(buttonVariants({ size: "lg" }), "h-12 px-6 font-semibold")}
+              >
                 {ctaLabel}
                 <ArrowRight className="size-4" />
               </AuthTrigger>

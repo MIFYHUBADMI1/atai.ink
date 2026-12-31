@@ -129,6 +129,7 @@ export function LandingHero({
                 {session ? (
                   <Link
                     href="/new/existing"
+                    data-atai-cta="connect my business"
                     className={cn(buttonVariants({ size: "sm" }), "lp-cta-primary h-9 gap-1.5 px-4 font-semibold")}
                   >
                     Connect my business
@@ -138,6 +139,7 @@ export function LandingHero({
                   <AuthTrigger
                     view="signup"
                     next="/new/existing"
+                    data-atai-cta="connect my business"
                     className={cn(buttonVariants({ size: "sm" }), "lp-cta-primary h-9 gap-1.5 px-4 font-semibold")}
                   >
                     Connect my business
@@ -151,12 +153,21 @@ export function LandingHero({
 
           <div className="mt-4 flex flex-wrap gap-2">
             {session ? (
-              <Link href={ctaHref} className={cn(buttonVariants({ size: "sm" }), "lp-cta-primary h-9 gap-1.5 px-4 font-semibold")}>
+              <Link
+                href={ctaHref}
+                data-atai-cta="open my businesses"
+                className={cn(buttonVariants({ size: "sm" }), "lp-cta-primary h-9 gap-1.5 px-4 font-semibold")}
+              >
                 {ctaLabel}
                 <ArrowRight className="size-3.5" />
               </Link>
             ) : (
-              <AuthTrigger view="signup" next="/new/idea" className={cn(buttonVariants({ size: "sm" }), "lp-cta-primary h-9 gap-1.5 px-4 font-semibold")}>
+              <AuthTrigger
+                view="signup"
+                next="/new/idea"
+                data-atai-cta="start my business"
+                className={cn(buttonVariants({ size: "sm" }), "lp-cta-primary h-9 gap-1.5 px-4 font-semibold")}
+              >
                 {ctaLabel}
                 <ArrowRight className="size-3.5" />
               </AuthTrigger>

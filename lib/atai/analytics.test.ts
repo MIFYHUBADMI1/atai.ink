@@ -1,4 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+const { mockVisitorCookie, mockCookies } = vi.hoisted(() => ({
+  mockVisitorCookie: vi.fn(() => undefined as string | undefined),
+  mockCookies: vi.fn(),
+}))
+
+vi.mock("next/headers", () => ({ cookies: mockCookies }))
+
 import {
   isAtaiConfigured,
   probeAtaiConnection,
@@ -8,10 +16,24 @@ import {
 
 const fetchMock = vi.fn()
 
+/** A cookie jar holding only the visitor id, like a real request's jar. */
+function cookieJar() {
+  return {
+    get: (name: string) => {
+      const value = name === "atai_vid" ? mockVisitorCookie() : undefined
+      return value === undefined ? undefined : { name, value }
+    },
+  }
+}
+
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock)
   fetchMock.mockReset()
   fetchMock.mockResolvedValue(new Response("{}", { status: 200 }))
+  mockVisitorCookie.mockReset()
+  mockVisitorCookie.mockImplementation(() => undefined)
+  mockCookies.mockReset()
+  mockCookies.mockImplementation(async () => cookieJar())
 })
 
 afterEach(() => {
@@ -46,6 +68,33 @@ describe("Atai analytics", () => {
     const body = JSON.parse(init.body)
     expect(body).toMatchObject({ capability: "analytics", operation: "track" })
     expect(body.input.events[0]).toMatchObject({ name: "signup", kind: "conversion", userId: "u1" })
+  })
+
+  it("joins a conversion to the browser visit through the visitor cookie", async () => {
+    vi.stubEnv("ATAI_API_KEY", "atai_test_key")
+    mockVisitorCookie.mockImplementation(() => encodeURIComponent("vid_abc-123"))
+    await trackAtaiSignup("u1")
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body)
+    expect(body.input.events[0]).toMatchObject({ userId: "u1", visitorId: "vid_abc-123" })
+  })
+
+  it("drops a visitor id that is not an opaque token", async () => {
+    vi.stubEnv("ATAI_API_KEY", "atai_test_key")
+    mockVisitorCookie.mockImplementation(() => "not a visitor id; drop me")
+    await trackAtaiSignup("u1")
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body)
+    expect(body.input.events[0].visitorId).toBeUndefined()
+  })
+
+  it("tracks without a visitor id outside a request scope", async () => {
+    vi.stubEnv("ATAI_API_KEY", "atai_test_key")
+    mockCookies.mockImplementation(async () => {
+      throw new Error("cookies was called outside a request scope")
+    })
+    await expect(trackAtaiSignup("u1")).resolves.toBeUndefined()
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body)
+    expect(body.input.events[0]).toMatchObject({ name: "signup", userId: "u1" })
+    expect(body.input.events[0].visitorId).toBeUndefined()
   })
 
   it("converts minor units to major units for revenue", async () => {
