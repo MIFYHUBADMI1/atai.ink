@@ -42,6 +42,9 @@ export const metadata: Metadata = {
     google: "fVuc4AOfzEAxCg2a5vgQ967z_AGcs2MbUn6QUjl70b4",
     other: {
       "pressplaced-verification": "fc52a89ec5ab0207",
+      // Atai's own domain-ownership check for atai.ink. Must be a `name`
+      // attribute — the verifier rejects `property="atai-verification"`.
+      "atai-verification": "VX7e9njXBxMhVsnQaVReiJCySS1YFLlQs5T8Un-VXKw",
       // Bing Webmaster verification is opt-in via env; absent = not connected.
       ...(process.env.BING_VERIFICATION ? { "msvalidate.01": process.env.BING_VERIFICATION } : {}),
     },
