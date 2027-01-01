@@ -50,7 +50,7 @@ import type { PublicBillingConfig } from "@/lib/billing/public-config-types"
 
 const sectionMeta = [
   { id: "getting-started", label: "Getting Started", icon: Rocket, keywords: ["signup", "register", "account", "first project", "quick start", "begin", "new user", "free credits", "free"] },
-  { id: "demo", label: "Demo Accounts", icon: PlayCircle, keywords: ["demo", "public demo", "private demo", "try atai", "sample data", "read-only", "continue with demo", "explore", "walkthrough"] },
+  { id: "demo", label: "Demo Accounts", icon: PlayCircle, keywords: ["demo", "public demo", "private demo", "sample data", "explore", "tours", "walkthrough"] },
   { id: "how-it-works", label: "How It Works", icon: Zap, keywords: ["understand", "plan", "build", "workflow", "process", "stages", "overview"] },
   { id: "pipeline-modes", label: "Atai Standard & Pro", icon: Crown, keywords: ["standard", "pro", "mode", "pipeline", "stages", "quality", "credits", "comparison", "7 stage"] },
   { id: "website-mode", label: "Website Mode", icon: Globe, keywords: ["url", "website", "reference", "inspiration", "scrape", "crawl", "deep crawl", "relevant", "link", "paste", "competitor"] },
@@ -291,60 +291,38 @@ export function DocsContent({ billing }: { billing: PublicBillingConfig }) {
           <section id="demo" style={{ opacity: isVisible("demo") ? 1 : 0.25, transition: "opacity 0.2s" }}>
             <SectionHeader icon={PlayCircle} title="Demo Accounts" />
             <div className="space-y-6 text-muted-foreground leading-7">
-              <p>
-                Atai has two curated demo accounts. Both are real accounts with sample rows, so the pages they open behave
-                the way they do for a founder — there is no separate demo data path to learn.
-              </p>
-
               <div className="rounded-xl border border-primary/30 bg-primary/5 p-5">
-                <h3 className="text-lg font-semibold text-foreground">Public demo — read-only</h3>
+                <h3 className="text-lg font-semibold text-foreground">There is no public demo button</h3>
                 <p className="mt-2 text-sm">
-                  Open it from <Link href="/demo" className="font-medium text-primary underline-offset-2 hover:underline">/demo</Link>,
-                  or choose <strong className="text-foreground">Continue with demo account</strong> on the sign-in or
-                  create-account form. No sign-up is needed.
+                  The public demo account has been retired, so the sign-in and create-account forms offer Google,
+                  GitHub and email only. Every path leads to a real workspace of your own — nothing drops you back on
+                  the sign-in form.
                 </p>
                 <p className="mt-3 text-sm">
-                  The public demo is seeded for the dashboard and the pages in its sidebar: analytics, agent
-                  reports, finance and the credit ledger. Reads are open. A project or connected-business workspace
-                  is not part of the public demo — opening one asks you to create your own account. Writes, builds,
-                  purchases and credit spending are disabled at the edge, so the demo stays ready for the next
-                  visitor.
+                  To see how Atai works before signing up, take a guided tour:{" "}
+                  <Link href="/tours" className="font-medium text-primary underline-offset-2 hover:underline">
+                    /tours
+                  </Link>{" "}
+                  runs interactive walkthroughs on the real product, one decision at a time.
                 </p>
               </div>
 
-              <h3 className="text-lg font-semibold text-foreground mt-8">What the public demo includes</h3>
-              <ul className="space-y-2">
-                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> A dashboard with revenue, visits, agent findings and the next action</li>
-                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Product analytics with traffic, funnels, retention and page-level detail</li>
-                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Autonomous agents with completed runs, findings, tasks and reports</li>
-                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> Finance, referrals and billing history in the sidebar</li>
-                <li className="flex items-start gap-2"><CheckCircle2 className="size-4 text-primary mt-1 shrink-0" /> A seeded credit balance. Agent runs show the fixed 250-credit charge, but the demo cannot start a new paid run</li>
-              </ul>
-
-              <h3 className="text-lg font-semibold text-foreground mt-8">What you cannot do</h3>
-              <p>
-                The public demo does not save changes, start builds, connect services, send co-founder messages or
-                spend credits. If you try, Atai explains that the demo is read-only and offers a link to create your
-                own account. That is deliberate: the account is shared, so one visitor cannot change what the next
-                visitor sees.
-              </p>
-
               <h3 className="text-lg font-semibold text-foreground mt-8">Private demo</h3>
               <p>
-                Administrators can also seed a second, fully interactive demo account from{" "}
+                Administrators can still seed a fully interactive demo account from{" "}
                 <Link href="/admin/demo" className="font-medium text-primary underline-offset-2 hover:underline">/admin/demo</Link>.
-                It is for live walkthroughs, not public links. Its email and password are shown only on that admin page.
+                It is for live walkthroughs, not public links; its email and password are shown only on that admin page.
               </p>
 
               <h3 className="text-lg font-semibold text-foreground mt-8">Ready to use your own data?</h3>
               <p>
                 Create an account and start with an idea, a website, a GitHub repository, or a business you already
-                run. Your own workspace has its own credits, data and history; nothing from the demo carries over.
+                run. Your own workspace has its own credits, data and history.
               </p>
 
               <div className="flex flex-wrap gap-2">
-                <Link href="/demo" className={buttonVariants({ size: "sm" })}>
-                  Open the public demo <ArrowRight className="size-4" />
+                <Link href="/tours" className={buttonVariants({ size: "sm" })}>
+                  Take a guided tour <ArrowRight className="size-4" />
                 </Link>
                 <Link href="/register" className={buttonVariants({ variant: "outline", size: "sm" })}>
                   Create your own account

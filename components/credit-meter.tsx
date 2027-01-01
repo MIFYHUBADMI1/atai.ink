@@ -41,9 +41,11 @@ export function CreditMeter({
 
   return (
     <div className={cn("flex min-w-0 items-center gap-2", className)}>
-      <div
+      <Link
+        href="/settings/billing"
+        aria-label={`Credits: ${available.toLocaleString()} available. Open billing and top-up options.`}
         className={cn(
-          "flex h-9 shrink-0 items-center rounded-md border border-border bg-card px-2 sm:px-3",
+          "flex h-9 shrink-0 items-center rounded-md border border-border bg-card px-2 transition-colors hover:border-foreground/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3",
           needsVerification && "border-amber-500/40",
         )}
         title={needsVerification ? `Verify your email to receive ${welcomeBonus ? `${welcomeBonus.toLocaleString()} welcome credits` : "welcome credits"}` : `${available.toLocaleString()} available${planTotal ? ` · ${planTotal.toLocaleString()} on your plan` : ` · ${balance.toLocaleString()} in wallet`}`}
@@ -70,7 +72,7 @@ export function CreditMeter({
             </span>
           )}
         </span>
-      </div>
+      </Link>
       {isLow && showTopUp ? (
         <Link
           href="/settings/billing"

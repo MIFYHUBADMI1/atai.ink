@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState, type MouseEvent } from "react"
 import Image from "next/image"
 import { cn } from "@/lib/utils"
+import { ShowcaseVideo, useShowcaseMedia } from "@/components/landing/showcase-media"
 
 function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -41,6 +42,7 @@ function ShotFrame({
   priority = false,
   sizes,
   className,
+  videoSrc,
 }: {
   src: string
   alt: string
@@ -49,18 +51,23 @@ function ShotFrame({
   priority?: boolean
   sizes: string
   className?: string
+  videoSrc?: string | null
 }) {
   return (
     <div className={cn("lp-shot overflow-hidden rounded-[1.5rem] border border-border/70 bg-background shadow-[0_20px_50px_-28px_rgba(79,70,229,0.38)]", className)}>
-      <Image
-        src={src}
-        alt={alt}
-        width={width}
-        height={height}
-        priority={priority}
-        sizes={sizes}
-        className="lp-shot-img h-auto w-full object-contain"
-      />
+      {videoSrc ? (
+        <ShowcaseVideo src={videoSrc} poster={src} alt={alt} width={width} height={height} />
+      ) : (
+        <Image
+          src={src}
+          alt={alt}
+          width={width}
+          height={height}
+          priority={priority}
+          sizes={sizes}
+          className="lp-shot-img h-auto w-full object-contain"
+        />
+      )}
     </div>
   )
 }
@@ -74,6 +81,7 @@ export function ProductShot({
   glow = false,
   label,
   className,
+  slot,
 }: {
   src: string
   alt: string
@@ -83,8 +91,12 @@ export function ProductShot({
   glow?: boolean
   label?: string
   className?: string
+  /** A `LANDING_SHOWCASE_SLOTS` id: the demo video can replace this screenshot. */
+  slot?: string
 }) {
   const { motion, onMove, onLeave } = usePointerMotion()
+  const { videoFor } = useShowcaseMedia()
+  const videoSrc = slot ? videoFor(slot) : null
 
   return (
     <figure
@@ -114,6 +126,7 @@ export function ProductShot({
           height={height}
           priority={priority}
           sizes={priority ? "(min-width: 1024px) 50vw, 100vw" : "(min-width: 1024px) 42vw, 100vw"}
+          videoSrc={videoSrc}
         />
         <span
           className="pointer-events-none absolute inset-0 rounded-[1.5rem] opacity-0 mix-blend-soft-light transition-opacity duration-300 group-hover:opacity-100"
@@ -129,6 +142,7 @@ export function ProductShot({
 
 export function HeroProductStack({ className }: { className?: string }) {
   const { motion, onMove, onLeave } = usePointerMotion()
+  const { videoFor } = useShowcaseMedia()
   const hover = motion.active
 
   return (
@@ -162,6 +176,7 @@ export function HeroProductStack({ className }: { className?: string }) {
             priority
             sizes="(min-width: 1024px) 42vw, 90vw"
             className="shadow-[0_24px_60px_-24px_rgba(79,70,229,0.45)]"
+            videoSrc={videoFor("hero-secondary")}
           />
         </div>
 
@@ -179,6 +194,7 @@ export function HeroProductStack({ className }: { className?: string }) {
             priority
             sizes="(min-width: 1024px) 48vw, 92vw"
             className="shadow-[0_28px_70px_-22px_rgba(37,99,235,0.5)]"
+            videoSrc={videoFor("hero-primary")}
           />
           <span
             className="pointer-events-none absolute inset-0 rounded-[1.5rem] opacity-0 mix-blend-soft-light transition-opacity duration-300"

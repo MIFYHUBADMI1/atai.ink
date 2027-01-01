@@ -422,6 +422,7 @@ export function LandingPlan() {
               width={1672}
               height={941}
               priority
+              slot="section-plan"
             />
           </FadeIn>
         </div>
@@ -458,6 +459,7 @@ export function LandingBuild() {
               alt="Atai application editor showing pages, content, and live product analytics"
               width={1671}
               height={941}
+              slot="section-build"
             />
           </FadeIn>
         </div>
@@ -519,6 +521,7 @@ export function LandingManage() {
               alt="Atai business operations view with analytics, payments, team, and deployment"
               width={1672}
               height={941}
+              slot="section-operate"
             />
           </FadeIn>
         </div>

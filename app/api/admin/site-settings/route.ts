@@ -5,6 +5,7 @@ import { fail, handleRouteError, ok } from "@/lib/api/respond"
 import { readJsonBody } from "@/lib/api/request-body"
 import { isHttpsUrl } from "@/lib/resources/media"
 import { getOnboardingVideoUrl, getSiteSettings, updateSiteSettings } from "@/lib/site-settings"
+import { normaliseLandingShowcase } from "@/lib/landing/showcase"
 
 export const dynamic = "force-dynamic"
 
@@ -13,7 +14,11 @@ export async function GET() {
   try {
     await requireAdmin()
     const [settings, effectiveVideoUrl] = await Promise.all([getSiteSettings(), getOnboardingVideoUrl()])
-    return ok({ settings, effectiveVideoUrl })
+    return ok({
+      settings,
+      effectiveVideoUrl,
+      landingShowcase: normaliseLandingShowcase(settings.landingShowcase),
+    })
   } catch (error) {
     return handleRouteError("api.admin.site-settings.get", error)
   }
@@ -22,6 +27,7 @@ export async function GET() {
 /**
  * PATCH /api/admin/site-settings
  * Body: { "onboardingVideoUrl": "https://…" | null }
+ *    or { "landingShowcase": { defaultMode, items } }
  * null or "" clears the override (the env fallback applies again).
  */
 export async function PATCH(req: NextRequest) {
@@ -29,8 +35,20 @@ export async function PATCH(req: NextRequest) {
     const admin = await requireAdmin()
     const body = await readJsonBody(req, 10_000)
 
+    if ("landingShowcase" in body) {
+      const settings = await updateSiteSettings(
+        { landingShowcase: normaliseLandingShowcase(body.landingShowcase) },
+        admin.id,
+      )
+      return ok({
+        settings,
+        effectiveVideoUrl: await getOnboardingVideoUrl(),
+        landingShowcase: normaliseLandingShowcase(settings.landingShowcase),
+      })
+    }
+
     if (!("onboardingVideoUrl" in body)) {
-      throw new AppError("VALIDATION", "Nothing to update — send onboardingVideoUrl.", 422)
+      throw new AppError("VALIDATION", "Nothing to update — send onboardingVideoUrl or landingShowcase.", 422)
     }
 
     const raw = body.onboardingVideoUrl
