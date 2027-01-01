@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button"
 import { jsonFetcher } from "@/lib/client/api"
 import { AdminSelfCredit } from "@/components/admin-self-credit"
 import { OnboardingVideoCard } from "@/components/admin/onboarding-video-card"
+import { LandingShowcaseCard } from "@/components/admin/landing-showcase-card"
 import { ADMIN_LEAVE, ADMIN_NAV, allAdminNavItems } from "@/components/admin/admin-nav-config"
 import { cn } from "@/lib/utils"
 
@@ -683,7 +684,10 @@ export default function AdminDashboardPage() {
 
       <section className="mt-10">
         <p className="mb-3 font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Site content</p>
-        <OnboardingVideoCard />
+        <div className="flex flex-col gap-4">
+          <OnboardingVideoCard />
+          <LandingShowcaseCard />
+        </div>
       </section>
 
       <section className="mt-10 rounded-2xl border border-border bg-card p-5">

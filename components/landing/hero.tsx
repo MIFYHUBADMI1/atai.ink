@@ -2,10 +2,11 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { ArrowRight, BookOpen, Building2, Code2, FileText, Globe2, Lightbulb, PlayCircle } from "lucide-react"
+import { ArrowRight, BookOpen, Building2, Code2, FileText, Globe2, Lightbulb } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { HeroProductStack } from "@/components/landing/product-shot"
+import { ShowcaseToggle } from "@/components/landing/showcase-media"
 import { AuthTrigger } from "@/components/auth/auth-trigger"
 import { useSession } from "@/lib/client/api"
 import { LandingComposer } from "@/components/landing/composer"
@@ -34,22 +35,52 @@ export function LandingHero({
         <div className="flex flex-col items-start">
           <p className="lp-badge mb-3 inline-flex items-center gap-2 rounded-full border border-indigo-500/20 bg-indigo-500/8 px-4 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-indigo-600 dark:text-indigo-300">
             <span className="lp-live-dot size-1.5 rounded-full bg-indigo-500" />
-            Your business. Your AI teams.
+            2027 gift: Atai Connect is free
           </p>
 
-          <h1 className="lp-h1 max-w-2xl text-balance text-[1.85rem] font-black leading-[1.12] tracking-[-0.04em] sm:text-4xl lg:text-[2.75rem]">
-            Start, run, and grow{" "}
-            <span className="lp-gradient-text">your own business.</span>
+          <h1 className="lp-h1 max-w-2xl text-balance text-[1.85rem] font-black leading-[1.12] tracking-[-0.04em] sm:text-4xl lg:text-[2.6rem]">
+            See why visitors leave your site—and get copy-paste prompts for your AI coding
+            agent to <span className="lp-gradient-text">fix it.</span>
           </h1>
 
           <p className="lp-copy mt-3 max-w-lg text-pretty text-sm leading-6 text-muted-foreground sm:text-base">
-            Starting from an idea — or already running a business, a website, or a product built elsewhere? Bring what
-            you have. Atai’s specialized AI teams help you plan, build, manage, market, and scale it, all working
-            toward customers, sales, and an income of your own.
+            Atai Connect gives you free behavioral analytics and SEO audits without touching your existing code. It
+            tracks real user paths and drop-off points, tells you why visitors aren’t converting, and generates
+            ready-to-paste fix prompts for Cursor, Claude, and other AI coding agents — plus a free Marketing Studio to
+            draft posts, emails, and videos. Built for solo founders.
           </p>
-          <p className="lp-copy mt-2 max-w-lg text-pretty text-sm leading-6 text-muted-foreground">
-            Unlike hiring a full team or juggling separate tools, Atai’s specialized AI teams collaborate in one
-            workspace — from your first plan through daily operations to growth.
+
+          <div className="mt-5 flex w-full flex-wrap items-center gap-2">
+            {session ? (
+              <Link
+                href="/new/existing"
+                data-atai-cta="connect my site free"
+                className={cn(buttonVariants({ size: "sm" }), "lp-cta-primary h-10 gap-1.5 px-4 text-sm font-semibold")}
+              >
+                Connect my site — free
+                <ArrowRight className="size-3.5" />
+              </Link>
+            ) : (
+              <AuthTrigger
+                view="signup"
+                next="/new/existing"
+                data-atai-cta="connect my site free"
+                className={cn(buttonVariants({ size: "sm" }), "lp-cta-primary h-10 gap-1.5 px-4 text-sm font-semibold")}
+              >
+                Connect my site — free
+                <ArrowRight className="size-3.5" />
+              </AuthTrigger>
+            )}
+            <a
+              href="#how-it-works"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-10 px-4 text-sm")}
+            >
+              See how Atai works
+            </a>
+          </div>
+
+          <p className="lp-copy mt-4 max-w-lg text-pretty text-xs leading-5 text-muted-foreground">
+            Prefer to start something new? Describe the business you want below — Atai plans it, then builds it.
           </p>
 
           <div
@@ -172,13 +203,6 @@ export function LandingHero({
                 <ArrowRight className="size-3.5" />
               </AuthTrigger>
             )}
-            <a href="#how-it-works" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-9 px-4")}>
-              See how Atai works
-            </a>
-            <a href="/demo" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-9 gap-1.5 px-4")}>
-              <PlayCircle className="size-3.5" />
-              Explore a live demo
-            </a>
           </div>
           <Link
             href="/resources"
@@ -189,7 +213,15 @@ export function LandingHero({
           </Link>
         </div>
 
-        <HeroProductStack className="lg:self-start lg:mt-6" />
+        <div className="flex flex-col gap-3 lg:mt-6 lg:self-start">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+              Product showcase
+            </p>
+            <ShowcaseToggle />
+          </div>
+          <HeroProductStack />
+        </div>
       </div>
     </section>
   )

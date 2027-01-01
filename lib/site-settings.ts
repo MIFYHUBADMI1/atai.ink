@@ -1,4 +1,9 @@
 import { siteSettingsCol } from "@/lib/db/collections"
+import {
+  defaultLandingShowcase,
+  normaliseLandingShowcase,
+  type LandingShowcase,
+} from "@/lib/landing/showcase"
 
 /**
  * Site-wide settings controlled by admins from /admin. Stored as a single
@@ -12,6 +17,8 @@ export interface SiteSettingsDoc {
   id: "site-settings"
   /** Raw URL the admin pasted — a YouTube watch/share URL or any https embed URL. */
   onboardingVideoUrl?: string
+  /** Landing-page showcase: the default view and the demo video per slot. */
+  landingShowcase?: LandingShowcase
   updatedAt: number
   updatedBy?: string
 }
@@ -34,7 +41,7 @@ export async function getSiteSettings(): Promise<SiteSettingsDoc> {
 }
 
 export async function updateSiteSettings(
-  patch: Partial<Pick<SiteSettingsDoc, "onboardingVideoUrl">>,
+  patch: Partial<Pick<SiteSettingsDoc, "onboardingVideoUrl" | "landingShowcase">>,
   adminId: string,
 ): Promise<SiteSettingsDoc> {
   const col = await siteSettingsCol()
@@ -51,6 +58,9 @@ export async function updateSiteSettings(
   if (!next.onboardingVideoUrl?.trim()) {
     delete next.onboardingVideoUrl
   }
+  if (next.landingShowcase) {
+    next.landingShowcase = normaliseLandingShowcase(next.landingShowcase)
+  }
   await col.replaceOne({ id: SETTINGS_ID }, next, { upsert: true })
   return next
 }
@@ -65,4 +75,19 @@ export async function getOnboardingVideoUrl(): Promise<string | null> {
   if (fromDb) return fromDb
   const fromEnv = process.env.NEXT_PUBLIC_ONBOARDING_VIDEO_URL?.trim()
   return fromEnv || null
+}
+
+/**
+ * The landing-page showcase. A read failure or a missing document is the
+ * screenshots view with no videos, so `/` always renders.
+ */
+export async function getLandingShowcase(): Promise<LandingShowcase> {
+  try {
+    const settings = await getSiteSettings()
+    return settings.landingShowcase
+      ? normaliseLandingShowcase(settings.landingShowcase)
+      : defaultLandingShowcase()
+  } catch {
+    return defaultLandingShowcase()
+  }
 }
